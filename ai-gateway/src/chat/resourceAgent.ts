@@ -126,6 +126,8 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	const succeeded: string[] = [];
 	const failed: FailedSection[] = [];
 	const reuse = input.mode !== "regenerate";
+	// Phases finished during this very run; lets the automatic retry pass skip them even in regenerate mode.
+	const completedThisRun = new Set<string>();
 	const refs = (sectionId: string) => ({
 		course_id: courseId,
 		chapter_section_id: chapterId,
@@ -142,6 +144,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	) => {
 		const meta = PHASE_AGENT[phase];
 		const done = status !== "running";
+		if (status === "completed" && phase !== "compose") completedThisRun.add(`${section.section_id}:${phase}`);
 		emit(done ? "agent_result" : "agent_progress", {
 			agent: meta.agent,
 			agent_order: meta.order,
@@ -263,7 +266,8 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	}
 
 	async function runSection(section: ResourceSectionInfo): Promise<void> {
-		const done = (phase: ResourcePhase) => reuse && section.checkpoints[phase] === "completed";
+		const done = (phase: ResourcePhase) =>
+			completedThisRun.has(`${section.section_id}:${phase}`) || (reuse && section.checkpoints[phase] === "completed");
 		try {
 			if (done("markdown")) {
 				phaseEvent(section, "markdown", "completed", "文案已有检查点，直接复用");
@@ -340,7 +344,31 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			kind: "course_resource_chapter",
 			section_ids: prepared.sections.map((s) => s.section_id),
 		});
-		await mapWithConcurrency(prepared.sections, input.concurrency ?? DEFAULT_SECTION_CONCURRENCY, runSection);
+		const concurrency = input.concurrency ?? DEFAULT_SECTION_CONCURRENCY;
+		await mapWithConcurrency(prepared.sections, concurrency, runSection);
+
+		// Model hiccups are common (e.g. the document tool never called): give every failed section one more automatic try.
+		const firstFailures = failed.splice(0);
+		if (firstFailures.length > 0 && !input.signal?.aborted) {
+			const retryIds = new Set(firstFailures.map((f) => f.sectionId));
+			emit("agent_progress", {
+				agent: "section_markdown_agent",
+				phase: "markdown",
+				status: "running",
+				stepId: `leaf-chapter-${chapterId}-auto-retry`,
+				message: `有 ${retryIds.size} 个小节没有一次生成成功，正在自动重试`,
+				label: "自动重试",
+				course_id: courseId,
+				chapter_section_id: chapterId,
+				kind: "course_resource_chapter",
+				section_ids: [...retryIds],
+			});
+			await mapWithConcurrency(
+				prepared.sections.filter((section) => retryIds.has(section.section_id)),
+				concurrency,
+				runSection,
+			);
+		}
 	} finally {
 		// Whatever happened above, the chapter must never stay locked.
 		try {
@@ -366,7 +394,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			chapterSectionId: chapterId,
 			succeeded,
 			failed,
-			text: `本章已生成 ${succeeded.length} 个小节；小节 ${failed.map((f) => f.sectionId).join("、")} 生成失败，可直接点击重试补跑，已成功的小节会自动复用。`,
+			text: `本章已生成 ${succeeded.length} 个小节；小节 ${failed.map((f) => f.sectionId).join("、")} 经自动重试后仍未生成成功。打开对应小节，点击「重试当前章节」即可补跑，已成功的小节会自动复用。`,
 		};
 	}
 	return { kind: "completed", chapterSectionId: chapterId, succeeded, failed, text: CHAPTER_DONE_TEXT };

@@ -506,17 +506,38 @@ export function AiGreetingInput({
 		setWidgetState,
 		pendingMessage,
 		clearPendingMessage,
-		openWithDraft,
+		openWithMessage,
 	} = useAiWidget();
 	const { token, user } = useAuth();
 
 	const handleGeneratePathDraft = () => {
-		openWithDraft(buildLearningPathGenerationDraft());
+		openWithMessage(buildLearningPathGenerationDraft());
 	};
 
 	const cardRef = useRef<HTMLDivElement>(null);
 	const [store, dispatch] = useReducer(chatReducer, initialChatStore);
 	const [inputValue, setInputValue] = useState("");
+	const composerRef = useRef<HTMLTextAreaElement>(null);
+
+	useEffect(() => {
+		if (!inputValue && composerRef.current)
+			composerRef.current.style.height = "";
+	}, [inputValue]);
+
+	// 新消息到来或流式输出时，如果用户本来就停在底部附近，就跟着滚到最新；
+	// 用户自己发出消息时无条件滚到底。
+	const chatFlowRef = useRef<HTMLDivElement>(null);
+	const lastMessage = store.messages[store.messages.length - 1];
+	const lastMessageSignature = `${store.messages.length}:${lastMessage?.role}:${lastMessage?.content?.length ?? 0}:${lastMessage?.status ?? ""}`;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在消息签名变化时滚动
+	useEffect(() => {
+		const el = chatFlowRef.current;
+		if (!el) return;
+		const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+		if (nearBottom || lastMessage?.role === "user") {
+			el.scrollTop = el.scrollHeight;
+		}
+	}, [lastMessageSignature]);
 	const [agentSteps, setAgentSteps] =
 		useState<AgentStepStatus[]>(DEFAULT_AGENT_STEPS);
 	const [agentEvents, setAgentEvents] = useState<SessionAgentEvent[]>([]);
@@ -632,7 +653,7 @@ export function AiGreetingInput({
 		: null;
 
 	const handleNoticeAction = () => {
-		openWithDraft(buildLearningPathGenerationDraft());
+		openWithMessage(buildLearningPathGenerationDraft());
 	};
 
 	const { persistSession, clearSessionFromUrl, clearPersistedSession } =
@@ -1059,7 +1080,7 @@ export function AiGreetingInput({
 								message,
 								retryAction: retryActionRef.current,
 							});
-							setGlobalError(message);
+							// 错误已显示在这条回复里，不再额外弹顶部横幅（否则会同时出现两条）
 						}
 					},
 					imageAttachmentArg,
@@ -1155,7 +1176,6 @@ export function AiGreetingInput({
 				});
 				const guidance = modelErrorInfo(err);
 				setModelGuidance(isModelGuidanceError(guidance) ? guidance : null);
-				setGlobalError(message);
 				setAgentSteps((current) =>
 					current.map((step) =>
 						step.status === "running" || step.status === "routed"
@@ -1227,6 +1247,15 @@ export function AiGreetingInput({
 		setImageAttachment(null);
 	};
 
+	// 失败后的通用重试：把出错回复之前最近的一条用户消息再发一次
+	function retryLastUserMessage(errorMessageId: string) {
+		const index = store.messages.findIndex((m) => m.id === errorMessageId);
+		const lastUser = [...store.messages.slice(0, index)]
+			.reverse()
+			.find((m) => m.role === "user");
+		if (lastUser?.content) void sendMessage(lastUser.content);
+	}
+
 	function renderMessage(message: ChatMessage, isLatestInteractive: boolean) {
 		if (message.role === "user") {
 			return (
@@ -1287,6 +1316,13 @@ export function AiGreetingInput({
 						onRetryLearningPath={
 							message.retryAction === "retry_learning_path"
 								? retryLearningPath
+								: undefined
+						}
+						onRetryLast={
+							isLatestInteractive &&
+							message.status === "error" &&
+							message.retryAction !== "retry_learning_path"
+								? () => retryLastUserMessage(message.id)
 								: undefined
 						}
 						disabled={!isLatestInteractive || isPending}
@@ -1382,7 +1418,7 @@ export function AiGreetingInput({
 						<div className="session-workbench">
 							<main className="chat-column" aria-label="对话内容">
 								<StepProgressBar messages={store.messages} />
-								<div className="chat-flow">
+								<div className="chat-flow" ref={chatFlowRef}>
 									{store.messages.length === 0 && (
 										<div className="chat-empty-state">
 											欢迎！告诉我你的年级、专业、学习目标或当前卡点，我会先整理基础画像，再生成可迭代的学习路径。
@@ -1473,19 +1509,21 @@ export function AiGreetingInput({
 												<textarea
 													aria-label="发送给 AI 的消息"
 													rows={1}
+													ref={composerRef}
 													placeholder="输入你的学习情况..."
 													value={inputValue}
 													disabled={isPending}
-													onChange={(event) =>
-														setInputValue(event.target.value)
-													}
+													onChange={(event) => {
+														setInputValue(event.target.value);
+														event.target.style.height = "auto";
+														event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
+													}}
 													onKeyDown={(event) => {
-														if (
-															(event.metaKey || event.ctrlKey) &&
-															event.key === "Enter"
-														) {
-															handleSubmit();
-														}
+														if (event.key !== "Enter" || event.shiftKey) return;
+														// 输入法选词时的回车不是发送
+														if (event.nativeEvent.isComposing) return;
+														event.preventDefault();
+														handleSubmit();
 													}}
 												/>
 												<button
@@ -1509,6 +1547,9 @@ export function AiGreetingInput({
 													<span aria-hidden="true">+</span>
 												</button>
 											</form>
+											<p className="composer-hint">
+												Enter 发送 · Shift+Enter 换行
+											</p>
 										</>
 									)}
 								</div>
@@ -2084,6 +2125,12 @@ const StyledWrapper = styled.div`
     gap: var(--gap-md);
   }
 
+  /* 历史很长时，屏幕外的消息不参与渲染，滚动更顺 */
+  .chat-flow > * {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 160px;
+  }
+
   .knowledge-notice-banner {
     display: flex;
     align-items: center;
@@ -2280,6 +2327,13 @@ const StyledWrapper = styled.div`
     transform: scale(1.1);
     background: var(--color-error-bg);
     color: var(--color-error);
+  }
+
+  .composer-hint {
+    margin: var(--space-4) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-caption);
+    text-align: end;
   }
 
   .chat-composer {

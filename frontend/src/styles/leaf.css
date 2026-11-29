@@ -102,3 +102,990 @@
 		transition: none;
 	}
 }
+
+/* ── 恢复叶茂页仍在使用的布局规则（PR #6 误删），保持扁平 ── */
+.leaf-ambient-sun {
+	position: absolute;
+	/* 定位在右上角，溢出屏幕边缘 */
+	inset-block-start: -150px;
+	inset-inline-end: -150px;
+	width: 550px;
+	height: 550px;
+	border-radius: 50%;
+
+	/* 柔和的发光球体渐变：左上极亮偏白，右下过渡到蜜桃橙 */
+	background: linear-gradient(135deg, oklch(98% 0.05 85), oklch(84% 0.14 55));
+
+	/* 消除矢量生硬感：极小的边缘模糊，加上环境外发光和微小的内阴影塑造体积 */
+	filter: blur(2px);
+	box-shadow:
+		0 0 120px 0 oklch(88% 0.12 60 / 0.4), /* 暖橘色外发光晕染 */
+		inset -20px -20px 60px 0 oklch(75% 0.16 45 / 0.15); /* 暗部微内阴影 */
+
+	z-index: 0;
+	pointer-events: none;
+	/* 极缓慢的呼吸和位移，模拟天体感，但不破坏实体形状 */
+	animation: sun-breathe 15000ms ease-in-out infinite alternate;
+}
+
+.leaf-paper-canvas {
+	position: absolute;
+	inset: 0;
+	/* SVG Noise 噪点，模拟高级印刷品或冥想界面的物理质感 */
+	background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+	opacity: 0.06; /* 极轻微的噪点透明度 */
+	mix-blend-mode: multiply; /* 与下层丰富色彩正片叠底，咬合出胶片颗粒感 */
+	pointer-events: none;
+	z-index: 1;
+}
+
+.leaf-back-button,
+.leaf-quiz-button,
+.leaf-generate-button,
+.leaf-markmap-handle,
+.leaf-markmap-collapse,
+.leaf-markmap-toggle {
+	font: inherit;
+	cursor: pointer;
+}
+
+.leaf-back-button:hover,
+.leaf-quiz-button:hover,
+.leaf-generate-button:hover,
+.leaf-markmap-handle:hover,
+.leaf-markmap-collapse:hover,
+.leaf-markmap-toggle:hover {
+	transform: translateY(calc(var(--space-4) * -1));
+}
+
+.leaf-back-button:active,
+.leaf-quiz-button:active,
+.leaf-generate-button:active,
+.leaf-markmap-handle:active,
+.leaf-markmap-collapse:active,
+.leaf-markmap-toggle:active {
+	transform: translateY(0);
+}
+
+.leaf-topbar-title h1,
+.leaf-topbar-title p,
+.leaf-markmap-head h2,
+.leaf-content-header h2,
+.leaf-content-header p,
+.leaf-loading-card h1,
+.leaf-loading-card p,
+.leaf-resource h3,
+.leaf-resource p,
+.leaf-content-placeholder h3,
+.leaf-content-placeholder p {
+	margin: 0;
+	text-wrap: pretty;
+}
+
+.leaf-page-main {
+	position: relative;
+	z-index: 1;
+	inline-size: 100%;
+	flex: 1 1 auto;
+	display: flex;
+	justify-content: center;
+	padding-block-start: calc(var(--space-80) + var(--space-24));
+	padding-block-end: var(--space-64);
+	padding-inline: var(--space-24);
+}
+
+.leaf-page-main-with-map {
+	margin-inline-start: 0;
+}
+
+.leaf-page-main-inner {
+	inline-size: 100%;
+	max-inline-size: var(--container-default);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-40);
+	padding-block-end: calc(var(--space-80) + var(--space-20));
+}
+
+@media (min-width: 768px) {
+	.leaf-page-main {
+		padding-inline: var(--space-64);
+	}
+
+	.leaf-page-main-with-map {
+		margin-inline-start: calc((var(--space-120) * 3) + var(--space-40));
+	}
+}
+
+.leaf-markmap,
+.leaf-content,
+.leaf-loading-card {
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+}
+
+.leaf-markmap {
+	position: sticky;
+	inset-block-start: var(--space-24);
+	display: grid;
+	gap: var(--space-16);
+	padding: var(--space-24);
+	max-block-size: calc(100svh - var(--space-120));
+	overflow: auto;
+}
+
+.leaf-markmap-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-4);
+}
+
+.leaf-markmap-toggle,
+.leaf-markmap-handle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-secondary);
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.leaf-outline-draft-button {
+	min-block-size: calc(var(--space-40) + var(--space-8));
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-8);
+	inline-size: 100%;
+	margin-block-end: var(--space-24);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--color-primary-soft);
+	color: var(--color-secondary);
+	font: inherit;
+	font-size: var(--text-body-sm);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy),
+		background-color var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.leaf-outline-draft-button:hover {
+	transform: translateY(calc(var(--space-4) * -1));
+	background: var(--color-surface-raised);
+}
+
+.leaf-outline-draft-button:active {
+	transform: translateY(0);
+}
+
+.leaf-markmap-toggle {
+	inline-size: calc(var(--space-32) + var(--space-8));
+	block-size: calc(var(--space-32) + var(--space-8));
+}
+
+.leaf-markmap-handle {
+	position: sticky;
+	inset-block-start: var(--space-24);
+	inline-size: var(--space-40);
+	block-size: var(--space-80);
+	border: 1px solid var(--glass-border);
+}
+
+.leaf-markmap-head h2 {
+	color: var(--color-text-primary);
+	font-size: var(--text-h4);
+	line-height: 1.4;
+}
+
+.leaf-markmap-list,
+.leaf-markmap-children {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: var(--space-12);
+}
+
+.leaf-markmap-children {
+	margin-block-start: var(--space-12);
+	margin-inline-start: var(--space-24);
+}
+
+.leaf-markmap-item {
+	min-inline-size: 0;
+}
+
+.leaf-markmap-row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-8);
+	border-radius: var(--radius-md);
+	padding: var(--space-8);
+	background: var(--color-surface);
+}
+
+.leaf-markmap-row[data-selected="true"] {
+	background: var(--color-primary-soft);
+}
+
+.leaf-markmap-collapse,
+.leaf-markmap-spacer {
+	inline-size: calc(var(--space-24) + var(--space-8));
+	block-size: calc(var(--space-24) + var(--space-8));
+}
+
+.leaf-markmap-collapse {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-secondary);
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.leaf-markmap-card {
+	display: flex;
+	align-items: center;
+	gap: var(--space-12);
+	width: 100%;
+	padding: var(--space-8) var(--space-12);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-md);
+	background: var(--glass-bg);
+	cursor: pointer;
+	position: relative;
+	z-index: 10;
+	min-width: 0;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		background-color var(--duration-lazy-hover) var(--ease-lazy),
+		border-color var(--duration-lazy-hover) var(--ease-lazy),
+		box-shadow var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.leaf-markmap-card:hover {
+	transform: translateX(4px);
+	background-color: var(--color-hover-wash);
+	border-color: var(--color-primary-soft);
+}
+
+.leaf-markmap-card.running {
+	border-color: var(--color-primary);
+	background-color: var(--color-surface);
+}
+
+.leaf-floating-markmap {
+	position: fixed;
+	inset-block-start: calc(var(--space-80) + var(--space-24));
+	inset-block-end: var(--space-24);
+	inset-inline-start: var(--space-24);
+	z-index: 40;
+	display: none;
+	flex-direction: column;
+	inline-size: min(calc(var(--space-120) * 3), calc(100vw - var(--space-48)));
+	padding: var(--space-24);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-lg);
+	background: var(--glass-bg);
+	box-shadow: var(--shadow-lg);
+	backdrop-filter: var(--glass-blur);
+}
+
+.leaf-floating-markmap-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-16);
+	padding-block-end: var(--space-24);
+}
+
+.leaf-floating-markmap-title-block {
+	min-inline-size: 0;
+}
+
+.leaf-floating-markmap-title-block h2 {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-size: var(--text-h5);
+	font-weight: var(--font-weight-regular);
+	line-height: 1.4;
+	text-wrap: pretty;
+}
+
+.leaf-floating-markmap-title-block p {
+	margin: var(--space-4) 0 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-regular);
+	line-height: 1.4;
+}
+
+.leaf-floating-markmap-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-full);
+	background: var(--glass-bg);
+	color: var(--color-text-secondary);
+	cursor: pointer;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.leaf-floating-markmap-close:hover {
+	transform: translateY(calc(var(--space-4) * -1));
+}
+
+.leaf-floating-markmap-close:active {
+	transform: translateY(0);
+}
+
+.leaf-floating-markmap-close-icon {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.leaf-floating-markmap-scroll {
+	flex: 1 1 auto;
+	overflow-y: auto;
+	padding-inline-end: var(--space-8);
+}
+
+.leaf-markmap-journey {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.leaf-markmap-journey-root {
+	position: relative;
+	z-index: 2;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	min-block-size: calc(var(--space-32) + var(--space-4));
+	padding: var(--space-8) var(--space-12);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-full);
+	background: oklch(99% 0.01 80 / 0.38);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-regular);
+	line-height: 1;
+}
+
+.leaf-markmap-journey-root-icon {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.leaf-markmap-journey-list,
+.leaf-markmap-journey-children {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+}
+
+.leaf-markmap-journey-list {
+	margin-block-start: var(--space-16);
+	margin-inline-start: var(--space-24);
+}
+
+.leaf-markmap-journey-children {
+	margin-block-start: var(--space-12);
+	margin-inline-start: var(--space-16);
+}
+
+.leaf-markmap-journey-child,
+.leaf-markmap-journey-node {
+	position: relative;
+	min-inline-size: 0;
+}
+
+.leaf-markmap-journey-child {
+	padding-inline-start: var(--space-16);
+}
+
+.leaf-markmap-journey-line {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: calc(var(--space-4) / 2);
+	block-size: 100%;
+	border-radius: var(--radius-full);
+	background: var(--color-border);
+}
+
+.leaf-markmap-journey-child[data-last="true"] > .leaf-markmap-journey-line {
+	block-size: var(--space-24);
+}
+
+.leaf-markmap-journey-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+}
+
+.leaf-markmap-journey-connector {
+	position: absolute;
+	inset-inline-start: calc(var(--space-16) * -1);
+	inline-size: var(--space-16);
+	block-size: calc(var(--space-4) / 2);
+	border-radius: var(--radius-full);
+	background: var(--color-border);
+}
+
+.leaf-markmap-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-8);
+	inline-size: 100%;
+	min-inline-size: 0;
+	min-block-size: var(--space-48);
+	padding: var(--space-12);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-md);
+	background: oklch(99% 0.01 80 / 0.34);
+	box-shadow: none;
+	cursor: pointer;
+	position: relative;
+	z-index: 1;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.leaf-markmap-card:hover {
+	transform: translateX(var(--space-4));
+	background: var(--color-hover-wash);
+	border-color: var(--glass-border);
+}
+
+.leaf-markmap-card.running,
+.leaf-markmap-card[data-status="running"] {
+	border-color: var(--glass-border);
+	background: oklch(99% 0.01 80 / 0.62);
+}
+
+.leaf-markmap-card-main {
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+	min-inline-size: 0;
+}
+
+.leaf-markmap-status-dot {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	inline-size: var(--space-24);
+	block-size: var(--space-24);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+}
+
+.leaf-markmap-status-core {
+	inline-size: var(--space-8);
+	block-size: var(--space-8);
+	border-radius: var(--radius-full);
+}
+
+.leaf-markmap-status-core-running {
+	background: var(--status-running);
+	animation: leaf-status-breathe var(--duration-breathe) var(--ease-breathe)
+		infinite alternate;
+}
+
+.leaf-markmap-status-core-waiting {
+	background: var(--status-waiting);
+}
+
+.leaf-markmap-status-core-neutral {
+	background: var(--status-neutral);
+}
+
+.leaf-markmap-status-completed {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--space-24);
+	block-size: var(--space-24);
+	border-radius: var(--radius-full);
+	background: var(--color-success-bg);
+	color: var(--color-success);
+}
+
+.leaf-markmap-status-check {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+	stroke-width: 3;
+}
+
+.leaf-markmap-title {
+	min-inline-size: 0;
+	overflow: hidden;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-regular);
+	line-height: 1.55;
+	text-wrap: pretty;
+}
+
+.leaf-markmap-title-running {
+	color: var(--color-text-primary);
+}
+
+.leaf-markmap-title-muted {
+	color: var(--color-text-secondary);
+}
+
+.leaf-markmap-badges {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: var(--space-4);
+	margin-inline-start: var(--space-4);
+}
+
+.leaf-markmap-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: var(--space-20);
+	min-block-size: var(--space-20);
+	padding-inline: var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+	background: var(--color-surface-inset);
+	color: var(--color-text-secondary);
+	font-family: var(--font-mono);
+	font-size: var(--text-overline);
+	font-weight: var(--font-weight-regular);
+	line-height: 1;
+	user-select: none;
+}
+
+.leaf-markmap-child-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text-secondary);
+	cursor: pointer;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.leaf-markmap-child-toggle:hover {
+	transform: translateY(calc(var(--space-4) * -1));
+	background: var(--color-surface-inset);
+}
+
+.leaf-markmap-child-toggle-icon {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.leaf-markmap-journey-node[data-depth="1"]
+	> .leaf-markmap-journey-row
+	.leaf-markmap-card {
+	min-block-size: var(--space-48);
+	padding: var(--space-12) var(--space-16);
+}
+
+.leaf-markmap-journey-node[data-depth="1"]
+	> .leaf-markmap-journey-row
+	.leaf-markmap-title {
+	font-size: var(--text-body-sm);
+}
+
+.leaf-markmap-locked {
+	margin-block-start: var(--space-32);
+	opacity: 0.68;
+}
+
+.leaf-markmap-locked > div {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	inline-size: fit-content;
+	padding: var(--space-8) var(--space-16);
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-regular);
+}
+
+.leaf-markmap-locked-icon {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.leaf-markmap-empty {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-body-sm);
+}
+
+@media (min-width: 768px) {
+	.leaf-floating-markmap {
+		display: flex;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.leaf-markmap-status-core-running {
+		animation: none;
+		transform: none;
+		opacity: 1;
+	}
+}
+
+.leaf-markmap-node-label {
+	color: var(--color-secondary);
+	font-size: var(--text-caption);
+	line-height: 1.4;
+}
+
+.leaf-markmap-node-title {
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.6;
+}
+
+.leaf-markmap-node-description {
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+	line-height: 1.6;
+}
+
+.leaf-markmap-status {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--space-24);
+	block-size: var(--space-24);
+	border-radius: var(--radius-full);
+	background: oklch(93% 0.04 135);
+	color: var(--color-success);
+	font-size: var(--text-caption);
+	line-height: 1;
+}
+
+.leaf-animation-frame {
+	inline-size: 100%;
+	min-block-size: calc(var(--space-120) * 2);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+}
+
+.leaf-page-loading {
+	display: grid;
+	place-items: center;
+}
+
+@media (max-width: 900px) {
+	.leaf-page {
+		--leaf-section-padding-x: var(--space-24);
+		--leaf-section-padding-y: var(--space-24);
+		padding-block: var(--space-24);
+	}
+
+	.leaf-topbar {
+		grid-template-columns: 1fr;
+		align-items: stretch;
+	}
+
+	.leaf-topbar-actions {
+		justify-content: flex-start;
+	}
+
+	.leaf-workspace {
+		grid-template-columns: 1fr;
+	}
+
+	.leaf-markmap {
+		position: static;
+		max-block-size: none;
+	}
+
+	.leaf-content {
+		padding: var(--space-24);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.leaf-ambient-sun {
+		animation: none;
+		transform: none;
+	}
+
+	.leaf-back-button,
+	.leaf-generate-button,
+	.leaf-markmap-collapse,
+	.leaf-markmap-card {
+		transition: opacity var(--duration-instant) ease;
+		transform: none;
+	}
+}
+/* ── 章节正文：保持扁平，块之间只靠间距分隔，不再套卡片 ── */
+.leaf-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-24);
+}
+
+.leaf-section-head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+}
+
+.leaf-section-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+}
+
+.leaf-section-label svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.leaf-section-head h1 {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-size: var(--text-h3);
+	line-height: 1.3;
+}
+
+.leaf-section-description {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+	line-height: 1.7;
+}
+
+.leaf-section-blocks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-24);
+	min-inline-size: 0;
+}
+
+.leaf-recommendation-reason {
+	margin: var(--space-8) 0 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+}
+
+/* 视频：一张封面 + 一行标题 */
+.leaf-video {
+	max-inline-size: 36rem;
+}
+
+.leaf-video-link {
+	position: relative;
+	display: block;
+	overflow: hidden;
+	border-radius: var(--radius-md);
+	color: inherit;
+	text-decoration: none;
+}
+
+.leaf-video-cover {
+	display: block;
+	inline-size: 100%;
+	aspect-ratio: 16 / 9;
+	object-fit: cover;
+}
+
+.leaf-video-play {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-48);
+	block-size: var(--space-48);
+	transform: translate(-50%, -50%);
+	border-radius: var(--radius-full);
+	background: oklch(20% 0.03 235 / 0.55);
+	color: var(--color-text-inverse);
+}
+
+.leaf-video-play svg {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+}
+
+.leaf-video-caption {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	padding: var(--space-24) var(--space-16) var(--space-12);
+	background: linear-gradient(transparent, oklch(15% 0.03 235 / 0.72));
+	color: var(--color-text-inverse);
+	font-size: var(--text-body-sm);
+}
+
+.leaf-video-caption span {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-4);
+	font-size: var(--text-caption);
+	opacity: 0.85;
+}
+
+.leaf-video-caption svg {
+	inline-size: var(--space-12);
+	block-size: var(--space-12);
+}
+
+/* 动画：标题一行，画布只留一层边框 */
+.leaf-animation {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+}
+
+.leaf-animation-head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-8);
+}
+
+.leaf-media-kind {
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+}
+
+.leaf-media-title {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+}
+
+.leaf-animation-frame {
+	min-block-size: 0;
+	border: 0;
+	background: transparent;
+}
+
+.leaf-animation-frame iframe {
+	display: block;
+	inline-size: 100%;
+	block-size: clamp(22rem, 52vw, 34rem);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+}
+
+/* 资源缺失：一行说明，不画盒子 */
+.leaf-media-missing {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8) var(--space-12);
+	padding-inline-start: var(--space-12);
+	border-inline-start: var(--space-4) solid var(--color-error);
+}
+
+.leaf-media-missing-purpose {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+}
+
+.leaf-page-main-collapsed {
+	margin-inline-start: 0;
+}
+
+/* ── 顶栏：窄屏换行，按钮不再被挤出屏幕 ── */
+.leaf-topbar {
+	position: relative;
+	z-index: 10;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-12) var(--space-16);
+	margin-block-end: var(--space-24);
+}
+
+.leaf-topbar-left {
+	display: flex;
+	align-items: center;
+	gap: var(--space-12);
+	min-inline-size: 0;
+}
+
+.leaf-topbar-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-12);
+}
+
+@media (max-width: 767px) {
+	.leaf-topbar-actions {
+		justify-content: flex-start;
+	}
+}
+
+@media (max-width: 767px) {
+	.leaf-ambient-sun {
+		inset-block-start: -120px;
+		inset-inline-end: -120px;
+		inline-size: 240px;
+		block-size: 240px;
+		opacity: 0.6;
+	}
+}

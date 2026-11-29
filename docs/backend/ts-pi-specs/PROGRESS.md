@@ -292,7 +292,7 @@
 | 检查点真正落库 | 旧实现只在内存里存检查点；现存 `section_resource_checkpoints[sec][phase]`（及 `section_resource_errors`），重跑时已完成阶段直接复用（`mode≠regenerate`）。结构变更时这两个键随其它生成物一并清空。 |
 | 偏差 4：部分失败可续跑 | `generate` 仅在**整章所有小节都已 compose** 时才进入“请先告知侧重点”；部分小节失败后再点按钮是续跑。（验收中发现原先 `any` 判定会让失败的章节无法续跑，已改为 `all` 并改了单测。） |
 | 重新生成侧重点 | 存 `session_state.pending_leaf_regeneration {course_node_id, chapter_section_id, requested_at}`，不再用 `[LEAF_REGEN_PENDING]` 隐藏标签；用户下一条消息直接进 `resource_agent`（`mode=regenerate`，消息作 focus），完成后置 `null` 清除。 |
-| 章节锁 | `finish` 在 TS `finally` 中必调；锁加 30 分钟 TTL，网关崩溃不会永久锁章。重复点击返回“这一章正在生成。”。 |
+| 章节锁 | `finish` 在 TS `finally` 中必调；锁加 30 分钟 TTL，网关崩溃不会永久锁章。重复点击返回“这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。”（2026-11-28 起；此前是“这一章正在生成。”）。 |
 | 超长拆分小节取证 | `get_textbook_evidence_pack(..., char_range)`：M6 拆出的小节只取各自 `source_char_range` 切片，修复了 >8000 字证据包超限。 |
 | 前端事件契约 | 事件顶层带 `course_id / chapter_section_id / section_id / kind(course_resource_section|course_resource_chapter) / phase / status / stepId / success`；最终 `agent_result success=true, status="completed"` 触发叶子页刷新。前端**无改动**。 |
 | 失败泛化 | `ChatFailure{agent,label,message,retryAction?,extra?}`；`finalize` 先落库再发 `error`。路径智能体同步改用。 |
@@ -412,7 +412,7 @@
 **目的**：既然已用 Pi Agent，模型该自己决定“查什么、读什么、要不要继续”，Python 只留确定性的数据与校验接口，不再硬编码步骤、关键词表和模板回复。第一个样板是知识库管理员 agent。
 
 ### 知识库管理员 agent（已完成）
-- **新**：网关 `POST /api/admin/knowledge-base/agent/stream`（仅管理员，走其个人模型 `kb_search` 场景）。工具：`kb_overview`（现状/已有教材/缺口）、`web_search`、`web_fetch`（`ai-gateway/src/tools/web.ts`，DeepSeek 兼容 `/v1/tools/search|fetch`，由 `WEB_SEARCH_BASE_URL`/`WEB_SEARCH_API_KEY` 配置，未配置时工具如实报错）、`verify_textbook_source`（交给 Python 做公开地址/可访问/可解析的确定性校验，通过的才展示）。闲聊不会触发搜索；找书时模型自己搜索、读页面、换词重试。
+- **新**：网关 `POST /api/admin/knowledge-base/agent/stream`（仅管理员，走其个人模型 `kb_search` 场景）。工具：`kb_overview`（现状/已有教材/缺口）、`web_search`、`web_fetch`（`ai-gateway/src/tools/web.ts`，DeepSeek 兼容 `/v1/tools/search|fetch`（`WEB_SEARCH_BASE_URL` 为 `*.tavily.com` 时自动改走 Tavily 的 `/search`、`/extract`，见“用户流程测试修复”一节），由 `WEB_SEARCH_BASE_URL`/`WEB_SEARCH_API_KEY` 配置，未配置时工具如实报错）、`verify_textbook_source`（交给 Python 做公开地址/可访问/可解析的确定性校验，通过的才展示）。闲聊不会触发搜索；找书时模型自己搜索、读页面、换词重试。
 - **删**：Python 的搜索→查重→待办→模板回复流水线（`stream_knowledge_base_agent_events`/`run_knowledge_base_agent`）、硬编码开放教材表 `_OPEN_TEXTBOOK_SOURCE_ROWS` 与关键词匹配、`_NON_TEXTBOOK_SOURCE_MARKERS` 黑名单、`/api/admin/knowledge-base/agent{,/stream}` 旧路由、网关“让模型凭记忆列链接”的 `searchTextbookSources`、相关 schema 与基准脚本。Python 新增内部接口 `GET /internal/knowledge-base/overview`、`POST /internal/knowledge-base/verify-source`。
 - 路由：Vite 代理与两份 Nginx 模板新增该 SSE 路径；`deploy/compose.production.yml` 把 `WEB_SEARCH_*` 透传给网关；前端 `KnowledgeBaseAgentResponse` 改为手写类型（该接口不在 Python OpenAPI 中），`gen:api` 已重生成。
 - **验证**：Python `uv run pytest` 506 passed、ruff 干净；网关 133 passed；前端 322 passed（顺带修了上一提交里一个依赖草稿加载时序的偶发失败用例）；真实验证——terra（中等思考）+ DeepSeek 搜索，管理员问“知识库有什么”不触发搜索；问“找两本操作系统教材”时模型自行搜索约 19 步、读取多个页面、提交校验，最终展示 2 个通过校验的来源并给出推荐与未收录原因。
@@ -450,3 +450,10 @@
 - **旧绑定审计**：`backend/scripts/audit_course_bindings.py`（只读）列出没有教材小节绑定、或绑定教材已下架的课程，退出码 1 表示有问题；这些课程现在会如实报错要求重新生成路径。**需用户在自己的数据库上跑**，本轮只在测试库验证。
 - **验证**：Python 全量、网关 145 passed、前端 323 passed（含 `LearningPathCard` 在 `knowledge_relations`/`global_relations` 为空时的渲染用例），ruff/tsc/biome 干净。真实模型（terra，关思考，DeepSeek 兼容搜索）+ 本机真实服务与浏览器走查：①“我想学量子力学”→ 登记缺口并如实告知、无草案，管理端缺口列表可见；②“按默认补全就行”→ 保存 `basic_profile`，14 个默认字段，“我喜欢…默认主题”不会误触发；③学生端“我想系统学习操作系统”→ OSTEP 为主线的课程草案 → 确认 → 6 门课路径 → 学年页展示；④管理员在知识库页让 agent 找离散数学教材：实时步骤流、联网搜索/抓取、被拦站点显示“调用失败，已交给智能体处理”，用量表有 `web_search` 记录。
 - **未验证/遗留**：草案“伪造小节 ID 被拒再自我修正”的修复回路未能在真实模型上触发（模型自己先查了目录并诚实拒绝），仅有单测；管理员联网找书那一轮在记录时仍在进行，终稿与来源卡片未确认；弱模型/不支持工具的真实模型未测（按用户要求跳过）；**版权把关按用户要求本轮不处理**；`profile_test_suite.py`/`profile_knowledge_base.py` 里还留有无害的 `LLM_*` 桩。
+
+### 用户流程测试修复（已完成，2026-11-28）
+- **背景**：模拟真实学生从注册走完整流程（报告在 `docs/testing/user-flow-2026-11-28/`，未入库，内含测试账号），修复其中复现的问题。
+- **新**：联网搜索支持 Tavily（`ai-gateway/src/tools/web.ts` 按 base URL 自动选协议：`*.tavily.com` 走 `/search`、`/extract`，其余仍是 DeepSeek 兼容 `/v1/tools/*`）；画像 agent 对“选项点选”确定性写入字段并拦截对同一字段的重复追问（`pending_profile_followup` 现含 `field`）；章节生成失败小节自动重试一次；对话区新消息自动滚动、失败后通用“重试”按钮；注册/登录请求中防重复提交；路由鉴权加载占位，避免白屏闪烁。
+- **改**：章节生成的“繁忙”提示改为可操作文案；测验出题提示词新增三条约束：只考已生成正文的小节、整套小测控制在 10～15 分钟（代码题约 30 行内、不要求跑脚本实测）、题干里不写评分要点/参考答案；叶茂页样式、AI 输出拍平、内部提示词隐藏、测验题干 Markdown 渲染等见同日前一提交 `d528f96`。
+- **验证**：前端 331 passed、网关 150 passed、后端 `test_internal_resources_api.py` 9 passed，tsc/biome 无报错；真实模型（`gpt-6.1-terra`，中思考）+ Tavily 走完第 1 章 8 小节（1.3、1.5 首轮“模型未提交文档”，自动重试后补齐），视频经 Tavily 检出 Bilibili 链接；随后用同一模型重新生成第 1 章测验（16 秒）：1 道单选、1 道小代码题（起始代码约 20 行、无需跑脚本）、1 道单图题，题干无评分要点，页面渲染正常（“只考已生成小节”这一条因此时 8 小节已全部生成，未能单独验证）。
+- **未解决/遗留**：管理员入口注册时后端忽略 `role`（实际建学生号）；AI 生成动画的内容质量不稳；网关崩溃后章节锁最长残留 30 分钟（只改了提示文案）；375px 宽度下叶茂页与登录页的新样式未复测；`deploy/env.production.example` 仍只写 DeepSeek 示例。

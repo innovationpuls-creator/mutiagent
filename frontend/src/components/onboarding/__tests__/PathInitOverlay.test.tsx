@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { PathInitOverlay } from "../PathInitOverlay";
 
 let reduceMotionValue = false;
-const openWithDraftMock = vi.fn();
+const openWithMessageMock = vi.fn();
 
 vi.mock("framer-motion", () => {
 	function createMotionTag<TagProps extends React.HTMLAttributes<HTMLElement>>(
@@ -58,13 +58,13 @@ vi.mock("framer-motion", () => {
 vi.mock("../../../contexts/AiWidgetContext", () => ({
 	useAiWidget: () => ({
 		setWidgetState: vi.fn(),
-		openWithDraft: openWithDraftMock,
+		openWithMessage: openWithMessageMock,
 	}),
 }));
 
 afterEach(() => {
 	cleanup();
-	openWithDraftMock.mockClear();
+	openWithMessageMock.mockClear();
 	reduceMotionValue = false;
 	vi.useRealTimers();
 });
@@ -113,10 +113,10 @@ test("renders text phases and triggers completion callback on button click", () 
 		btn.click();
 	});
 	expect(mockComplete).toHaveBeenCalledTimes(1);
-	expect(openWithDraftMock).toHaveBeenCalledWith(
+	expect(openWithMessageMock).toHaveBeenCalledWith(
 		expect.stringContaining("帮我生成《AI Agent 开发基础能力搭建》的课程大纲"),
 	);
-	expect(openWithDraftMock).toHaveBeenCalledWith(
+	expect(openWithMessageMock).toHaveBeenCalledWith(
 		expect.stringContaining("course_node_id: year_3_course_1"),
 	);
 });

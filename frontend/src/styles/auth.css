@@ -664,3 +664,22 @@
 		height: var(--space-20);
 	}
 }
+
+/* 分段按钮的高亮块直接跟随按钮，不再用跨元素的布局动画（滚动后会错位） */
+.auth-entry-active,
+.auth-pill-active {
+	animation: auth-segment-in 0.24s ease-out;
+}
+
+@keyframes auth-segment-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.auth-entry-active,
+	.auth-pill-active {
+		animation: none;
+	}
+}

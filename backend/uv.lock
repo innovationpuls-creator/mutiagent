@@ -901,6 +901,7 @@ dependencies = [
     { name = "alembic" },
     { name = "bcrypt" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "markitdown", extra = ["docx", "pdf"] },
     { name = "psycopg2-binary" },
     { name = "python-dotenv" },
@@ -912,7 +913,6 @@ dependencies = [
 
 [package.optional-dependencies]
 test = [
-    { name = "httpx" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -922,7 +922,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16.0" },
     { name = "bcrypt", specifier = ">=5.0.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
-    { name = "httpx", marker = "extra == 'test'", specifier = ">=0.27.0" },
+    { name = "httpx", specifier = ">=0.27.0" },
     { name = "markitdown", extras = ["docx", "pdf"], specifier = ">=0.1.6" },
     { name = "psycopg2-binary", specifier = ">=2.9.0" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3.0" },

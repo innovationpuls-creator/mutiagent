@@ -37,7 +37,12 @@ def start_course_generation(
             running is not None
             and time.monotonic() - running.started_at < LOCK_TTL_SECONDS
         ):
-            raise ValueError("这一章正在生成。")
+            raise ValueError(
+                (
+                    "这一章正在生成中，请等它完成后再试；如果"
+                    "超过 30 分钟仍没有进展，可以重新发起。"
+                )
+            )
         _RUNNING[key] = status
     return status
 

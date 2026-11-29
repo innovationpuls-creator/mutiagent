@@ -144,7 +144,7 @@ export function LeafPage() {
 	const { courseNodeId } = useParams<{ courseNodeId: string }>();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const { token, user } = useAuth();
-	const { openWithDraft } = useAiWidget();
+	const { openWithMessage } = useAiWidget();
 	const reduceMotion = useReducedMotion();
 	const sectionIdFromUrl = searchParams.get("section_id");
 	const readingKey = `onetree:reading:${user?.uid}:${courseNodeId}`;
@@ -352,7 +352,7 @@ export function LeafPage() {
 	const handleGenerate = useCallback(() => {
 		if (!response || !generationSection) return;
 		if (!hasBoundTextbookSource(generationSection)) {
-			openWithDraft(buildCourseOutlineGenerationPrompt(response.course));
+			openWithMessage(buildCourseOutlineGenerationPrompt(response.course));
 			return;
 		}
 		const chapterLeafSections = response.sections.filter(
@@ -363,15 +363,15 @@ export function LeafPage() {
 		)
 			? "regenerate"
 			: "generate";
-		openWithDraft(
+		openWithMessage(
 			buildLeafGenerationPrompt(response.course, generationSection, mode),
 		);
-	}, [generationSection, openWithDraft, response]);
+	}, [generationSection, openWithMessage, response]);
 
 	const handleGenerateOutline = useCallback(() => {
 		if (!response) return;
-		openWithDraft(buildCourseOutlineGenerationPrompt(response.course));
-	}, [openWithDraft, response]);
+		openWithMessage(buildCourseOutlineGenerationPrompt(response.course));
+	}, [openWithMessage, response]);
 
 	if (!token || !courseNodeId) {
 		return null;

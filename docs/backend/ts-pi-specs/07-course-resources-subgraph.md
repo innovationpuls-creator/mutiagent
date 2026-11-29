@@ -64,7 +64,7 @@
 
 ### 3.3 章节汇总与收尾节点（`resource_finalize`）
 - 无论所有小节全部成功还是个别小节在图文阶段最终失败，`finally` 必定调用 Python 内部接口**释放章节级生成锁**。
-- 对成功生成的小节汇总结果，通知 Python 内部接口执行 `score_course_resources` 质量评分，并向前端发出 `message_completed` 与 `session_completed`（若有小节失败，明确列出失败小节编号，提示可直接点击重试补跑，已成功小节会自动复用检查点）。
+- 对成功生成的小节汇总结果，通知 Python 内部接口执行 `score_course_resources` 质量评分，并向前端发出 `message_completed` 与 `session_completed`（若有小节失败，明确列出失败小节编号，提示在对应小节页点击「重试当前章节」补跑，已成功小节会自动复用检查点；失败小节会先自动重试一次）。
 
 ---
 

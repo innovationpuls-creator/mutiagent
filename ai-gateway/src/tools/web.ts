@@ -2,7 +2,11 @@ import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { int, obj, opt, str } from "@earendil-works/pi-schema";
 import type { WebUsageLimiter } from "./webLimiter.js";
 
-/** DeepSeek-compatible Search/Fetch HTTP API (`POST {base}/v1/tools/search|fetch`). */
+/**
+ * Two wire protocols are supported, picked from the base URL:
+ * - DeepSeek-compatible Search/Fetch (`POST {base}/v1/tools/search|fetch`), the default;
+ * - Tavily (`POST {base}/search|extract`) when the host is `*.tavily.com`.
+ */
 export interface WebConfig {
 	baseUrl?: string;
 	apiKey?: string;
@@ -26,6 +30,15 @@ export interface WebScope {
 
 export const webConfigured = (config: WebConfig): boolean => Boolean(config.baseUrl && config.apiKey);
 
+const isTavily = (config: WebConfig): boolean => {
+	try {
+		const host = new URL(config.baseUrl ?? "").hostname;
+		return host === "tavily.com" || host.endsWith(".tavily.com");
+	} catch {
+		return false;
+	}
+};
+
 /**
  * Search results and pages are untrusted data: fence them so the model can tell
  * them from instructions, and make sure the content cannot close the fence itself.
@@ -38,6 +51,14 @@ export function fenceUntrusted(content: string): string {
 const MAX_RESULTS = 10;
 const MAX_FETCH_CHARS = 12000;
 const REQUEST_TIMEOUT_MS = 30000;
+
+function hostOf(url: unknown): string | undefined {
+	try {
+		return new URL(String(url)).hostname;
+	} catch {
+		return undefined;
+	}
+}
 
 function text(value: string): AgentToolResult<unknown> {
 	return { content: [{ type: "text", text: value }], details: undefined };
@@ -102,13 +123,19 @@ export function createWebTools(config: WebConfig, scope: WebScope): AgentTool<an
 			const query = String(params.query ?? "").trim().slice(0, 128);
 			if (!query) throw new Error("query 不能为空。");
 			const count = Math.max(1, Math.min(MAX_RESULTS, Math.trunc(params.count ?? 8)));
-			const data = await guarded("search", "/v1/tools/search", { query, count }, signal);
+			const tavily = isTavily(config);
+			const data = await guarded(
+				"search",
+				tavily ? "/search" : "/v1/tools/search",
+				tavily ? { query, max_results: count, search_depth: "basic", include_answer: false } : { query, count },
+				signal,
+			);
 			const results = (Array.isArray(data?.results) ? data.results : []).slice(0, count).map((item: any) => ({
 				title: item.title,
 				url: item.url,
-				site: item.site_name,
-				date: item.date,
-				summary: String(item.summary || item.snippet || "").slice(0, 600),
+				site: item.site_name ?? hostOf(item.url),
+				date: item.date ?? item.published_date,
+				summary: String(item.summary || item.snippet || item.content || "").slice(0, 600),
 			}));
 			return text(results.length > 0 ? fenceUntrusted(JSON.stringify(results)) : "没有搜到结果，可以换个关键词再试。");
 		},
@@ -121,7 +148,11 @@ export function createWebTools(config: WebConfig, scope: WebScope): AgentTool<an
 		async execute(_id, params: { url: string }, signal) {
 			const url = String(params.url ?? "").trim();
 			if (!/^https?:\/\//i.test(url)) throw new Error("url 必须是 http(s) 地址。");
-			const page = await guarded("fetch", "/v1/tools/fetch", { url }, signal);
+			const tavily = isTavily(config);
+			const raw = await guarded("fetch", tavily ? "/extract" : "/v1/tools/fetch", tavily ? { urls: [url] } : { url }, signal);
+			const extracted = tavily ? raw?.results?.[0] : undefined;
+			if (tavily && !extracted) throw new Error("无法获取该页面内容。");
+			const page = tavily ? { title: extracted.title ?? "", content: extracted.raw_content ?? extracted.content ?? "" } : raw;
 			const content = String(page?.content ?? "");
 			const clipped = content.length > MAX_FETCH_CHARS ? `${content.slice(0, MAX_FETCH_CHARS)}\n…（已截断，原文 ${content.length} 字）` : content;
 			return text(fenceUntrusted(`# ${page?.title ?? ""}\n\n${clipped}`));

@@ -114,7 +114,7 @@ function ProtectedRoute() {
 	const { user, isAuthReady } = useAuth();
 
 	if (!isAuthReady) {
-		return null;
+		return <RouteLoadingFallback />;
 	}
 
 	if (!user) {
@@ -128,7 +128,7 @@ function RoleRoute({ allowedRoles }: { allowedRoles: AuthRole[] }) {
 	const { user, isAuthReady } = useAuth();
 
 	if (!isAuthReady) {
-		return null;
+		return <RouteLoadingFallback />;
 	}
 
 	if (!user) {

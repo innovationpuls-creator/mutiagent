@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import styled from "styled-components";
 import type { AgentRunStep, ThoughtChunkEntry } from "../../types/chat";
-import { formatStepTitle } from "./stepLabels";
+import { formatAgentName, formatStepTitle } from "./stepLabels";
 
 interface ExpandedLogProps {
 	steps: AgentRunStep[];
@@ -122,7 +122,9 @@ export function ExpandedLog({ steps }: ExpandedLogProps) {
 									&gt;
 								</span>
 								{getAgentKey(step) && (
-									<span className="agent-key">[{getAgentKey(step)}]</span>
+									<span className="agent-key">
+										[{formatAgentName(getAgentKey(step) ?? "")}]
+									</span>
 								)}
 								<span className="name">{formatStepTitle(step)}</span>
 								{step.durationMs !== undefined && (

@@ -83,6 +83,30 @@ function sanitizeOptions(raw: unknown, field: ConfirmedKey | undefined): Profile
 	return options.length > 0 ? [...options, FREE_TEXT_OPTION] : [];
 }
 
+function isFilled(value: unknown): boolean {
+	if (Array.isArray(value)) return value.length > 0;
+	const text = String(value ?? "").trim();
+	return text !== "" && text !== UNKNOWN_VALUE;
+}
+
+/**
+ * 学生点选了上一轮追问的标准选项时，直接把它记进画像，而不是指望模型再提取一遍：
+ * 否则模型漏记就会把同一个问题再问一次。
+ */
+export function applyPendingOptionAnswer(
+	draft: ConfirmedInfo,
+	pendingFollowup: unknown,
+	userText: string,
+): ConfirmedInfo {
+	const field = (pendingFollowup as { field?: unknown } | null)?.field;
+	if (!isKey(field)) return draft;
+	const answer = userText.trim();
+	const option = FIELD_QUESTIONS[field]?.options.find(
+		(item) => item.target_fields.length > 0 && (item.label === answer || item.value === answer),
+	);
+	return option ? mergeConfirmed(draft, option.fills) : draft;
+}
+
 function isKey(value: unknown): value is ConfirmedKey {
 	return typeof value === "string" && (CONFIRMED_KEYS as readonly string[]).includes(value);
 }
@@ -124,7 +148,11 @@ export function buildProfileSystemPrompt(input: {
 
 export async function runProfileAgent(input: ProfileAgentInput): Promise<ProfileOutcome> {
 	const defaultsAllowed = (quote: unknown) => quotesStudent(input.userText, quote);
-	let draft = draftFromProfile(input.existingProfile);
+	let draft = applyPendingOptionAnswer(
+		draftFromProfile(input.existingProfile),
+		input.pendingFollowup,
+		input.userText,
+	);
 	let outcome: ProfileOutcome | undefined;
 	let corrections = 0;
 
@@ -160,11 +188,18 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 			const rawField: unknown = params.field;
 			const field = isKey(rawField) ? rawField : undefined;
 			const preset = field ? FIELD_QUESTIONS[field] : undefined;
+			if (field && isFilled(draft[field]) && !isFilled(incoming[field])) {
+				corrections += 1;
+				return toolResult(
+					`字段 ${field} 学生已经确认为「${String(draft[field])}」，不要重复追问。请改问其它仍为空的核心字段；若信息已齐全，调用 save_student_profile。`,
+					{ isError: true },
+				);
+			}
 			const customOptions = sanitizeOptions(params.options, field);
 			const options = customOptions.length > 0 ? customOptions : (preset?.options ?? []);
 			const question = String(params.question_md ?? "").trim() || preset?.question || "请补充一下画像信息。";
 			const stage = !merged.current_grade || !merged.major ? "basic_info" : (preset?.stage ?? "learning_preference");
-			return finishCollecting(merged, question, options, stage, Array.isArray(params.missing_fields) ? params.missing_fields : []);
+			return finishCollecting(merged, question, options, stage, Array.isArray(params.missing_fields) ? params.missing_fields : [], field);
 		},
 	};
 
@@ -174,6 +209,7 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 		options: ProfileOption[],
 		stage: string,
 		missing: string[],
+		field?: ConfirmedKey,
 	): AgentToolResult<unknown> {
 		const profile = buildCollectingProfile({ confirmed, questionMd: question, options, stage });
 		draft = confirmed;
@@ -181,7 +217,7 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 			profile: profile as unknown as Record<string, unknown>,
 			text: profile.text,
 			kind: "collecting",
-			statePatch: { pending_profile_followup: { missing_fields: missing, question } },
+			statePatch: { pending_profile_followup: { missing_fields: missing, question, ...(field ? { field } : {}) } },
 			selfCorrections: corrections,
 			usedFallback: false,
 		});

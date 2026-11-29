@@ -39,11 +39,33 @@ function stableBlockId(content: string, index: number): string {
 	return `block-${index}-${hash}`;
 }
 
+// 按空行切块，但代码围栏内的空行不算分隔，否则带空行的代码会被拆成碎片
+export function splitMarkdownBlocks(content: string): string[] {
+	const blocks: string[] = [];
+	let current: string[] = [];
+	let fence: string | null = null;
+	const flush = () => {
+		if (current.length > 0) blocks.push(current.join("\n"));
+		current = [];
+	};
+	for (const line of content.split("\n")) {
+		const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (marker) {
+			if (fence === null) fence = marker[0];
+			else if (marker[0] === fence) fence = null;
+		}
+		if (fence === null && line.trim() === "" && !marker) flush();
+		else current.push(line);
+	}
+	flush();
+	return blocks;
+}
+
 export function StreamingText({ content, status }: StreamingTextProps) {
 	const isStreaming = status === "streaming" || status === "pending";
 
 	const blocks = useMemo(() => {
-		const rawBlocks = content.split(/\n\n/);
+		const rawBlocks = splitMarkdownBlocks(content);
 		return rawBlocks
 			.filter((b) => b.trim().length > 0)
 			.map((blockContent, i) => ({

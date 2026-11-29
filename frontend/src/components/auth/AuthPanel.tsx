@@ -56,16 +56,11 @@ const entries: { value: AuthEntry; label: string }[] = [
 ];
 
 export function AuthPanel(props: AuthPanelProps) {
-	const reduceMotion = useReducedMotion();
-
 	if (props.result) {
 		return <SuccessPanel result={props.result} />;
 	}
 
 	const isLogin = props.mode === "login";
-	const pillTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.42, ease: [0.33, 1, 0.68, 1] as const };
 
 	return (
 		<section className="auth-glass-panel" aria-label="登录注册">
@@ -89,11 +84,7 @@ export function AuthPanel(props: AuthPanelProps) {
 						onClick={() => props.onEntryChange(entry.value)}
 					>
 						{props.entry === entry.value ? (
-							<motion.span
-								className="auth-entry-active"
-								layoutId="auth-entry-active"
-								transition={pillTransition}
-							/>
+							<span className="auth-entry-active" />
 						) : null}
 						<span className="auth-entry-label">{entry.label}</span>
 					</button>
@@ -111,11 +102,7 @@ export function AuthPanel(props: AuthPanelProps) {
 						onClick={() => props.onModeChange(tab.value)}
 					>
 						{props.mode === tab.value ? (
-							<motion.span
-								className="auth-pill-active"
-								layoutId="auth-pill-active"
-								transition={pillTransition}
-							/>
+							<span className="auth-pill-active" />
 						) : null}
 						<span className="auth-pill-label">{tab.label}</span>
 					</button>
@@ -158,6 +145,8 @@ function AuthForm({
 
 	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
+		// 请求进行中不再重复提交（连点或回车重复触发会发出多次注册/登录请求）
+		if (busy) return;
 		const err = validateAndSetError(fieldValue);
 		if (err) return;
 

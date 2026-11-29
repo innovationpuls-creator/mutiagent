@@ -107,11 +107,15 @@
 	width: fit-content;
 	padding-block: var(--space-8);
 }
+/* 依据只是正文的出处说明：不再做成一块块底色卡片，改为带左侧细线的纯文字 */
 .growth-report-evidence > div {
-	padding: var(--space-16);
-	background: var(--color-surface-inset);
-	border-radius: var(--radius-lg);
-	margin-top: var(--space-8);
+	padding-inline-start: var(--space-16);
+	border-inline-start: 2px solid var(--color-border);
+	margin-top: var(--space-12);
+}
+.growth-report-evidence > div p {
+	margin: var(--space-4) 0 0;
+	line-height: 1.7;
 }
 .growth-report-evidence strong {
 	font-weight: 500;

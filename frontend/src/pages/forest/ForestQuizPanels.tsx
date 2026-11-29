@@ -53,6 +53,7 @@ export interface ForestQuestionPanelProps {
 	selectedQuestion: ForestQuizQuestion | null;
 	selectedAnswer: unknown;
 	canSubmit: boolean;
+	unansweredCount?: number;
 	isSubmitting: boolean;
 	isGenerating: boolean;
 	errorMessage: string | null;
@@ -214,6 +215,16 @@ export function EmptyForestState({
 	);
 }
 
+/** 题干末尾的“评分要点”是给批改用的，不应展示给作答的学生。 */
+function stripRubric(prompt: string): string {
+	const match = prompt.match(
+		/\n?\s*[（(【[]?\s*(评分要点|评分标准|评分细则)\s*[:：）)】\]]/,
+	);
+	return (
+		match?.index === undefined ? prompt : prompt.slice(0, match.index)
+	).trim();
+}
+
 export function ForestQuestionCard({
 	question,
 	selectedAnswer,
@@ -254,7 +265,14 @@ export function ForestQuestionCard({
 					{question.points} 分
 				</StatusBadge>
 			</div>
-			<h2>{question.prompt}</h2>
+			{/* biome-ignore lint/a11y/useSemanticElements: 题干是 Markdown 块级内容，不能放进 <h2> */}
+			<div className="forest-question-prompt" role="heading" aria-level={2}>
+				<MarkdownRenderer
+					content={stripRubric(question.prompt)}
+					enableMath={true}
+					enableSyntaxHighlight={true}
+				/>
+			</div>
 			{imageError && <p role="alert">{imageError}</p>}
 			{question.type === "single_choice" ? (
 				<div className="forest-options" role="radiogroup" aria-label="选择答案">
@@ -310,6 +328,7 @@ export function ForestQuestionPanel({
 	selectedQuestion,
 	selectedAnswer,
 	canSubmit,
+	unansweredCount = 0,
 	isSubmitting,
 	isGenerating,
 	errorMessage,
@@ -365,7 +384,11 @@ export function ForestQuestionPanel({
 					</AnimatePresence>
 
 					<div className="forest-actions">
-						<p>{getResultText(attempt)}</p>
+						<p>
+							{!attempt && unansweredCount > 0
+								? `还有 ${unansweredCount} 题没有作答，答完全部题目后才能提交。`
+								: getResultText(attempt)}
+						</p>
 						<Button onClick={onSubmit} disabled={!canSubmit || isSubmitting}>
 							{isSubmitting ? "提交中" : "提交测验"}
 						</Button>
@@ -378,6 +401,12 @@ export function ForestQuestionPanel({
 					<Button onClick={onGenerateQuiz} disabled={isGenerating}>
 						{isGenerating ? "生成中" : "生成测验"}
 					</Button>
+					{isGenerating && (
+						<p role="status">
+							AI
+							正在根据本章内容出题，通常需要半分钟到一分钟，请先不要离开本页。
+						</p>
+					)}
 				</div>
 			)}
 

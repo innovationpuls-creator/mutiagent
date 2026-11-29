@@ -51,3 +51,26 @@ export function formatRunSummary(params: {
 	const durationPart = duration ? ` · ${duration}` : "";
 	return `${symbol} ${label} ${statusLabel} · ${stepsLabel}${durationPart}`;
 }
+
+const AGENT_DISPLAY_NAMES: Record<string, string> = {
+	supervisor: "主控",
+	main_agent: "主智能体",
+	intent_recognition_agent: "意图识别",
+	profile_agent: "画像",
+	learning_path_intake_agent: "课程草案",
+	learning_path_agent: "学习路径",
+	course_knowledge_agent: "课程知识",
+	learning_resource_agent: "资源推荐",
+	dynamic_update_agent: "动态更新",
+	course_resources: "课程资源",
+	section_markdown_agent: "章节文案",
+	section_video_search_agent: "视频检索",
+	section_html_animation_agent: "互动动画",
+	compose_resource: "内容拼装",
+	chat: "日常对话",
+};
+
+/** 日志里展示的智能体名：已知的转中文，未知的原样回退，避免内部 id 直接露给学生。 */
+export function formatAgentName(agent: string): string {
+	return AGENT_DISPLAY_NAMES[agent] ?? agent;
+}
