@@ -213,9 +213,8 @@ jobs:
       POSTGRES_MAINTENANCE_PASSWORD: compose-test-maintenance-password
       POSTGRES_APP_PASSWORD: compose-test-app-password
       JWT_SECRET: compose-test-jwt-secret
-      LLM_BASE_URL: https://example.test/source
-      LLM_API_KEY: compose-test-llm-api-key
-      LLM_MODEL: compose-test-llm-model
+      INTERNAL_API_TOKEN: compose-test-internal-token
+      MODEL_SECRET_ENCRYPTION_KEY: compose-test-model-secret-key
       ALLOWED_ORIGINS: https://onetree.chat,https://www.onetree.chat
       PUBLIC_IPV4: 192.0.2.10
       MAINTENANCE_BYPASS_TOKEN: compose-test-maintenance-bypass
@@ -288,9 +287,8 @@ jobs:
       POSTGRES_MAINTENANCE_PASSWORD: compose-test-maintenance-password
       POSTGRES_APP_PASSWORD: compose-test-app-password
       JWT_SECRET: compose-test-jwt-secret
-      LLM_BASE_URL: https://example.test/source
-      LLM_API_KEY: compose-test-llm-api-key
-      LLM_MODEL: compose-test-llm-model
+      INTERNAL_API_TOKEN: compose-test-internal-token
+      MODEL_SECRET_ENCRYPTION_KEY: compose-test-model-secret-key
       ALLOWED_ORIGINS: https://onetree.chat,https://www.onetree.chat
       PUBLIC_IPV4: 192.0.2.10
       MAINTENANCE_BYPASS_TOKEN: compose-test-maintenance-bypass
