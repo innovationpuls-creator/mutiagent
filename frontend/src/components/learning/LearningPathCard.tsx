@@ -1,6 +1,7 @@
 import styled from "styled-components";
 import type {
 	GradeId,
+	KnowledgeRelation,
 	LearningPathResult,
 	ResourceDirection,
 } from "../../types/chat";
@@ -13,9 +14,10 @@ interface ListBlockProps {
 	items: string[];
 }
 
+/** 没有内容就不渲染，不展示"等待补充"之类的占位文案。 */
 function ListBlock({ items }: ListBlockProps) {
 	if (items.length === 0) {
-		return <EmptyText>等待进一步补充。</EmptyText>;
+		return null;
 	}
 
 	return (
@@ -27,11 +29,28 @@ function ListBlock({ items }: ListBlockProps) {
 	);
 }
 
+function ListSection({ title, items }: { title: string; items: string[] }) {
+	if (items.length === 0) {
+		return null;
+	}
+
+	return (
+		<SubSection>
+			<h5>{title}</h5>
+			<ListBlock items={items} />
+		</SubSection>
+	);
+}
+
 function TextPair({ label, value }: { label: string; value: string }) {
+	if (!value) {
+		return null;
+	}
+
 	return (
 		<div>
 			<dt>{label}</dt>
-			<dd>{value || "等待进一步补充。"}</dd>
+			<dd>{value}</dd>
 		</div>
 	);
 }
@@ -56,6 +75,69 @@ function findResourceDirections(
 	return path.resource_generation_contract.resource_directions.filter(
 		(direction) => ids.includes(direction.resource_direction_id),
 	);
+}
+
+/** 把内部节点 id 解析成学生能读懂的名称；解析不到就返回 undefined，调用方跳过。 */
+function buildNameResolver(
+	gradePlans: NonNullable<LearningPathResult["grade_plans"][GradeId]>[],
+): (id: string) => string | undefined {
+	const names = new Map<string, string>();
+	for (const gradePlan of gradePlans) {
+		for (const course of gradePlan.course_nodes) {
+			names.set(course.course_node_id, course.course_or_chapter_theme);
+			for (const point of course.core_knowledge_points) {
+				names.set(point.knowledge_point_id, point.name);
+			}
+			for (const chapter of course.chapter_nodes) {
+				names.set(chapter.chapter_node_id, chapter.chapter_theme);
+				for (const item of chapter.knowledge_hierarchy) {
+					names.set(item.hierarchy_id, item.title);
+				}
+			}
+		}
+	}
+	return (id) => names.get(id);
+}
+
+const termLabels: Record<string, string> = {
+	course_node: "课程节点",
+	chapter_node: "章节节点",
+};
+
+const internalIdPattern = /\b[a-z]+(?:_[a-z0-9]+)+\b/g;
+
+/** 文本里夹带的内部 id 换成名称；解析不到的整个去掉，避免界面出现 year_1_course_1。 */
+function humanizeTexts(
+	items: string[],
+	resolve: (id: string) => string | undefined,
+): string[] {
+	return items
+		.map((item) =>
+			item
+				.replace(internalIdPattern, (id) => resolve(id) ?? termLabels[id] ?? "")
+				.replace(/\s*→\s*(?=→|$)/g, "")
+				.trim(),
+		)
+		.filter(Boolean);
+}
+
+function describeRelations(
+	relations: KnowledgeRelation[],
+	resolve: (id: string) => string | undefined,
+): string[] {
+	const lines: string[] = [];
+	for (const relation of relations) {
+		const from = resolve(relation.from_node_id);
+		const to = resolve(relation.to_node_id);
+		if (!from || !to) {
+			continue;
+		}
+		const label = relationTypeLabels[relation.relation_type] ?? "关联";
+		lines.push(
+			`${from} ${label} ${to}${relation.description ? `：${relation.description}` : ""}`,
+		);
+	}
+	return lines;
 }
 
 function buildPathTitle(
@@ -87,11 +169,45 @@ export function LearningPathCard({ path }: LearningPathCardProps) {
 		orderedGradePlans,
 		path.current_learning_course,
 	);
+	const resolveName = buildNameResolver(orderedGradePlans);
+	const { learner_baseline: baseline, learning_goal: goal } = path;
+	const hasConstraints =
+		baseline.mastered_content.length > 0 ||
+		baseline.weaknesses.length > 0 ||
+		baseline.constraints.length > 0;
+	const criticalPaths = path.knowledge_graph.critical_paths
+		.map((pathItem) => {
+			const names = pathItem.ordered_node_ids
+				.map(resolveName)
+				.filter((name): name is string => Boolean(name));
+			return names.length > 0
+				? `${pathItem.purpose}：${names.join(" → ")}`
+				: "";
+		})
+		.filter(Boolean);
+	const globalRelations = describeRelations(
+		path.knowledge_graph.global_relations,
+		resolveName,
+	);
+	const resourceDirections =
+		path.resource_generation_contract.resource_directions.map(
+			(direction) => `${direction.resource_type}：${direction.generation_goal}`,
+		);
+	const updateBasis = humanizeTexts(
+		[
+			...path.dynamic_update_contract.trackable_metrics,
+			...path.dynamic_update_contract.update_triggers,
+		],
+		resolveName,
+	);
+	const adjustmentStrategy = humanizeTexts(
+		[path.dynamic_update_contract.adjustment_strategy],
+		resolveName,
+	)[0];
 
 	return (
 		<Card>
 			<Header>
-				<span>学习路径 · {path.schema_version}</span>
 				<strong>{pathTitle}</strong>
 			</Header>
 
@@ -100,46 +216,30 @@ export function LearningPathCard({ path }: LearningPathCardProps) {
 				<GoalGrid>
 					<TextPair
 						label="目标课程或技能"
-						value={path.learning_goal.target_course_or_skill}
+						value={goal.target_course_or_skill}
 					/>
-					<TextPair label="学习目标类型" value={path.learning_goal.goal_type} />
-					<TextPair
-						label="最终效果"
-						value={path.learning_goal.desired_outcome}
-					/>
-					<TextPair
-						label="四年结果"
-						value={path.learning_goal.four_year_outcome}
-					/>
-					<TextPair
-						label="当前年级"
-						value={path.learner_baseline.current_grade}
-					/>
-					<TextPair label="专业方向" value={path.learner_baseline.major} />
+					<TextPair label="学习目标类型" value={goal.goal_type} />
+					<TextPair label="最终效果" value={goal.desired_outcome} />
+					<TextPair label="四年结果" value={goal.four_year_outcome} />
+					<TextPair label="当前年级" value={baseline.current_grade} />
+					<TextPair label="专业方向" value={baseline.major} />
 					<TextPair
 						label="每周可用时间"
-						value={path.learner_baseline.weekly_available_time}
+						value={baseline.weekly_available_time}
 					/>
 				</GoalGrid>
 			</Section>
 
-			<Section>
-				<h3>画像约束</h3>
-				<RouteGrid>
-					<SubSection>
-						<h4>已掌握内容</h4>
-						<ListBlock items={path.learner_baseline.mastered_content} />
-					</SubSection>
-					<SubSection>
-						<h4>薄弱环节</h4>
-						<ListBlock items={path.learner_baseline.weaknesses} />
-					</SubSection>
-					<SubSection>
-						<h4>学习约束</h4>
-						<ListBlock items={path.learner_baseline.constraints} />
-					</SubSection>
-				</RouteGrid>
-			</Section>
+			{hasConstraints ? (
+				<Section>
+					<h3>画像约束</h3>
+					<RouteGrid>
+						<ListSection title="已掌握内容" items={baseline.mastered_content} />
+						<ListSection title="薄弱环节" items={baseline.weaknesses} />
+						<ListSection title="学习约束" items={baseline.constraints} />
+					</RouteGrid>
+				</Section>
+			) : null}
 
 			<Section>
 				<h3>年级课程节点</h3>
@@ -147,118 +247,147 @@ export function LearningPathCard({ path }: LearningPathCardProps) {
 					{orderedGradePlans.map((gradePlan) => (
 						<GradeCard key={gradePlan.grade_id}>
 							<GradeHeader>
-								<span>{gradePlan.grade_id}</span>
-								<div>
-									<h4>{gradePlan.grade_name}</h4>
-									<p>{gradePlan.grade_goal}</p>
-								</div>
+								<h4>{gradePlan.grade_name}</h4>
+								{gradePlan.grade_goal ? <p>{gradePlan.grade_goal}</p> : null}
 							</GradeHeader>
 
 							<CourseStack>
-								{gradePlan.course_nodes.map((courseNode) => (
-									<CourseCard key={courseNode.course_node_id}>
-										<CourseHeader>
-											<div>
-												<span>{courseNode.course_node_id}</span>
+								{gradePlan.course_nodes.map((courseNode) => {
+									const prerequisites = courseNode.prerequisite_node_ids
+										.map(resolveName)
+										.filter((name): name is string => Boolean(name));
+									const hierarchyLines = courseNode.chapter_nodes
+										.map((chapterNode) => ({
+											id: chapterNode.chapter_node_id,
+											theme: chapterNode.chapter_theme,
+											items: chapterNode.knowledge_hierarchy.map(
+												(item) =>
+													`${item.hierarchy_level}：${item.title}${item.summary ? `，${item.summary}` : ""}`,
+											),
+										}))
+										.filter((chapter) => chapter.theme);
+									const directions = findResourceDirections(
+										path,
+										courseNode.downstream_resource_direction_ids,
+									);
+									const timeText = [
+										courseNode.time_arrangement.semester_scope,
+										courseNode.time_arrangement.duration,
+									]
+										.filter(Boolean)
+										.join(" · ");
+
+									return (
+										<CourseItem key={courseNode.course_node_id}>
+											<CourseHeader>
 												<h5>{courseNode.course_or_chapter_theme}</h5>
-											</div>
-											<TimePill>
-												{courseNode.time_arrangement.semester_scope} ·{" "}
-												{courseNode.time_arrangement.duration}
-											</TimePill>
-										</CourseHeader>
+												{timeText ? <TimeText>{timeText}</TimeText> : null}
+											</CourseHeader>
 
-										<Overview>{courseNode.course_goal}</Overview>
+											{courseNode.course_goal ? (
+												<Overview>{courseNode.course_goal}</Overview>
+											) : null}
 
-										<StageGrid>
-											<SubSection>
-												<h5>先修知识</h5>
-												<ListBlock items={courseNode.prerequisite_node_ids} />
-											</SubSection>
-											<SubSection>
-												<h5>学习顺序</h5>
-												<ListBlock items={courseNode.learning_sequence} />
-											</SubSection>
-											<SubSection>
-												<h5>重点</h5>
-												<ListBlock items={courseNode.key_points} />
-											</SubSection>
-											<SubSection>
-												<h5>难点</h5>
-												<ListBlock items={courseNode.difficult_points} />
-											</SubSection>
-										</StageGrid>
-
-										<SubSection>
-											<h5>核心知识点</h5>
-											<KnowledgeGrid>
-												{courseNode.core_knowledge_points.map(
-													(knowledgePoint) => (
-														<KnowledgeItem
-															key={knowledgePoint.knowledge_point_id}
-														>
-															<span>{knowledgePoint.level}</span>
-															<strong>{knowledgePoint.name}</strong>
-															<p>{knowledgePoint.description}</p>
-															<small>{knowledgePoint.mastery_standard}</small>
-														</KnowledgeItem>
-													),
-												)}
-											</KnowledgeGrid>
-										</SubSection>
-
-										<SubSection>
-											<h5>章节与知识点层级</h5>
-											<ChapterStack>
-												{courseNode.chapter_nodes.map((chapterNode) => (
-													<ChapterCard key={chapterNode.chapter_node_id}>
-														<strong>{chapterNode.chapter_theme}</strong>
-														<ListBlock
-															items={chapterNode.knowledge_hierarchy.map(
-																(item) =>
-																	`${item.hierarchy_level}：${item.title}，${item.summary}`,
+											<Fold>
+												<summary>课程详情</summary>
+												<FoldBody>
+													<StageGrid>
+														<ListSection
+															title="先修知识"
+															items={prerequisites}
+														/>
+														<ListSection
+															title="学习顺序"
+															items={humanizeTexts(
+																courseNode.learning_sequence,
+																resolveName,
 															)}
 														/>
-													</ChapterCard>
-												))}
-											</ChapterStack>
-										</SubSection>
+														<ListSection
+															title="重点"
+															items={courseNode.key_points}
+														/>
+														<ListSection
+															title="难点"
+															items={courseNode.difficult_points}
+														/>
+													</StageGrid>
 
-										<SubSection>
-											<h5>知识点之间的关系</h5>
-											<ListBlock
-												items={courseNode.knowledge_relations.map(
-													(relation) =>
-														`${relation.from_node_id} ${relationTypeLabels[relation.relation_type]} ${relation.to_node_id}：${relation.description}`,
-												)}
-											/>
-										</SubSection>
+													{courseNode.core_knowledge_points.length > 0 ? (
+														<SubSection>
+															<h5>核心知识点</h5>
+															<KnowledgeGrid>
+																{courseNode.core_knowledge_points.map(
+																	(knowledgePoint) => (
+																		<KnowledgeItem
+																			key={knowledgePoint.knowledge_point_id}
+																		>
+																			<span>{knowledgePoint.level}</span>
+																			<strong>{knowledgePoint.name}</strong>
+																			<p>{knowledgePoint.description}</p>
+																			<small>
+																				{knowledgePoint.mastery_standard}
+																			</small>
+																		</KnowledgeItem>
+																	),
+																)}
+															</KnowledgeGrid>
+														</SubSection>
+													) : null}
 
-										<SubSection>
-											<h5>后续资源生成方向</h5>
-											<ResourceGrid>
-												{findResourceDirections(
-													path,
-													courseNode.downstream_resource_direction_ids,
-												).map((direction) => (
-													<ResourceItem key={direction.resource_direction_id}>
-														<span>
-															{direction.resource_type} ·{" "}
-															{direction.difficulty_level}
-														</span>
-														<strong>{direction.generation_goal}</strong>
-														<ListBlock items={direction.content_requirements} />
-													</ResourceItem>
-												))}
-											</ResourceGrid>
-										</SubSection>
+													{hierarchyLines.length > 0 ? (
+														<SubSection>
+															<h5>章节与知识点层级</h5>
+															<ChapterStack>
+																{hierarchyLines.map((chapter) => (
+																	<ChapterItem key={chapter.id}>
+																		<strong>{chapter.theme}</strong>
+																		<ListBlock items={chapter.items} />
+																	</ChapterItem>
+																))}
+															</ChapterStack>
+														</SubSection>
+													) : null}
 
-										<SubSection>
-											<h5>验收标准</h5>
-											<ListBlock items={courseNode.acceptance_criteria} />
-										</SubSection>
-									</CourseCard>
-								))}
+													<ListSection
+														title="知识点之间的关系"
+														items={describeRelations(
+															courseNode.knowledge_relations,
+															resolveName,
+														)}
+													/>
+
+													{directions.length > 0 ? (
+														<SubSection>
+															<h5>后续资源生成方向</h5>
+															<ResourceGrid>
+																{directions.map((direction) => (
+																	<ResourceItem
+																		key={direction.resource_direction_id}
+																	>
+																		<span>
+																			{direction.resource_type} ·{" "}
+																			{direction.difficulty_level}
+																		</span>
+																		<strong>{direction.generation_goal}</strong>
+																		<ListBlock
+																			items={direction.content_requirements}
+																		/>
+																	</ResourceItem>
+																))}
+															</ResourceGrid>
+														</SubSection>
+													) : null}
+
+													<ListSection
+														title="验收标准"
+														items={courseNode.acceptance_criteria}
+													/>
+												</FoldBody>
+											</Fold>
+										</CourseItem>
+									);
+								})}
 							</CourseStack>
 						</GradeCard>
 					))}
@@ -266,51 +395,26 @@ export function LearningPathCard({ path }: LearningPathCardProps) {
 			</Section>
 
 			<Section>
-				<h3>全局关系与更新规则</h3>
-				<RouteGrid>
-					<SubSection>
-						<h4>关键路径</h4>
-						<ListBlock
-							items={path.knowledge_graph.critical_paths.map(
-								(pathItem) =>
-									`${pathItem.purpose}：${pathItem.ordered_node_ids.join(" → ")}`,
-							)}
-						/>
-					</SubSection>
-					<SubSection>
-						<h4>跨节点关系</h4>
-						<ListBlock
-							items={path.knowledge_graph.global_relations.map(
-								(relation) =>
-									`${relation.from_node_id} ${relationTypeLabels[relation.relation_type]} ${relation.to_node_id}：${relation.description}`,
-							)}
-						/>
-					</SubSection>
-					<SubSection>
-						<h4>后续资源生成方向</h4>
-						<ListBlock
-							items={path.resource_generation_contract.resource_directions.map(
-								(direction) =>
-									`${direction.resource_type}：${direction.generation_goal}`,
-							)}
-						/>
-					</SubSection>
-					<SubSection>
-						<h4>动态更新依据</h4>
-						<ListBlock
-							items={[
-								...path.dynamic_update_contract.trackable_metrics,
-								...path.dynamic_update_contract.update_triggers,
-							]}
-						/>
-					</SubSection>
-					<SubSection>
-						<h4>调整策略</h4>
-						<Overview>
-							{path.dynamic_update_contract.adjustment_strategy}
-						</Overview>
-					</SubSection>
-				</RouteGrid>
+				<Fold>
+					<summary>全局关系与更新规则</summary>
+					<FoldBody>
+						<RouteGrid>
+							<ListSection title="关键路径" items={criticalPaths} />
+							<ListSection title="跨节点关系" items={globalRelations} />
+							<ListSection
+								title="后续资源生成方向"
+								items={resourceDirections}
+							/>
+							<ListSection title="动态更新依据" items={updateBasis} />
+							{adjustmentStrategy ? (
+								<SubSection>
+									<h5>调整策略</h5>
+									<Overview>{adjustmentStrategy}</Overview>
+								</SubSection>
+							) : null}
+						</RouteGrid>
+					</FoldBody>
+				</Fold>
 			</Section>
 		</Card>
 	);
@@ -373,12 +477,6 @@ const Header = styled.header`
   padding-block-end: var(--space-16);
   border-block-end: 1px solid var(--color-border);
 
-  span {
-    color: var(--color-text-secondary);
-    font-size: var(--text-caption);
-    line-height: 1.6;
-  }
-
   strong {
     color: var(--color-text-primary);
     font-size: var(--text-h4);
@@ -407,8 +505,6 @@ const GoalGrid = styled.dl`
   div {
     display: grid;
     gap: var(--space-4);
-    padding-inline-start: var(--space-12);
-    border-inline-start: 2px solid var(--color-border);
   }
 `;
 
@@ -421,10 +517,6 @@ const List = styled.ul`
   li::marker {
     color: var(--color-primary);
   }
-`;
-
-const EmptyText = styled.p`
-  color: var(--color-text-muted);
 `;
 
 const GradeStack = styled.div`
@@ -440,70 +532,69 @@ const GradeCard = styled.article`
 `;
 
 const GradeHeader = styled.header`
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-12);
-
-  span {
-    flex: 0 0 auto;
-    border-radius: var(--radius-full);
-    background: var(--color-secondary-soft);
-    color: var(--color-text-secondary);
-    font-size: var(--text-caption);
-    line-height: 1.6;
-    padding: var(--space-4) var(--space-8);
-  }
-
-  div {
-    display: grid;
-    gap: var(--space-4);
-    min-inline-size: 0;
-  }
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
 `;
 
 const CourseStack = styled.div`
   display: grid;
-  gap: var(--space-12);
+  gap: var(--space-16);
 `;
 
-const CourseCard = styled.article`
+const CourseItem = styled.article`
   display: grid;
-  gap: var(--space-16);
-  padding-inline-start: var(--space-16);
-  border-inline-start: 2px solid var(--color-border);
+  gap: var(--space-12);
+  padding-block-start: var(--space-16);
+  border-block-start: 1px solid var(--color-border-subtle);
 `;
 
 const CourseHeader = styled.header`
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-12);
 
-  div {
-    display: grid;
-    gap: var(--space-4);
-    min-inline-size: 0;
-  }
-
-  span {
-    color: var(--color-text-muted);
-    font-size: var(--text-caption);
-    line-height: 1.6;
-  }
-
   @media (max-width: 767px) {
     display: grid;
+    gap: var(--space-4);
   }
 `;
 
-const TimePill = styled.p`
+const TimeText = styled.p`
   flex: 0 0 auto;
-  border-radius: var(--radius-full);
-  background: var(--color-primary-soft);
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   font-size: var(--text-caption);
   line-height: 1.6;
-  padding: var(--space-4) var(--space-12);
+`;
+
+const Fold = styled.details`
+  display: grid;
+  gap: var(--space-12);
+
+  summary {
+    inline-size: fit-content;
+    color: var(--color-primary);
+    font-size: var(--text-body-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.6;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+  }
+
+  summary:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: var(--space-4);
+  }
+
+  &[open] > summary {
+    margin-block-end: var(--space-12);
+  }
+`;
+
+const FoldBody = styled.div`
+  display: grid;
+  gap: var(--space-16);
 `;
 
 const StageGrid = styled.div`
@@ -552,7 +643,7 @@ const ChapterStack = styled.div`
   gap: var(--space-8);
 `;
 
-const ChapterCard = styled.article`
+const ChapterItem = styled.article`
   display: grid;
   gap: var(--space-8);
 

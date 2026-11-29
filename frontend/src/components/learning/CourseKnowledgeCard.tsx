@@ -78,7 +78,7 @@ export function CourseKnowledgeCard({ outline }: CourseKnowledgeCardProps) {
 					<SectionLabel>个性化安排</SectionLabel>
 					<p>{getOutlineSummary(outline)}</p>
 				</div>
-				<MetaPill>{getOutlineHours(outline)}</MetaPill>
+				<MetaText>{getOutlineHours(outline)}</MetaText>
 			</HeroSection>
 
 			<Section>
@@ -173,12 +173,9 @@ const SectionLabel = styled.span`
   font-size: var(--text-caption);
 `;
 
-const MetaPill = styled.span`
+const MetaText = styled.span`
   flex-shrink: 0;
-  border-radius: var(--radius-full);
-  padding: var(--space-8) var(--space-12);
-  background: oklch(92% 0.03 73);
-  color: oklch(38% 0.03 73);
+  color: var(--color-text-muted);
   font-size: var(--text-caption);
 `;
 
@@ -231,16 +228,10 @@ const SectionHeader = styled.div`
 
 const SectionIndex = styled.span`
   flex-shrink: 0;
-  min-inline-size: calc(var(--space-40) + var(--space-16));
-  block-size: calc(var(--space-32) + var(--space-16));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-full);
-  background: oklch(90% 0.04 73);
-  color: oklch(38% 0.03 73);
+  min-inline-size: var(--space-48);
+  color: var(--color-text-muted);
   font-size: var(--text-caption);
-  padding-inline: var(--space-12);
+  line-height: 1.8;
 `;
 
 const SectionBody = styled.div`
@@ -281,8 +272,7 @@ const NestedStack = styled.div`
 const NestedCard = styled.div`
   display: grid;
   gap: var(--space-8);
-  padding-inline-start: var(--space-12);
-  border-inline-start: 2px solid var(--color-border-subtle);
+  padding-inline-start: var(--space-16);
 
   strong {
     font-size: var(--text-body-sm);
