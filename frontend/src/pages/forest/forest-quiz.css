@@ -267,10 +267,7 @@
 .forest-empty-quiz {
 	display: grid;
 	gap: var(--gap-sm);
-	padding: var(--space-32);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
-	box-shadow: var(--shadow-sm);
+	padding-block: var(--space-16);
 }
 
 .forest-inline-error {
@@ -779,4 +776,18 @@
 		block-size: auto;
 		max-block-size: 80dvh;
 	}
+}
+
+/* 题干走统一 Markdown 渲染，这里只收紧排版 */
+.forest-question-prompt .markdown-renderer {
+	max-width: none;
+	color: var(--color-secondary);
+	line-height: 1.7;
+}
+
+.forest-question-prompt .markdown-renderer p {
+	margin-bottom: var(--space-8);
+	color: inherit;
+	font-size: var(--text-h5);
+	line-height: 1.7;
 }

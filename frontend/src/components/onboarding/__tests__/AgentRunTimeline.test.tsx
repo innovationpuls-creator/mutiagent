@@ -160,7 +160,7 @@ test("renders the agent key for each step in the expanded log", () => {
 	render(<AgentRunTimeline steps={runningSteps} status="streaming" />);
 
 	const timeline = screen.getByLabelText("Agent run timeline");
-	expect(within(timeline).getByText("[profile_agent]")).toBeTruthy();
+	expect(within(timeline).getByText("[画像]")).toBeTruthy();
 	expect(within(timeline).getByText("基础画像智能体")).toBeTruthy();
 });
 

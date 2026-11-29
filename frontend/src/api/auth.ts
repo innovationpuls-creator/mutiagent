@@ -99,6 +99,9 @@ export function extractErrorMessage(error: ApiErrorResponse | null): string {
 						return `长度不能少于 ${match[1]} 个字符`;
 					}
 				}
+				if (msg === "Extra inputs are not permitted") {
+					return "提交的信息格式不正确，请刷新页面后重试";
+				}
 				if (msg === "Field required") {
 					return "必填项不能为空";
 				}
@@ -120,7 +123,6 @@ export const authApi: AuthApi = {
 			identifier: payload.identifier,
 			password: payload.password,
 			confirm_password: payload.confirmPassword,
-			role: payload.role,
 			school: payload.school,
 			major: payload.major,
 			class_name: payload.className,

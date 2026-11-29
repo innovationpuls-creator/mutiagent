@@ -126,10 +126,7 @@ const Card = styled.article`
   align-self: flex-start;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 8% 0%, oklch(84% 0.12 63 / 0.18), transparent 34%),
-    linear-gradient(180deg, oklch(99% 0.008 80), oklch(97% 0.012 78));
-  box-shadow: var(--shadow-md);
+  background: var(--color-surface-raised);
   padding: var(--space-24);
   color: var(--color-text-primary);
   font-family: var(--font-body);
@@ -159,10 +156,8 @@ const HeroSection = styled.section`
   justify-content: space-between;
   gap: var(--space-16);
   align-items: flex-start;
-  padding: var(--space-20);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-sm);
+  padding-block-end: var(--space-16);
+  border-block-end: 1px solid var(--color-border);
 
   p {
     margin: var(--space-8) 0 0;
@@ -207,11 +202,8 @@ const SectionStack = styled.div`
 const SectionCard = styled.article`
   display: grid;
   gap: var(--space-16);
-  padding: var(--space-20);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: oklch(99% 0.008 80 / 0.92);
-  box-shadow: var(--shadow-sm);
+  padding-block-start: var(--space-16);
+  border-block-start: 1px solid var(--color-border-subtle);
 `;
 
 const SectionHeader = styled.div`
@@ -289,10 +281,8 @@ const NestedStack = styled.div`
 const NestedCard = styled.div`
   display: grid;
   gap: var(--space-8);
-  padding: var(--space-16);
-  border-radius: var(--radius-md);
-  background: oklch(97% 0.01 80);
-  border: 1px solid var(--color-border-subtle);
+  padding-inline-start: var(--space-12);
+  border-inline-start: 2px solid var(--color-border-subtle);
 
   strong {
     font-size: var(--text-body-sm);

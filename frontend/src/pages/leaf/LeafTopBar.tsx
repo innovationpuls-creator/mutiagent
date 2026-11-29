@@ -74,8 +74,8 @@ export function LeafTopBar({
 		selectedSection?.parent_section_id ?? selectedSection?.section_id ?? "1";
 
 	return (
-		<nav className="relative z-10 flex items-center justify-between gap-4 mb-12">
-			<div className="flex items-center gap-3">
+		<nav className="leaf-topbar">
+			<div className="leaf-topbar-left">
 				<Button
 					variant="ghost"
 					size="sm"
@@ -90,7 +90,7 @@ export function LeafTopBar({
 				<h1 className="leaf-topbar-title">{course.course_or_chapter_theme}</h1>
 			</div>
 
-			<div className="flex items-center flex-wrap gap-4 justify-end">
+			<div className="leaf-topbar-actions">
 				{statusMessage ? (
 					<div role="status">
 						<StatusBadge

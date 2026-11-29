@@ -114,12 +114,25 @@ describe("AC-2 parallel video and animation, readable as soon as a section is do
 });
 
 describe("AC-3 checkpoint resume", () => {
+	it("automatically retries a failed section once and keeps what already finished", async () => {
+		setup("r3auto");
+		scriptModel();
+		let failuresLeft = 2; // first attempt: validation + template fallback both fail
+		const broken = h.backend.resource.animationBroken as unknown as { has: (id: string) => boolean };
+		broken.has = (id: string) => id === "1.2" && failuresLeft-- > 0;
+		const res = await h.send("r3auto", BUTTON());
+		expect(completed(res)).toBe("本章教学内容已生成。");
+		expect(h.backend.resource.finishes[0]!.succeeded.sort()).toEqual(["1.1", "1.2", "1.3"]);
+		const markdownSaves = h.backend.resource.saves.filter((s) => s.sectionId === "1.2" && s.phase === "markdown" && !s.failure);
+		expect(markdownSaves).toHaveLength(1); // the retry reuses the markdown finished earlier in this run
+	});
+
 	it("re-running after an animation failure only redoes the failed section's animation and compose", async () => {
 		setup("r3");
 		scriptModel();
 		h.backend.resource.animationBroken.add("1.2");
 		const first = await h.send("r3", BUTTON());
-		expect(completed(first)).toContain("小节 1.2 生成失败");
+		expect(completed(first)).toContain("小节 1.2 经自动重试后仍未生成成功");
 		expect(h.backend.resource.finishes[0]!.succeeded.sort()).toEqual(["1.1", "1.3"]);
 		const failedSave = h.backend.resource.saves.find((s) => s.sectionId === "1.2" && s.failure);
 		expect(failedSave?.phase).toBe("animation");
@@ -255,7 +268,7 @@ describe("AC-6 chapter lock", () => {
 		scriptModel();
 		h.backend.resource.failSaveOf = { sectionId: "1.2", phase: "compose" };
 		const res = await h.send("r6d", BUTTON());
-		expect(completed(res)).toContain("小节 1.2 生成失败");
+		expect(completed(res)).toContain("小节 1.2 经自动重试后仍未生成成功");
 		expect(h.backend.resource.locked).toBe(false);
 		expect(h.backend.resource.finishes).toHaveLength(1);
 		h.backend.resource.failSaveOf = null;

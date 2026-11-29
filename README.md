@@ -179,7 +179,7 @@ flowchart TB
 
 本地开发需要 **Node.js 22、Python 3.11+、uv、PostgreSQL 18**，以及 OpenAI-compatible 模型服务的 API 地址、密钥与模型名称。
 
-配置完成后，后端在 `backend/` 运行 `uv run uvicorn app.main:app --reload --port 8000`，前端在 `frontend/` 运行 `npm ci` 和 `npm run dev`。知识库整理另需在 `backend/` 启动 `uv run python -m app.workers`。
+配置完成后，先在 `backend/` 运行 `uv run alembic upgrade head` 同步数据库结构，再运行 `uv run uvicorn app.main:app --reload --port 8000`，前端在 `frontend/` 运行 `npm ci` 和 `npm run dev`。知识库整理另需在 `backend/` 启动 `uv run python -m app.workers`。
 
 <details>
 <summary><strong>首次运行 · 安装、数据库与配置步骤</strong></summary>
@@ -227,9 +227,10 @@ cp .env.example .env
 DATABASE_URL=postgresql://mutiagent:mutiagent@localhost:5432/mutiagent
 ```
 
-前三项分别填写服务商提供的兼容接口地址、密钥和模型名称。随后启动后端：
+前三项分别填写服务商提供的兼容接口地址、密钥和模型名称。随后同步数据库结构并启动后端（已有旧库时每次拉取新代码后都要先执行迁移，否则对话等接口会因缺列返回 500）：
 
 ```bash
+uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --port 8000
 ```
 

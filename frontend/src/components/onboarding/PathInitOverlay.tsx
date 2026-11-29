@@ -18,7 +18,7 @@ export function PathInitOverlay({
 	const [phase, setPhase] = useState<number>(0);
 	const [isStarting, setIsStarting] = useState(false);
 	const reduceMotion = useReducedMotion();
-	const { openWithDraft } = useAiWidget();
+	const { openWithMessage } = useAiWidget();
 	const courseName = currentCourseName?.trim() || "第一门课";
 	const courseId = currentCourseId?.trim() || "";
 	const startLabel = currentCourseName?.trim()
@@ -106,7 +106,7 @@ export function PathInitOverlay({
 							transition={motionTokens.lazy}
 							onClick={() => {
 								setIsStarting(true);
-								openWithDraft(
+								openWithMessage(
 									courseId
 										? buildCourseOutlineDraft(courseName, courseId)
 										: `帮我生成《${courseName}》的课程大纲`,

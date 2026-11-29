@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { toUserFacingMessage } from "./userMessageDisplay";
 
 interface MessageBubbleProps {
 	content: string;
@@ -9,12 +10,13 @@ export function MessageBubble({
 	content,
 	imageAttachment,
 }: MessageBubbleProps) {
+	const visibleContent = toUserFacingMessage(content);
 	return (
 		<BubbleWrapper>
 			<div className="bubble">
 				<span className="avatar">U</span>
 				<div className="bubble-content">
-					{content && <p className="text">{content}</p>}
+					{visibleContent && <p className="text">{visibleContent}</p>}
 					{imageAttachment && (
 						<div className="image-container">
 							<img

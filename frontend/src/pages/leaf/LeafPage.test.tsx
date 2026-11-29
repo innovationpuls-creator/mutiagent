@@ -12,7 +12,7 @@ import { AuthProvider } from "../../contexts/AuthContext";
 import { LeafPage } from "./LeafPage";
 
 const fetchLeafCourseMock = vi.fn();
-const openWithDraftMock = vi.fn();
+const openWithMessageMock = vi.fn();
 
 vi.mock("../../api/leaf", () => ({
 	fetchLeafCourse: (...args: unknown[]) => fetchLeafCourseMock(...args),
@@ -28,8 +28,8 @@ vi.mock("../../contexts/AiWidgetContext", async () => {
 			widgetState: "HIDDEN",
 			setWidgetState: vi.fn(),
 			pendingMessage: null,
-			openWithMessage: vi.fn(),
-			openWithDraft: openWithDraftMock,
+			openWithMessage: openWithMessageMock,
+			openWithDraft: vi.fn(),
 			clearPendingMessage: vi.fn(),
 		}),
 	};
@@ -38,7 +38,7 @@ vi.mock("../../contexts/AiWidgetContext", async () => {
 afterEach(() => {
 	cleanup();
 	fetchLeafCourseMock.mockReset();
-	openWithDraftMock.mockReset();
+	openWithMessageMock.mockReset();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
@@ -421,13 +421,13 @@ describe("LeafPage", () => {
 		);
 		fireEvent.click(screen.getByText("让 AI 生成本章内容"));
 
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
 		);
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("course_node_id: year_3_course_1"),
 		);
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("mode: generate"),
 		);
 	});
@@ -452,7 +452,7 @@ describe("LeafPage", () => {
 		await waitFor(() => expect(screen.getByText("生成课程大纲")).toBeTruthy());
 		fireEvent.click(screen.getByText("生成课程大纲"));
 
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			"帮我生成《AI Agent 开发》的大纲",
 		);
 	});
@@ -579,13 +579,13 @@ describe("LeafPage", () => {
 		);
 		fireEvent.click(screen.getByText("让 AI 生成本章内容"));
 
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
 		);
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("chapter_section_id: 1"),
 		);
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("mode: regenerate"),
 		);
 	});
@@ -612,10 +612,10 @@ describe("LeafPage", () => {
 		);
 		fireEvent.click(screen.getByText("让 AI 生成本章内容"));
 
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("帮我生成《AI Agent 开发》的大纲"),
 		);
-		expect(openWithDraftMock).not.toHaveBeenCalledWith(
+		expect(openWithMessageMock).not.toHaveBeenCalledWith(
 			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
 		);
 	});
@@ -767,7 +767,7 @@ describe("LeafPage", () => {
 		).toBeTruthy();
 		expect(screen.queryByText("让 AI 生成本章内容")).toBeNull();
 		fireEvent.click(screen.getByText("重试当前章节"));
-		expect(openWithDraftMock).toHaveBeenCalledWith(
+		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
 		);
 		expect(screen.getByRole("button", { name: "重试当前章节" })).toBeTruthy();

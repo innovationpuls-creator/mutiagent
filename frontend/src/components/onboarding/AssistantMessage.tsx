@@ -146,10 +146,6 @@ const QuestionBoxPanel = styled.div`
   gap: var(--space-12);
   inline-size: fit-content;
   max-inline-size: min(100%, var(--container-narrow));
-  border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
-  padding: var(--space-16);
-  box-shadow: var(--shadow-sm);
   font-family: var(--font-body);
 
   p {
@@ -172,9 +168,9 @@ const QuestionBoxPanel = styled.div`
     align-items: flex-start;
     gap: var(--space-4);
     min-block-size: calc(var(--space-40) + var(--space-4));
-    border: none;
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-full);
-    background: var(--color-surface-raised);
+    background: transparent;
     color: var(--color-text-primary);
     cursor: pointer;
     font-family: var(--font-body);
@@ -183,7 +179,6 @@ const QuestionBoxPanel = styled.div`
     line-height: 1.4;
     padding: var(--space-12) var(--space-16);
     text-align: start;
-    box-shadow: var(--shadow-sm);
     transition:
       transform var(--duration-lazy-hover) var(--ease-lazy),
       opacity var(--duration-lazy-hover) var(--ease-lazy);

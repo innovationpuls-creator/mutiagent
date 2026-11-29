@@ -94,6 +94,12 @@ export function ForestQuizPage() {
 		? getAnswerValue(answers, selectedQuestion.question_id)
 		: "";
 	const [imageReading, setImageReading] = useState(false);
+	const unansweredCount = quiz
+		? Math.max(
+				quiz.questions.length - Object.keys(toAnswerRecord(answers)).length,
+				0,
+			)
+		: 0;
 	const canSubmit = Boolean(
 		!imageReading &&
 			quiz &&
@@ -669,6 +675,7 @@ export function ForestQuizPage() {
 						selectedQuestion={selectedQuestion}
 						selectedAnswer={selectedAnswer}
 						canSubmit={canSubmit && draft.ready && !draft.conflict}
+						unansweredCount={unansweredCount}
 						isSubmitting={isSubmitting}
 						isGenerating={isGenerating}
 						errorMessage={errorMessage}

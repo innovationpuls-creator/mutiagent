@@ -2996,15 +2996,9 @@ test("reuses the same session after profile completion instead of creating a new
 	if (!ctaBtn) {
 		throw new Error("Expected CTA button");
 	}
+	// 点击按钮即直接发送，不再只把文字填进输入框等用户再点一次发送
 	fireEvent.click(ctaBtn);
-
-	const draftInput = screen.getByPlaceholderText(
-		"输入你的学习情况...",
-	) as HTMLTextAreaElement;
-	expect(draftInput.value).toBe("进入学习路径草案智能体");
 	expect(mockNavigate).not.toHaveBeenCalled();
-
-	fireEvent.click(screen.getByLabelText("发送消息"));
 
 	await waitFor(() => {
 		expect(screen.getByText(/课程路径/)).toBeTruthy();

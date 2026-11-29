@@ -276,23 +276,33 @@
 	line-height: 1.6;
 }
 
-/* Inline Code */
+/* Inline Code：只用淡底色，不加描边；在表格、标题里退回纯等宽文字，避免“胶囊套表格” */
 .markdown-renderer :not(pre) > code {
-	background: var(--color-surface-raised);
-	border: 1px solid var(--color-border);
-	color: var(--color-primary);
-	padding: var(--space-xs) var(--space-sm);
+	background: var(--color-primary-soft);
+	color: var(--color-text-primary);
+	padding: 0 var(--space-4);
 	border-radius: var(--radius-sm);
-	font-size: var(--text-caption);
+	font-size: 0.9em;
+	white-space: normal;
+}
+
+.markdown-renderer td code,
+.markdown-renderer th code,
+.markdown-renderer h1 code,
+.markdown-renderer h2 code,
+.markdown-renderer h3 code,
+.markdown-renderer h4 code,
+.markdown-renderer strong code {
+	background: transparent;
+	padding: 0;
+	color: inherit;
 }
 
 /* Code Block Container */
 .markdown-renderer .code-block {
 	margin: var(--space-24) 0;
 	border-radius: var(--radius-md);
-	border: 1px solid var(--color-border);
 	overflow: hidden;
-	box-shadow: var(--shadow-sm);
 }
 
 .markdown-renderer .code-block-header {
@@ -363,11 +373,7 @@
 
 .markdown-renderer .table-wrapper {
 	margin: var(--space-24) 0;
-	border-radius: var(--radius-md);
-	border: 1px solid var(--color-border);
 	overflow-x: auto;
-	box-shadow: var(--shadow-sm);
-	background: var(--color-surface);
 }
 
 .markdown-renderer table {
@@ -378,7 +384,7 @@
 }
 
 .markdown-renderer th {
-	background: var(--color-surface-raised);
+	background: transparent;
 	padding: var(--space-14) var(--space-20);
 	font-weight: var(--font-weight-medium);
 	font-size: var(--text-body-sm);
@@ -393,22 +399,11 @@
 	border-bottom: 1px solid var(--color-border);
 	color: var(--color-text-secondary);
 	line-height: 1.6;
-}
-
-.markdown-renderer tr {
-	transition: background-color var(--duration-instant) var(--ease-editorial);
+	vertical-align: top;
 }
 
 .markdown-renderer tr:last-child td {
 	border-bottom: none;
-}
-
-.markdown-renderer tr:nth-child(even) {
-	background: var(--color-surface-raised);
-}
-
-.markdown-renderer tr:hover {
-	background: var(--color-hover-wash);
 }
 
 /* =========================================
@@ -431,7 +426,6 @@
 	height: auto;
 	border-radius: var(--radius-md);
 	margin: var(--space-24) 0;
-	box-shadow: var(--shadow-sm);
 }
 
 /* =========================================
@@ -646,9 +640,6 @@
 
 .markdown-renderer .math-block {
 	margin: var(--space-24) 0;
-	padding: var(--space-16);
-	background: var(--color-surface);
-	border-radius: var(--radius-md);
 	overflow-x: auto;
 	text-align: center;
 }
@@ -670,9 +661,6 @@
 
 .markdown-renderer .mermaid-container {
 	margin: var(--space-24) 0;
-	padding: var(--space-16);
-	background: var(--color-surface);
-	border-radius: var(--radius-md);
 	text-align: center;
 	overflow-x: auto;
 }

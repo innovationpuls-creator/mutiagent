@@ -323,10 +323,7 @@ const Card = styled.article`
   align-self: flex-start;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 12% 0%, oklch(84% 0.12 63 / 0.18), transparent 30%),
-    var(--color-surface-raised);
-  box-shadow: var(--shadow-md);
+  background: var(--color-surface-raised);
   padding: var(--space-24);
   color: var(--color-text-primary);
   font-family: var(--font-body);
@@ -373,9 +370,8 @@ const Card = styled.article`
 const Header = styled.header`
   display: grid;
   gap: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
-  padding: var(--space-16) var(--space-24);
+  padding-block-end: var(--space-16);
+  border-block-end: 1px solid var(--color-border);
 
   span {
     color: var(--color-text-secondary);
@@ -411,9 +407,8 @@ const GoalGrid = styled.dl`
   div {
     display: grid;
     gap: var(--space-4);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    padding: var(--space-12) var(--space-16);
+    padding-inline-start: var(--space-12);
+    border-inline-start: 2px solid var(--color-border);
   }
 `;
 
@@ -440,10 +435,8 @@ const GradeStack = styled.div`
 const GradeCard = styled.article`
   display: grid;
   gap: var(--space-16);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
-  padding: var(--space-16);
+  padding-block-start: var(--space-16);
+  border-block-start: 1px solid var(--color-border);
 `;
 
 const GradeHeader = styled.header`
@@ -476,10 +469,8 @@ const CourseStack = styled.div`
 const CourseCard = styled.article`
   display: grid;
   gap: var(--space-16);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  padding: var(--space-16);
+  padding-inline-start: var(--space-16);
+  border-inline-start: 2px solid var(--color-border);
 `;
 
 const CourseHeader = styled.header`
@@ -522,9 +513,7 @@ const StageGrid = styled.div`
 `;
 
 const Overview = styled.p`
-  border-radius: var(--radius-md);
-  background: var(--color-surface-inset);
-  padding: var(--space-12) var(--space-16);
+  color: var(--color-text-secondary);
 `;
 
 const RouteGrid = styled.div`
@@ -542,9 +531,6 @@ const KnowledgeGrid = styled.div`
 const KnowledgeItem = styled.article`
   display: grid;
   gap: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-secondary-soft);
-  padding: var(--space-12) var(--space-16);
 
   span,
   small {
@@ -569,9 +555,6 @@ const ChapterStack = styled.div`
 const ChapterCard = styled.article`
   display: grid;
   gap: var(--space-8);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  padding: var(--space-12) var(--space-16);
 
   strong {
     color: var(--color-text-primary);
@@ -589,9 +572,6 @@ const ResourceGrid = styled.div`
 const ResourceItem = styled.article`
   display: grid;
   gap: var(--space-8);
-  border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
-  padding: var(--space-12) var(--space-16);
 
   span {
     color: var(--color-text-secondary);

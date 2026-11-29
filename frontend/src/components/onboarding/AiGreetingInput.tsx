@@ -506,17 +506,23 @@ export function AiGreetingInput({
 		setWidgetState,
 		pendingMessage,
 		clearPendingMessage,
-		openWithDraft,
+		openWithMessage,
 	} = useAiWidget();
 	const { token, user } = useAuth();
 
 	const handleGeneratePathDraft = () => {
-		openWithDraft(buildLearningPathGenerationDraft());
+		openWithMessage(buildLearningPathGenerationDraft());
 	};
 
 	const cardRef = useRef<HTMLDivElement>(null);
 	const [store, dispatch] = useReducer(chatReducer, initialChatStore);
 	const [inputValue, setInputValue] = useState("");
+	const composerRef = useRef<HTMLTextAreaElement>(null);
+
+	useEffect(() => {
+		if (!inputValue && composerRef.current)
+			composerRef.current.style.height = "";
+	}, [inputValue]);
 	const [agentSteps, setAgentSteps] =
 		useState<AgentStepStatus[]>(DEFAULT_AGENT_STEPS);
 	const [agentEvents, setAgentEvents] = useState<SessionAgentEvent[]>([]);
@@ -632,7 +638,7 @@ export function AiGreetingInput({
 		: null;
 
 	const handleNoticeAction = () => {
-		openWithDraft(buildLearningPathGenerationDraft());
+		openWithMessage(buildLearningPathGenerationDraft());
 	};
 
 	const { persistSession, clearSessionFromUrl, clearPersistedSession } =
@@ -1473,19 +1479,21 @@ export function AiGreetingInput({
 												<textarea
 													aria-label="发送给 AI 的消息"
 													rows={1}
+													ref={composerRef}
 													placeholder="输入你的学习情况..."
 													value={inputValue}
 													disabled={isPending}
-													onChange={(event) =>
-														setInputValue(event.target.value)
-													}
+													onChange={(event) => {
+														setInputValue(event.target.value);
+														event.target.style.height = "auto";
+														event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
+													}}
 													onKeyDown={(event) => {
-														if (
-															(event.metaKey || event.ctrlKey) &&
-															event.key === "Enter"
-														) {
-															handleSubmit();
-														}
+														if (event.key !== "Enter" || event.shiftKey) return;
+														// 输入法选词时的回车不是发送
+														if (event.nativeEvent.isComposing) return;
+														event.preventDefault();
+														handleSubmit();
 													}}
 												/>
 												<button
@@ -1509,6 +1517,9 @@ export function AiGreetingInput({
 													<span aria-hidden="true">+</span>
 												</button>
 											</form>
+											<p className="composer-hint">
+												Enter 发送 · Shift+Enter 换行
+											</p>
 										</>
 									)}
 								</div>
@@ -2280,6 +2291,13 @@ const StyledWrapper = styled.div`
     transform: scale(1.1);
     background: var(--color-error-bg);
     color: var(--color-error);
+  }
+
+  .composer-hint {
+    margin: var(--space-4) 0 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-caption);
+    text-align: end;
   }
 
   .chat-composer {

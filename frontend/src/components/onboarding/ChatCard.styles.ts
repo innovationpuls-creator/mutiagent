@@ -9,11 +9,9 @@ export const CardWrapper = styled.article`
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-24);
-  box-shadow: var(--shadow-md);
 
   &[data-state='basic_profile'] {
     inline-size: min(100%, var(--container-default));
-    box-shadow: var(--shadow-lg);
   }
 
   .card-head {
