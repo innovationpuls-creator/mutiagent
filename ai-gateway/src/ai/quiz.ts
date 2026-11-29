@@ -116,6 +116,9 @@ function quizPrompt(material: QuizMaterial): string {
 		"要求：",
 		"1. 紧密结合各小节的「练习任务」与「检查标准」；单选考核心概念，代码题要求写代码/伪代码完成任务或验证标准（必须给 starter_code），图片题要求上传运行截图/思路图并在 image_prompt 说明具体要求。",
 		"2. 三题 points 为整数且总和严格等于 100。",
+		"2a. 只考察「练习任务」不是“尚未生成正文”的小节；这些小节学生还没学到，不要出题。若所有小节都未生成，才依据标题与知识点出题。",
+		"2b. 这是一章的随堂小测，学生应在 10～15 分钟内做完：代码题只要求写一小段（约 30 行以内）即可验证的代码或伪代码，不要求运行脚本、实测耗时；图片题只要求一张图（运行截图或手绘思路图二选一），不要同时要求多项产出。",
+		"2c. 题干（prompt）只写题目本身，用 Markdown 排版即可；不要在题干里写「评分要点」「评分标准」「参考答案」，这些学生不应看到。",
 		"3. 单选题 options 为 {option_id, text} 数组，correct_option_id 必须是其中一个 option_id；其它题型 options 传空数组。",
 		material.knowledge_point_ids.length > 0
 			? `4. 每题 knowledge_point_ids 只能从这些 ID 中选取：${material.knowledge_point_ids.join("、")}`

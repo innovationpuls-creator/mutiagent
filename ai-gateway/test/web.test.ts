@@ -86,3 +86,27 @@ describe("web tools: budget, quota, usage, untrusted content", () => {
 		expect(fenceUntrusted("x")).toContain("<untrusted_web_content>");
 	});
 });
+
+describe("web tools: Tavily protocol", () => {
+	it("talks to /search and /extract with Tavily's body shape when the base URL is tavily.com", async () => {
+		const calls: Array<{ url: string; body: any }> = [];
+		const fetchImpl = (async (url: string, init: any) => {
+			const body = JSON.parse(init.body);
+			calls.push({ url, body });
+			if (url.endsWith("/search")) {
+				return new Response(JSON.stringify({ results: [{ title: "二叉树", url: "https://www.bilibili.com/video/BV1xx", content: "讲解" }] }), { status: 200 });
+			}
+			return new Response(JSON.stringify({ results: [{ url: body.urls[0], raw_content: "页面正文" }] }), { status: 200 });
+		}) as unknown as typeof fetch;
+		const [search, fetchPage] = createWebTools({ baseUrl: "https://api.tavily.com", apiKey: "k", fetchImpl }, { userUid: "u", maxCalls: 5 });
+
+		const found = textOf(await run(search, { query: "二叉树 site:bilibili.com/video", count: 3 }));
+		expect(calls[0]).toMatchObject({ url: "https://api.tavily.com/search", body: { query: "二叉树 site:bilibili.com/video", max_results: 3 } });
+		expect(found).toContain("BV1xx");
+		expect(found).toContain("讲解");
+
+		const page = textOf(await run(fetchPage, { url: "https://www.bilibili.com/video/BV1xx" }));
+		expect(calls[1]).toMatchObject({ url: "https://api.tavily.com/extract", body: { urls: ["https://www.bilibili.com/video/BV1xx"] } });
+		expect(page).toContain("页面正文");
+	});
+});

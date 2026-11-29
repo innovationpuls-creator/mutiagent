@@ -257,7 +257,7 @@ describe("AC-6 chapter lock", () => {
 		})()]);
 		expect(completed(first)).toBe("本章教学内容已生成。");
 		const refusal = second.frames.find((f) => f.event === "error");
-		expect(refusal?.data).toMatchObject({ message: "这一章正在生成。", kind: "course_resource_chapter", status: "error" });
+		expect(refusal?.data).toMatchObject({ message: "这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。", kind: "course_resource_chapter", status: "error" });
 		expect(h.backend.resource.locked).toBe(false);
 		setup("r6c");
 		expect(completed(await h.send("r6c", BUTTON()))).toBe("本章教学内容已生成。");

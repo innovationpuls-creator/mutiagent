@@ -109,7 +109,7 @@ def test_prepare_gates_locks_and_releases(outlined) -> None:
 
     # AC-6: a second request is refused while the first holds the chapter lock.
     busy = _prepare(client, course_id).json()
-    assert busy == {"status": "busy", "message": "这一章正在生成。"}
+    assert busy == {"status": "busy", "message": "这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。"}
     finish = client.post(
         f"{BASE}/courses/{course_id}/chapters/1/generation-finish",
         headers=INTERNAL,

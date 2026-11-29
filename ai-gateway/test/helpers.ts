@@ -174,7 +174,7 @@ export function fakeBackend(): FakeBackend {
 			const r = backend.resource;
 			r.prepares.push({ chapterRef, mode });
 			if (r.prepareOverride) return structuredClone(r.prepareOverride);
-			if (r.locked) return { status: "busy", message: "这一章正在生成。" };
+			if (r.locked) return { status: "busy", message: "这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。" };
 			r.locked = true;
 			const sections: ResourceSectionInfo[] = r.sections.map((id) => ({
 				section_id: id,

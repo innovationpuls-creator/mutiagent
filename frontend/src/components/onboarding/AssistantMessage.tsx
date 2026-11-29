@@ -38,6 +38,7 @@ interface AssistantMessageProps {
 	message: ChatMessage;
 	onSendReply?: (text: string) => void;
 	onRetryLearningPath?: () => void;
+	onRetryLast?: () => void;
 	disabled?: boolean;
 	showTimeline?: boolean;
 }
@@ -59,6 +60,7 @@ export function AssistantMessage({
 	message,
 	onSendReply,
 	onRetryLearningPath,
+	onRetryLast,
 	disabled,
 	showTimeline = true,
 }: AssistantMessageProps) {
@@ -133,6 +135,14 @@ export function AssistantMessage({
 							disabled={disabled}
 						>
 							重试生成学习路径
+						</RetryButton>
+					) : onRetryLast ? (
+						<RetryButton
+							type="button"
+							onClick={onRetryLast}
+							disabled={disabled}
+						>
+							重试
 						</RetryButton>
 					) : null}
 				</ErrorBlock>

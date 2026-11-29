@@ -892,3 +892,12 @@ fieldset.ui-tabs {
 	display: flex;
 	gap: var(--space-8);
 }
+
+/* 路由切换 / 登录态恢复期间的占位：居中的安静提示，避免整页空白或文字贴在左上角 */
+.app-route-loading {
+	display: grid;
+	place-items: center;
+	min-block-size: 60vh;
+	color: var(--color-text-muted);
+	font-size: var(--text-body-sm);
+}
