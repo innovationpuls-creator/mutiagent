@@ -43,8 +43,16 @@ function stripTopLevelTitlePrefix(title: string): string {
 	return title;
 }
 
+const gradeYearLabels: Record<string, string> = {
+	year_1: "大一",
+	year_2: "大二",
+	year_3: "大三",
+	year_4: "大四",
+};
+
 export function getOutlineGradeLabel(outline: CourseKnowledgeResult): string {
-	return cleanText(outline.grade_year) || "当前阶段";
+	const raw = cleanText(outline.grade_year);
+	return gradeYearLabels[raw] ?? (raw || "当前阶段");
 }
 
 export function getOutlineCourseName(outline: CourseKnowledgeResult): string {

@@ -107,10 +107,9 @@
 	width: fit-content;
 	padding-block: var(--space-8);
 }
-/* 依据只是正文的出处说明：不再做成一块块底色卡片，改为带左侧细线的纯文字 */
+/* 依据只是正文的出处说明：不做底色卡片，也不画竖线，靠缩进区分 */
 .growth-report-evidence > div {
 	padding-inline-start: var(--space-16);
-	border-inline-start: 2px solid var(--color-border);
 	margin-top: var(--space-12);
 }
 .growth-report-evidence > div p {

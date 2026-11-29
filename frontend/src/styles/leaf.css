@@ -1032,8 +1032,7 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-8) var(--space-12);
-	padding-inline-start: var(--space-12);
-	border-inline-start: var(--space-4) solid var(--color-error);
+	color: var(--color-error);
 }
 
 .leaf-media-missing-purpose {

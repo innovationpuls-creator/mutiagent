@@ -56,11 +56,16 @@ const entries: { value: AuthEntry; label: string }[] = [
 ];
 
 export function AuthPanel(props: AuthPanelProps) {
+	const reduceMotion = useReducedMotion();
+
 	if (props.result) {
 		return <SuccessPanel result={props.result} />;
 	}
 
 	const isLogin = props.mode === "login";
+	const pillTransition = reduceMotion
+		? { duration: 0 }
+		: { duration: 0.42, ease: [0.33, 1, 0.68, 1] as const };
 
 	return (
 		<section className="auth-glass-panel" aria-label="登录注册">
@@ -84,7 +89,11 @@ export function AuthPanel(props: AuthPanelProps) {
 						onClick={() => props.onEntryChange(entry.value)}
 					>
 						{props.entry === entry.value ? (
-							<span className="auth-entry-active" />
+							<motion.span
+								className="auth-entry-active"
+								layoutId="auth-entry-active"
+								transition={pillTransition}
+							/>
 						) : null}
 						<span className="auth-entry-label">{entry.label}</span>
 					</button>
@@ -102,7 +111,11 @@ export function AuthPanel(props: AuthPanelProps) {
 						onClick={() => props.onModeChange(tab.value)}
 					>
 						{props.mode === tab.value ? (
-							<span className="auth-pill-active" />
+							<motion.span
+								className="auth-pill-active"
+								layoutId="auth-pill-active"
+								transition={pillTransition}
+							/>
 						) : null}
 						<span className="auth-pill-label">{tab.label}</span>
 					</button>

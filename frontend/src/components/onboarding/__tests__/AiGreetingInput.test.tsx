@@ -1341,7 +1341,7 @@ test("keeps completed-profile composer mode when the server recovers an outline-
 	);
 
 	await waitFor(() => {
-		expect(screen.getByText("课程大纲 · year_3")).toBeTruthy();
+		expect(screen.getByText("课程大纲 · 大三")).toBeTruthy();
 		expect(screen.getByText("AI Agent 开发基础能力搭建")).toBeTruthy();
 	});
 
@@ -1547,7 +1547,7 @@ test("renders worker timeline even when stream skips supervisor_plan events", as
 
 	await waitFor(
 		() => {
-			expect(screen.getByText("课程大纲 · year_3")).toBeTruthy();
+			expect(screen.getByText("课程大纲 · 大三")).toBeTruthy();
 			expect(screen.getByLabelText("Agent run timeline")).toBeTruthy();
 		},
 		{ timeout: 10000 },
@@ -2647,10 +2647,8 @@ test("renders both learning path and course outline when the same turn stores bo
 	);
 
 	await waitFor(() => {
-		expect(
-			screen.getByText("学习路径 · learning_path.v2.course_node"),
-		).toBeTruthy();
-		expect(screen.getByText("课程大纲 · year_3")).toBeTruthy();
+		expect(screen.getByText("大三课程路径")).toBeTruthy();
+		expect(screen.getByText("课程大纲 · 大三")).toBeTruthy();
 	});
 });
 
@@ -3072,7 +3070,7 @@ test("loads saved course outline when stream marks course knowledge loaded", asy
 						'data: {"update_type":"course_knowledge_loaded","label":"课程大纲","summary":"已从数据库读取课程大纲"}',
 						"",
 						"event: message_completed",
-						'data: {"full_text":"课程大纲 · year_3\\nAI Agent 开发基础能力搭建"}',
+						'data: {"full_text":"课程大纲 · 大三\\nAI Agent 开发基础能力搭建"}',
 						"",
 						"event: session_completed",
 						'data: {"session_id":"session-outline-loaded","has_profile":true,"has_paths":true,"has_outline":true}',
@@ -3148,7 +3146,7 @@ test("loads saved course outline when stream marks course knowledge loaded", asy
 					"http://127.0.0.1:8000/api/chat/sessions/session-outline-loaded",
 			),
 		).toBe(true);
-		expect(screen.getByText("课程大纲 · year_3")).toBeTruthy();
+		expect(screen.getByText("课程大纲 · 大三")).toBeTruthy();
 		expect(screen.getByText("AI Agent 开发基础能力搭建")).toBeTruthy();
 		expect(screen.getByText("直接展示数据库中已有的大纲。")).toBeTruthy();
 	});
@@ -3337,7 +3335,7 @@ test("loads saved course outline when only the final completion text says 课程
 					"http://127.0.0.1:8000/api/chat/sessions/session-outline-fallback-text",
 			),
 		).toBe(true);
-		expect(screen.getByText("课程大纲 · year_3")).toBeTruthy();
+		expect(screen.getByText("课程大纲 · 大三")).toBeTruthy();
 		expect(screen.getByText("AI Agent 开发基础能力搭建")).toBeTruthy();
 		expect(screen.getByText("围绕项目驱动与工程化补强双线展开。")).toBeTruthy();
 	});
@@ -3553,7 +3551,7 @@ test("does not replace a plain chat reply with historical course outline from se
 		expect(screen.getByText("你好，我在这里帮你规划学习。")).toBeTruthy();
 	});
 
-	expect(screen.queryByText("课程大纲 · year_3")).toBeNull();
+	expect(screen.queryByText("课程大纲 · 大三")).toBeNull();
 	expect(
 		fetchMock.mock.calls.some(
 			([url]) => url === "http://127.0.0.1:8000/api/chat/sessions/session-chat",

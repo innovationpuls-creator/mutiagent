@@ -206,7 +206,6 @@
    ========================================= */
 
 .markdown-renderer blockquote {
-	border-left: 2px solid var(--color-border);
 	padding: var(--space-4) var(--space-20);
 	margin: var(--space-24) 0;
 	color: var(--color-text-secondary);
@@ -220,27 +219,23 @@
 /* Alert Variants */
 .markdown-renderer blockquote[class*="alert-"] {
 	padding-block: var(--space-16);
-	border-radius: 0 var(--radius-md) var(--radius-md) 0;
+	border-radius: var(--radius-md);
 }
 
 .markdown-renderer blockquote.alert-note {
-	border-left-color: var(--color-primary);
 	background: var(--color-primary-soft);
 }
 
 .markdown-renderer blockquote.alert-important,
 .markdown-renderer blockquote.alert-caution {
-	border-left-color: var(--color-error);
 	background: var(--color-error-bg);
 }
 
 .markdown-renderer blockquote.alert-warning {
-	border-left-color: var(--color-warning);
 	background: var(--color-warning-bg);
 }
 
 .markdown-renderer blockquote.alert-tip {
-	border-left-color: var(--color-success);
 	background: var(--color-success-bg);
 }
 
