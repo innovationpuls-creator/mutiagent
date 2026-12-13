@@ -688,6 +688,18 @@ class LeafChapterProgressRead(BaseModel):
     latest_attempt_id: str | None = None
 
 
+LeafPhaseStatus = Literal["completed", "failed"]
+
+
+class LeafSectionProgressRead(BaseModel):
+    """Per-phase checkpoint status of one section; absent phase = not run yet."""
+
+    markdown: LeafPhaseStatus | None = None
+    video: LeafPhaseStatus | None = None
+    animation: LeafPhaseStatus | None = None
+    compose: LeafPhaseStatus | None = None
+
+
 class LeafCourseReadResponse(BaseModel):
     chapter_progress: list[LeafChapterProgressRead] = Field(default_factory=list)
     access_state: LeafAccessState
@@ -696,6 +708,7 @@ class LeafCourseReadResponse(BaseModel):
     sections: list[dict] = Field(default_factory=list)
     section_composed_markdowns: dict[str, dict] = Field(default_factory=dict)
     section_resource_errors: dict[str, dict] = Field(default_factory=dict)
+    section_progress: dict[str, LeafSectionProgressRead] = Field(default_factory=dict)
     generation_status: LeafGenerationStatusRead | None = None
     can_generate: bool
     first_generatable_chapter_id: str | None = None

@@ -160,6 +160,9 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	};
 
 	// ── per-phase work; each returns without throwing for "degrade" outcomes ──
+	/** The student left (connection closed): stop before the next model call or save, keep finished checkpoints. */
+	const halt = () => input.signal?.throwIfAborted();
+
 	async function markdownStage(section: ResourceSectionInfo): Promise<void> {
 		const prompt = await backend.getMarkdownPrompt(userUid, courseId, section.section_id, input.regenerationFocus);
 		let value: Record<string, unknown> | undefined;
@@ -193,6 +196,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			maxTurns: MAX_MARKDOWN_CORRECTIONS + 3,
 		});
 		if (!value) throw new SectionStageError("markdown", lastIssue || "模型未提交文档");
+		halt();
 		await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "markdown", value });
 	}
 
@@ -206,6 +210,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			sectionId: section.section_id,
 			signal: input.signal,
 		});
+		halt();
 		await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "video", value: result.value });
 		return { unavailable: result.status === "unavailable" };
 	}
@@ -261,6 +266,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			animationValue = fallback.value;
 			usedFallback = prompt.needed;
 		}
+		halt();
 		await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "animation", value: animationValue });
 		return { fallback: usedFallback };
 	}
@@ -269,6 +275,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 		const done = (phase: ResourcePhase) =>
 			completedThisRun.has(`${section.section_id}:${phase}`) || (reuse && section.checkpoints[phase] === "completed");
 		try {
+			halt();
 			if (done("markdown")) {
 				phaseEvent(section, "markdown", "completed", "文案已有检查点，直接复用");
 			} else {
@@ -312,6 +319,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			const rejected = branches.find((b): b is PromiseRejectedResult => b.status === "rejected");
 			if (rejected) throw rejected.reason;
 
+			halt();
 			await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "compose" });
 			phaseEvent(section, "compose", "completed", "正文、视频与动画资源已按占位符拼装完成，本小节可阅读");
 			succeeded.push(section.section_id);

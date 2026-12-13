@@ -33,6 +33,7 @@ npm install && npm run dev   # 默认 127.0.0.1:8100
 ```text
 浏览器 --JWT--> Nginx
   /api/ai/*  /api/chat/message  /api/forest/ai/stream  /api/branch/canopy/report/stream  -> ai-gateway:8100
+  /api/admin/knowledge-base/agent/stream  /api/leaf/courses/*/chapters/*/generate             -> ai-gateway:8100
   其余 /api/*                                                                              -> backend:8000
   /internal/*                                                                              -> 404（仅容器网络内可达）
 
@@ -128,7 +129,7 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 * **画像大盘**：`GET /api/profile/dashboard`
 * **学习路径**：`GET /api/learning-path/me`
 * **繁枝与成长**：`GET /api/branch/canopy`、`GET /api/branch/overview`、`POST /api/branch/canopy/report/stream` (SSE 成长报告，网关提供)
-* **展叶大纲**：`GET /api/leaf/courses/{course_node_id}`
+* **展叶大纲**：`GET /api/leaf/courses/{course_node_id}`（含 `section_progress` 阶段检查点）、`POST /api/leaf/courses/{course_node_id}/chapters/{chapter_id}/generate` (SSE 生成本章内容，网关提供，断开即中止)
 * **测验森林**：`GET /api/forest/courses/.../quiz`、`POST /api/forest/courses/.../quiz/generate`、`POST /api/forest/quizzes/{quiz_id}/attempts`、`POST /api/forest/quizzes/{quiz_id}/attempts/stream` (SSE 流式批改)、`GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` (提交恢复查询)、`POST /api/forest/ai/stream` (AI 答疑，网关提供)
 * **培养方案（学生与管理端）**：`GET /api/student/matched-program`、`GET/PUT /api/admin/program`、`POST /api/admin/program/publish`
 * **系统管理**：`/api/admin/accounts*`（账号管理与 CSV 导入导出）及 `/api/admin/data*`（学情监控与清理）

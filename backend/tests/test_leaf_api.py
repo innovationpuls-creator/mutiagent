@@ -524,3 +524,45 @@ def test_leaf_course_returns_404_for_missing_course(tmp_path: Path) -> None:
 
     assert response.status_code == 404
     assert response.json()["detail"] == "课程不存在"
+
+
+def test_leaf_course_returns_section_progress_from_checkpoints(tmp_path: Path) -> None:
+    database_url = postgresql_test_url(tmp_path, "leaf-section-progress")
+    client = TestClient(create_app(database_url=database_url))
+    token = _seed(client, database_url, "leaf-section-progress@example.com")
+
+    engine = create_engine(database_url)
+    with Session(engine) as session:
+        user = session.exec(
+            select(User).where(User.identifier == "leaf-section-progress@example.com")
+        ).one()
+        row = session.get(UserCourseKnowledgeOutline, (user.uid, "year_3_course_2"))
+        assert row is not None
+        outline_data = dict(row.outline_data)
+        outline_data["section_resource_checkpoints"] = {
+            "1.1": {
+                "markdown": {"status": "completed", "updated_at": "x"},
+                "video": {"status": "completed"},
+                "animation": {"status": "failed", "failure_reason": "模板不可用"},
+            },
+            "1.2": {"markdown": {"status": "running"}, "compose": "broken"},
+            "1.3": "broken",
+        }
+        row.outline_data = outline_data
+        session.add(row)
+        session.commit()
+
+    response = client.get(
+        "/api/leaf/courses/year_3_course_2",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["section_progress"] == {
+        "1.1": {
+            "markdown": "completed",
+            "video": "completed",
+            "animation": "failed",
+            "compose": None,
+        }
+    }

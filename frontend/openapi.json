@@ -4954,6 +4954,13 @@
 						"type": "object",
 						"title": "Section Resource Errors"
 					},
+					"section_progress": {
+						"additionalProperties": {
+							"$ref": "#/components/schemas/LeafSectionProgressRead"
+						},
+						"type": "object",
+						"title": "Section Progress"
+					},
 					"generation_status": {
 						"anyOf": [
 							{
@@ -5023,6 +5030,61 @@
 					"message"
 				],
 				"title": "LeafGenerationStatusRead"
+			},
+			"LeafSectionProgressRead": {
+				"properties": {
+					"markdown": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Markdown"
+					},
+					"video": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Video"
+					},
+					"animation": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Animation"
+					},
+					"compose": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Compose"
+					}
+				},
+				"type": "object",
+				"title": "LeafSectionProgressRead",
+				"description": "Per-phase checkpoint status of one section; absent phase = not run yet."
 			},
 			"LivenessResponse": {
 				"properties": {

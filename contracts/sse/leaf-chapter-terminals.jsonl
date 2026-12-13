@@ -1,0 +1,5 @@
+{"event": "generation_completed", "data": {"outcome": "busy", "message": "这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。"}}
+{"event": "generation_completed", "data": {"outcome": "needs_focus", "message": "重新生成本章前，请告诉我下一版需要侧重哪里。", "chapter_section_id": "1"}}
+{"event": "generation_completed", "data": {"outcome": "refused", "message": "通过章节测验后会开放下一章内容生成。"}}
+{"event": "generation_completed", "data": {"outcome": "failed", "message": "课程资源生成失败：小节 1.1、1.2 未能生成，请稍后重试。", "chapter_section_id": "1", "succeeded": [], "failed": [{"section_id": "1.1", "phase": "markdown", "reason": "模型未返回内容"}, {"section_id": "1.2", "phase": "markdown", "reason": "模型未返回内容"}]}}
+{"event": "generation_error", "data": {"message": "本章内容生成中断，请稍后继续。", "retryable": true}}

@@ -9,7 +9,7 @@ export default defineConfig({
 	server: {
 		port: 5173,
 		proxy: {
-			"^/api/(ai(/|$)|chat/message(\\?|$)|forest/ai/stream(\\?|$)|branch/canopy/report/stream(\\?|$)|admin/knowledge-base/agent/stream(\\?|$))":
+			"^/api/(ai(/|$)|chat/message(\\?|$)|forest/ai/stream(\\?|$)|branch/canopy/report/stream(\\?|$)|admin/knowledge-base/agent/stream(\\?|$)|leaf/courses/[^/]+/chapters/[^/]+/generate(\\?|$))":
 				{
 					target: aiGatewayTarget,
 					changeOrigin: true,

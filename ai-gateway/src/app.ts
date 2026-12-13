@@ -6,6 +6,7 @@ import { SERVICE_NAME, type GatewayConfig } from "./config.js";
 import { BackendBusinessError, GatewayError } from "./errors.js";
 import { requireInternalToken } from "./internalAuth.js";
 import { chatRoutes } from "./chat/routes.js";
+import { leafRoutes } from "./leaf/routes.js";
 import { aiStreamRoutes, internalAiRoutes } from "./ai/routes.js";
 import { OAuthSessions } from "./models/oauth.js";
 import { internalModelRoutes, modelRoutes } from "./models/routes.js";
@@ -110,6 +111,19 @@ export function createApp({ config, backend, logSink = stdoutSink, builtinOverri
 	app.route(
 		"/api/chat",
 		chatRoutes({
+			jwtSecret: config.jwtSecret,
+			backend,
+			runtime: modelRuntime,
+			logger,
+			heartbeatMs: config.sseHeartbeatMs,
+			web,
+		}),
+	);
+
+	// Chapter resource generation runs on its own endpoint (docs/ui-design/12 §5.6).
+	app.route(
+		"/api/leaf",
+		leafRoutes({
 			jwtSecret: config.jwtSecret,
 			backend,
 			runtime: modelRuntime,

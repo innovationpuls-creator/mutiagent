@@ -261,6 +261,9 @@
       }
     },
     "section_resource_errors": {},
+    "section_progress": {
+      "sec-1": { "markdown": "completed", "video": "completed", "animation": "failed", "compose": null }
+    },
     "generation_status": {
       "course_node_id": "data-structure",
       "chapter_section_id": "sec-1",
@@ -272,6 +275,18 @@
     "locked_reason": null
   }
   ```
+  * `section_progress`：各小节四个阶段（文案、视频、动画、拼装）的检查点状态，只出现 `completed` / `failed`；`null` 表示该阶段尚未运行。页面刷新后据此显示“已暂停，可继续”，继续生成时已完成的阶段直接复用。
+
+### 3.2 POST `/leaf/courses/{course_node_id}/chapters/{chapter_id}/generate` — 生成本章教学内容 (SSE，网关提供)
+叶茂页“让 AI 生成本章内容”“重试当前章节”“按侧重点重新生成”的唯一入口，不经过聊天会话。
+
+* **请求体**：`{ "mode": "generate" | "regenerate", "focus": "可选，≤2000 字，仅 regenerate 使用" }`，空体等同 `{"mode":"generate"}`。
+* **事件**：
+  * `agent_calling` / `agent_progress` / `agent_result`：`kind` 为 `course_resource_chapter`（整章）或 `course_resource_section`（小节），小节帧带 `section_id`、`phase`（markdown/video/animation/compose）、`status`（running/completed/error）；视频跳过时带 `video_unavailable: true`。
+  * `generation_completed`（终态）：`outcome` 为 `completed`（可带 `failed` 列表，表示部分小节自动重试后仍失败）/ `failed` / `busy` / `needs_focus` / `refused`，以及 `message`、`chapter_section_id`、`succeeded`、`failed[{section_id, phase, reason}]`。
+  * `generation_error`（终态）：运行中断，`{ message, retryable, error_code? }`。
+* **中断语义**：客户端关闭连接即中止生成，不再发起新的模型调用或保存；章节锁立即释放，已完成阶段的检查点保留，再次调用 `generate` 从断点继续。
+* 帧形状以共享契约 `contracts/sse/leaf-chapter-*.jsonl` 为准，网关与前端测试读取同一份文件。
 
 ---
 

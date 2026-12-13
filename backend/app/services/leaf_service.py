@@ -4,7 +4,12 @@ from fastapi import HTTPException, status
 from sqlmodel import Session
 
 from app.models import ChapterProgress, User
-from app.schemas import LeafCourseRead, LeafCourseReadResponse, LeafGenerationStatusRead
+from app.schemas import (
+    LeafCourseRead,
+    LeafCourseReadResponse,
+    LeafGenerationStatusRead,
+    LeafSectionProgressRead,
+)
 from app.services.course_generation_status_service import get_course_generation_status
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.cultivation_program_service import get_matched_program_for_student
@@ -116,6 +121,34 @@ def _find_matched_program_course(
     return None
 
 
+_PROGRESS_PHASES = ("markdown", "video", "animation", "compose")
+_PROGRESS_STATUSES = {"completed", "failed"}
+
+
+def _section_progress(outline: object) -> dict[str, LeafSectionProgressRead]:
+    """Expose the per-section phase checkpoints so a page can resume after a reload."""
+    if not isinstance(outline, dict):
+        return {}
+    stored = outline.get("section_resource_checkpoints")
+    if not isinstance(stored, dict):
+        return {}
+    progress: dict[str, LeafSectionProgressRead] = {}
+    for section_id, phases in stored.items():
+        if not isinstance(phases, dict):
+            continue
+        values = {}
+        for phase in _PROGRESS_PHASES:
+            checkpoint = phases.get(phase)
+            status_value = (
+                checkpoint.get("status") if isinstance(checkpoint, dict) else None
+            )
+            if status_value in _PROGRESS_STATUSES:
+                values[phase] = status_value
+        if values:
+            progress[str(section_id)] = LeafSectionProgressRead(**values)
+    return progress
+
+
 def read_leaf_course(
     session: Session, user_uid: str, course_node_id: str
 ) -> LeafCourseReadResponse:
@@ -147,6 +180,7 @@ def read_leaf_course(
     section_errors = (
         dict(section_errors_value) if isinstance(section_errors_value, dict) else {}
     )
+    section_progress = _section_progress(outline)
     running = get_course_generation_status(user_uid, course_node_id)
 
     generation_status = (
@@ -227,6 +261,7 @@ def read_leaf_course(
         sections=sections,
         section_composed_markdowns=composed,
         section_resource_errors=section_errors,
+        section_progress=section_progress,
         generation_status=generation_status,
         can_generate=course_status == "current",
         first_generatable_chapter_id=first_chapter_id,

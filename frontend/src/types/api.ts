@@ -2062,6 +2062,10 @@ export interface components {
 					[key: string]: unknown;
 				};
 			};
+			/** Section Progress */
+			section_progress?: {
+				[key: string]: components["schemas"]["LeafSectionProgressRead"];
+			};
 			generation_status?:
 				| components["schemas"]["LeafGenerationStatusRead"]
 				| null;
@@ -2085,6 +2089,20 @@ export interface components {
 			status: "running";
 			/** Message */
 			message: string;
+		};
+		/**
+		 * LeafSectionProgressRead
+		 * @description Per-phase checkpoint status of one section; absent phase = not run yet.
+		 */
+		LeafSectionProgressRead: {
+			/** Markdown */
+			markdown?: ("completed" | "failed") | null;
+			/** Video */
+			video?: ("completed" | "failed") | null;
+			/** Animation */
+			animation?: ("completed" | "failed") | null;
+			/** Compose */
+			compose?: ("completed" | "failed") | null;
 		};
 		/** LivenessResponse */
 		LivenessResponse: {
