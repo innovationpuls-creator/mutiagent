@@ -356,9 +356,12 @@
 	}
 }
 
-/* 侧边滑出抽屉 DetailDrawer */
-
 /* 表单表项 */
+.drawer-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-32);
+}
 
 .form-section {
 	display: flex;

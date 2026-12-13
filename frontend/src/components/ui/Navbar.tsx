@@ -10,7 +10,11 @@ import { createPortal } from "react-dom";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
-import { DURATION_INSTANT, motionTokens } from "../../styles/motion-tokens";
+import {
+	DURATION_INSTANT,
+	DURATION_ROUTE_STUDENT,
+	motionTokens,
+} from "../../styles/motion-tokens";
 import styles from "./Navbar.module.css";
 
 const NAVBAR_BLUR_SCROLL_Y = 100;
@@ -53,15 +57,15 @@ const dropdownContainerVariants: Variants = {
 	visible: {
 		opacity: 1,
 		transition: {
-			duration: 0.3,
+			duration: DURATION_ROUTE_STUDENT,
 			ease: motionTokens.lazy.ease,
-			staggerChildren: 0.06,
-			delayChildren: 0.08,
+			staggerChildren: 0.045,
+			delayChildren: 0.04,
 		},
 	},
 	exit: {
 		opacity: 0,
-		transition: { duration: DURATION_INSTANT },
+		transition: motionTokens.instant,
 	},
 };
 
@@ -336,17 +340,13 @@ function LogoutOverlay() {
 			className={styles.logoutOverlay}
 			initial={reduceMotion ? false : { opacity: 0 }}
 			animate={reduceMotion ? undefined : { opacity: 1 }}
-			transition={
-				reduceMotion ? undefined : { duration: 0.6, ease: [0.25, 1, 0.5, 1] }
-			}
+			transition={reduceMotion ? undefined : motionTokens.routeStudent}
 		>
 			<motion.div
 				className={styles.logoutCard}
 				initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
 				animate={reduceMotion ? undefined : { opacity: 1, scale: 1 }}
-				transition={
-					reduceMotion ? undefined : { duration: 0.6, ease: [0.25, 1, 0.5, 1] }
-				}
+				transition={reduceMotion ? undefined : motionTokens.routeStudent}
 			>
 				<LogOut aria-hidden="true" className={styles.logoutIcon} />
 				<h2>期待再见</h2>

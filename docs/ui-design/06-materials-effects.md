@@ -69,22 +69,29 @@
 
 ## 轻毛玻璃
 
-毛玻璃只用于浮动导航、弹窗和紧贴内容的轻浮层。禁止大面积强模糊。
+毛玻璃只用于浮在内容上方、背后会有内容经过的层：顶部导航条、下拉菜单、悬浮提示、悬浮 AI 组件和输入条。
+
+- 布局面板（工作台外壳、侧栏、页面内的大卡片、空状态块）一律用实色 `--color-surface` 加 `--color-border`，不用玻璃。背后是纯色时，blur 没有可模糊的东西，只多一层合成开销。
+- 弹窗、抽屉本身用实色 `--color-surface-raised` 加 `--color-border`；模糊只放在它下面的全屏遮罩上，统一用 `--overlay-blur`，不在模糊遮罩上再叠一层玻璃。
+- 新增玻璃层用共用类 `.glass-surface`（`styles/global.css`），它已带 `-webkit-backdrop-filter` 前缀；不要内联写 `blur(…)` 数值。
 
 | Token | 值 | 用途 |
 | --- | --- | --- |
 | `--glass-bg` | `oklch(97% 0.02 75 / 0.76)` | 浅色浮层背景 |
 | `--glass-dark-bg` | `oklch(20% 0.04 235 / 0.72)` | 深色浮层背景 |
-| `--glass-blur` | `blur(12px)` | 轻雾化 |
+| `--glass-blur` | `blur(12px)` | 浮层轻雾化 |
 | `--glass-border` | `oklch(100% 0 0 / 0.42)` | 暖亮边缘 |
+| `--overlay-blur` | `blur(12px)` | 全屏遮罩的模糊 |
+| `--transition-blur` | `blur(56px)` | 初始化转场层：浅色半透明底，需把背后页面完全抹掉 |
+
+承载内容的深色块（如 Markdown 代码块）是实色面板，用 `--material-dark-panel`，不用半透明的 `--glass-dark-bg`：后者压在浅色页面上会混成发灰的蓝灰色，并降低文字对比度。
 
 ```css
-.soft-glass {
-  background: var(--glass-bg);
+.glass-surface {
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+  background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 ```
 

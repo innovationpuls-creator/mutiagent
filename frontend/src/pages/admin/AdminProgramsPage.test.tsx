@@ -91,6 +91,7 @@ vi.mock("framer-motion", async () => {
 			header: createMockComponent("header"),
 			aside: createMockComponent("aside"),
 			footer: createMockComponent("footer"),
+			span: actual.motion.span,
 			button: actual.motion.button,
 		},
 		AnimatePresence: ({ children }: { children: React.ReactNode }) => (

@@ -109,6 +109,7 @@ function LeafMarkmapNode({
 	onCollapsedSectionIdsChange,
 	onSelectSection,
 }: LeafMarkmapNodeProps) {
+	const reduceMotion = useReducedMotion();
 	const childSections = getLeafChildSections(
 		response.sections,
 		section.section_id,
@@ -165,7 +166,7 @@ function LeafMarkmapNode({
 				<span className="leaf-markmap-journey-connector" aria-hidden="true" />
 				<button
 					type="button"
-					className={`leaf-markmap-card ${status === "running" ? "running" : ""}`}
+					className="leaf-markmap-card"
 					data-status={status}
 					onClick={() => onSelectSection(section.section_id)}
 				>
@@ -236,34 +237,42 @@ function LeafMarkmapNode({
 				)}
 			</div>
 
-			{hasChildren && !isCollapsed && (
-				<div className="leaf-markmap-journey-children">
-					{childSections.map((childSection, index) => {
-						const isLast = index === childSections.length - 1;
-						return (
-							<div
-								className="leaf-markmap-journey-child"
-								data-last={isLast}
-								key={childSection.section_id}
-							>
-								<span
-									className="leaf-markmap-journey-line"
-									aria-hidden="true"
-								/>
-								<LeafMarkmapNode
-									response={response}
-									section={childSection}
-									depth={depth + 1}
-									selectedSectionId={selectedSectionId}
-									collapsedSectionIds={collapsedSectionIds}
-									onCollapsedSectionIdsChange={onCollapsedSectionIdsChange}
-									onSelectSection={onSelectSection}
-								/>
-							</div>
-						);
-					})}
-				</div>
-			)}
+			<AnimatePresence initial={false}>
+				{hasChildren && !isCollapsed && (
+					<motion.div
+						className="leaf-markmap-journey-children"
+						initial={reduceMotion ? false : { opacity: 0, y: -4 }}
+						animate={{ opacity: 1, y: 0 }}
+						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+						transition={motionTokens.fast}
+					>
+						{childSections.map((childSection, index) => {
+							const isLast = index === childSections.length - 1;
+							return (
+								<div
+									className="leaf-markmap-journey-child"
+									data-last={isLast}
+									key={childSection.section_id}
+								>
+									<span
+										className="leaf-markmap-journey-line"
+										aria-hidden="true"
+									/>
+									<LeafMarkmapNode
+										response={response}
+										section={childSection}
+										depth={depth + 1}
+										selectedSectionId={selectedSectionId}
+										collapsedSectionIds={collapsedSectionIds}
+										onCollapsedSectionIdsChange={onCollapsedSectionIdsChange}
+										onSelectSection={onSelectSection}
+									/>
+								</div>
+							);
+						})}
+					</motion.div>
+				)}
+			</AnimatePresence>
 		</div>
 	);
 }

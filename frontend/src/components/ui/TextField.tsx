@@ -1,3 +1,4 @@
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type {
 	InputHTMLAttributes,
 	ReactNode,
@@ -5,6 +6,7 @@ import type {
 	TextareaHTMLAttributes,
 } from "react";
 import { forwardRef, useId } from "react";
+import { motionPresets, motionTokens } from "../../styles/motion-tokens";
 
 export type FieldStatus = "default" | "success" | "error";
 
@@ -43,6 +45,38 @@ function joinDescribedBy(
 ): string | undefined {
 	const valid = ids.filter((value): value is string => Boolean(value));
 	return valid.length > 0 ? valid.join(" ") : undefined;
+}
+
+function FieldError({
+	errorId,
+	errorMessage,
+}: {
+	errorId?: string;
+	errorMessage?: string;
+}) {
+	const reduceMotion = useReducedMotion();
+	return (
+		<AnimatePresence mode="wait">
+			{errorMessage ? (
+				<motion.p
+					key={errorMessage}
+					className="text-field-error"
+					id={errorId}
+					role="alert"
+					initial={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -4 }}
+					animate={
+						reduceMotion
+							? { opacity: 1 }
+							: { opacity: 1, ...motionPresets.fieldErrorShake }
+					}
+					exit={{ opacity: 0 }}
+					transition={motionTokens.fast}
+				>
+					{errorMessage}
+				</motion.p>
+			) : null}
+		</AnimatePresence>
+	);
 }
 
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
@@ -92,11 +126,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
 						{helperText}
 					</span>
 				) : null}
-				{errorMessage ? (
-					<p className="text-field-error" id={errorId} role="alert">
-						{errorMessage}
-					</p>
-				) : null}
+				<FieldError errorId={errorId} errorMessage={errorMessage} />
 			</div>
 		);
 	},
@@ -144,11 +174,7 @@ export function TextAreaField({
 					{helperText}
 				</span>
 			) : null}
-			{errorMessage ? (
-				<p className="text-field-error" id={errorId} role="alert">
-					{errorMessage}
-				</p>
-			) : null}
+			<FieldError errorId={errorId} errorMessage={errorMessage} />
 		</div>
 	);
 }
@@ -198,11 +224,7 @@ export function SelectField({
 					{helperText}
 				</span>
 			) : null}
-			{errorMessage ? (
-				<p className="text-field-error" id={errorId} role="alert">
-					{errorMessage}
-				</p>
-			) : null}
+			<FieldError errorId={errorId} errorMessage={errorMessage} />
 		</div>
 	);
 }

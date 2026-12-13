@@ -131,11 +131,11 @@ export function HandwritingCanvas({ onSave, onClose }: HandwritingCanvasProps) {
 	};
 
 	const backdropTransition = shouldReduceMotion
-		? { duration: 0.12 }
-		: motionTokens.lazy;
+		? motionTokens.instant
+		: motionTokens.fast;
 	const modalTransition = shouldReduceMotion
-		? { duration: 0.12 }
-		: motionTokens.editorial;
+		? motionTokens.instant
+		: motionTokens.routeStudent;
 
 	return (
 		<motion.div

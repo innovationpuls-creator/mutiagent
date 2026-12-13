@@ -12,8 +12,8 @@ import { fetchBranchOverview } from "../../api/branch";
 import { fetchProfileDashboard } from "../../api/profile";
 import { PathInitOverlay } from "../../components/onboarding/PathInitOverlay";
 import { FeedbackState } from "../../components/ui/FeedbackState";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { Tabs } from "../../components/ui/Tabs";
 import { useAuth } from "../../contexts/AuthContext";
 import { profileYearIdFromCurrentGrade } from "../../lib/profileContract";
 import { LEARNING_PATH_UPDATED_EVENT } from "../../onboarding/learningPathFlow";
@@ -710,27 +710,6 @@ function PathSession({
 			</div>
 
 			<div className="branch-stage">
-				<div
-					className="branch-stage-particle branch-stage-particle-1"
-					aria-hidden="true"
-				/>
-				<div
-					className="branch-stage-particle branch-stage-particle-2"
-					aria-hidden="true"
-				/>
-				<div
-					className="branch-stage-particle branch-stage-particle-3"
-					aria-hidden="true"
-				/>
-				<div
-					className="branch-stage-particle branch-stage-particle-4"
-					aria-hidden="true"
-				/>
-				<div
-					className="branch-stage-particle branch-stage-particle-5"
-					aria-hidden="true"
-				/>
-
 				{stageCourses.length > 0 ? (
 					<div className="branch-stage-canvas">
 						<svg
@@ -1173,17 +1152,11 @@ export function BranchPage() {
 		};
 	}, [loadOverview]);
 
-	const options = YEAR_ORDER.map(
-		(yearId) => overview?.years[yearId]?.grade_name ?? YEAR_LABELS[yearId],
-	);
-	const labelToYearId = Object.fromEntries(
-		YEAR_ORDER.map((yearId, index) => [options[index], yearId]),
-	) as Record<string, YearId>;
-	const disabledOptions = YEAR_ORDER.filter(
-		(yearId) => !(overview?.years[yearId]?.is_clickable ?? false),
-	).map((yearId) => overview?.years[yearId]?.grade_name ?? YEAR_LABELS[yearId]);
-	const activeLabel =
-		overview?.years[activeYear]?.grade_name ?? YEAR_LABELS[activeYear];
+	const yearTabs = YEAR_ORDER.map((yearId) => ({
+		value: yearId,
+		label: overview?.years[yearId]?.grade_name ?? YEAR_LABELS[yearId],
+		disabled: !(overview?.years[yearId]?.is_clickable ?? false),
+	}));
 	const activeYearData = overview?.years[activeYear] ?? null;
 	const currentCourse = getCurrentCourseFromOverview(overview);
 
@@ -1196,24 +1169,20 @@ export function BranchPage() {
 				exit={
 					reduceMotion
 						? { opacity: 0 }
-						: { opacity: 0, transition: { duration: 0.4 } }
+						: { opacity: 0, transition: motionTokens.instant }
 				}
 			>
 				<div className="home-ambient-sun" aria-hidden="true" />
 				<div className="home-paper-canvas" aria-hidden="true" />
 
 				<div className="home-content branch-content">
-					<nav className="branch-nav" aria-label="年级切换">
-						<SegmentedControl
-							options={options}
-							active={activeLabel}
-							onChange={(label) => {
-								const yearId = labelToYearId[label];
-								if (yearId) {
-									setActiveYear(yearId);
-								}
-							}}
-							disabledOptions={disabledOptions}
+					<nav className="branch-nav">
+						<Tabs
+							items={yearTabs}
+							value={activeYear}
+							onChange={setActiveYear}
+							ariaLabel="年级切换"
+							mode="segmented"
 						/>
 					</nav>
 

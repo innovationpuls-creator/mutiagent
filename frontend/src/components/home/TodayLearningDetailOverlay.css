@@ -12,8 +12,8 @@
 	position: absolute;
 	inset: 0;
 	background: var(--color-overlay);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--overlay-blur);
+	-webkit-backdrop-filter: var(--overlay-blur);
 }
 
 .today-detail-panel {
@@ -67,7 +67,10 @@
 	justify-content: center;
 	font-size: var(--text-h5);
 	line-height: 1;
-	transition: all var(--duration-lazy-hover) var(--ease-lazy);
+	transition:
+		background-color var(--duration-lazy-hover) var(--ease-lazy),
+		color var(--duration-lazy-hover) var(--ease-lazy),
+		transform var(--duration-lazy-hover) var(--ease-lazy);
 }
 
 .today-detail-header button:hover {

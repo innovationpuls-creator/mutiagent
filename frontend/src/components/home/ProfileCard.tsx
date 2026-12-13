@@ -41,9 +41,9 @@ export function ProfileCard({
 			}
 			role={onClick ? "button" : undefined}
 			tabIndex={onClick ? 0 : undefined}
-			initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+			initial={reduceMotion ? false : { opacity: 0, y: 12 }}
 			animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-			transition={{ ...motionTokens.editorial, delay: 0.2 }}
+			transition={{ ...motionTokens.routeStudent, delay: 0.08 }}
 		>
 			{/* Whisper badge — 对应 Headspace 的 "TODAY · 10 MIN" */}
 			<div className="profile-card-whisper">
@@ -110,7 +110,10 @@ export function ProfileCard({
 					aria-valuemin={0}
 					aria-valuemax={100}
 				>
-					<div className="breathe-fill" style={{ width: `${completeness}%` }} />
+					<div
+						className="breathe-fill"
+						style={{ transform: `scaleX(${completeness / 100})` }}
+					/>
 				</div>
 			</div>
 		</motion.div>

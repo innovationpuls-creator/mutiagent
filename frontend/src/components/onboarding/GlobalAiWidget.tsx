@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect } from "react";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
+import { motionTokens } from "../../styles/motion-tokens";
 import { AiGreetingInput } from "./AiGreetingInput";
 
 const CENTER_INPUT_OFFSET =
@@ -73,16 +74,15 @@ export function GlobalAiWidget() {
 						animate={{ opacity: 1 }}
 						exit={{ opacity: 0 }}
 						transition={
-							reduceMotion
-								? { duration: 0 }
-								: { duration: 0.98, ease: [0.25, 1, 0.5, 1] }
+							reduceMotion ? { duration: 0 } : motionTokens.routeStudent
 						}
 						style={{
 							position: "fixed",
 							inset: 0,
 							zIndex: 9998,
 							backgroundColor: "var(--color-overlay)",
-							backdropFilter: "var(--glass-blur)",
+							backdropFilter: "var(--overlay-blur)",
+							WebkitBackdropFilter: "var(--overlay-blur)",
 							pointerEvents: "none",
 						}}
 					/>
@@ -95,13 +95,11 @@ export function GlobalAiWidget() {
 						data-testid="global-ai-widget-shell"
 						className="student-ai-shell"
 						data-widget-state={widgetState}
-						initial={reduceMotion ? false : { opacity: 0, y: 40 }}
+						initial={reduceMotion ? false : { opacity: 0, y: 24 }}
 						animate={{ opacity: 1, y: 0 }}
-						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 40 }}
+						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 24 }}
 						transition={
-							reduceMotion
-								? { duration: 0 }
-								: { duration: 0.98, ease: [0.64, 0, 0.35, 1] }
+							reduceMotion ? { duration: 0 } : motionTokens.routeStudent
 						}
 						style={{
 							position: "fixed",

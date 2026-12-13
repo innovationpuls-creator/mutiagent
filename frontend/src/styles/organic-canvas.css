@@ -49,7 +49,9 @@
 
 /* Edges */
 .edge-group {
-	transition: all 0.3s var(--ease-editorial);
+	transition:
+		opacity var(--duration-fast) var(--ease-editorial),
+		stroke var(--duration-fast) var(--ease-editorial);
 }
 
 .bezier-path {

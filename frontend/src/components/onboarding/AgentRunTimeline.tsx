@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
+import { motionTokens } from "../../styles/motion-tokens";
 import type { AgentRunStep, MessageStatus } from "../../types/chat";
 import { CollapsedBar } from "./CollapsedBar";
 import { ExpandedLog } from "./ExpandedLog";
@@ -205,9 +206,7 @@ export function AgentRunTimeline({
 								: { opacity: 0, y: "var(--space-4)" }
 						}
 						transition={
-							prefersReducedMotion
-								? { duration: 0.12 }
-								: { duration: 0.3, ease: [0.25, 1, 0.5, 1] }
+							prefersReducedMotion ? motionTokens.instant : motionTokens.fast
 						}
 					>
 						<ExpandedLog steps={timelineSteps} />
@@ -236,9 +235,7 @@ export function AgentRunTimeline({
 								: { opacity: 0, y: "calc(var(--space-4) * -1)" }
 						}
 						transition={
-							prefersReducedMotion
-								? { duration: 0.12 }
-								: { duration: 0.15, ease: [0.33, 1, 0.68, 1] }
+							prefersReducedMotion ? motionTokens.instant : motionTokens.instant
 						}
 					>
 						<CollapsedBar

@@ -130,58 +130,6 @@
 	z-index: 1;
 }
 
-.branch-stage-particle {
-	position: absolute;
-	border-radius: 50%;
-	background: oklch(100% 0 0 / 0.9);
-	pointer-events: none;
-	z-index: 0;
-}
-
-.branch-stage-particle-1 {
-	top: 10%;
-	left: 20%;
-	width: var(--space-8);
-	height: var(--space-8);
-	animation: branch-particle-rise 8s linear infinite 1s;
-}
-
-.branch-stage-particle-2 {
-	top: 30%;
-	left: 80%;
-	width: var(--space-12);
-	height: var(--space-12);
-	filter: blur(4px);
-	opacity: 0.4;
-	animation: branch-particle-rise 12s linear infinite 3s;
-}
-
-.branch-stage-particle-3 {
-	top: 60%;
-	left: 15%;
-	width: 6px;
-	height: 6px;
-	animation: branch-particle-rise 9s linear infinite;
-}
-
-.branch-stage-particle-4 {
-	top: 80%;
-	left: 70%;
-	width: var(--space-16);
-	height: var(--space-16);
-	filter: blur(6px);
-	opacity: 0.3;
-	animation: branch-particle-rise 15s linear infinite 5s;
-}
-
-.branch-stage-particle-5 {
-	top: 40%;
-	left: 50%;
-	width: 10px;
-	height: 10px;
-	animation: branch-particle-rise 11s linear infinite 2s;
-}
-
 .branch-blob-card {
 	position: relative;
 	width: 100%;
@@ -222,8 +170,8 @@
 	box-shadow:
 		0 6px 16px oklch(35% 0.005 80 / 0.1),
 		0 16px 32px oklch(35% 0.005 80 / 0.08);
-	backdrop-filter: blur(10px);
-	-webkit-backdrop-filter: blur(10px);
+	backdrop-filter: var(--glass-blur);
+	-webkit-backdrop-filter: var(--glass-blur);
 	cursor: pointer;
 }
 
@@ -234,8 +182,8 @@
 	box-shadow:
 		0 12px 40px oklch(76% 0.12 55 / 0.3),
 		0 20px 50px oklch(76% 0.12 55 / 0.16);
-	backdrop-filter: blur(14px);
-	-webkit-backdrop-filter: blur(14px);
+	backdrop-filter: var(--glass-blur);
+	-webkit-backdrop-filter: var(--glass-blur);
 	cursor: pointer;
 }
 
@@ -245,8 +193,8 @@
 	border: 2px dashed oklch(35% 0.005 80 / 0.1);
 	box-shadow: 0 8px 18px oklch(35% 0.005 80 / 0.04);
 	opacity: 0.8;
-	backdrop-filter: blur(10px);
-	-webkit-backdrop-filter: blur(10px);
+	backdrop-filter: var(--glass-blur);
+	-webkit-backdrop-filter: var(--glass-blur);
 	cursor: not-allowed;
 }
 
@@ -415,8 +363,8 @@
 	width: 100%;
 	height: 100%;
 	filter: drop-shadow(0 10px 18px oklch(76% 0.12 55 / 0.18));
-	animation: branch-mascot-wobble 10s linear infinite;
 	transform-origin: center;
+	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
 }
 
 .branch-blob-card-current:hover ~ .branch-mascot .branch-mascot-svg,
@@ -452,11 +400,9 @@
 	gap: var(--space-12);
 	text-align: center;
 	border-radius: var(--radius-lg);
-	background: oklch(100% 0 0 / 0.5);
-	border: 1px solid var(--color-border-subtle);
+	background: var(--color-surface);
+	border: 1px solid var(--color-border);
 	box-shadow: var(--shadow-sm);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
 }
 
 .branch-stage-empty-title {
@@ -509,41 +455,6 @@
 	50% {
 		transform: scale(1.035);
 		opacity: 1;
-	}
-}
-
-@keyframes branch-mascot-wobble {
-	0%,
-	100% {
-		transform: rotate(0deg) scale(1);
-	}
-
-	34% {
-		transform: rotate(4deg) scale(1.03);
-	}
-
-	67% {
-		transform: rotate(-4deg) scale(0.98);
-	}
-}
-
-@keyframes branch-particle-rise {
-	0% {
-		transform: translateY(0) translateX(0);
-		opacity: 0;
-	}
-
-	10% {
-		opacity: 0.6;
-	}
-
-	90% {
-		opacity: 0.6;
-	}
-
-	100% {
-		transform: translateY(-100px) translateX(20px);
-		opacity: 0;
 	}
 }
 
@@ -662,7 +573,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.branch-stage-particle,
 	.branch-mascot,
 	.branch-current-glow,
 	.branch-mascot-svg {

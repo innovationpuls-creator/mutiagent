@@ -1,8 +1,10 @@
+import { motion, useReducedMotion } from "framer-motion";
 import { BookOpen, FileText, LayoutDashboard, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MarkdownRenderer } from "../../components/markdown";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	LeafAnimationBlock,
 	LeafComposedSection,
@@ -224,6 +226,8 @@ export function LeafContent({
 	sectionResourceError,
 	lockedReason,
 }: LeafContentProps) {
+	const reduceMotion = useReducedMotion();
+
 	if (!section) {
 		return (
 			<FeedbackState
@@ -236,7 +240,13 @@ export function LeafContent({
 	}
 
 	return (
-		<article className="leaf-section">
+		<motion.article
+			key={section.section_id}
+			className="leaf-section"
+			initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+			animate={{ opacity: 1, y: 0 }}
+			transition={motionTokens.routeStudent}
+		>
 			<header className="leaf-section-head">
 				<p className="leaf-section-label">
 					<BookOpen aria-hidden="true" />
@@ -276,6 +286,6 @@ export function LeafContent({
 					icon={<FileText aria-hidden="true" />}
 				/>
 			)}
-		</article>
+		</motion.article>
 	);
 }

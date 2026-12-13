@@ -99,12 +99,11 @@
 
 /* ── 主卡片（左大卡：用户画像） ── */
 .profile-card {
-	background: var(--color-surface-elevated, oklch(98% 0.004 80 / 0.72));
-	border: 1px solid var(--color-border-subtle, oklch(78% 0.012 80 / 0.55));
+	background: var(--color-surface);
+	border: 1px solid var(--color-border);
 	border-radius: var(--radius-lg);
 	padding: var(--space-40);
 	box-shadow: var(--shadow-md);
-	backdrop-filter: var(--glass-pebble-blur);
 	position: relative;
 	overflow: hidden;
 	display: grid;
@@ -340,10 +339,12 @@
 }
 
 .breathe-fill {
+	width: 100%;
 	height: 100%;
 	border-radius: var(--radius-full);
 	background: linear-gradient(90deg, oklch(82% 0.1 60), oklch(76% 0.12 55));
-	transition: width 1.2s var(--ease-editorial);
+	transform-origin: left center;
+	transition: transform var(--duration-reveal) var(--ease-editorial);
 }
 
 /* ── 副卡片（右侧深色：今日学习建议） ── */

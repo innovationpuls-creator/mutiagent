@@ -72,7 +72,7 @@ test("dark mode uses dark material tokens", async ({ page }) => {
 		});
 
 	expect(surfaceTokens).toEqual({
-		inset: "oklch(18% 0.018 248)",
+		inset: "oklch(24% 0.018 248)",
 		text: "oklch(94% 0.02 75)",
 	});
 	await expect(page.getByText("欢迎回来")).toBeVisible();

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { isolateApi } from "./support/isolateApi";
 
 const authState = {
 	token: "e2e-token",
@@ -209,6 +210,7 @@ function leafPayload(courseNodeId: string) {
 }
 
 async function installMocks(page: Page) {
+	await isolateApi(page);
 	await page.addInitScript((state) => {
 		localStorage.setItem("mutiagent-auth", JSON.stringify(state));
 		localStorage.removeItem("mutiagent-leaf-markmap-collapsed");
@@ -320,12 +322,15 @@ test("leaf renders generated resources and opens AI draft", async ({
 	await expect(
 		page.getByRole("heading", { name: "AI Agent 开发", level: 1 }),
 	).toBeVisible();
+	// 生成请求直接发给 AI 组件（openWithMessage），不再预填到输入框
+	const generationRequest = page.waitForRequest(
+		(request) =>
+			request.method() === "POST" &&
+			(request.postData() ?? "").includes("[LEAF_RESOURCE_GENERATION]"),
+	);
 	await page.getByRole("button", { name: "让 AI 生成本章内容" }).click();
 	await expect(page.getByTestId("global-ai-widget-shell")).toBeVisible();
-	await expect(page.getByRole("textbox")).toHaveValue(
-		/\[LEAF_RESOURCE_GENERATION\]/,
-	);
-	await expect(page.getByRole("textbox")).toHaveValue(
-		/course_node_id: year_3_course_2/,
+	expect((await generationRequest).postData()).toContain(
+		"course_node_id: year_3_course_2",
 	);
 });

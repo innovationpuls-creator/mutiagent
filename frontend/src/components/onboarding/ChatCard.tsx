@@ -1,4 +1,6 @@
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import React from "react";
+import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	ConfirmedInfo,
 	PartialStructuredData,
@@ -155,6 +157,7 @@ export function ChatCard({
 	partialData,
 	showProfileTransition = true,
 }: ChatCardProps) {
+	const reduceMotion = useReducedMotion();
 	const [inputValue, setInputValue] = React.useState("");
 	const [hasSubmittedReply, setHasSubmittedReply] = React.useState(false);
 	const [formValues, setFormValues] = React.useState<
@@ -536,17 +539,24 @@ export function ChatCard({
 						<h3>已确认</h3>
 						{confirmed.length > 0 ? (
 							<div className="confirmed-list">
-								{confirmed.map(([key, value]) => (
-									<span
-										className="info-chip ui-status-badge"
-										data-variant="pill"
-										key={key}
-										data-streaming={isFieldStreaming(key) ? true : undefined}
-									>
-										<strong>{FIELD_LABELS[key]}</strong>
-										{value}
-									</span>
-								))}
+								<AnimatePresence initial={false}>
+									{confirmed.map(([key, value]) => (
+										<motion.span
+											className="info-chip ui-status-badge"
+											data-variant="pill"
+											key={key}
+											data-streaming={isFieldStreaming(key) ? true : undefined}
+											initial={
+												reduceMotion ? false : { opacity: 0, scale: 0.96 }
+											}
+											animate={{ opacity: 1, scale: 1 }}
+											transition={motionTokens.fast}
+										>
+											<strong>{FIELD_LABELS[key]}</strong>
+											{value}
+										</motion.span>
+									))}
+								</AnimatePresence>
 							</div>
 						) : (
 							<p className="muted-copy">

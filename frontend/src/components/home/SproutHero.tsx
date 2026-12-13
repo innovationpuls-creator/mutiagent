@@ -144,7 +144,7 @@ export function SproutHero() {
 					className="hero-whisper"
 					initial={reduceMotion ? false : { opacity: 0 }}
 					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={motionTokens.editorial}
+					transition={motionTokens.fast}
 				>
 					{getWeekday()} · {getGreeting()}，{username}
 				</motion.p>
@@ -153,7 +153,7 @@ export function SproutHero() {
 					className="hero-title"
 					initial={reduceMotion ? false : { opacity: 0, y: 12 }}
 					animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-					transition={{ ...motionTokens.editorial, delay: 0.1 }}
+					transition={{ ...motionTokens.routeStudent, delay: 0.04 }}
 				>
 					{canStartCurrentLearning
 						? "继续今天的学习"
@@ -167,7 +167,7 @@ export function SproutHero() {
 					className="hero-meta-strip"
 					initial={reduceMotion ? false : { opacity: 0 }}
 					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={{ ...motionTokens.editorial, delay: 0.15 }}
+					transition={{ ...motionTokens.routeStudent, delay: 0.08 }}
 				>
 					<span className="hero-meta-highlight">
 						<span className="hero-whisper-dot" aria-hidden="true" />

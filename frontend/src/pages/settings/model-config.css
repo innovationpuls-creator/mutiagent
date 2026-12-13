@@ -384,6 +384,8 @@
 	align-items: center;
 	padding: var(--space-16);
 	background: var(--color-overlay);
+	backdrop-filter: var(--overlay-blur);
+	-webkit-backdrop-filter: var(--overlay-blur);
 }
 .mc-dialog {
 	display: grid;

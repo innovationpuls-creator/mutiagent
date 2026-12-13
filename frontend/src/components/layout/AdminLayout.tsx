@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
+import { motionPresets, motionTokens } from "../../styles/motion-tokens";
 import "../../pages/admin/admin.css";
 
 const adminRoutes = [
@@ -21,14 +22,7 @@ export function AdminLayout() {
 	const { user } = useAuth();
 
 	return (
-		<motion.main
-			className="admin-page"
-			initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-			animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-			transition={
-				reduceMotion ? undefined : { duration: 0.76, ease: [0.25, 1, 0.5, 1] }
-			}
-		>
+		<main className="admin-page">
 			<div className="admin-ambient-sun" aria-hidden="true" />
 			<div className="admin-paper-canvas" aria-hidden="true" />
 
@@ -64,14 +58,11 @@ export function AdminLayout() {
 				<AnimatePresence mode="wait" initial={false}>
 					<motion.div
 						key={location.pathname}
-						initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-						animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
-						transition={
-							reduceMotion
-								? { duration: 0.12 }
-								: { duration: 0.42, ease: [0.25, 1, 0.5, 1] }
-						}
+						variants={reduceMotion ? undefined : motionPresets.pageAdmin}
+						initial={reduceMotion ? { opacity: 0 } : "initial"}
+						animate={reduceMotion ? { opacity: 1 } : "animate"}
+						exit={reduceMotion ? { opacity: 0 } : "exit"}
+						transition={reduceMotion ? motionTokens.instant : undefined}
 						style={{
 							minHeight: "100%",
 							display: "grid",
@@ -82,6 +73,6 @@ export function AdminLayout() {
 					</motion.div>
 				</AnimatePresence>
 			</section>
-		</motion.main>
+		</main>
 	);
 }

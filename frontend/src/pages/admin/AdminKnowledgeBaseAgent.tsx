@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, ChevronUp, SendHorizonal } from "lucide-react";
 import {
 	type FormEvent,
@@ -18,6 +19,7 @@ import type {
 } from "../../api/knowledgeBase";
 import { Button } from "../../components/ui/Button";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { motionTokens } from "../../styles/motion-tokens";
 import { AdminTextbookInspector } from "./AdminTextbookInspector";
 
 export interface AdminKnowledgeBaseAgentEntry {
@@ -155,6 +157,7 @@ export function AdminKnowledgeBaseAgent({
 	onEditSelectedOutline,
 	selectedTextbookSections,
 }: AdminKnowledgeBaseAgentProps) {
+	const reduceMotion = useReducedMotion();
 	const [draft, setDraft] = useState("");
 	const [isResourcesExpanded, setIsResourcesExpanded] = useState(false);
 	const threadRef = useRef<HTMLDivElement>(null);
@@ -252,9 +255,12 @@ export function AdminKnowledgeBaseAgent({
 			<div className="admin-kb-stream-list">
 				{streamSteps.length > 0 ? (
 					streamSteps.map((step) => (
-						<article
+						<motion.article
 							className={`admin-kb-stream-step is-${step.status}`}
 							key={step.id}
+							initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+							animate={{ opacity: 1, y: 0 }}
+							transition={motionTokens.fast}
 						>
 							<div className="admin-kb-stream-dot" aria-hidden="true" />
 							<div>
@@ -264,7 +270,7 @@ export function AdminKnowledgeBaseAgent({
 								</div>
 								{step.meta ? <small>{step.meta}</small> : null}
 							</div>
-						</article>
+						</motion.article>
 					))
 				) : (
 					<p className="admin-kb-empty">发送消息后显示实时步骤。</p>
@@ -290,9 +296,12 @@ export function AdminKnowledgeBaseAgent({
 						ref={threadRef}
 					>
 						{entries.map((entry) => (
-							<article
+							<motion.article
 								key={entry.id}
 								className={`admin-kb-bubble ${entry.role === "user" ? "is-user" : "is-agent"}`}
+								initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+								animate={{ opacity: 1, y: 0 }}
+								transition={motionTokens.fast}
 							>
 								<div className="admin-kb-bubble-meta">
 									<strong>{entry.role === "user" ? "管理员" : "Agent"}</strong>
@@ -320,7 +329,7 @@ export function AdminKnowledgeBaseAgent({
 								{entry.role === "assistant" && entry.sourceResults.length > 0
 									? renderSourceResults(entry.sourceResults)
 									: null}
-							</article>
+							</motion.article>
 						))}
 						{renderStreamSteps()}
 					</div>

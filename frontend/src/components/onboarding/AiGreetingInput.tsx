@@ -51,6 +51,7 @@ import {
 	dispatchLeafGenerationCompleted,
 	dispatchLeafGenerationEvent,
 } from "../../pages/leaf/leafGenerationEvents";
+import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	AgentRunStep,
 	AgentRunStepKind,
@@ -1359,7 +1360,7 @@ export function AiGreetingInput({
 							? "widget"
 							: "initial"
 				}
-				transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] }}
+				transition={motionTokens.lazy}
 				style={{
 					...(widgetState === "EXPANDED"
 						? expandedCardVariant
@@ -1622,10 +1623,7 @@ export function AiGreetingInput({
 																initial={{ opacity: 0, x: -16, scale: 0.96 }}
 																animate={{ opacity: 1, x: 0, scale: 1 }}
 																exit={{ opacity: 0, scale: 0.94, y: -4 }}
-																transition={{
-																	duration: 0.42,
-																	ease: [0.25, 1, 0.5, 1],
-																}}
+																transition={motionTokens.lazy}
 															>
 																<span
 																	className="agent-step-dot"
@@ -1735,6 +1733,7 @@ const StyledWrapper = styled.div`
       radial-gradient(circle at 78% 70%, oklch(75% 0.09 135 / 0.24), transparent 34%),
       var(--glass-bg);
     backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
   }
 
   .card.initial:hover,
@@ -2185,7 +2184,11 @@ const StyledWrapper = styled.div`
     border: 1.5px solid var(--color-border);
     background: var(--color-surface-raised);
     color: var(--color-text-muted);
-    transition: all 0.3s ease;
+    transition:
+      background-color var(--duration-fast) var(--ease-lazy),
+      border-color var(--duration-fast) var(--ease-lazy),
+      color var(--duration-fast) var(--ease-lazy),
+      box-shadow var(--duration-fast) var(--ease-lazy);
   }
 
   .step-node.active .step-number {
@@ -2206,7 +2209,7 @@ const StyledWrapper = styled.div`
     font-family: var(--font-body);
     color: var(--color-text-muted);
     white-space: nowrap;
-    transition: all 0.3s ease;
+    transition: color var(--duration-fast) var(--ease-lazy);
   }
 
   .step-node.active .step-label {
@@ -2344,6 +2347,7 @@ const StyledWrapper = styled.div`
     padding: var(--space-4);
     background: var(--glass-bg);
     backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     box-shadow: var(--shadow-sm), inset 0 1px 1px oklch(100% 0 0 / 0.4);
     flex-shrink: 0;
   }
@@ -2410,6 +2414,7 @@ const StyledWrapper = styled.div`
     padding: var(--space-4);
     background: var(--glass-bg);
     backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     box-shadow: var(--shadow-sm), inset 0 1px 1px oklch(100% 0 0 / 0.4);
     flex-shrink: 0;
   }

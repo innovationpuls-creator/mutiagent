@@ -1,4 +1,9 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+	AnimatePresence,
+	MotionConfig,
+	motion,
+	useReducedMotion,
+} from "framer-motion";
 import { lazy, Suspense } from "react";
 import {
 	createBrowserRouter,
@@ -13,6 +18,7 @@ import {
 import { IcpFilingLink } from "./components/layout/IcpFilingLink";
 import { AiWidgetProvider } from "./contexts/AiWidgetContext";
 import { useAuth } from "./contexts/AuthContext";
+import { motionPresets, motionTokens } from "./styles/motion-tokens";
 import type { AuthRole } from "./types/auth";
 
 const AuthPage = lazy(() =>
@@ -163,14 +169,11 @@ function AnimatedRoutes() {
 		<AnimatePresence mode="wait" initial={false}>
 			<motion.div
 				key={routeKey}
-				initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-				animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-				exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
-				transition={
-					reduceMotion
-						? { duration: 0.12 }
-						: { duration: 0.42, ease: [0.25, 1, 0.5, 1] }
-				}
+				variants={reduceMotion ? undefined : motionPresets.pageStudent}
+				initial={reduceMotion ? { opacity: 0 } : "initial"}
+				animate={reduceMotion ? { opacity: 1 } : "animate"}
+				exit={reduceMotion ? { opacity: 0 } : "exit"}
+				transition={reduceMotion ? motionTokens.instant : undefined}
 				style={{ minHeight: "100%" }}
 			>
 				<Suspense fallback={<RouteLoadingFallback />}>
@@ -258,13 +261,15 @@ function AppFilingLink() {
 
 function AppContent() {
 	return (
-		<AiWidgetProvider>
-			{/* 新导航回到页面顶部，后退时恢复原位置；否则从长页面跳转会带着旧滚动位置进入新页面 */}
-			<ScrollRestoration />
-			<AnimatedRoutes />
-			<AppGlobalAiWidget />
-			<AppFilingLink />
-		</AiWidgetProvider>
+		<MotionConfig reducedMotion="user">
+			<AiWidgetProvider>
+				{/* 新导航回到页面顶部，后退时恢复原位置；否则从长页面跳转会带着旧滚动位置进入新页面 */}
+				<ScrollRestoration />
+				<AnimatedRoutes />
+				<AppGlobalAiWidget />
+				<AppFilingLink />
+			</AiWidgetProvider>
+		</MotionConfig>
 	);
 }
 export function createAppRouter() {

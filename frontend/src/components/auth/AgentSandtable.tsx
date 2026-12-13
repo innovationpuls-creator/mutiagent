@@ -1,5 +1,6 @@
 import { motion, stagger, useAnimate, useReducedMotion } from "framer-motion";
 import { useEffect } from "react";
+import { EASING } from "../../styles/motion-tokens";
 import "./AgentSandtable.css";
 
 interface AgentSandtableProps {
@@ -95,7 +96,8 @@ const nodeBase: React.CSSProperties = {
 	backgroundColor: "var(--color-surface-elevated)",
 	border: "1px solid var(--color-border-subtle)",
 	borderRadius: "var(--radius-lg)",
-	backdropFilter: "blur(16px)",
+	backdropFilter: "var(--glass-pebble-blur)",
+	WebkitBackdropFilter: "var(--glass-pebble-blur)",
 	boxShadow: "var(--shadow-sm)",
 };
 
@@ -303,9 +305,8 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 						`#${s.id}`,
 						{ x: s.dx, y: s.dy, scale: 1, opacity: 1 },
 						{
-							type: "spring",
-							stiffness: 170,
-							damping: 24,
+							duration: 0.42,
+							ease: EASING.lazy,
 						},
 					);
 					await wait(95);
@@ -379,9 +380,8 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 						`#${b.id}`,
 						{ x: b.dx, y: b.dy, scale: 1, opacity: 1 },
 						{
-							type: "spring",
-							stiffness: 190,
-							damping: 25,
+							duration: 0.42,
+							ease: EASING.lazy,
 						},
 					);
 					await wait(120);
@@ -737,7 +737,8 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 								color: "var(--color-text-secondary)",
 								whiteSpace: "nowrap",
 								boxShadow: "0 0 8px oklch(72% 0.09 145 / 0.25)",
-								backdropFilter: "blur(8px)",
+								backdropFilter: "var(--glass-pebble-blur-matte)",
+								WebkitBackdropFilter: "var(--glass-pebble-blur-matte)",
 								display: "flex",
 								alignItems: "center",
 								gap: 4,
@@ -851,7 +852,8 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 								color: "var(--color-text-secondary)",
 								whiteSpace: "nowrap",
 								boxShadow: "0 0 5px oklch(76% 0.10 70 / 0.22)",
-								backdropFilter: "blur(8px)",
+								backdropFilter: "var(--glass-pebble-blur-matte)",
+								WebkitBackdropFilter: "var(--glass-pebble-blur-matte)",
 							}}
 						>
 							{b.label}

@@ -386,13 +386,8 @@ fieldset.ui-tabs {
 	min-inline-size: 0;
 }
 
-.ui-tabs[data-size="sm"] .ui-tab {
-	min-block-size: var(--space-32);
-	padding: var(--space-4) var(--space-16);
-	font-size: var(--text-caption);
-}
-
 .ui-tab {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -409,8 +404,29 @@ fieldset.ui-tabs {
 	line-height: 1;
 	cursor: pointer;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy);
+}
+
+.ui-tabs[data-size="sm"] .ui-tab {
+	min-block-size: var(--space-32);
+	padding: var(--space-4) var(--space-16);
+	font-size: var(--text-caption);
+}
+
+.ui-tab-pill {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-secondary);
+}
+
+.ui-tab-label {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
 }
 
 .ui-tab:hover:not([data-selected="true"]):not(:disabled) {
@@ -419,7 +435,6 @@ fieldset.ui-tabs {
 }
 
 .ui-tab[data-selected="true"] {
-	background: var(--color-secondary);
 	color: var(--color-text-inverse);
 	box-shadow: none;
 }
@@ -545,6 +560,14 @@ fieldset.ui-tabs {
 	background: var(--color-surface);
 }
 
+/* 玻璃只用于浮在内容上方的层（导航、菜单、悬浮提示），布局面板用实色表面 */
+.glass-surface {
+	border: 1px solid var(--glass-border);
+	background: var(--glass-bg);
+	backdrop-filter: var(--glass-blur);
+	-webkit-backdrop-filter: var(--glass-blur);
+}
+
 /* Dialog & Floating Rounded Drawer */
 .ui-dialog-backdrop,
 .ui-drawer-backdrop {
@@ -552,8 +575,8 @@ fieldset.ui-tabs {
 	inset: 0;
 	z-index: 100;
 	background: var(--color-overlay);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--overlay-blur);
+	-webkit-backdrop-filter: var(--overlay-blur);
 }
 
 .ui-backdrop-dismiss {
@@ -579,7 +602,7 @@ fieldset.ui-tabs {
 	display: grid;
 	gap: var(--space-20);
 	padding: var(--space-32);
-	border: 1px solid var(--glass-border);
+	border: 1px solid var(--color-border);
 	border-radius: var(--radius-lg);
 	background: var(--color-surface-raised);
 	box-shadow: var(--shadow-lg);
@@ -614,7 +637,7 @@ fieldset.ui-tabs {
 	display: grid;
 	grid-template-rows: auto 1fr auto;
 	overflow: hidden;
-	border: 1px solid var(--glass-border);
+	border: 1px solid var(--color-border);
 	border-radius: var(--radius-lg);
 	background: var(--color-surface-raised);
 	box-shadow: var(--shadow-lg);
@@ -824,6 +847,8 @@ fieldset.ui-tabs {
 	justify-content: center;
 	padding: var(--space-16);
 	background: var(--color-overlay);
+	backdrop-filter: var(--overlay-blur);
+	-webkit-backdrop-filter: var(--overlay-blur);
 }
 
 .handwriting-dialog {

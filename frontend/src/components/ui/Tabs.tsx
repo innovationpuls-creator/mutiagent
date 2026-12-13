@@ -1,4 +1,7 @@
+import { motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
+import { useId } from "react";
+import { motionTokens } from "../../styles/motion-tokens";
 
 export interface TabItem<T extends string> {
 	value: T;
@@ -30,11 +33,23 @@ export function Tabs<T extends string>({
 	size = "md",
 	mode = "tabs",
 }: TabsProps<T>) {
+	const reduceMotion = useReducedMotion();
+	const pillLayoutId = `ui-tabs-pill-${useId()}`;
 	const classes = ["ui-tabs", className].filter(Boolean).join(" ");
-	const renderLabel = (item: TabItem<T>) => (
+	const renderLabel = (item: TabItem<T>, selected: boolean) => (
 		<>
-			{item.icon ? <span aria-hidden="true">{item.icon}</span> : null}
-			<span>{item.label}</span>
+			{selected ? (
+				<motion.span
+					className="ui-tab-pill"
+					layoutId={pillLayoutId}
+					transition={reduceMotion ? motionTokens.instant : motionTokens.lazy}
+					aria-hidden="true"
+				/>
+			) : null}
+			<span className="ui-tab-label">
+				{item.icon ? <span aria-hidden="true">{item.icon}</span> : null}
+				<span>{item.label}</span>
+			</span>
 		</>
 	);
 
@@ -54,7 +69,7 @@ export function Tabs<T extends string>({
 							className="ui-tab"
 							onClick={() => onChange(item.value)}
 						>
-							{renderLabel(item)}
+							{renderLabel(item, selected)}
 						</button>
 					);
 				})}
@@ -82,7 +97,7 @@ export function Tabs<T extends string>({
 						className="ui-tab"
 						onClick={() => onChange(item.value)}
 					>
-						{renderLabel(item)}
+						{renderLabel(item, selected)}
 					</button>
 				);
 			})}

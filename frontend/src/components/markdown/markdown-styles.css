@@ -341,7 +341,7 @@
 }
 
 .markdown-renderer pre {
-	background: var(--glass-dark-bg);
+	background: var(--material-dark-panel);
 	padding: var(--space-16);
 	overflow-x: auto;
 	white-space: pre-wrap;

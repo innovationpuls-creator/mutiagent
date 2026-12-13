@@ -2,6 +2,7 @@ import "../../pages/student-workspace.css";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import React, { useRef } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
+import { motionPresets, motionTokens } from "../../styles/motion-tokens";
 import { Navbar } from "../ui/Navbar";
 import { IcpFilingLink } from "./IcpFilingLink";
 
@@ -40,14 +41,11 @@ export function MainLayout() {
 					{outlet && (
 						<motion.div
 							key={location.pathname}
-							initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
-							animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-							exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
-							transition={
-								reduceMotion
-									? { duration: 0.12 }
-									: { duration: 0.42, ease: [0.25, 1, 0.5, 1] }
-							}
+							variants={reduceMotion ? undefined : motionPresets.pageStudent}
+							initial={reduceMotion ? { opacity: 0 } : "initial"}
+							animate={reduceMotion ? { opacity: 1 } : "animate"}
+							exit={reduceMotion ? { opacity: 0 } : "exit"}
+							transition={reduceMotion ? motionTokens.instant : undefined}
 							style={{ display: "flex", flex: 1, flexDirection: "column" }}
 						>
 							{React.cloneElement(outlet as React.ReactElement)}

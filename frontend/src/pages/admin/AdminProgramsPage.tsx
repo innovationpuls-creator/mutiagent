@@ -12,6 +12,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { Tabs } from "../../components/ui/Tabs";
 import { useAuth } from "../../contexts/AuthContext";
+import { motionTokens } from "../../styles/motion-tokens";
 import type { BranchCourseNode } from "../../types/branch";
 import { ProgramDetailDrawer } from "./components/ProgramDetailDrawer";
 import type { ProgramScope } from "./components/ProgramScopePanel";
@@ -49,10 +50,6 @@ const PROGRAM_JSON_TEMPLATE: BranchCourseNode[] = [
 		acceptance_criteria: ["验收标准 1"],
 	},
 ];
-
-const motionTokens = {
-	lazy: { duration: 0.42, ease: [0.33, 1, 0.68, 1] },
-} as const;
 
 function asStringArray(value: unknown): string[] | undefined {
 	if (!Array.isArray(value)) return undefined;
@@ -664,7 +661,7 @@ export function AdminProgramsPage() {
 						initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
 						animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
 						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
-						transition={reduceMotion ? { duration: 0.12 } : motionTokens.lazy}
+						transition={reduceMotion ? motionTokens.instant : motionTokens.lazy}
 					>
 						{toastMessage}
 					</motion.div>

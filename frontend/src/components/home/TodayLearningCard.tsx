@@ -39,9 +39,9 @@ export function TodayLearningCard({
 	return (
 		<motion.div
 			className="today-card"
-			initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+			initial={reduceMotion ? false : { opacity: 0, y: 12 }}
 			animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-			transition={{ ...motionTokens.editorial, delay: 0.35 }}
+			transition={{ ...motionTokens.routeStudent, delay: 0.14 }}
 		>
 			<div>
 				<div className="today-card-whisper-row">

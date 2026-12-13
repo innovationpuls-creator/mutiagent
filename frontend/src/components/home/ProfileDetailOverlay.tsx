@@ -68,14 +68,9 @@ export function ProfileDetailOverlay({
 				initial={reduceMotion ? false : { opacity: 0 }}
 				animate={reduceMotion ? undefined : { opacity: 1 }}
 				exit={reduceMotion ? undefined : { opacity: 0 }}
-				transition={{
-					...motionTokens.editorial,
-					duration: 0.5,
-					type: "spring",
-					bounce: 0,
-					damping: 25,
-					stiffness: 200,
-				}}
+				transition={
+					reduceMotion ? motionTokens.instant : motionTokens.routeStudent
+				}
 			>
 				<div className="overlay-header">
 					<h2 className="overlay-title">我的完整画像</h2>

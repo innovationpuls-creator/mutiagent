@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { GrowthReport } from "../src/api/growthReport";
+import { isolateApi } from "./support/isolateApi";
 
 const report: GrowthReport = {
 	generated_at: "2026-09-05T06:00:00Z",
@@ -44,6 +45,7 @@ const report: GrowthReport = {
 test("成森成长报告：生成、证据、失败保留与移动端", async ({
 	page,
 }, testInfo) => {
+	await isolateApi(page);
 	await page.addInitScript(() =>
 		localStorage.setItem(
 			"mutiagent-auth",

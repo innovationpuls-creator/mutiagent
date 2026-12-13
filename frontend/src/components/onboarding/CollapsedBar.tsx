@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import styled from "styled-components";
+import { motionTokens } from "../../styles/motion-tokens";
 import { formatRunSummary } from "./stepLabels";
 
 interface CollapsedBarProps {
@@ -26,7 +27,7 @@ export function CollapsedBar({
 			onClick={onClick}
 			whileHover={{ background: "var(--color-hover-wash)" }}
 			whileTap={{ scale: 0.99 }}
-			transition={{ duration: 0.3, ease: [0.33, 1, 0.68, 1] }}
+			transition={motionTokens.fast}
 		>
 			<span>{summary}</span>
 			<span className="chevron">展开详情</span>

@@ -118,7 +118,7 @@ test("uses opacity and transform motion props instead of filter-based animation"
 	expect(rootOverlay?.getAttribute("data-exit")).toBe(
 		JSON.stringify({ opacity: 0 }),
 	);
-	expect(rootOverlay?.style.backdropFilter).toBe("blur(56px)");
+	expect(rootOverlay?.style.backdropFilter).toBe("var(--transition-blur)");
 
 	expect(introHeading.getAttribute("data-initial")).toBe(
 		JSON.stringify({ opacity: 0, y: 8 }),

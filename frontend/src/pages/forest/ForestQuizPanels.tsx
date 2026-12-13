@@ -16,6 +16,7 @@ import {
 } from "../../components/ui/FeedbackState";
 import { HandwritingCanvas } from "../../components/ui/HandwritingCanvas";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { whisperVariants } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	ForestAiContext,
@@ -252,10 +253,10 @@ export function ForestQuestionCard({
 		<motion.article
 			key={question.question_id}
 			className="forest-question-card"
-			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
 			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-			exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
-			transition={motionTokens.lazy}
+			exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+			transition={motionTokens.fast}
 		>
 			<div className="forest-question-meta">
 				<StatusBadge variant="pill" tone="info" showDot={false}>
@@ -430,9 +431,9 @@ export function ForestAiPanel({
 	return (
 		<motion.aside
 			className="forest-ai-panel"
-			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
 			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-			transition={motionTokens.editorial}
+			transition={motionTokens.routeStudent}
 			aria-label="AI 助教对话解析"
 		>
 			<header className="forest-ai-header">
@@ -444,24 +445,30 @@ export function ForestAiPanel({
 						{messages.map((message) => {
 							if (message.role === "user") {
 								return (
-									<div
+									<motion.div
 										key={message.id}
 										className="forest-message-bubble-user-container"
+										variants={whisperVariants}
+										initial={reduceMotion ? false : "initial"}
+										animate="animate"
 									>
 										<MessageBubble
 											content={message.content}
 											imageAttachment={message.imageAttachment}
 										/>
-									</div>
+									</motion.div>
 								);
 							} else {
 								return (
-									<div
+									<motion.div
 										key={message.id}
 										className="forest-message-bubble-assistant"
+										variants={whisperVariants}
+										initial={reduceMotion ? false : "initial"}
+										animate="animate"
 									>
 										<MarkdownRenderer content={message.content} />
-									</div>
+									</motion.div>
 								);
 							}
 						})}

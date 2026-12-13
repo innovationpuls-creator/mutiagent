@@ -86,10 +86,11 @@ describe("UI Primitives", () => {
 				]}
 			/>,
 		);
+		const tabA = screen.getByRole("tab", { name: "大纲" });
 		const tabB = screen.getByRole("tab", { name: "图谱" });
-		expect(
-			screen.getByRole("tab", { name: "大纲" }).getAttribute("aria-selected"),
-		).toBe("true");
+		expect(tabA.getAttribute("aria-selected")).toBe("true");
+		expect(tabA.querySelector(".ui-tab-pill")).toBeTruthy();
+		expect(tabB.querySelector(".ui-tab-pill")).toBeNull();
 		fireEvent.click(tabB);
 		expect(onChange).toHaveBeenCalledWith("b");
 	});

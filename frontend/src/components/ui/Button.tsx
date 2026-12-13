@@ -1,5 +1,6 @@
-import { type HTMLMotionProps, motion } from "framer-motion";
+import { type HTMLMotionProps, motion, useReducedMotion } from "framer-motion";
 import { forwardRef, type ReactNode } from "react";
+import { motionTokens } from "../../styles/motion-tokens";
 
 export type ButtonVariant =
 	| "primary"
@@ -43,18 +44,19 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 			.filter(Boolean)
 			.join(" ");
 
+		const reduceMotion = useReducedMotion();
+
 		return (
 			<motion.button
 				ref={ref}
 				type={type}
 				className={classes}
 				disabled={disabled || loading}
-				whileHover={
-					disabled || loading
-						? undefined
-						: { scale: 1.02, boxShadow: "0 8px 24px oklch(82% 0.08 60 / 0.4)" }
+				whileHover={disabled || loading || reduceMotion ? undefined : { y: -1 }}
+				whileTap={
+					disabled || loading || reduceMotion ? undefined : { scale: 0.98 }
 				}
-				whileTap={disabled || loading ? undefined : { scale: 0.98 }}
+				transition={motionTokens.instant}
 				{...buttonProps}
 			>
 				{icon ? (

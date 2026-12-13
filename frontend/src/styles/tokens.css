@@ -105,6 +105,10 @@
 	--glass-dark-bg: oklch(20% 0.04 235 / 0.72);
 	--glass-blur: blur(12px);
 	--glass-border: oklch(100% 0 0 / 0.42);
+	/* 所有全屏遮罩共用的模糊强度 */
+	--overlay-blur: blur(12px);
+	/* 初始化转场层：浅色半透明底，需要把背后页面完全抹掉 */
+	--transition-blur: blur(56px);
 
 	/* The Groove & Pebble */
 	--shadow-groove-shallow:
@@ -267,13 +271,15 @@
 	--text-h3-mobile: 1.25rem;
 	--text-h4-mobile: 1.125rem;
 
-	/* Motion Tokens (preserved) */
+	/* Motion Tokens (docs/ui-design/07 + motion-plan) */
 	--ease-editorial: cubic-bezier(0.25, 1, 0.5, 1);
 	--ease-lazy: cubic-bezier(0.33, 1, 0.68, 1);
 	--ease-flip: cubic-bezier(0.64, 0, 0.35, 1);
 	--ease-breathe: ease-in-out;
 	--duration-instant: 120ms;
+	--duration-route-admin: 160ms;
 	--duration-fast: 180ms;
+	--duration-route-student: 240ms;
 	--duration-lazy-hover: 420ms;
 	--duration-reveal: 760ms;
 	--duration-route: 980ms;

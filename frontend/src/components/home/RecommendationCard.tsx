@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { motionTokens } from "../../styles/motion-tokens";
+import { getStaggerDelay, motionTokens } from "../../styles/motion-tokens";
 import type { LearningRecommendation } from "../../types/profile";
 
 interface RecommendationCardProps {
@@ -18,9 +18,12 @@ export function RecommendationCard({ data, index }: RecommendationCardProps) {
 	return (
 		<motion.article
 			className={`rec-card rec-card--${data.accent}`}
-			initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+			initial={reduceMotion ? false : { opacity: 0, y: 10 }}
 			animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-			transition={{ ...motionTokens.editorial, delay: 0.5 + index * 0.1 }}
+			transition={{
+				...motionTokens.routeStudent,
+				delay: 0.16 + getStaggerDelay(index, 0.045, 0.14),
+			}}
 			aria-label={`${data.title} — ${data.duration}`}
 		>
 			<div className={`rec-dot rec-dot--${data.accent}`} aria-hidden="true" />

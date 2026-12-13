@@ -22,16 +22,16 @@ export function SkeletonBlock({ type }: SkeletonBlockProps) {
 const SkeletonWrapper = styled.div`
   border-radius: var(--radius-sm);
   margin: 14px 0;
-  background: linear-gradient(90deg, oklch(90% 0.03 73 / 0.6) 25%, oklch(95% 0.02 75 / 0.8) 50%, oklch(90% 0.03 73 / 0.6) 75%);
-  background-size: 200% 100%;
-  animation: skeletonShimmer 1.4s ease-in-out infinite;
+  background: var(--color-surface-inset);
+  animation: skeleton-breathe var(--duration-breathe) var(--ease-breathe) infinite alternate;
 
-  @keyframes skeletonShimmer {
-    0%   { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+  @keyframes skeleton-breathe {
+    from { opacity: 0.56; }
+    to { opacity: 0.86; }
   }
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+    opacity: 0.72;
   }
 `;

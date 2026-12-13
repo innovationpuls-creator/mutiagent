@@ -9,7 +9,7 @@ import { useGrowthReport } from "../../components/canopy/useGrowthReport";
 import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAuth } from "../../contexts/AuthContext";
-import { motionTokens } from "../../styles/motion-tokens";
+import { getStaggerDelay, motionTokens } from "../../styles/motion-tokens";
 import type {
 	CanopyCourseNode,
 	CanopyCourseStatus,
@@ -233,10 +233,10 @@ export function CanopyPage() {
 				data-report-visible={
 					!!(growthReport.report || growthReport.stage || growthReport.error)
 				}
-				initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+				initial={reduceMotion ? false : { opacity: 0, y: 12 }}
 				animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-				exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -16 }}
-				transition={motionTokens.editorial}
+				exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+				transition={motionTokens.routeStudent}
 			>
 				<section className="graph-section" aria-label="知识雨林图谱">
 					<header className="section-header">
@@ -416,16 +416,7 @@ export function CanopyPage() {
 								</svg>
 
 								{hoveredNode && qualityScores[hoveredNode] && (
-									<div
-										style={{
-											background: "var(--glass-bg)",
-											backdropFilter: "blur(12px)",
-											border: "1px solid var(--glass-border)",
-											borderRadius: "var(--radius-lg)",
-											padding: "var(--space-16)",
-											marginTop: "var(--space-12)",
-										}}
-									>
+									<div className="glass-surface canopy-quality-tooltip">
 										<h4
 											style={{
 												fontSize: "0.85rem",
@@ -547,9 +538,15 @@ export function CanopyPage() {
 						{milestones.map((milestone, index) => {
 							const state = milestoneState(milestones, index);
 							return (
-								<div
+								<motion.div
 									key={milestone.title}
 									className={`milestone-item milestone-${state}`}
+									initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+									animate={{ opacity: 1, y: 0 }}
+									transition={{
+										...motionTokens.routeStudent,
+										delay: getStaggerDelay(index, 0.045, 0.22),
+									}}
 								>
 									<span className="milestone-dot" aria-hidden="true" />
 									<span className="date">{milestone.date}</span>
@@ -557,7 +554,7 @@ export function CanopyPage() {
 										<strong>{milestone.title}</strong>
 										<p>{milestone.desc}</p>
 									</div>
-								</div>
+								</motion.div>
 							);
 						})}
 					</div>
@@ -621,11 +618,16 @@ const PageWrapper = styled.section`
     inline-size: min(var(--container-wide), 100%);
     margin-inline: auto;
     /* 整页是一个工作台：只有外层一个表面，图谱 / 成长树 / 报告 / 里程用分割线分区 */
-    border: 1px solid var(--glass-border);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    background: var(--glass-bg);
+    background: var(--color-surface);
     box-shadow: var(--shadow-sm);
-    backdrop-filter: var(--glass-blur);
+  }
+
+  .canopy-quality-tooltip {
+    border-radius: var(--radius-lg);
+    padding: var(--space-16);
+    margin-top: var(--space-12);
   }
 
   .canopy-layout > .growth-report {
