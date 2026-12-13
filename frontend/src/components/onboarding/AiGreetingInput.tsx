@@ -31,6 +31,7 @@ import {
 } from "../../api/orchestration";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
+import { type Mood, presenceStore } from "../../lib/presence";
 import { hasCompleteBasicProfileSessionMessage } from "../../lib/profileContract";
 import {
 	chatReducer,
@@ -75,6 +76,16 @@ import { AiEyes } from "./AiEyes";
 import { AssistantMessage, SystemMessage } from "./AssistantMessage";
 import { ChatCard } from "./ChatCard";
 import { MessageBubble } from "./MessageBubble";
+
+const CHAT_PRESENCE_MOOD: Record<
+	"error" | "thinking" | "happy" | "idle",
+	Mood | null
+> = {
+	error: "worried",
+	thinking: "working",
+	happy: "happy",
+	idle: null,
+};
 
 const AGENT_LABELS: Record<string, string> = {
 	main_agent: "主智能体",
@@ -613,6 +624,11 @@ export function AiGreetingInput({
 						)
 					? "happy"
 					: "idle";
+	useEffect(() => {
+		// 聊天也是一个“运行时来源”：AI 角色的情绪统一经在场层汇总（§6）。
+		presenceStore.setMood("chat", CHAT_PRESENCE_MOOD[aiMood]);
+	}, [aiMood]);
+	useEffect(() => () => presenceStore.setMood("chat", null), []);
 	const latestLearningPathMessage = (() => {
 		for (let index = store.messages.length - 1; index >= 0; index -= 1) {
 			if (store.messages[index].learningPath) {
@@ -1381,7 +1397,7 @@ export function AiGreetingInput({
 							<div className="session-title-cluster">
 								<div className="agent-face" data-ai-state={aiMood}>
 									<span className="agent-face-glow" aria-hidden="true" />
-									<AiEyes layoutId="eyes" isHappy={aiMood === "happy"} />
+									<AiEyes layoutId="eyes" />
 								</div>
 								<div className="session-title-copy">
 									<span>
@@ -1687,7 +1703,7 @@ export function AiGreetingInput({
 						onClick={handleCardClick}
 					>
 						<AiEyes layoutId="eyes" />
-						<AiEyes isHappy />
+						<AiEyes isHappy hoverFace />
 					</button>
 				)}
 			</motion.div>
@@ -1752,10 +1768,10 @@ const StyledWrapper = styled.div`
     transform: translateZ(var(--space-40));
   }
 
-  .widget-shell .eyes.happy { display: none; }
+  .widget-shell .eyes[data-hover-face] { display: none; }
 
-  .card:hover .widget-shell .eyes:not(.happy) { display: none; }
-  .card:hover .widget-shell .eyes.happy { display: flex; }
+  .card:hover .widget-shell .eyes:not([data-hover-face]) { display: none; }
+  .card:hover .widget-shell .eyes[data-hover-face] { display: flex; }
 
   .session-panel {
     inline-size: 100%;

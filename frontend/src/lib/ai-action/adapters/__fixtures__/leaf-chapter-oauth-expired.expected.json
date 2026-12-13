@@ -1,0 +1,21 @@
+{
+	"outcome": "failed",
+	"notice": {
+		"kind": "error",
+		"message": "模型授权已过期，请重新登录对应厂商",
+		"retryable": false,
+		"code": "MODEL_OAUTH_EXPIRED",
+		"action": "reauthorize_provider"
+	},
+	"groups": ["1.1", "1.2"],
+	"units": {
+		"1.1:markdown": "seed",
+		"1.1:video": "seed",
+		"1.1:animation": "seed",
+		"1.1:compose": "seed",
+		"1.2:markdown": "seed",
+		"1.2:video": "seed",
+		"1.2:animation": "seed",
+		"1.2:compose": "seed"
+	}
+}

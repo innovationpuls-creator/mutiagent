@@ -7,6 +7,12 @@ export {
 	resetMotionEnvironmentForTest,
 	subscribeMotionTier,
 } from "./environment";
+export {
+	actionHintVariants,
+	breathingGlowClassName,
+	whisperTransition,
+	whisperVariants,
+} from "./presets";
 export { useMotionTier } from "./useMotionTier";
 export {
 	CONCURRENT_MOTION_LIMIT,

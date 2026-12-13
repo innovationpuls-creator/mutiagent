@@ -1,0 +1,10 @@
+{
+	"outcome": "declined",
+	"notice": {
+		"kind": "refused",
+		"message": "通过章节测验后会开放下一章内容生成。",
+		"retryable": false
+	},
+	"groups": [],
+	"units": {}
+}

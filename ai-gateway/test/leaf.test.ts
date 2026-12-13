@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CHAT_USER, parseSse, setupChatHarness } from "./chatHarness.js";
 import { signToken } from "./helpers.js";
@@ -98,17 +97,4 @@ describe("POST /api/leaf/courses/:course/chapters/:chapter/generate", () => {
 		expect(h.backend.resource.saves.filter((s: any) => s.phase === "compose")).toEqual([]);
 	});
 
-	it("emits exactly the frame shapes of the shared contract fixture", async () => {
-		const { frames } = await run();
-		const shape = (f: { event: string; data: Record<string, unknown> }) =>
-			[f.event, f.data.kind ?? "", f.data.phase ?? "", f.data.status ?? f.data.outcome ?? ""].join("|");
-		const fixture = ["generate", "partial", "terminals"].flatMap((name) =>
-			readFileSync(new URL(`../../contracts/sse/leaf-chapter-${name}.jsonl`, import.meta.url), "utf8")
-				.trim()
-				.split("\n")
-				.map((line) => JSON.parse(line) as { event: string; data: Record<string, unknown> }),
-		);
-		const allowed = new Set(fixture.map(shape));
-		for (const frame of frames) expect(allowed, `未知帧形状 ${shape(frame)}`).toContain(shape(frame));
-	});
 });

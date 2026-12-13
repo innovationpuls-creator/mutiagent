@@ -67,7 +67,7 @@ export function completionPayload(outcome: ResourceOutcome): Record<string, unkn
 	};
 }
 
-function errorPayload(error: unknown): Record<string, unknown> {
+export function errorPayload(error: unknown): Record<string, unknown> {
 	if (error instanceof GatewayError) {
 		return {
 			message: error.detail,

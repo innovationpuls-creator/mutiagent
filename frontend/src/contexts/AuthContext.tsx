@@ -7,7 +7,15 @@ import {
 	useState,
 } from "react";
 import { AUTH_INVALID_EVENT } from "../api/http";
+import { actionStore } from "../lib/ai-action";
+import { presenceStore } from "../lib/presence";
 import type { AuthResponse, AuthUser } from "../types/auth";
+
+/** 登出即停（RT-10）：中止所有进行中的 AI 动作，AI 角色回到平静。 */
+function endSession() {
+	actionStore.clear();
+	presenceStore.reset();
+}
 
 interface AuthState {
 	user: AuthUser | null;
@@ -75,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		}
 
 		const handleAuthInvalid = () => {
+			endSession();
 			setUser(null);
 			setToken(null);
 			saveAuth(null, null);
@@ -93,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const logout = useCallback(() => {
+		endSession();
 		setUser(null);
 		setToken(null);
 		saveAuth(null, null);

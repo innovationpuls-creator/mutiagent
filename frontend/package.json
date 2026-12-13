@@ -8,6 +8,7 @@
 		"build": "tsc -b && vite build",
 		"test": "vitest run --config vitest.config.ts",
 		"test:watch": "vitest --config vitest.config.ts",
+		"test:framework": "vitest run --config vitest.config.ts --coverage src/lib",
 		"e2e": "playwright test",
 		"e2e:motion": "playwright test --config playwright.motion.config.ts",
 		"e2e:student:integration": "playwright test --config playwright.student-integration.config.ts",

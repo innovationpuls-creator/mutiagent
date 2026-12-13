@@ -1,5 +1,5 @@
 import type { Transition, Variants } from "framer-motion";
-import { motionTokens } from "../styles/motion-tokens";
+import { motionTokens } from "../../styles/motion-tokens";
 
 export const whisperTransition: Transition = motionTokens.fast;
 
