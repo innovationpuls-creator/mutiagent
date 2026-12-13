@@ -1,3 +1,4 @@
+import { frameJson, readSseFrames } from "../lib/sse";
 import type {
 	ForestAiContext,
 	ForestAiEvent,
@@ -144,9 +145,11 @@ export async function streamForestAi(
 	message: string,
 	onEvent: (event: ForestAiEvent) => void,
 	imageAttachment?: string | null,
+	signal?: AbortSignal,
 ): Promise<void> {
 	const response = await fetch(`${API_BASE_URL}/api/forest/ai/stream`, {
 		method: "POST",
+		signal,
 		headers: {
 			"Content-Type": "application/json",
 			Authorization: `Bearer ${token}`,
@@ -162,37 +165,14 @@ export async function streamForestAi(
 		}),
 	});
 	if (!response.ok) throw await readForestError(response, "AI 助教暂时不可用");
-	const reader = response.body?.getReader();
-	if (!reader) return;
-	const decoder = new TextDecoder();
-	let buffer = "";
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		buffer += decoder.decode(value, { stream: true });
-		const parts = buffer.split("\n\n");
-		buffer = parts.pop() ?? "";
-		for (const part of parts) {
-			const eventLine = part
-				.split("\n")
-				.find((line) => line.startsWith("event: "));
-			const dataLine = part
-				.split("\n")
-				.find((line) => line.startsWith("data: "));
-			if (!eventLine || !dataLine) continue;
-			const event = requireString(
-				eventLine.slice("event: ".length),
-				"AI 助教返回的数据格式不正确",
-			);
-			const data = JSON.parse(dataLine.slice("data: ".length)) as Record<
-				string,
-				unknown
-			>;
-			onEvent({
-				event: event as ForestAiEvent["event"],
-				chunk: typeof data.chunk === "string" ? data.chunk : undefined,
-			});
-		}
+	if (!response.body) return;
+	for await (const frame of readSseFrames(response.body, { signal })) {
+		const event = requireString(frame.event, "AI 助教返回的数据格式不正确");
+		const data = frameJson(frame) as Record<string, unknown>;
+		onEvent({
+			event: event as ForestAiEvent["event"],
+			chunk: typeof data.chunk === "string" ? data.chunk : undefined,
+		});
 	}
 }
 
@@ -201,11 +181,13 @@ export async function submitForestQuizAttemptStream(
 	quizId: string,
 	payload: ForestQuizAttemptCreateRequest,
 	onEvent: (event: ForestSubmitStreamEvent) => void,
+	signal?: AbortSignal,
 ): Promise<void> {
 	const response = await fetch(
 		`${API_BASE_URL}/api/forest/quizzes/${encodeURIComponent(quizId)}/attempts/stream`,
 		{
 			method: "POST",
+			signal,
 			headers: {
 				"Content-Type": "application/json",
 				Authorization: `Bearer ${token}`,
@@ -214,55 +196,31 @@ export async function submitForestQuizAttemptStream(
 		},
 	);
 	if (!response.ok) throw await readForestError(response, "测验提交失败");
-	const reader = response.body?.getReader();
-	if (!reader) throw new Error("未收到提交结果，请查询本次提交");
+	if (!response.body) throw new Error("未收到提交结果，请查询本次提交");
 	let receivedDone = false;
-	const decoder = new TextDecoder();
-	let buffer = "";
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		buffer += decoder.decode(value, { stream: true });
-		const parts = buffer.split("\n\n");
-		buffer = parts.pop() ?? "";
-		for (const part of parts) {
-			const eventLine = part
-				.split("\n")
-				.find((line) => line.startsWith("event: "));
-			const dataLine = part
-				.split("\n")
-				.find((line) => line.startsWith("data: "));
-			if (!eventLine || !dataLine) continue;
-			const eventName = requireString(
-				eventLine.slice("event: ".length),
-				"事件格式不正确",
+	for await (const frame of readSseFrames(response.body, { signal })) {
+		const eventName = requireString(frame.event, "事件格式不正确");
+		const data = frameJson(frame) as Record<string, unknown>;
+		if (eventName === "status") {
+			onEvent({
+				event: "status",
+				phase: data.phase as ForestSubmitStreamEvent["phase"],
+				message: typeof data.message === "string" ? data.message : undefined,
+			});
+		} else if (eventName === "done") {
+			receivedDone = true;
+			onEvent({
+				event: "done",
+				doneData: data as unknown as ForestSubmitStreamDonePayload,
+			});
+		} else if (eventName === "error") {
+			const message =
+				typeof data.message === "string" ? data.message : "测验提交失败";
+			onEvent({ event: "error", message });
+			throw new ForestSubmissionError(
+				message,
+				typeof data.status_code === "number" ? data.status_code : 500,
 			);
-			const dataText = dataLine.slice("data: ".length);
-			const data = JSON.parse(dataText) as Record<string, unknown>;
-
-			if (eventName === "status") {
-				onEvent({
-					event: "status",
-					phase: data.phase as ForestSubmitStreamEvent["phase"],
-					message: typeof data.message === "string" ? data.message : undefined,
-				});
-			} else if (eventName === "done") {
-				receivedDone = true;
-				onEvent({
-					event: "done",
-					doneData: data as unknown as ForestSubmitStreamDonePayload,
-				});
-			} else if (eventName === "error") {
-				onEvent({
-					event: "error",
-					message:
-						typeof data.message === "string" ? data.message : "测验提交失败",
-				});
-				throw new ForestSubmissionError(
-					typeof data.message === "string" ? data.message : "测验提交失败",
-					typeof data.status_code === "number" ? data.status_code : 500,
-				);
-			}
 		}
 	}
 	if (!receivedDone) throw new Error("连接已中断，尚未确认提交结果");

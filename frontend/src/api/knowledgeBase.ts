@@ -1,3 +1,4 @@
+import { frameJson, readSseFrames } from "../lib/sse";
 import type { components } from "../types/api";
 import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
 
@@ -180,31 +181,6 @@ function normalizeKnowledgeBaseAgentStreamEvent(
 	};
 }
 
-function parseKnowledgeBaseAgentSse(buffer: string): {
-	events: KnowledgeBaseAgentStreamEvent[];
-	rest: string;
-} {
-	const parts = buffer.split("\n\n");
-	const rest = parts.pop() ?? "";
-	const events = parts
-		.map((part) => {
-			const lines = part.split("\n");
-			const eventLine = lines.find((line) => line.startsWith("event: "));
-			const dataLines = lines.filter((line) => line.startsWith("data: "));
-			if (!eventLine || dataLines.length === 0) return null;
-			const event = eventLine.slice("event: ".length).trim();
-			const dataText = dataLines
-				.map((line) => line.slice("data: ".length))
-				.join("\n");
-			return normalizeKnowledgeBaseAgentStreamEvent(
-				event,
-				JSON.parse(dataText),
-			);
-		})
-		.filter((event): event is KnowledgeBaseAgentStreamEvent => event !== null);
-	return { events, rest };
-}
-
 async function streamAgent(
 	token: string,
 	message: string,
@@ -232,33 +208,23 @@ async function streamAgent(
 		);
 	}
 
-	const reader = response.body?.getReader();
-	if (!reader) {
+	if (!response.body) {
 		throw new Error("浏览器无法读取知识库实时反馈流");
 	}
 
-	const decoder = new TextDecoder();
-	let buffer = "";
 	let finalResponse: KnowledgeBaseAgentResponse | null = null;
-
-	while (true) {
-		const { done, value } = await reader.read();
-		buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-		if (done && buffer.trim()) {
-			buffer += "\n\n";
+	for await (const frame of readSseFrames(response.body)) {
+		const event = normalizeKnowledgeBaseAgentStreamEvent(
+			frame.event,
+			frameJson(frame),
+		);
+		onEvent(event);
+		if (event.event === "error") {
+			throw new Error(event.message || "知识库 Agent 处理失败");
 		}
-		const parsed = parseKnowledgeBaseAgentSse(buffer);
-		buffer = parsed.rest;
-		for (const event of parsed.events) {
-			onEvent(event);
-			if (event.event === "error") {
-				throw new Error(event.message || "知识库 Agent 处理失败");
-			}
-			if (event.event === "completed" && event.response) {
-				finalResponse = event.response;
-			}
+		if (event.event === "completed" && event.response) {
+			finalResponse = event.response;
 		}
-		if (done) break;
 	}
 
 	if (!finalResponse) {

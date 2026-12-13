@@ -1,0 +1,151 @@
+import { spring } from "framer-motion";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { springTokens } from "../../styles/motion-tokens";
+import { createMotionBudget } from "./budget";
+import {
+	degradeTier,
+	getMotionTier,
+	reportFrameDuration,
+	resetMotionEnvironmentForTest,
+} from "./environment";
+import { VERBS, type Verb, verbMotion } from "./verbs";
+
+/** 用 framer-motion 自己的弹簧求解器，逐毫秒求落定时间与过冲（验收 MQ 4.1）。 */
+function measure(token: keyof typeof springTokens, distance: number) {
+	const { visualDuration, bounce } = springTokens[token];
+	const gen = spring({ keyframes: [0, distance], visualDuration, bounce });
+	let settledAt = 0;
+	let overshoot = 0;
+	let reversals = 0;
+	let lastDir = 0;
+	let prev = 0;
+	for (let t = 0; t <= 3000; t += 1) {
+		const { value } = gen.next(t);
+		overshoot = Math.max(overshoot, value - distance);
+		const dir = Math.sign(value - prev);
+		if (dir !== 0 && lastDir !== 0 && dir !== lastDir) reversals += 1;
+		if (dir !== 0) lastDir = dir;
+		prev = value;
+		if (Math.abs(value - distance) >= 0.5) settledAt = t + 1;
+	}
+	return { settledAt, overshootRatio: overshoot / distance, reversals };
+}
+
+// 动词 → [弹簧, 落定上限 ms, 过冲上限比例, 回摆上限]；典型位移取 120px（叶茂页内）与 320px（表面升起）。
+const BUDGET: Array<
+	[string, keyof typeof springTokens, number, number, number, number]
+> = [
+	["press", "press", 24, 200, 0.02, 1],
+	["travel/gaze", "gaze", 120, 400, 0.005 / 120, 0],
+	["reveal", "settle", 120, 350, 0.5 / 120, 0],
+	["grow", "grow", 120, 700, 0.04, 1],
+	["rise", "land", 320, 550, 0.03, 1],
+	["arrive", "land", 320, 700, 0.04, 1],
+	["leave", "leave", 120, 260, 0.5 / 120, 0],
+];
+
+describe("spring tokens meet MQ 4.1", () => {
+	it.each(
+		BUDGET,
+	)("%s", (_name, token, distance, maxMs, maxOvershoot, maxReversals) => {
+		const m = measure(token, distance);
+		expect(m.settledAt).toBeLessThanOrEqual(maxMs);
+		expect(m.overshootRatio).toBeLessThanOrEqual(maxOvershoot + 1e-9);
+		expect(m.reversals).toBeLessThanOrEqual(maxReversals);
+	});
+
+	it("exit is at most 60% of the matching enter", () => {
+		const leave = measure("leave", 120).settledAt;
+		expect(leave).toBeLessThanOrEqual(0.6 * measure("settle", 120).settledAt);
+		expect(measure("leave", 320).settledAt).toBeLessThanOrEqual(
+			0.6 * measure("land", 320).settledAt,
+		);
+	});
+});
+
+describe("verbMotion", () => {
+	it("minimal tier never allows transform and fades within 120ms", () => {
+		for (const verb of Object.keys(VERBS) as Verb[]) {
+			const m = verbMotion(verb, "minimal");
+			expect(m.allowTransform).toBe(false);
+			const duration = (m.transition as { duration?: number }).duration ?? 0;
+			expect(duration).toBeLessThanOrEqual(0.12);
+		}
+	});
+
+	it("lite tier drops arrive and turn to a fade", () => {
+		expect(verbMotion("arrive", "lite").allowTransform).toBe(false);
+		expect(verbMotion("turn", "lite").allowTransform).toBe(false);
+		expect(verbMotion("grow", "lite").allowTransform).toBe(true);
+	});
+
+	it("full tier uses the verb's springs", () => {
+		expect(verbMotion("rise", "full").transition).toBe(springTokens.land);
+		expect(verbMotion("rise", "full", "exit").transition).toBe(
+			springTokens.leave,
+		);
+	});
+});
+
+describe("motion environment", () => {
+	afterEach(() => resetMotionEnvironmentForTest());
+
+	it("reduced motion wins over everything", () => {
+		resetMotionEnvironmentForTest({ reducedMotion: true });
+		expect(getMotionTier()).toBe("minimal");
+	});
+
+	it("three consecutive long frames degrade to lite; a short frame resets the streak", () => {
+		resetMotionEnvironmentForTest();
+		reportFrameDuration(80);
+		reportFrameDuration(80);
+		reportFrameDuration(10);
+		reportFrameDuration(80);
+		expect(getMotionTier()).toBe("full");
+		reportFrameDuration(80);
+		reportFrameDuration(80);
+		expect(getMotionTier()).toBe("lite");
+	});
+
+	it("never upgrades within a session", () => {
+		resetMotionEnvironmentForTest();
+		degradeTier("lite");
+		degradeTier("full");
+		expect(getMotionTier()).toBe("lite");
+	});
+});
+
+describe("motion budget", () => {
+	it("allows one major motion at a time", () => {
+		const budget = createMotionBudget(() => 0);
+		const release = budget.acquireMajor("quiz");
+		expect(release).not.toBeNull();
+		expect(budget.acquireMajor("toast")).toBeNull();
+		release?.();
+		release?.();
+		expect(budget.activeMajorCount()).toBe(0);
+		expect(budget.acquireMajor("toast")).not.toBeNull();
+	});
+
+	it("turn only for registered milestones", () => {
+		const budget = createMotionBudget();
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		expect(budget.allowTurn("chapter-complete")).toBe(true);
+		expect(budget.allowTurn("open-settings")).toBe(false);
+		warn.mockRestore();
+	});
+
+	it("arrive once per action and lean at most once per 10s", () => {
+		let now = 0;
+		const budget = createMotionBudget(() => now);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		expect(budget.allowArrive("a")).toBe(true);
+		expect(budget.allowArrive("a")).toBe(false);
+		expect(budget.allowLean()).toBe(true);
+		now = 9_999;
+		expect(budget.allowLean()).toBe(false);
+		now = 10_000;
+		expect(budget.allowLean()).toBe(true);
+		warn.mockRestore();
+	});
+});

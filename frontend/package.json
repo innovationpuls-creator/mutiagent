@@ -9,6 +9,7 @@
 		"test": "vitest run --config vitest.config.ts",
 		"test:watch": "vitest --config vitest.config.ts",
 		"e2e": "playwright test",
+		"e2e:motion": "playwright test --config playwright.motion.config.ts",
 		"e2e:student:integration": "playwright test --config playwright.student-integration.config.ts",
 		"gen:api": "(cd ../backend && uv run python -m app.export_openapi) > openapi.json && npx openapi-typescript openapi.json --output src/types/api.ts && npx biome format --write openapi.json src/types/api.ts"
 	},
@@ -37,6 +38,7 @@
 		"vite": "^6.0.0"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
 		"@biomejs/biome": "^2.5.0",
 		"@playwright/test": "^1.49.0",
 		"@testing-library/react": "^16.1.0",
@@ -47,6 +49,7 @@
 		"@types/react": "^18.3.18",
 		"@types/react-dom": "^18.3.5",
 		"@types/styled-components": "^5.1.36",
+		"@vitest/coverage-v8": "^2.1.9",
 		"autoprefixer": "^10.5.0",
 		"fake-indexeddb": "^6.2.5",
 		"jsdom": "^25.0.1",

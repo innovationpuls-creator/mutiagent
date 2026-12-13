@@ -1,3 +1,4 @@
+import { frameJson, readSseFrames, type SseFrame } from "../lib/sse";
 import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
 
 // The report stream is served by the TS AI gateway (not part of the Python OpenAPI),
@@ -93,28 +94,18 @@ function parseReport(value: unknown): GrowthReport {
 }
 
 function handleEvent(
-	frame: string,
+	frame: SseFrame,
 	onStage: (stage: ReportStage) => void,
 ): GrowthReport | null {
-	const lines = frame.split("\n");
-	const event = lines
-		.find((line) => line.startsWith("event:"))
-		?.slice(6)
-		.trim();
-	const data = lines
-		.filter((line) => line.startsWith("data:"))
-		.map((line) => line.slice(5).trimStart())
-		.join("\n");
-	if (!data) return null;
-	const value: unknown = JSON.parse(data);
-	if (event === "report_error")
+	const value = frameJson(frame);
+	if (frame.event === "report_error")
 		throw new Error(
 			isRecord(value) && typeof value.message === "string"
 				? value.message
 				: "成长报告生成失败。",
 		);
-	if (event === "report_completed") return parseReport(value);
-	if (event === "report_stage" && isRecord(value)) {
+	if (frame.event === "report_completed") return parseReport(value);
+	if (frame.event === "report_stage" && isRecord(value)) {
 		if (
 			value.stage === "collecting" ||
 			value.stage === "analyzing" ||
@@ -148,28 +139,9 @@ export async function streamGrowthReport(
 		);
 	}
 	if (!response.body) throw new Error("报告连接不可用，请重试。");
-	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	let buffer = "";
-	try {
-		while (true) {
-			const { done, value } = await reader.read();
-			buffer += done
-				? decoder.decode()
-				: decoder.decode(value, { stream: true });
-			buffer = buffer.replace(/\r\n/g, "\n");
-			let end = buffer.indexOf("\n\n");
-			while (end >= 0) {
-				const report = handleEvent(buffer.slice(0, end), onStage);
-				buffer = buffer.slice(end + 2);
-				if (report) return report;
-				end = buffer.indexOf("\n\n");
-			}
-			if (done) break;
-		}
-		throw new Error("报告连接已中断，请重新生成。");
-	} finally {
-		await reader.cancel().catch(() => undefined);
-		reader.releaseLock();
+	for await (const frame of readSseFrames(response.body, { signal })) {
+		const report = handleEvent(frame, onStage);
+		if (report) return report;
 	}
+	throw new Error("报告连接已中断，请重新生成。");
 }

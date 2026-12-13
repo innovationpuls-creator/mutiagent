@@ -127,3 +127,27 @@ export function getStaggerDelay(
 ): number {
 	return Math.min(Math.max(0, index) * step, cap);
 }
+
+/**
+ * 弹簧令牌（docs/ui-design/12-动效与AI动作框架.md §7.1）。
+ *
+ * 弹簧保留速度，任何时候换目标都从当前位置和速度继续，所以动画可以中途反向而不跳。
+ * 默认临界阻尼（bounce 0）不过冲；只有物理接触类（按压、落地、生长）允许一次轻微回弹。
+ * 参数以验收标准 MQ 4.1 的落定时间和过冲上限为准，调整时须附逐帧测量结果。
+ */
+export const springTokens = {
+	/** 默认：位置、选中态、局部展开 */
+	settle: { type: "spring", visualDuration: 0.22, bounce: 0 },
+	/** 表面落地：测验升起、结果送达 */
+	land: { type: "spring", visualDuration: 0.3, bounce: 0.06 },
+	/** 按压与回弹 */
+	press: { type: "spring", visualDuration: 0.1, bounce: 0.06 },
+	/** AI 视线、导航透镜 */
+	gaze: { type: "spring", visualDuration: 0.18, bounce: 0 },
+	/** 退场：比进入快，不回弹 */
+	leave: { type: "spring", visualDuration: 0.12, bounce: 0 },
+	/** 内容原地生长、新叶 */
+	grow: { type: "spring", visualDuration: 0.34, bounce: 0.06 },
+} as const satisfies Record<string, Transition>;
+
+export type SpringToken = keyof typeof springTokens;

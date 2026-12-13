@@ -1,0 +1,110 @@
+/**
+ * 运动环境：把“减少动效”、设备能力和运行时卡顿汇总成一个档位，动词据此选择形态。
+ * 档位在一次会话内只降不升，避免来回切换本身造成卡顿（设计稿 §8.6）。
+ */
+export type MotionTier = "full" | "lite" | "minimal";
+
+const TIER_RANK: Record<MotionTier, number> = { full: 0, lite: 1, minimal: 2 };
+const LONG_FRAME_MS = 50;
+const LONG_FRAME_STREAK = 3;
+const LOW_CORES = 4;
+const LOW_MEMORY_GB = 4;
+
+type Listener = () => void;
+
+interface EnvironmentState {
+	reducedMotion: boolean;
+	runtimeTier: MotionTier;
+}
+
+const listeners = new Set<Listener>();
+let state: EnvironmentState = { reducedMotion: false, runtimeTier: "full" };
+let started = false;
+let longFrameStreak = 0;
+
+function emit() {
+	for (const listener of listeners) listener();
+}
+
+function setState(next: Partial<EnvironmentState>) {
+	state = { ...state, ...next };
+	emit();
+}
+
+function deviceTier(): MotionTier {
+	if (typeof navigator === "undefined") return "full";
+	const cores = navigator.hardwareConcurrency ?? 8;
+	const memory = (navigator as Navigator & { deviceMemory?: number })
+		.deviceMemory;
+	if (cores <= LOW_CORES || (memory !== undefined && memory <= LOW_MEMORY_GB)) {
+		return "lite";
+	}
+	return "full";
+}
+
+/** 降档：只接受更低的档位。 */
+export function degradeTier(tier: MotionTier) {
+	if (TIER_RANK[tier] > TIER_RANK[state.runtimeTier]) {
+		setState({ runtimeTier: tier });
+	}
+}
+
+/** 运行时长帧监测：连续 3 个超过 50ms 的长帧即降到精简档。 */
+export function reportFrameDuration(ms: number) {
+	if (ms > LONG_FRAME_MS) {
+		longFrameStreak += 1;
+		if (longFrameStreak >= LONG_FRAME_STREAK) degradeTier("lite");
+		return;
+	}
+	longFrameStreak = 0;
+}
+
+function observeLongFrames() {
+	if (typeof PerformanceObserver === "undefined") return;
+	const types = PerformanceObserver.supportedEntryTypes ?? [];
+	const type = types.includes("long-animation-frame")
+		? "long-animation-frame"
+		: types.includes("longtask")
+			? "longtask"
+			: null;
+	if (!type) return;
+	const observer = new PerformanceObserver((list) => {
+		for (const entry of list.getEntries()) reportFrameDuration(entry.duration);
+	});
+	observer.observe({ type, buffered: false });
+}
+
+function start() {
+	if (started || typeof window === "undefined") return;
+	started = true;
+	degradeTier(deviceTier());
+	const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+	if (query) {
+		state = { ...state, reducedMotion: query.matches };
+		query.addEventListener?.("change", (event) =>
+			setState({ reducedMotion: event.matches }),
+		);
+	}
+	observeLongFrames();
+}
+
+export function getMotionTier(): MotionTier {
+	start();
+	return state.reducedMotion ? "minimal" : state.runtimeTier;
+}
+
+export function subscribeMotionTier(listener: Listener): () => void {
+	start();
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+/** 仅供测试：重置为初始状态。 */
+export function resetMotionEnvironmentForTest(
+	next?: Partial<EnvironmentState>,
+) {
+	state = { reducedMotion: false, runtimeTier: "full", ...next };
+	longFrameStreak = 0;
+	started = true;
+	emit();
+}

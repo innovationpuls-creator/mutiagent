@@ -1,0 +1,18 @@
+export { createMotionBudget, motionBudget, type TurnMilestone } from "./budget";
+export {
+	degradeTier,
+	getMotionTier,
+	type MotionTier,
+	reportFrameDuration,
+	resetMotionEnvironmentForTest,
+	subscribeMotionTier,
+} from "./environment";
+export { useMotionTier } from "./useMotionTier";
+export {
+	CONCURRENT_MOTION_LIMIT,
+	MINIMAL_FADE,
+	VERBS,
+	type Verb,
+	type VerbMotion,
+	verbMotion,
+} from "./verbs";

@@ -1,4 +1,5 @@
 import { hasCompleteBasicProfileRecord } from "../lib/profileContract";
+import { frameJson, readSseFrames, splitSseFrames } from "../lib/sse";
 import {
 	type ChatMessage,
 	type CourseKnowledgeResult,
@@ -575,24 +576,10 @@ export function parseSseChunk(buffer: string): {
 	events: SessionAgentEvent[];
 	rest: string;
 } {
-	const parts = buffer.split("\n\n");
-	const rest = parts.pop() ?? "";
-	const events = parts
-		.map((part) => {
-			const lines = part.split("\n");
-			const eventLine = lines.find((line) => line.startsWith("event: "));
-			const dataLines = lines.filter((line) => line.startsWith("data: "));
-			if (!eventLine || dataLines.length === 0) return null;
-
-			const rawEvent = eventLine.slice("event: ".length).trim();
-			const data = dataLines
-				.map((line) => line.slice("data: ".length))
-				.join("\n");
-			const payload = JSON.parse(data) as UnknownRecord;
-			return normalizeSessionEvent(rawEvent, payload);
-		})
-		.filter((event): event is SessionAgentEvent => event !== null);
-
+	const { frames, rest } = splitSseFrames(buffer);
+	const events = frames.map((frame) =>
+		normalizeSessionEvent(frame.event, frameJson(frame) as UnknownRecord),
+	);
 	return { events, rest };
 }
 
@@ -602,9 +589,11 @@ async function requestChat<TResponse>(
 	path: string,
 	token: string,
 	body: object,
+	signal?: AbortSignal,
 ): Promise<TResponse> {
 	const response = await fetch(`${API_BASE_URL}${path}`, {
 		method: "POST",
+		signal,
 		headers: {
 			"Content-Type": "application/json",
 			Authorization: `Bearer ${token}`,
@@ -703,6 +692,7 @@ export async function streamSession(
 	sessionId: string | null,
 	onEvent: (event: SessionAgentEvent) => void,
 	imageAttachment?: string | null,
+	options: { signal?: AbortSignal } = {},
 ): Promise<SessionTurn> {
 	// If no sessionId, create one first via /api/chat/start
 	let activeSessionId = sessionId;
@@ -710,7 +700,12 @@ export async function streamSession(
 
 	if (!activeSessionId) {
 		const startPayload = normalizeChatStartResponse(
-			await requestChat<unknown>("/api/chat/start", token, { query }),
+			await requestChat<unknown>(
+				"/api/chat/start",
+				token,
+				{ query },
+				options.signal,
+			),
 		);
 		activeSessionId = startPayload.session_id;
 		greetingText = startPayload.reply_text ?? "";
@@ -729,6 +724,7 @@ export async function streamSession(
 			message: query,
 			image_attachment: imageAttachment || undefined,
 		}),
+		signal: options.signal,
 	});
 
 	if (!response.ok) {
@@ -747,56 +743,47 @@ export async function streamSession(
 		);
 	}
 
-	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	let buffer = "";
 	let fullText = "";
 	let completedSessionId: string | null = null;
 	let hasProfile = false;
 	let hasPaths = false;
 	let hasOutline = false;
 
-	while (true) {
-		const { done, value } = await reader.read();
-		buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-		if (done && buffer.trim()) {
-			buffer += "\n\n";
-		}
-		const parsed = parseSseChunk(buffer);
-		buffer = parsed.rest;
+	for await (const frame of readSseFrames(response.body, {
+		signal: options.signal,
+	})) {
+		const event = normalizeSessionEvent(
+			frame.event,
+			frameJson(frame) as UnknownRecord,
+		);
+		onEvent(event);
 
-		for (const event of parsed.events) {
-			onEvent(event);
-
-			if (event.event === "error") {
-				throw new SessionStreamError(
-					event.message || event.error || "对话请求失败，请稍后重试",
-					completedSessionId ?? activeSessionId,
-					{
-						errorCode: event.error_code,
-						provider: event.provider,
-						action: event.action,
-					},
-				);
-			}
-
-			if (event.event === "text_chunk" && event.chunk) {
-				fullText += event.chunk;
-			}
-
-			if (event.event === "message_completed" && event.full_text) {
-				fullText = event.full_text;
-			}
-
-			if (event.event === "session_completed") {
-				completedSessionId = event.session_id ?? activeSessionId;
-				hasProfile = event.has_profile ?? false;
-				hasPaths = event.has_paths ?? false;
-				hasOutline = event.has_outline ?? false;
-			}
+		if (event.event === "error") {
+			throw new SessionStreamError(
+				event.message || event.error || "对话请求失败，请稍后重试",
+				completedSessionId ?? activeSessionId,
+				{
+					errorCode: event.error_code,
+					provider: event.provider,
+					action: event.action,
+				},
+			);
 		}
 
-		if (done) break;
+		if (event.event === "text_chunk" && event.chunk) {
+			fullText += event.chunk;
+		}
+
+		if (event.event === "message_completed" && event.full_text) {
+			fullText = event.full_text;
+		}
+
+		if (event.event === "session_completed") {
+			completedSessionId = event.session_id ?? activeSessionId;
+			hasProfile = event.has_profile ?? false;
+			hasPaths = event.has_paths ?? false;
+			hasOutline = event.has_outline ?? false;
+		}
 	}
 
 	return {
