@@ -98,8 +98,8 @@ describe("在场层", () => {
 });
 
 describe("运行时驱动在场层（页面不直接改情绪）", () => {
-	it("发起 → 倾听并接收；首帧 → 工作；小节生长 → 看向它；成功 → 开心并送达", async () => {
-		const { clock } = fakeClock();
+	it("发起 → 倾听、接收并看向按钮；首帧 → 工作；小节生长 → 看向它；成功 → 开心并送达", async () => {
+		const { clock, advance } = fakeClock();
 		const presence = createPresenceStore(clock);
 		const actions = createActionStore();
 		connectPresenceToActions(actions, presence);
@@ -129,6 +129,7 @@ describe("运行时驱动在场层（页面不直接改情绪）", () => {
 		actions.start("leaf", adapter, null, "leaf-generate");
 		expect(presence.getSnapshot()).toMatchObject({
 			mood: "listening",
+			gaze: "leaf-generate",
 			cue: { type: "receive", anchor: "leaf-generate" },
 		});
 		push({
@@ -145,6 +146,12 @@ describe("运行时驱动在场层（页面不直接改情绪）", () => {
 			},
 		});
 		await new Promise((r) => setTimeout(r, 0));
+		// 视线节流：先在按钮上停够 500ms，再移向正在生长的小节。
+		expect(presence.getSnapshot()).toMatchObject({
+			mood: "working",
+			gaze: "leaf-generate",
+		});
+		advance(GAZE_MIN_INTERVAL_MS);
 		expect(presence.getSnapshot()).toMatchObject({
 			mood: "working",
 			gaze: "leaf-section-1.1",

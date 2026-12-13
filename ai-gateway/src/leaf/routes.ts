@@ -1,3 +1,5 @@
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { Hono } from "hono";
 import { type AuthVariables, jwtAuth } from "../auth.js";
 import type { BackendClient } from "../backendClient.js";
@@ -15,6 +17,8 @@ export interface LeafRouteDeps {
 	logger: Logger;
 	heartbeatMs: number;
 	web: WebConfig;
+	/** 开发环境走查：每一帧追加写入该目录下的 jsonl（与契约夹具同格式）。 */
+	frameLogDir?: string;
 }
 
 /** Event names of the chapter generation stream (contracts/sse/leaf-chapter-*.jsonl). */
@@ -52,6 +56,17 @@ function requireId(value: string | undefined, name: string): string {
 	const id = (value ?? "").trim();
 	if (!id || id.length > MAX_ID_CHARS) throw new GatewayError(422, undefined, `${name} 无效`);
 	return id;
+}
+
+type FrameSink = (event: string, payload: Record<string, unknown>) => void;
+
+/** 走查日志：一行一帧 `{event, data}`，可直接交给 scripts/check-leaf-log.ts 与夹具比较。 */
+function frameLog(dir: string | undefined, courseId: string, chapterId: string): FrameSink | null {
+	if (!dir) return null;
+	mkdirSync(dir, { recursive: true });
+	const safe = (value: string) => value.replace(/[^\w.-]/g, "_");
+	const file = join(dir, `leaf-${safe(courseId)}-${safe(chapterId)}-${Date.now()}.jsonl`);
+	return (event, payload) => appendFileSync(file, `${JSON.stringify({ event, data: payload })}\n`);
 }
 
 /** Terminal event: the whole outcome in one typed frame, so the page never parses chat text. */
@@ -96,8 +111,13 @@ export function leafRoutes(deps: LeafRouteDeps) {
 		const chapterId = requireId(c.req.param("chapterId"), "chapterId");
 		const { mode, focus } = await readBody(c.req.raw);
 
+		const log = frameLog(deps.frameLogDir, courseId, chapterId);
 		return createSseResponse(
 			async (writer) => {
+				const send: FrameSink = (event, payload) => {
+					log?.(event, payload);
+					writer.sendRaw(frame(event, payload));
+				};
 				try {
 					const handle = await deps.runtime.agentStream(userUid, "path_outline");
 					const outcome = await runResourceAgent({
@@ -110,13 +130,13 @@ export function leafRoutes(deps: LeafRouteDeps) {
 						regenerationFocus: focus,
 						web: deps.web,
 						signal: writer.signal,
-						emit: (event, payload) => writer.sendRaw(frame(event, payload ?? {})),
+						emit: (event, payload) => send(event, payload ?? {}),
 					});
-					writer.sendRaw(frame("generation_completed", completionPayload(outcome)));
+					send("generation_completed", completionPayload(outcome));
 				} catch (error) {
 					if (writer.closed || writer.signal.aborted) return;
 					deps.logger.warn(`leaf_generation_failed name=${error instanceof Error ? error.name : "unknown"}`);
-					writer.sendRaw(frame("generation_error", errorPayload(error)));
+					send("generation_error", errorPayload(error));
 				}
 			},
 			{ heartbeatMs: deps.heartbeatMs },

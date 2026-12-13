@@ -111,7 +111,9 @@ function byUnit(frames: SseFrame[]): Record<string, unknown[]> {
 	const groups: Record<string, unknown[]> = {};
 	for (const frame of frames) {
 		const key = typeof frame.data.section_id === "string" ? `section:${frame.data.section_id}` : "chapter";
-		(groups[key] ??= []).push({ event: frame.event, data: shape(frame.data) });
+		const list = groups[key] ?? [];
+		list.push({ event: frame.event, data: shape(frame.data) });
+		groups[key] = list;
 	}
 	return groups;
 }

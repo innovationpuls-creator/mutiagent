@@ -1,6 +1,6 @@
 /**
- * 页面按钮发给 AI 的消息里带有机器可读的参数块（如 [LEAF_RESOURCE_GENERATION]）。
- * 这些内容必须原样发给后端，但学生不应该在聊天气泡里看到。
+ * 旧版本由页面按钮发给 AI 的消息里带有机器可读的参数块（如 [LEAF_RESOURCE_GENERATION]）。
+ * 叶茂生成已改走专用接口，但历史会话里仍有这些消息，显示时继续隐藏参数块。
  */
 const INTERNAL_BLOCK_MARKERS = ["[LEAF_RESOURCE_GENERATION]"] as const;
 

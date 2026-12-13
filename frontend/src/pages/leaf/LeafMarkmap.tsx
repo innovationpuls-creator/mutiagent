@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
 	Check,
 	ChevronDown,
@@ -10,9 +10,17 @@ import {
 	Shapes,
 	Video,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { motionTokens } from "../../styles/motion-tokens";
+import {
+	createContext,
+	memo,
+	type ReactNode,
+	useContext,
+	useMemo,
+} from "react";
+import { useVerb } from "../../lib/motion";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
+import { LeafSectionProgress } from "./LeafSectionProgress";
+import { anchorProps, leafSectionAnchorOf } from "./leafAnchors";
 import {
 	getLeafChildSections,
 	getLeafSectionHeading,
@@ -61,7 +69,19 @@ interface LeafMarkmapProps {
 	onCollapsedSectionIdsChange: (collapsedSectionIds: Set<string>) => void;
 	onSelectSection: (sectionId: string) => void;
 	onGenerateOutline: () => void;
+	progressKey: string | null;
+	progressSectionIds: ReadonlySet<string>;
 }
+
+/** 正在生成的章节：哪些小节要显示四段进度环。 */
+interface LeafProgressValue {
+	key: string | null;
+	sectionIds: ReadonlySet<string>;
+}
+const LeafProgressContext = createContext<LeafProgressValue>({
+	key: null,
+	sectionIds: new Set(),
+});
 
 interface LeafMarkmapNodeProps {
 	response: LeafCourseResponse;
@@ -109,7 +129,11 @@ function LeafMarkmapNode({
 	onCollapsedSectionIdsChange,
 	onSelectSection,
 }: LeafMarkmapNodeProps) {
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
+	const progress = useContext(LeafProgressContext);
+	const showRing = Boolean(
+		progress.key && progress.sectionIds.has(section.section_id),
+	);
 	const childSections = getLeafChildSections(
 		response.sections,
 		section.section_id,
@@ -169,21 +193,28 @@ function LeafMarkmapNode({
 					className="leaf-markmap-card"
 					data-status={status}
 					onClick={() => onSelectSection(section.section_id)}
+					{...anchorProps(leafSectionAnchorOf(section.section_id))}
 				>
 					<div className="leaf-markmap-card-main">
 						<div className="leaf-markmap-status-dot">
-							{status === "running" && (
+							{showRing && progress.key ? (
+								<LeafSectionProgress
+									actionKey={progress.key}
+									sectionId={section.section_id}
+								/>
+							) : null}
+							{!showRing && status === "running" && (
 								<span className="leaf-markmap-status-core leaf-markmap-status-core-running" />
 							)}
-							{status === "completed" && (
+							{!showRing && status === "completed" && (
 								<div className="leaf-markmap-status-completed">
 									<Check className="leaf-markmap-status-check" />
 								</div>
 							)}
-							{status === "waiting" && (
+							{!showRing && status === "waiting" && (
 								<span className="leaf-markmap-status-core leaf-markmap-status-core-waiting" />
 							)}
-							{status === "neutral" && (
+							{!showRing && status === "neutral" && (
 								<span className="leaf-markmap-status-core leaf-markmap-status-core-neutral" />
 							)}
 						</div>
@@ -220,6 +251,8 @@ function LeafMarkmapNode({
 					<button
 						type="button"
 						className="leaf-markmap-child-toggle"
+						aria-label={`${isCollapsed ? "展开" : "收起"}${getLeafSectionHeading(section)}的小节`}
+						aria-expanded={!isCollapsed}
 						onClick={() => {
 							toggleCollapsedSection(
 								section.section_id,
@@ -229,9 +262,15 @@ function LeafMarkmapNode({
 						}}
 					>
 						{isCollapsed ? (
-							<ChevronRight className="leaf-markmap-child-toggle-icon" />
+							<ChevronRight
+								className="leaf-markmap-child-toggle-icon"
+								aria-hidden="true"
+							/>
 						) : (
-							<ChevronDown className="leaf-markmap-child-toggle-icon" />
+							<ChevronDown
+								className="leaf-markmap-child-toggle-icon"
+								aria-hidden="true"
+							/>
 						)}
 					</button>
 				)}
@@ -241,10 +280,12 @@ function LeafMarkmapNode({
 				{hasChildren && !isCollapsed && (
 					<motion.div
 						className="leaf-markmap-journey-children"
-						initial={reduceMotion ? false : { opacity: 0, y: -4 }}
-						animate={{ opacity: 1, y: 0 }}
-						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-						transition={motionTokens.fast}
+						initial={reveal.pose({ opacity: 0, y: -4 })}
+						animate={{ opacity: 1, y: 0, transition: reveal.enter }}
+						exit={{
+							...reveal.pose({ opacity: 0, y: -4 }),
+							transition: reveal.exit,
+						}}
 					>
 						{childSections.map((childSection, index) => {
 							const isLast = index === childSections.length - 1;
@@ -277,7 +318,8 @@ function LeafMarkmapNode({
 	);
 }
 
-export function LeafMarkmap({
+/** 导航树较大：生成中每来一帧父组件都会重渲染，memo 挡住；进度环自己订阅单元。 */
+export const LeafMarkmap = memo(function LeafMarkmap({
 	response,
 	selectedSectionId,
 	collapsedSectionIds,
@@ -285,99 +327,113 @@ export function LeafMarkmap({
 	onCollapsedSectionIdsChange,
 	onSelectSection,
 	onGenerateOutline,
+	progressKey,
+	progressSectionIds,
 }: LeafMarkmapProps) {
 	const topLevelSections = getLeafChildSections(response.sections, null);
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
+	const progress = useMemo(
+		() => ({ key: progressKey, sectionIds: progressSectionIds }),
+		[progressKey, progressSectionIds],
+	);
 
 	return (
-		<motion.aside
-			initial={reduceMotion ? false : { opacity: 0, x: -40 }}
-			animate={reduceMotion ? undefined : { opacity: 1, x: 0 }}
-			exit={reduceMotion ? undefined : { opacity: 0, x: -40 }}
-			transition={motionTokens.editorial}
-			className="leaf-floating-markmap"
-		>
-			<div className="leaf-floating-markmap-head">
-				<div className="leaf-floating-markmap-title-block">
-					<h2>{response.course.course_or_chapter_theme}</h2>
-					<p>章节导航</p>
-				</div>
-				<button
-					aria-label="收起章节导航"
-					type="button"
-					className="leaf-floating-markmap-close"
-					onClick={onToggleMarkmapCollapsed}
-				>
-					<PanelLeftClose className="leaf-floating-markmap-close-icon" />
-				</button>
-			</div>
-
-			<AnimatePresence initial={false}>
-				{!response.course.has_outline && (
-					<motion.button
-						key="outline-draft-button"
-						type="button"
-						className="leaf-outline-draft-button"
-						initial={reduceMotion ? false : { opacity: 0, y: -8 }}
-						animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-						exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
-						transition={motionTokens.editorial}
-						onClick={onGenerateOutline}
-					>
-						<ListTree className="w-4 h-4" />
-						<span>生成课程大纲</span>
-					</motion.button>
-				)}
-			</AnimatePresence>
-
-			<div className="leaf-floating-markmap-scroll custom-scrollbar">
-				{topLevelSections.length > 0 ? (
-					<div className="leaf-markmap-journey">
-						<div className="leaf-markmap-journey-root">
-							<ListTree className="leaf-markmap-journey-root-icon" />
-							<span>课程结构</span>
-						</div>
-
-						<div className="leaf-markmap-journey-list">
-							{topLevelSections.map((section, index) => {
-								const isLast = index === topLevelSections.length - 1;
-								return (
-									<div
-										className="leaf-markmap-journey-child"
-										data-last={isLast}
-										key={section.section_id}
-									>
-										<span
-											className="leaf-markmap-journey-line"
-											aria-hidden="true"
-										/>
-										<LeafMarkmapNode
-											response={response}
-											section={section}
-											depth={1}
-											selectedSectionId={selectedSectionId}
-											collapsedSectionIds={collapsedSectionIds}
-											onCollapsedSectionIdsChange={onCollapsedSectionIdsChange}
-											onSelectSection={onSelectSection}
-										/>
-									</div>
-								);
-							})}
-						</div>
-
-						{response.locked_reason && (
-							<div className="leaf-markmap-locked">
-								<div>
-									<Lock className="leaf-markmap-locked-icon" />
-									<span>未开放</span>
-								</div>
-							</div>
-						)}
+		<LeafProgressContext.Provider value={progress}>
+			<motion.aside
+				initial={reveal.pose({ opacity: 0, x: -40 })}
+				animate={{ opacity: 1, x: 0, transition: reveal.enter }}
+				exit={{
+					...reveal.pose({ opacity: 0, x: -40 }),
+					transition: reveal.exit,
+				}}
+				className="leaf-floating-markmap"
+			>
+				<div className="leaf-floating-markmap-head">
+					<div className="leaf-floating-markmap-title-block">
+						<h2>{response.course.course_or_chapter_theme}</h2>
+						<p>章节导航</p>
 					</div>
-				) : (
-					<p className="leaf-markmap-empty">课程章节还在整理中。</p>
-				)}
-			</div>
-		</motion.aside>
+					<button
+						aria-label="收起章节导航"
+						type="button"
+						className="leaf-floating-markmap-close"
+						onClick={onToggleMarkmapCollapsed}
+					>
+						<PanelLeftClose className="leaf-floating-markmap-close-icon" />
+					</button>
+				</div>
+
+				<AnimatePresence initial={false}>
+					{!response.course.has_outline && (
+						<motion.button
+							key="outline-draft-button"
+							type="button"
+							className="leaf-outline-draft-button"
+							initial={reveal.pose({ opacity: 0, y: -8 })}
+							animate={{ opacity: 1, y: 0, transition: reveal.enter }}
+							exit={{
+								...reveal.pose({ opacity: 0, y: -8 }),
+								transition: reveal.exit,
+							}}
+							onClick={onGenerateOutline}
+						>
+							<ListTree className="w-4 h-4" />
+							<span>生成课程大纲</span>
+						</motion.button>
+					)}
+				</AnimatePresence>
+
+				<div className="leaf-floating-markmap-scroll custom-scrollbar">
+					{topLevelSections.length > 0 ? (
+						<div className="leaf-markmap-journey">
+							<div className="leaf-markmap-journey-root">
+								<ListTree className="leaf-markmap-journey-root-icon" />
+								<span>课程结构</span>
+							</div>
+
+							<div className="leaf-markmap-journey-list">
+								{topLevelSections.map((section, index) => {
+									const isLast = index === topLevelSections.length - 1;
+									return (
+										<div
+											className="leaf-markmap-journey-child"
+											data-last={isLast}
+											key={section.section_id}
+										>
+											<span
+												className="leaf-markmap-journey-line"
+												aria-hidden="true"
+											/>
+											<LeafMarkmapNode
+												response={response}
+												section={section}
+												depth={1}
+												selectedSectionId={selectedSectionId}
+												collapsedSectionIds={collapsedSectionIds}
+												onCollapsedSectionIdsChange={
+													onCollapsedSectionIdsChange
+												}
+												onSelectSection={onSelectSection}
+											/>
+										</div>
+									);
+								})}
+							</div>
+
+							{response.locked_reason && (
+								<div className="leaf-markmap-locked">
+									<div>
+										<Lock className="leaf-markmap-locked-icon" />
+										<span>未开放</span>
+									</div>
+								</div>
+							)}
+						</div>
+					) : (
+						<p className="leaf-markmap-empty">课程章节还在整理中。</p>
+					)}
+				</div>
+			</motion.aside>
+		</LeafProgressContext.Provider>
 	);
-}
+});

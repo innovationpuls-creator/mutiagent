@@ -191,7 +191,7 @@
 
 .leaf-floating-markmap-title-block p {
 	margin: var(--space-4) 0 0;
-	color: var(--color-text-muted);
+	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
 	line-height: 1.4;
 }

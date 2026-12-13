@@ -264,11 +264,24 @@ function snapshotUnit(
 	};
 }
 
+/**
+ * 快照只有检查点，没有“这次运行怎么结束的”。按检查点推断：
+ * 全部拼装 → 已完成；每个没拼装的小节都有失败步骤 → 跑完了但有失败（部分完成）；
+ * 还有没失败也没完成的小节 → 中途停下（已暂停）；什么都没有 → 空闲。
+ */
 function snapshotPhase(units: readonly Unit[]): ActionPhase {
 	const composes = units.filter((unit) => unit.step === "compose");
-	if (composes.length > 0 && composes.every((unit) => unit.state === "ready"))
-		return "settled";
-	return units.some((unit) => unit.state !== "seed") ? "paused" : "idle";
+	const unfinished = composes
+		.filter((unit) => unit.state !== "ready")
+		.map((unit) => unit.group);
+	if (composes.length > 0 && unfinished.length === 0) return "settled";
+	if (!units.some((unit) => unit.state !== "seed")) return "idle";
+	const failedGroups = new Set(
+		units.filter((unit) => unit.state === "failed").map((unit) => unit.group),
+	);
+	return unfinished.every((group) => failedGroups.has(group))
+		? "partial"
+		: "paused";
 }
 
 /** 用服务器快照恢复基线：刷新后显示“已暂停”，如实而不假装还在生成（RT-5）。 */

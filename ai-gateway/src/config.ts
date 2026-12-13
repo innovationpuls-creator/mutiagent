@@ -22,6 +22,8 @@ export interface GatewayConfig {
 	webSearchApiKey?: string;
 	/** Web search/fetch calls one user may make per rolling 24h. */
 	webSearchDailyLimitPerUser: number;
+	/** 仅开发环境：把章节生成的每一帧追加写到这个目录（RW-1/RW-2 走查用）。 */
+	leafSseLogDir?: string;
 }
 
 export class ConfigError extends Error {
@@ -106,5 +108,6 @@ export function loadConfig(
 		webSearchBaseUrl: optional(env, "WEB_SEARCH_BASE_URL"),
 		webSearchApiKey: optional(env, "WEB_SEARCH_API_KEY"),
 		webSearchDailyLimitPerUser: positiveInt(env, "WEB_SEARCH_DAILY_LIMIT_PER_USER", 200),
+		leafSseLogDir: isProduction ? undefined : optional(env, "LEAF_SSE_LOG_DIR"),
 	};
 }

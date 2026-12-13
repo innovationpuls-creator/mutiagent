@@ -9,7 +9,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AiWidgetProvider } from "../../contexts/AiWidgetContext";
 import { AuthProvider } from "../../contexts/AuthContext";
+import { actionStore } from "../../lib/ai-action";
 import { LeafPage } from "./LeafPage";
+import { notifyLeafDataChanged } from "./leafDataEvents";
 
 const fetchLeafCourseMock = vi.fn();
 const openWithMessageMock = vi.fn();
@@ -39,6 +41,7 @@ afterEach(() => {
 	cleanup();
 	fetchLeafCourseMock.mockReset();
 	openWithMessageMock.mockReset();
+	actionStore.clear();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
@@ -143,6 +146,75 @@ function leafPayload(overrides: Record<string, unknown> = {}) {
 		first_generatable_chapter_id: "1",
 		locked_reason: null,
 		...overrides,
+	};
+}
+
+interface StreamFrame {
+	event: string;
+	data: Record<string, unknown>;
+}
+
+/** 生成接口的假 SSE：测试按需推帧，验证页面只消费网关契约。 */
+function stubGenerationStream() {
+	const encoder = new TextEncoder();
+	let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+	let captured: { url: string; init: RequestInit } | null = null;
+	const body = new ReadableStream<Uint8Array>({
+		start(c) {
+			controller = c;
+		},
+	});
+	vi.stubGlobal(
+		"fetch",
+		vi.fn((url: string, init: RequestInit) => {
+			captured = { url, init };
+			init.signal?.addEventListener("abort", () => {
+				try {
+					controller?.error(new DOMException("aborted", "AbortError"));
+				} catch {
+					/* already closed */
+				}
+			});
+			return Promise.resolve(
+				new Response(body, {
+					status: 200,
+					headers: { "Content-Type": "text/event-stream" },
+				}),
+			);
+		}),
+	);
+	return {
+		request: () => captured,
+		push(frame: StreamFrame) {
+			controller?.enqueue(
+				encoder.encode(
+					`event: ${frame.event}\ndata: ${JSON.stringify(frame.data)}\n\n`,
+				),
+			);
+		},
+		end() {
+			controller?.close();
+		},
+	};
+}
+
+function sectionFrame(
+	event: string,
+	phase: string,
+	status: string,
+): StreamFrame {
+	return {
+		event,
+		data: {
+			kind: "course_resource_section",
+			course_id: "year_3_course_1",
+			chapter_section_id: "1",
+			section_id: "1.1",
+			phase,
+			status,
+			success: status === "completed",
+			message: "",
+		},
 	};
 }
 
@@ -409,27 +481,30 @@ describe("LeafPage", () => {
 		expect(decodeSvgDataUrl(src)).toContain("LCEL 表达式基础");
 	});
 
-	it("opens AI draft prompt from first chapter generation entry", async () => {
+	it("starts chapter generation in place through the gateway instead of the chat", async () => {
 		fetchLeafCourseMock.mockResolvedValue(
 			leafPayload({ section_composed_markdowns: {} }),
 		);
+		const stream = stubGenerationStream();
 
 		renderLeaf();
 
-		await waitFor(() =>
-			expect(screen.getByText("让 AI 生成本章内容")).toBeTruthy(),
-		);
-		fireEvent.click(screen.getByText("让 AI 生成本章内容"));
+		const button = await screen.findByRole("button", {
+			name: "让 AI 生成本章内容",
+		});
+		fireEvent.click(button);
 
-		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
+		expect(openWithMessageMock).not.toHaveBeenCalled();
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		expect(stream.request()?.url).toContain(
+			"/api/leaf/courses/year_3_course_1/chapters/1/generate",
 		);
-		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("course_node_id: year_3_course_1"),
-		);
-		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("mode: generate"),
-		);
+		expect(JSON.parse(String(stream.request()?.init.body))).toEqual({
+			mode: "generate",
+		});
+		expect(
+			await screen.findByRole("button", { name: "暂停生成" }),
+		).toBeTruthy();
 	});
 
 	it("opens AI draft prompt from the left outline generation entry", async () => {
@@ -478,11 +553,7 @@ describe("LeafPage", () => {
 
 		await waitFor(() => expect(screen.getByText("生成课程大纲")).toBeTruthy());
 
-		window.dispatchEvent(
-			new CustomEvent("mutiagent-leaf-generation-completed", {
-				detail: { courseId: "year_3_course_1", reason: "course_outline" },
-			}),
-		);
+		notifyLeafDataChanged("year_3_course_1");
 
 		await waitFor(() => expect(fetchLeafCourseMock).toHaveBeenCalledTimes(2));
 		await waitFor(() => expect(screen.queryByText("生成课程大纲")).toBeNull());
@@ -569,25 +640,45 @@ describe("LeafPage", () => {
 		expect(screen.queryByText("让 AI 生成本章内容")).toBeNull();
 	});
 
-	it("opens AI regeneration prompt when the chapter already has generated leaf content", async () => {
+	it("asks for a focus before regenerating a chapter that is already generated", async () => {
+		fetchLeafCourseMock.mockResolvedValue(leafPayload());
+		const stream = stubGenerationStream();
+
+		renderLeaf();
+
+		const button = await screen.findByRole("button", {
+			name: "按侧重点重新生成",
+		});
+		fireEvent.click(button);
+		const field = await screen.findByLabelText("下一版需要侧重哪里？");
+		expect(document.activeElement).toBe(field);
+		fireEvent.change(field, { target: { value: "多一些代码例子" } });
+		fireEvent.click(screen.getByRole("button", { name: "开始重新生成" }));
+
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		expect(JSON.parse(String(stream.request()?.init.body))).toEqual({
+			mode: "regenerate",
+			focus: "多一些代码例子",
+		});
+		expect(openWithMessageMock).not.toHaveBeenCalled();
+	});
+
+	it("closes the focus panel with Escape and returns focus to the trigger", async () => {
 		fetchLeafCourseMock.mockResolvedValue(leafPayload());
 
 		renderLeaf();
 
-		await waitFor(() =>
-			expect(screen.getByText("让 AI 生成本章内容")).toBeTruthy(),
-		);
-		fireEvent.click(screen.getByText("让 AI 生成本章内容"));
+		const button = await screen.findByRole("button", {
+			name: "按侧重点重新生成",
+		});
+		fireEvent.click(button);
+		const field = await screen.findByLabelText("下一版需要侧重哪里？");
+		fireEvent.keyDown(field, { key: "Escape" });
 
-		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
+		await waitFor(() =>
+			expect(screen.queryByLabelText("下一版需要侧重哪里？")).toBeNull(),
 		);
-		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("chapter_section_id: 1"),
-		);
-		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("mode: regenerate"),
-		);
+		expect(document.activeElement).toBe(button);
 	});
 
 	it("opens AI draft prompt even when the course outline has not been generated yet", async () => {
@@ -604,6 +695,7 @@ describe("LeafPage", () => {
 				first_generatable_chapter_id: "1",
 			}),
 		);
+		const stream = stubGenerationStream();
 
 		renderLeaf();
 
@@ -615,9 +707,7 @@ describe("LeafPage", () => {
 		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("帮我生成《AI Agent 开发》的大纲"),
 		);
-		expect(openWithMessageMock).not.toHaveBeenCalledWith(
-			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
-		);
+		expect(stream.request()).toBeNull();
 	});
 
 	it("does not show generation entry for completed course", async () => {
@@ -639,65 +729,131 @@ describe("LeafPage", () => {
 		expect(screen.queryByText("让 AI 生成本章内容")).toBeNull();
 	});
 
-	it("shows generation progress and reloads after generation completes", async () => {
+	it("grows the section in place and refreshes only after its compose step lands", async () => {
 		fetchLeafCourseMock
-			.mockResolvedValueOnce(leafPayload({ generation_status: null }))
 			.mockResolvedValueOnce(leafPayload({ section_composed_markdowns: {} }))
-			.mockResolvedValueOnce(leafPayload());
+			.mockResolvedValue(leafPayload());
+		const stream = stubGenerationStream();
 
-		renderLeaf();
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
 
-		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
-
-		window.dispatchEvent(
-			new CustomEvent("mutiagent-leaf-generation-event", {
-				detail: {
-					courseId: "year_3_course_1",
-					chapterSectionId: "1",
-					sectionId: "1.1",
-					phase: "markdown",
-					status: "running",
-					message: "正在生成文案",
-				},
-			}),
+		fireEvent.click(
+			await screen.findByRole("button", { name: "让 AI 生成本章内容" }),
 		);
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		stream.push(sectionFrame("agent_progress", "markdown", "running"));
 
-		expect(screen.getByText("正在生成文案")).toBeTruthy();
+		expect(await screen.findByText("AI 正在生成这一节")).toBeTruthy();
+		expect(screen.getByText("正在写这一节的讲解")).toBeTruthy();
+		expect(fetchLeafCourseMock).toHaveBeenCalledTimes(1);
 
-		window.dispatchEvent(
-			new CustomEvent("mutiagent-leaf-generation-completed", {
-				detail: { courseId: "year_3_course_1", reason: "course_resource" },
-			}),
-		);
+		stream.push(sectionFrame("agent_result", "markdown", "completed"));
+		stream.push(sectionFrame("agent_result", "compose", "completed"));
 
 		await waitFor(() => expect(fetchLeafCourseMock).toHaveBeenCalledTimes(2));
-		await waitFor(() => expect(fetchLeafCourseMock).toHaveBeenCalledTimes(3));
+		await waitFor(() =>
+			expect(screen.getByTestId("leaf-announcer").textContent).toContain(
+				"已生成",
+			),
+		);
+
+		stream.push({
+			event: "generation_completed",
+			data: {
+				outcome: "completed",
+				message: "本章已生成",
+				chapter_section_id: "1",
+				succeeded: ["1.1"],
+				failed: [],
+			},
+		});
+		stream.end();
+		await waitFor(() =>
+			expect(screen.getByTestId("leaf-announcer").textContent).toBe(
+				"本章内容已全部生成",
+			),
+		);
 	});
 
-	it("shows generation failure without reloading stale content", async () => {
+	it("pauses in place, keeps finished steps, and offers to continue", async () => {
 		fetchLeafCourseMock.mockResolvedValue(
-			leafPayload({ generation_status: null }),
+			leafPayload({ section_composed_markdowns: {} }),
 		);
+		const stream = stubGenerationStream();
+
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "让 AI 生成本章内容" }),
+		);
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		stream.push(sectionFrame("agent_result", "markdown", "completed"));
+		stream.push(sectionFrame("agent_progress", "video", "running"));
+
+		const pause = await screen.findByRole("button", { name: "暂停生成" });
+		// 紧跟“生成”的第二下点击会被当作双击余波忽略；真人隔一会儿再点暂停。
+		await new Promise((resolve) => setTimeout(resolve, 420));
+		fireEvent.click(pause);
+
+		expect(stream.request()?.init.signal?.aborted).toBe(true);
+		expect(
+			await screen.findByRole("button", { name: "继续生成" }),
+		).toBeTruthy();
+		expect(
+			screen.getByText("这一节已暂停，已完成的部分都保存好了"),
+		).toBeTruthy();
+		expect(screen.getByText("完成")).toBeTruthy();
+		expect(screen.getByTestId("leaf-announcer").textContent).toContain(
+			"已暂停",
+		);
+	});
+
+	it("ignores the echo of a double click: generate does not turn into generate + pause", async () => {
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({ section_composed_markdowns: {} }),
+		);
+		const stream = stubGenerationStream();
 
 		renderLeaf();
 
-		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
+		const button = await screen.findByRole("button", {
+			name: "让 AI 生成本章内容",
+		});
+		fireEvent.click(button);
+		const pause = await screen.findByRole("button", { name: "暂停生成" });
+		fireEvent.click(pause);
 
-		window.dispatchEvent(
-			new CustomEvent("mutiagent-leaf-generation-event", {
-				detail: {
-					courseId: "year_3_course_1",
-					chapterSectionId: "1",
-					sectionId: null,
-					phase: "video",
-					status: "error",
-					message: "视频资源未生成，请稍后重试。",
-				},
-			}),
+		expect(stream.request()?.init.signal?.aborted).toBe(false);
+		expect(screen.getByRole("button", { name: "暂停生成" })).toBeTruthy();
+	});
+
+	it("shows a terminal error with a way to fix it, without reloading stale content", async () => {
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({ section_composed_markdowns: {} }),
 		);
+		const stream = stubGenerationStream();
 
-		expect(screen.getByRole("status").textContent).toContain("生成失败");
-		expect(screen.getByText("视频资源未生成，请稍后重试。")).toBeTruthy();
+		renderLeaf();
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "让 AI 生成本章内容" }),
+		);
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		stream.push({
+			event: "generation_error",
+			data: {
+				message: "模型授权已过期，请重新登录。",
+				retryable: false,
+				error_code: "model_oauth_expired",
+				action: "open_model_settings",
+			},
+		});
+		stream.end();
+
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"模型授权已过期",
+		);
+		expect(screen.getByRole("button", { name: "去模型设置" })).toBeTruthy();
 		expect(fetchLeafCourseMock).toHaveBeenCalledTimes(1);
 	});
 
@@ -755,21 +911,33 @@ describe("LeafPage", () => {
 						updated_at: "2026-06-06T00:00:00Z",
 					},
 				},
+				section_progress: {
+					"1.1": {
+						markdown: "failed",
+						video: null,
+						animation: null,
+						compose: null,
+					},
+				},
 				first_generatable_chapter_id: "1",
 			}),
 		);
+		const stream = stubGenerationStream();
 
 		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
 
-		await waitFor(() => expect(screen.getByText("重试当前章节")).toBeTruthy());
+		const retry = await screen.findByRole("button", {
+			name: "重试未完成的小节",
+		});
 		expect(
 			screen.getByText("课程资源生成失败：Markdown 文档未生成，请稍后重试。"),
 		).toBeTruthy();
 		expect(screen.queryByText("让 AI 生成本章内容")).toBeNull();
-		fireEvent.click(screen.getByText("重试当前章节"));
-		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("[LEAF_RESOURCE_GENERATION]"),
-		);
-		expect(screen.getByRole("button", { name: "重试当前章节" })).toBeTruthy();
+		fireEvent.click(retry);
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		expect(JSON.parse(String(stream.request()?.init.body))).toEqual({
+			mode: "generate",
+		});
+		expect(openWithMessageMock).not.toHaveBeenCalled();
 	});
 });

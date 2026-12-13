@@ -254,6 +254,27 @@ describe("运行时", () => {
 		expect(h.store.getState(h.key)?.phase).toBe("submitting");
 	});
 
+	it("快照对账是现状不是事件：只通知重渲染，不广播信号", () => {
+		const h = harness();
+		let notified = 0;
+		h.store.subscribe(h.key, () => {
+			notified += 1;
+		});
+		h.store.reconcile(
+			h.key,
+			h.adapter,
+			leafChapterFromSnapshot({
+				sectionIds: ["1.1"],
+				progress: {},
+				errors: {},
+				composed: new Set(["1.1"]),
+			}),
+		);
+		expect(h.store.getState(h.key)?.phase).toBe("settled");
+		expect(notified).toBe(1);
+		expect(h.seen).toEqual([]);
+	});
+
 	it("单元信号带锚点，供在场层转动视线", async () => {
 		const h = harness();
 		h.store.start(h.key, h.adapter, { id: "a" });

@@ -1,6 +1,10 @@
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
 import { CHAT_USER, parseSse, setupChatHarness } from "./chatHarness.js";
-import { signToken } from "./helpers.js";
+import { signToken, testConfig } from "./helpers.js";
 
 const h = setupChatHarness();
 beforeEach(() => {
@@ -97,4 +101,18 @@ describe("POST /api/leaf/courses/:course/chapters/:chapter/generate", () => {
 		expect(h.backend.resource.saves.filter((s: any) => s.phase === "compose")).toEqual([]);
 	});
 
+
+	it("LEAF_SSE_LOG_DIR 打开时把发给页面的每一帧原样写进 jsonl（走查用）", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "leaf-frames-"));
+		h.app = createApp({ config: testConfig({ leafSseLogDir: dir }), backend: h.backend, logSink: () => {} });
+		const { frames } = await run();
+		const [file] = readdirSync(dir);
+		expect(file).toMatch(/^leaf-course-os-1-\d+\.jsonl$/);
+		const logged = readFileSync(join(dir, file ?? ""), "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line));
+		expect(logged.map((f) => f.event)).toEqual(frames.map((f) => f.event));
+		expect(logged.at(-1)).toEqual({ event: frames.at(-1)?.event, data: frames.at(-1)?.data });
+	});
 });

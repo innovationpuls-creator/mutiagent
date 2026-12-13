@@ -15,8 +15,8 @@ const FRAMEWORK_DIRS = [
 	"lib/ai-action",
 	"lib/presence",
 ];
-// 名单条目总数的上限：只能改小（M1 时为 36 个文件，M6 目标为 0）。
-const ALLOWLIST_FILE_CAP = 36;
+// 名单条目总数的上限：只能改小（M1 36 个文件 → M4 33 个，M6 目标为 0）。
+const ALLOWLIST_FILE_CAP = 33;
 
 const RAW_MOTION: Record<string, RegExp> = {
 	duration: /\bduration:\s*\d/g,
@@ -60,6 +60,24 @@ describe("AR-1 raw motion only inside the framework", () => {
 			}
 		}
 		expect(violations).toEqual([]);
+	});
+
+	it("no allowlist entry is looser than the file needs (migrations must shrink it)", () => {
+		const stale: string[] = [];
+		for (const [r, kinds] of Object.entries(allowed)) {
+			let text = "";
+			try {
+				text = readFileSync(join(SRC, r), "utf8");
+			} catch {
+				stale.push(`${r}: file removed`);
+				continue;
+			}
+			for (const [kind, limit] of Object.entries(kinds)) {
+				const count = (text.match(RAW_MOTION[kind] ?? /$^/g) ?? []).length;
+				if (count < limit) stale.push(`${r}: ${kind} ${count} < ${limit}`);
+			}
+		}
+		expect(stale).toEqual([]);
 	});
 
 	it("the allowlist only shrinks", () => {

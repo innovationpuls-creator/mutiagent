@@ -59,9 +59,11 @@ describe("运动环境启动", () => {
 		expect(env.getMotionTier()).toBe("minimal");
 		const listener = vi.fn();
 		env.subscribeMotionTier(listener);
+		expect(document.documentElement.dataset.motionTier).toBe("minimal");
 		change(false);
 		expect(listener).toHaveBeenCalled();
 		expect(env.getMotionTier()).toBe("full");
+		expect(document.documentElement.dataset.motionTier).toBe("full");
 	});
 
 	it("低配设备（≤4 核）起步就是精简档", async () => {

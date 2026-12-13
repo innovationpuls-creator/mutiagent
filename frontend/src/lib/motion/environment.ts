@@ -22,7 +22,15 @@ let state: EnvironmentState = { reducedMotion: false, runtimeTier: "full" };
 let started = false;
 let longFrameStreak = 0;
 
+/** 档位写到 <html data-motion-tier>：CSS 里的循环动画据此收敛，测试也从这里读。 */
+function reflect() {
+	if (typeof document === "undefined") return;
+	const tier = state.reducedMotion ? "minimal" : state.runtimeTier;
+	document.documentElement.dataset.motionTier = tier;
+}
+
 function emit() {
+	reflect();
 	for (const listener of listeners) listener();
 }
 
@@ -86,6 +94,7 @@ function start() {
 		);
 	}
 	observeLongFrames();
+	reflect();
 }
 
 export function getMotionTier(): MotionTier {

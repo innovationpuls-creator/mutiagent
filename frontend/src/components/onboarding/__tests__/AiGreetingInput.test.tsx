@@ -14,6 +14,7 @@ import {
 	useAiWidget,
 } from "../../../contexts/AiWidgetContext";
 import { AuthProvider } from "../../../contexts/AuthContext";
+import { LEAF_DATA_CHANGED_EVENT } from "../../../pages/leaf/leafDataEvents";
 import { AiGreetingInput } from "../AiGreetingInput";
 
 function TestExpandedWrapper({ children }: { children: React.ReactNode }) {
@@ -2669,10 +2670,7 @@ test("notifies leaf page to refresh after course outline generation stores struc
 		}),
 	});
 	const listener = vi.fn<(event: CustomEvent<{ courseId: string }>) => void>();
-	window.addEventListener(
-		"mutiagent-leaf-generation-completed",
-		listener as EventListener,
-	);
+	window.addEventListener(LEAF_DATA_CHANGED_EVENT, listener as EventListener);
 
 	const encoder = new TextEncoder();
 	const stream = new ReadableStream({
@@ -2741,11 +2739,10 @@ test("notifies leaf page to refresh after course outline generation stores struc
 	await waitFor(() => expect(listener).toHaveBeenCalled());
 	expect(listener.mock.calls.at(-1)?.[0].detail).toEqual({
 		courseId: "year_3_course_1",
-		reason: "course_outline",
 	});
 
 	window.removeEventListener(
-		"mutiagent-leaf-generation-completed",
+		LEAF_DATA_CHANGED_EVENT,
 		listener as EventListener,
 	);
 });

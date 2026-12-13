@@ -1,0 +1,212 @@
+{
+	"measuredAt": "2026-12-13T17:42:02.206Z",
+	"page": "/leaf/year_3_course_2?section_id=1.1",
+	"cpuThrottle": 6,
+	"metrics": {
+		"MQ grow settle ms": {
+			"median": 349.9,
+			"max": 349.9,
+			"runs": [349.9]
+		},
+		"MQ grow scale overshoot %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ grow reversals": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-1 grow layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-2 grow max jump px": {
+			"median": 0.09,
+			"max": 0.09,
+			"runs": [0.09]
+		},
+		"MQ-7 running animations during generation": {
+			"median": 5,
+			"max": 5,
+			"runs": [5]
+		},
+		"MQ press settle ms after release": {
+			"median": 75.1,
+			"max": 75.1,
+			"runs": [75.1]
+		},
+		"MQ-1 press layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ reveal settle ms": {
+			"median": 319.6,
+			"max": 319.6,
+			"runs": [319.6]
+		},
+		"MQ reveal overshoot px": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ leave settle ms": {
+			"median": 170.4,
+			"max": 170.4,
+			"runs": [170.4]
+		},
+		"MQ-1 reveal layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-10 scroll API calls": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ gaze settle ms": {
+			"median": 133.3,
+			"max": 133.3,
+			"runs": [133.3]
+		},
+		"MQ gaze overshoot px": {
+			"median": 0.12,
+			"max": 0.12,
+			"runs": [0.12]
+		},
+		"MQ-9 gaze changes per second": {
+			"median": 1,
+			"max": 1,
+			"runs": [1]
+		},
+		"MQ-8 distinct geometries under reduced motion": {
+			"median": 1,
+			"max": 1,
+			"runs": [1]
+		},
+		"MQ-8 opacity transition ms": {
+			"median": 116.7,
+			"max": 116.7,
+			"runs": [116.7]
+		},
+		"MQ-1 mobile grow layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-2 mobile grow max jump px": {
+			"median": 0.1,
+			"max": 0.1,
+			"runs": [0.1]
+		},
+		"PF-1 press feedback ms (no throttle)": {
+			"median": 38.7,
+			"max": 39.6,
+			"runs": [38.5, 39.6, 38.7, 38.8, 38]
+		},
+		"PF-1 press feedback ms (6x)": {
+			"median": 42.9,
+			"max": 46.1,
+			"runs": [45.1, 42.3, 42.8, 42.9, 46.1]
+		},
+		"PF-1 generate press feedback ms (6x)": {
+			"median": 4.9,
+			"max": 9.1,
+			"runs": [5, 4.3, 3.9, 9.1, 4.9]
+		},
+		"PF-2 generate click event ms (6x)": {
+			"median": 48,
+			"max": 48,
+			"runs": [48, 40, 48, 48, 48]
+		},
+		"PF-3 long frames >50ms during grow (6x)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-3 frame interval p95 ms during grow (6x)": {
+			"median": 18.5,
+			"max": 18.6,
+			"runs": [18.6, 18.5, 18.5, 18.5, 18.4]
+		},
+		"PF-5 extra layers during grow": {
+			"median": 1,
+			"max": 1,
+			"runs": [1, 1, 1, 1, 1]
+		},
+		"PF-5 layers not reclaimed 500ms after": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-6 DOM commits per frame during 40 ev/s replay": {
+			"median": 1,
+			"max": 1,
+			"runs": [0.97, 1, 1, 1, 1]
+		},
+		"PF-3 long frames >50ms during replay (6x)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-3 frame interval p95 ms during replay (6x)": {
+			"median": 33.3,
+			"max": 33.3,
+			"runs": [33.2, 18.7, 33.3, 33.3, 33.3]
+		},
+		"PF-7 long task total ms during replay (6x)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-7 longest task ms during replay (6x)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-2 pause click event ms (6x)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-4 idle rAF calls in 5s": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-4 running animations offscreen or hidden": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-8 heap growth MB over 3 generate→quiz cycles": {
+			"median": -0.09,
+			"max": -0.08,
+			"runs": [-0.08, -0.09, -0.09, -0.09, -0.08]
+		},
+		"PF-8 DOM node growth over 3 cycles": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-10 ms to degrade after long frames": {
+			"median": 309.3,
+			"max": 309.3,
+			"runs": [309.3]
+		},
+		"PF-10 lite long frames >50ms during grow (6x)": {
+			"median": 1,
+			"max": 1,
+			"runs": [1]
+		},
+		"PF-10 lite frame interval p95 ms (6x)": {
+			"median": 18.4,
+			"max": 18.4,
+			"runs": [18.4]
+		}
+	}
+}

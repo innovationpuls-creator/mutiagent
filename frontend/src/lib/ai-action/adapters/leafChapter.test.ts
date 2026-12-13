@@ -225,6 +225,12 @@ describe("RT-5 快照基线", () => {
 		);
 	});
 
+	it("每个没拼装的小节都有失败步骤：跑完但有失败，整体为“部分完成”", () => {
+		expect(
+			leafChapterFromSnapshot({ ...input, sectionIds: ["1.1", "1.2"] }).phase,
+		).toBe("partial");
+	});
+
 	it("全部拼装完成为“已完成”，一无所有为“空闲”", () => {
 		expect(
 			leafChapterFromSnapshot({ ...input, sectionIds: ["1.1"] }).phase,

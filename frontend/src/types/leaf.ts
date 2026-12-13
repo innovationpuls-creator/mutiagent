@@ -84,6 +84,16 @@ export interface LeafSectionResourceError {
 	updated_at: string;
 }
 
+export type LeafPhaseStatus = "completed" | "failed" | null;
+
+/** 各小节四个阶段的检查点状态（文案、视频、动画、拼装）。 */
+export interface LeafSectionProgress {
+	markdown: LeafPhaseStatus;
+	video: LeafPhaseStatus;
+	animation: LeafPhaseStatus;
+	compose: LeafPhaseStatus;
+}
+
 export interface LeafChapterProgress {
 	chapter_id: string;
 	state: "locked" | "available" | "passed";
@@ -99,6 +109,7 @@ export interface LeafCourseResponse {
 	sections: LeafSection[];
 	section_composed_markdowns: Record<string, LeafComposedSection>;
 	section_resource_errors: Record<string, LeafSectionResourceError>;
+	section_progress: Record<string, LeafSectionProgress>;
 	generation_status: LeafGenerationStatus | null;
 	can_generate: boolean;
 	first_generatable_chapter_id: string | null;

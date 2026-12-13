@@ -1,24 +1,18 @@
-import { ArrowLeft, PenLine, PenTool } from "lucide-react";
+import { ArrowLeft, PenTool } from "lucide-react";
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import {
 	StatusBadge,
 	type StatusBadgeTone,
 } from "../../components/ui/StatusBadge";
-import type {
-	LeafCourse,
-	LeafGenerationStatus,
-	LeafSection,
-} from "../../types/leaf";
+import type { LeafCourse, LeafSection } from "../../types/leaf";
 
 interface LeafTopBarProps {
 	course: LeafCourse;
 	selectedSection: LeafSection | null;
-	generationStatus: LeafGenerationStatus | null;
-	liveGenerationMessage: string | null;
-	sectionResourceRetryable: boolean;
-	canGenerate: boolean;
-	onGenerate: () => void;
+	/** 生成控件（只在本章可生成时传入） */
+	children?: ReactNode;
 }
 
 function courseStatusLabel(status: LeafCourse["status"]): string {
@@ -59,17 +53,9 @@ function PingDot({ className }: { className: string }) {
 export function LeafTopBar({
 	course,
 	selectedSection,
-	generationStatus,
-	liveGenerationMessage,
-	sectionResourceRetryable,
-	canGenerate,
-	onGenerate,
+	children,
 }: LeafTopBarProps) {
 	const navigate = useNavigate();
-	const statusMessage =
-		liveGenerationMessage ?? generationStatus?.message ?? null;
-	const isGenerationError = generationStatus?.status === "error";
-	const generationLabel = isGenerationError ? "生成失败" : "生成中";
 	const chapterId =
 		selectedSection?.parent_section_id ?? selectedSection?.section_id ?? "1";
 
@@ -91,40 +77,17 @@ export function LeafTopBar({
 			</div>
 
 			<div className="leaf-topbar-actions">
-				{statusMessage ? (
-					<div role="status">
-						<StatusBadge
-							variant="pill"
-							tone={isGenerationError ? "error" : "info"}
-							showDot={false}
-						>
-							<span className="inline-flex items-center gap-2">
-								{isGenerationError ? (
-									<span
-										className="leaf-status-dot leaf-status-dot-error"
-										aria-hidden="true"
-									/>
-								) : (
-									<PingDot className="leaf-status-dot-success" />
-								)}
-								<span>{generationLabel}</span>
-								<span>{statusMessage}</span>
-							</span>
-						</StatusBadge>
-					</div>
-				) : (
-					<StatusBadge
-						tone={courseStatusTone(course.status)}
-						showDot={course.status !== "current"}
-					>
-						<span className="inline-flex items-center gap-2">
-							{course.status === "current" ? (
-								<PingDot className="leaf-status-dot-warning" />
-							) : null}
-							<span>{courseStatusLabel(course.status)}</span>
-						</span>
-					</StatusBadge>
-				)}
+				<StatusBadge
+					tone={courseStatusTone(course.status)}
+					showDot={course.status !== "current"}
+				>
+					<span className="inline-flex items-center gap-2">
+						{course.status === "current" ? (
+							<PingDot className="leaf-status-dot-warning" />
+						) : null}
+						<span>{courseStatusLabel(course.status)}</span>
+					</span>
+				</StatusBadge>
 
 				<div className="leaf-topbar-divider" aria-hidden="true" />
 
@@ -141,16 +104,7 @@ export function LeafTopBar({
 					章节测验
 				</Button>
 
-				{canGenerate ? (
-					<Button
-						variant="primary"
-						size="sm"
-						icon={<PenLine aria-hidden="true" />}
-						onClick={onGenerate}
-					>
-						{sectionResourceRetryable ? "重试当前章节" : "让 AI 生成本章内容"}
-					</Button>
-				) : null}
+				{children}
 			</div>
 		</nav>
 	);

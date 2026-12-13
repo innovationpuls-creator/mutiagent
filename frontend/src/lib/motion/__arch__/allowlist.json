@@ -105,15 +105,5 @@
 	},
 	"pages/forest/ForestQuizPage.tsx": {
 		"useReducedMotion": 1
-	},
-	"pages/leaf/LeafContent.tsx": {
-		"useReducedMotion": 1
-	},
-	"pages/leaf/LeafMarkmap.tsx": {
-		"useReducedMotion": 2
-	},
-	"pages/leaf/LeafPage.tsx": {
-		"duration": 1,
-		"useReducedMotion": 1
 	}
 }

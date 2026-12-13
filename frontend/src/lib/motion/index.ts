@@ -7,6 +7,7 @@ export {
 	resetMotionEnvironmentForTest,
 	subscribeMotionTier,
 } from "./environment";
+export { Grow } from "./Grow";
 export {
 	actionHintVariants,
 	breathingGlowClassName,
@@ -14,6 +15,7 @@ export {
 	whisperVariants,
 } from "./presets";
 export { useMotionTier } from "./useMotionTier";
+export { useVerb, type VerbHandle } from "./useVerb";
 export {
 	CONCURRENT_MOTION_LIMIT,
 	MINIMAL_FADE,

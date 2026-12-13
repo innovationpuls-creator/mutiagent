@@ -117,8 +117,9 @@
 		block-size: var(--space-48) !important;
 		border-radius: var(--radius-md);
 	}
+	/* 两只眼 + 间距共 84px，缩到 0.42 才能完整落在 48px 的圆框里。 */
 	.student-ai-shell[data-widget-state="WIDGET"] .eyes {
-		transform: scale(0.6);
+		transform: scale(0.42);
 	}
 }
 

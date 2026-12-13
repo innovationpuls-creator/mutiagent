@@ -6,6 +6,7 @@ import {
 	frameIntervals,
 	installPerfProbe,
 	memorySnapshot,
+	pressFeedback,
 	readProbe,
 	resetProbe,
 	throttleCpu,
@@ -36,55 +37,6 @@ async function openLeaf(page: Page) {
 		.getByRole("heading", { name: "1.1 学习目标", exact: true })
 		.waitFor();
 	await page.waitForTimeout(800);
-}
-
-/** 按下（不松开）到按钮第一次出现可见变化的时间。 */
-async function pressFeedback(page: Page, name: string | RegExp) {
-	const button = page.getByRole("button", { name }).first();
-	const box = await button.boundingBox();
-	if (!box) throw new Error(`按钮不可见：${name}`);
-	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-	await page.waitForTimeout(500);
-	await button.evaluate((el) => {
-		const w = window as unknown as {
-			__press?: { down: number; changed: number };
-		};
-		const snap = () => {
-			const cs = getComputedStyle(el);
-			return [
-				cs.transform,
-				cs.opacity,
-				cs.backgroundColor,
-				cs.color,
-				cs.boxShadow,
-			].join("|");
-		};
-		const before = snap();
-		w.__press = { down: 0, changed: 0 };
-		el.addEventListener(
-			"pointerdown",
-			(e) => {
-				(w.__press as { down: number }).down = e.timeStamp;
-				const tick = (t: number) => {
-					if (snap() !== before) (w.__press as { changed: number }).changed = t;
-					else if (t - (w.__press as { down: number }).down < 1000)
-						requestAnimationFrame(tick);
-				};
-				requestAnimationFrame(tick);
-			},
-			{ once: true },
-		);
-	});
-	await page.mouse.down();
-	await page.waitForTimeout(1100);
-	await page.mouse.move(5, 5);
-	await page.mouse.up();
-	const r = await page.evaluate(
-		() =>
-			(window as unknown as { __press: { down: number; changed: number } })
-				.__press,
-	);
-	return r.changed ? r.changed - r.down : Number.POSITIVE_INFINITY;
 }
 
 function summary(values: number[]) {

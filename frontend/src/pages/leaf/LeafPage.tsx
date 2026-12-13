@@ -1,19 +1,24 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal, flushSync } from "react-dom";
+import {
+	startTransition,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
 import { fetchLeafCourse } from "../../api/leaf";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
-import { motionTokens } from "../../styles/motion-tokens";
-import type {
-	LeafCourseResponse,
-	LeafGenerationStatus,
-	LeafSection,
-} from "../../types/leaf";
+import { type ActionState, isActive, leafUnitId } from "../../lib/ai-action";
+import { shareEqual } from "../../lib/data/shareEqual";
+import { useMotionTier, verbMotion } from "../../lib/motion";
+import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafContent } from "./LeafContent";
+import { LeafGenerateControl } from "./LeafGenerateControl";
 import {
 	createInitialCollapsedLeafSections,
 	createInitialLeafMarkmapCollapsed,
@@ -25,28 +30,20 @@ import {
 	findLeafSectionById,
 	getDefaultLeafSectionId,
 	getLeafComposedSection,
+	getLeafSectionHeading,
 	getTopLevelSectionForLeaf,
-	hasLeafComposedContent,
 } from "./leafContentParser";
-import {
-	LEAF_GENERATION_COMPLETED_EVENT,
-	LEAF_GENERATION_EVENT,
-	type LeafGenerationCompletedEventDetail,
-	type LeafGenerationEventDetail,
-} from "./leafGenerationEvents";
-import {
-	buildCourseOutlineGenerationPrompt,
-	buildLeafGenerationPrompt,
-} from "./leafPrompt";
+import { onLeafDataChanged } from "./leafDataEvents";
+import { buildCourseOutlineGenerationPrompt } from "./leafPrompt";
+import { useLeafAnnouncer } from "./useLeafAnnouncer";
+import { useCoalescedRefresh, useLeafGeneration } from "./useLeafGeneration";
 import "../../styles/leaf.css";
+import "../../styles/leaf-generation.css";
 
 type LeafPageStatus = "idle" | "loading" | "ready" | "error";
-const LEAF_GENERATION_REFRESH_RETRY_MS = 600;
-const LEAF_GENERATION_REFRESH_ATTEMPTS = 3;
 
-interface LeafGenerationChapterDraft {
+interface LeafGenerationChapter {
 	section_id: string;
-	title: string;
 	source_textbook_id: string;
 	source_textbook_title: string;
 	source_section_ids: string[];
@@ -54,12 +51,10 @@ interface LeafGenerationChapterDraft {
 	source_content_chars: number;
 }
 
-function fallbackLeafGenerationChapter(
-	sectionId: string,
-): LeafGenerationChapterDraft {
+/** 还没有大纲时，第一章只有编号：点击会先引导生成大纲。 */
+function fallbackChapter(sectionId: string): LeafGenerationChapter {
 	return {
 		section_id: sectionId,
-		title: sectionId === "1" ? "第一章" : `第${sectionId}章`,
 		source_textbook_id: "",
 		source_textbook_title: "",
 		source_section_ids: [],
@@ -68,42 +63,13 @@ function fallbackLeafGenerationChapter(
 	};
 }
 
-function hasBoundTextbookSource(chapter: LeafGenerationChapterDraft): boolean {
+function hasBoundTextbookSource(chapter: LeafGenerationChapter): boolean {
 	return (
 		chapter.source_textbook_id.trim().length > 0 &&
 		chapter.source_textbook_title.trim().length > 0 &&
 		chapter.source_section_ids.length > 0 &&
 		chapter.source_section_titles.length > 0 &&
 		chapter.source_content_chars > 0
-	);
-}
-
-function isLeafGenerationCompletedEventDetail(
-	value: unknown,
-): value is LeafGenerationCompletedEventDetail {
-	return (
-		value !== null &&
-		typeof value === "object" &&
-		"courseId" in value &&
-		typeof value.courseId === "string" &&
-		(!("reason" in value) ||
-			value.reason === "course_outline" ||
-			value.reason === "course_resource")
-	);
-}
-
-function isLeafGenerationEventDetail(
-	value: unknown,
-): value is LeafGenerationEventDetail {
-	return (
-		value !== null &&
-		typeof value === "object" &&
-		"courseId" in value &&
-		typeof value.courseId === "string" &&
-		"chapterSectionId" in value &&
-		typeof value.chapterSectionId === "string" &&
-		"message" in value &&
-		typeof value.message === "string"
 	);
 }
 
@@ -123,71 +89,99 @@ function resolveSelectedSectionId(
 function getGenerationSection(
 	response: LeafCourseResponse,
 	selectedSection: LeafSection | null,
-): LeafGenerationChapterDraft | null {
+): LeafGenerationChapter | null {
 	const selectedTopLevelSection = getTopLevelSectionForLeaf(
 		response.sections,
 		selectedSection,
 	);
 	if (selectedTopLevelSection) return selectedTopLevelSection;
-	const firstGeneratableChapter = findLeafSectionById(
+	const first = findLeafSectionById(
 		response.sections,
 		response.first_generatable_chapter_id,
 	);
-	if (firstGeneratableChapter) return firstGeneratableChapter;
-	if (response.first_generatable_chapter_id) {
-		return fallbackLeafGenerationChapter(response.first_generatable_chapter_id);
-	}
-	return null;
+	if (first) return first;
+	return response.first_generatable_chapter_id
+		? fallbackChapter(response.first_generatable_chapter_id)
+		: null;
 }
 
-export function LeafPage() {
-	const { courseNodeId } = useParams<{ courseNodeId: string }>();
-	const [searchParams, setSearchParams] = useSearchParams();
-	const { token, user } = useAuth();
-	const { openWithMessage } = useAiWidget();
-	const reduceMotion = useReducedMotion();
-	const sectionIdFromUrl = searchParams.get("section_id");
-	const readingKey = `onetree:reading:${user?.uid}:${courseNodeId}`;
-	const rememberedSection = (() => {
-		try {
-			return localStorage.getItem(readingKey);
-		} catch {
-			return null;
-		}
-	})();
+function canGenerateChapter(
+	response: LeafCourseResponse,
+	chapter: LeafGenerationChapter | null,
+): boolean {
+	return (
+		response.access_state === "available" &&
+		response.can_generate &&
+		response.course.status !== "completed" &&
+		Boolean(
+			chapter && response.first_generatable_chapter_id === chapter.section_id,
+		)
+	);
+}
 
+/** 正在生成或停在半路的小节：导航上显示四段进度环。 */
+function progressSectionIds(
+	state: ActionState | undefined,
+	response: LeafCourseResponse,
+): string {
+	if (!state) return "";
+	const active = isActive(state.phase);
+	return state.groups
+		.filter((group) => {
+			const composed = Boolean(response.section_composed_markdowns[group]);
+			const touched = Object.values(state.units).some(
+				(unit) => unit.group === group && unit.state !== "seed",
+			);
+			return active
+				? state.units[leafUnitId(group, "compose")]?.state !== "ready" ||
+						!composed
+				: !composed && touched;
+		})
+		.join("|");
+}
+
+/** 当前小节要不要显示“原地生长”面板。 */
+function growingPanel(
+	state: ActionState | undefined,
+	sectionId: string | null,
+	composed: boolean,
+) {
+	if (!state || !sectionId || !state.groups.includes(sectionId)) return null;
+	const composeReady =
+		state.units[leafUnitId(sectionId, "compose")]?.state === "ready";
+	if (isActive(state.phase)) return composeReady && composed ? null : "running";
+	const touched = Object.values(state.units).some(
+		(unit) => unit.group === sectionId && unit.state !== "seed",
+	);
+	return !composed && touched ? "paused" : null;
+}
+
+function useLeafCourse(token: string | null, courseNodeId: string | undefined) {
 	const [status, setStatus] = useState<LeafPageStatus>("idle");
 	const [response, setResponse] = useState<LeafCourseResponse | null>(null);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
-	const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
-		null,
-	);
-	const [liveGenerationMessage, setLiveGenerationMessage] = useState<
-		string | null
-	>(null);
-	const [liveGenerationStatus, setLiveGenerationStatus] =
-		useState<LeafGenerationStatus | null>(null);
-	const [markmapCollapsed, setMarkmapCollapsed] = useState(() =>
-		createInitialLeafMarkmapCollapsed(),
-	);
-	const [collapsedSectionIds, setCollapsedSectionIds] = useState<Set<string>>(
-		() => createInitialCollapsedLeafSections(),
-	);
-
-	const loadLeafCourse = useCallback(
+	const load = useCallback(
 		async (options?: { background?: boolean }) => {
-			if (!token || !courseNodeId) return;
+			if (!token || !courseNodeId) return null;
 			if (!options?.background) {
 				setStatus("loading");
 				setErrorMessage(null);
 			}
 			try {
-				const nextResponse = await fetchLeafCourse(token, courseNodeId);
-				setResponse(nextResponse);
-				setLiveGenerationStatus(nextResponse.generation_status);
+				const next = await fetchLeafCourse(token, courseNodeId);
+				if (options?.background) {
+					// 生成中的后台刷新不紧急：结构共享让没变的小节保持引用（memo 生效），
+					// transition 让渲染可中断，不挤占动画帧（PF-3）。
+					startTransition(() => {
+						setResponse((prev) => (prev ? shareEqual(prev, next) : next));
+					});
+					return next;
+				}
+				setResponse(next);
 				setStatus("ready");
-				return nextResponse;
+				return next;
 			} catch (error) {
+				if (options?.background) return null;
 				setErrorMessage(
 					error instanceof Error ? error.message : "叶茂数据加载失败",
 				);
@@ -197,255 +191,270 @@ export function LeafPage() {
 		},
 		[courseNodeId, token],
 	);
-
 	useEffect(() => {
-		void loadLeafCourse();
-	}, [loadLeafCourse]);
+		void load();
+	}, [load]);
+	return { status, response, errorMessage, load };
+}
 
-	const refreshLeafCourseAfterGeneration = useCallback(async () => {
-		for (
-			let attempt = 0;
-			attempt < LEAF_GENERATION_REFRESH_ATTEMPTS;
-			attempt += 1
-		) {
-			const nextResponse = await loadLeafCourse({ background: true });
-			if (!nextResponse) return;
-			const nextSelectedSectionId = resolveSelectedSectionId(
-				nextResponse,
-				sectionIdFromUrl ?? rememberedSection,
-			);
-			if (
-				!nextSelectedSectionId ||
-				hasLeafComposedContent(nextResponse, nextSelectedSectionId)
-			) {
-				return;
-			}
-			if (attempt + 1 >= LEAF_GENERATION_REFRESH_ATTEMPTS) {
-				return;
-			}
-			await new Promise<void>((resolve) => {
-				window.setTimeout(resolve, LEAF_GENERATION_REFRESH_RETRY_MS);
-			});
+function useRememberedSection(
+	userUid: string | undefined,
+	courseNodeId: string | undefined,
+) {
+	const readingKey = `onetree:reading:${userUid}:${courseNodeId}`;
+	const remembered = useMemo(() => {
+		try {
+			return localStorage.getItem(readingKey);
+		} catch {
+			return null;
 		}
-	}, [loadLeafCourse, sectionIdFromUrl, rememberedSection]);
+	}, [readingKey]);
+	const remember = useCallback(
+		(sectionId: string) => {
+			try {
+				localStorage.setItem(readingKey, sectionId);
+			} catch {
+				/* Reading remains available without local storage. */
+			}
+		},
+		[readingKey],
+	);
+	return { remembered, remember };
+}
 
+function LeafPageStatus({
+	loading,
+	message,
+}: {
+	loading: boolean;
+	message: string | null;
+}) {
+	return (
+		<section
+			className="leaf-page leaf-page-centered"
+			aria-label={loading ? "叶茂课程加载中" : "叶茂课程加载失败"}
+		>
+			<div className="leaf-ambient-sun" aria-hidden="true" />
+			<div className="leaf-paper-canvas" aria-hidden="true" />
+			{loading ? (
+				<FeedbackState
+					className="relative z-10"
+					variant="loading"
+					title="正在铺开这一页"
+					description="课程内容正在从叶脉里慢慢展开。"
+					icon={<span className="leaf-loading-ring" />}
+				/>
+			) : (
+				<FeedbackState
+					className="relative z-10"
+					variant="error"
+					title="叶茂数据加载失败"
+					description={message ?? "请稍后再试。"}
+				/>
+			)}
+		</section>
+	);
+}
+
+export function LeafPage() {
+	const { courseNodeId } = useParams<{ courseNodeId: string }>();
+	const { token, user } = useAuth();
+	const { status, response, errorMessage, load } = useLeafCourse(
+		token,
+		courseNodeId,
+	);
+	if (!token || !courseNodeId) return null;
+	if (status === "loading" || status === "idle")
+		return <LeafPageStatus loading message={null} />;
+	if (status === "error" || !response)
+		return <LeafPageStatus loading={false} message={errorMessage} />;
+	return (
+		<LeafReadyPage
+			token={token}
+			userUid={user?.uid}
+			response={response}
+			reload={load}
+		/>
+	);
+}
+
+interface LeafReadyPageProps {
+	token: string;
+	userUid: string | undefined;
+	response: LeafCourseResponse;
+	reload: (options?: {
+		background?: boolean;
+	}) => Promise<LeafCourseResponse | null>;
+}
+
+function useSectionSelection(
+	response: LeafCourseResponse,
+	userUid: string | undefined,
+) {
+	const [searchParams, setSearchParams] = useSearchParams();
+	const sectionIdFromUrl = searchParams.get("section_id");
+	const courseId = response.course.course_node_id;
+	const { remembered, remember } = useRememberedSection(userUid, courseId);
+	const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
+		() => resolveSelectedSectionId(response, sectionIdFromUrl ?? remembered),
+	);
 	useEffect(() => {
-		if (!response) return;
 		const validUrl = response.sections.some(
 			(section) => section.section_id === sectionIdFromUrl,
 		);
 		setSelectedSectionId(
 			resolveSelectedSectionId(
 				response,
-				validUrl ? sectionIdFromUrl : rememberedSection,
+				validUrl ? sectionIdFromUrl : remembered,
 			),
 		);
-	}, [response, sectionIdFromUrl, rememberedSection]);
-
+	}, [response, sectionIdFromUrl, remembered]);
 	useEffect(() => {
 		if (
-			!user ||
-			!selectedSectionId ||
-			!response?.sections.some((s) => s.section_id === selectedSectionId)
-		)
-			return;
-		try {
-			localStorage.setItem(readingKey, selectedSectionId);
-		} catch {
-			/* Reading remains available without local storage. */
+			userUid &&
+			selectedSectionId &&
+			response.sections.some((s) => s.section_id === selectedSectionId)
+		) {
+			remember(selectedSectionId);
 		}
-	}, [user, response, selectedSectionId, readingKey]);
-
-	useEffect(() => {
-		const handleGenerationEvent = (event: Event) => {
-			const detail = event instanceof CustomEvent ? event.detail : null;
-			if (
-				!isLeafGenerationEventDetail(detail) ||
-				detail.courseId !== courseNodeId
-			)
-				return;
-			flushSync(() => {
-				setLiveGenerationMessage(detail.message);
-				setLiveGenerationStatus({
-					course_node_id: detail.courseId,
-					chapter_section_id: detail.chapterSectionId,
-					status: detail.status === "error" ? "error" : "running",
-					message: detail.message,
-				});
-			});
-		};
-
-		const handleGenerationCompletedEvent = (event: Event) => {
-			const detail = event instanceof CustomEvent ? event.detail : null;
-			if (
-				!isLeafGenerationCompletedEventDetail(detail) ||
-				detail.courseId !== courseNodeId
-			)
-				return;
-			setLiveGenerationMessage(null);
-			if (detail.reason === "course_outline") {
-				void loadLeafCourse({ background: true });
-				return;
-			}
-			void refreshLeafCourseAfterGeneration();
-		};
-
-		window.addEventListener(LEAF_GENERATION_EVENT, handleGenerationEvent);
-		window.addEventListener(
-			LEAF_GENERATION_COMPLETED_EVENT,
-			handleGenerationCompletedEvent,
-		);
-		return () => {
-			window.removeEventListener(LEAF_GENERATION_EVENT, handleGenerationEvent);
-			window.removeEventListener(
-				LEAF_GENERATION_COMPLETED_EVENT,
-				handleGenerationCompletedEvent,
-			);
-		};
-	}, [courseNodeId, loadLeafCourse, refreshLeafCourseAfterGeneration]);
-
-	const selectedSection = useMemo(() => {
-		if (!response) return null;
-		return findLeafSectionById(response.sections, selectedSectionId);
-	}, [response, selectedSectionId]);
-
-	const generationSection = useMemo(() => {
-		if (!response) return null;
-		return getGenerationSection(response, selectedSection);
-	}, [response, selectedSection]);
-
-	const composedSection = response
-		? getLeafComposedSection(response, selectedSectionId)
-		: null;
-	const selectedSectionResourceError =
-		response && selectedSectionId
-			? (response.section_resource_errors?.[selectedSectionId] ?? null)
-			: null;
-	const canGenerate =
-		Boolean(
-			response &&
-				response.access_state === "available" &&
-				response.can_generate &&
-				response.course.status !== "completed",
-		) &&
-		Boolean(
-			generationSection &&
-				response?.first_generatable_chapter_id &&
-				generationSection.section_id === response.first_generatable_chapter_id,
-		);
-
-	const handleSelectSection = useCallback(
+	}, [userUid, response, selectedSectionId, remember]);
+	const select = useCallback(
 		(sectionId: string) => {
 			setSelectedSectionId(sectionId);
 			setSearchParams(
-				(currentSearchParams) => {
-					const nextSearchParams = new URLSearchParams(currentSearchParams);
-					nextSearchParams.set("section_id", sectionId);
-					return nextSearchParams;
+				(current) => {
+					const next = new URLSearchParams(current);
+					next.set("section_id", sectionId);
+					return next;
 				},
 				{ replace: true },
 			);
 		},
 		[setSearchParams],
 	);
+	return { selectedSectionId, select };
+}
 
-	const handleGenerate = useCallback(() => {
-		if (!response || !generationSection) return;
-		if (!hasBoundTextbookSource(generationSection)) {
-			openWithMessage(buildCourseOutlineGenerationPrompt(response.course));
-			return;
-		}
-		const chapterLeafSections = response.sections.filter(
-			(section) => section.parent_section_id === generationSection.section_id,
-		);
-		const mode = chapterLeafSections.some((section) =>
-			hasLeafComposedContent(response, section.section_id),
-		)
-			? "regenerate"
-			: "generate";
-		openWithMessage(
-			buildLeafGenerationPrompt(response.course, generationSection, mode),
-		);
-	}, [generationSection, openWithMessage, response]);
+function MarkmapExpandButton({
+	visible,
+	onExpand,
+}: {
+	visible: boolean;
+	onExpand: () => void;
+}) {
+	const tier = useMotionTier();
+	const { transition, allowTransform } = verbMotion("reveal", tier);
+	const hidden = allowTransform ? { opacity: 0, x: -20 } : { opacity: 0 };
+	if (typeof document === "undefined") return null;
+	return createPortal(
+		<AnimatePresence>
+			{visible && (
+				<motion.button
+					key="markmap-toggle-button"
+					initial={hidden}
+					animate={{ opacity: 1, x: 0 }}
+					exit={hidden}
+					transition={transition}
+					aria-label="展开章节导航"
+					type="button"
+					onClick={onExpand}
+					className="leaf-markmap-expand"
+				>
+					<ChevronRight aria-hidden="true" />
+				</motion.button>
+			)}
+		</AnimatePresence>,
+		document.body,
+	);
+}
 
-	const handleGenerateOutline = useCallback(() => {
-		if (!response) return;
-		openWithMessage(buildCourseOutlineGenerationPrompt(response.course));
-	}, [openWithMessage, response]);
+function useMarkmapLayout() {
+	const [collapsed, setCollapsed] = useState(createInitialLeafMarkmapCollapsed);
+	const [collapsedSectionIds, setCollapsedSectionIds] = useState<Set<string>>(
+		createInitialCollapsedLeafSections,
+	);
+	const setPersisted = useCallback((next: boolean) => {
+		persistLeafMarkmapCollapsed(next);
+		setCollapsed(next);
+	}, []);
+	const collapse = useCallback(() => setPersisted(true), [setPersisted]);
+	return {
+		collapsed,
+		setCollapsed: setPersisted,
+		collapse,
+		collapsedSectionIds,
+		setCollapsedSectionIds,
+	};
+}
 
-	if (!token || !courseNodeId) {
-		return null;
-	}
+/** 页面里与生成有关的一切：运行时、静默刷新、读屏播报、导航进度环。 */
+function useLeafPageGeneration(
+	token: string,
+	response: LeafCourseResponse,
+	chapter: LeafGenerationChapter | null,
+	reload: LeafReadyPageProps["reload"],
+) {
+	const { openWithMessage } = useAiWidget();
+	const courseId = response.course.course_node_id;
+	const refresh = useCoalescedRefresh(
+		useCallback(() => reload({ background: true }), [reload]),
+	);
+	const generation = useLeafGeneration({
+		token,
+		response,
+		chapterId: chapter?.section_id ?? null,
+		onSectionComposed: useCallback(() => void refresh(), [refresh]),
+	});
+	useEffect(
+		() => onLeafDataChanged(courseId, () => void refresh()),
+		[courseId, refresh],
+	);
+	const titleOf = useCallback(
+		(sectionId: string) => {
+			const section = findLeafSectionById(response.sections, sectionId);
+			return section ? getLeafSectionHeading(section) : sectionId;
+		},
+		[response],
+	);
+	const announcement = useLeafAnnouncer(generation.key, titleOf);
+	const rings = progressSectionIds(generation.state, response);
+	const ringSet = useMemo(
+		() => new Set(rings ? rings.split("|") : []),
+		[rings],
+	);
+	const askOutline = useCallback(
+		() => openWithMessage(buildCourseOutlineGenerationPrompt(response.course)),
+		[openWithMessage, response.course],
+	);
+	const start = useCallback(
+		(mode: "generate" | "regenerate", focus?: string) => {
+			// 还没绑定教材的章节先要有大纲：交给 AI 对话生成大纲。
+			if (chapter && !hasBoundTextbookSource(chapter)) askOutline();
+			else generation.start(mode, focus);
+		},
+		[askOutline, chapter, generation],
+	);
+	return { generation, announcement, ringSet, start, askOutline };
+}
 
-	if (status === "loading" || status === "idle") {
-		return (
-			<section
-				className="leaf-page leaf-page-centered"
-				aria-label="叶茂课程加载中"
-			>
-				<div className="leaf-ambient-sun" aria-hidden="true" />
-				<div className="leaf-paper-canvas" aria-hidden="true" />
-				<FeedbackState
-					className="relative z-10"
-					variant="loading"
-					title="正在铺开这一页"
-					description="课程内容正在从叶脉里慢慢展开。"
-					icon={
-						<motion.div
-							animate={{ rotate: 360 }}
-							transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
-							className="leaf-loading-ring"
-						/>
-					}
-				/>
-			</section>
-		);
-	}
-
-	if (status === "error" || !response) {
-		return (
-			<section
-				className="leaf-page leaf-page-centered"
-				aria-label="叶茂课程加载失败"
-			>
-				<div className="leaf-ambient-sun" aria-hidden="true" />
-				<div className="leaf-paper-canvas" aria-hidden="true" />
-				<FeedbackState
-					className="relative z-10"
-					variant="error"
-					title="叶茂数据加载失败"
-					description={errorMessage ?? "请稍后再试。"}
-				/>
-			</section>
-		);
-	}
-
-	const markmapToggleButton =
-		typeof document !== "undefined"
-			? createPortal(
-					<AnimatePresence>
-						{markmapCollapsed && (
-							<motion.button
-								key="markmap-toggle-button"
-								initial={reduceMotion ? false : { opacity: 0, x: -20 }}
-								animate={reduceMotion ? undefined : { opacity: 1, x: 0 }}
-								exit={reduceMotion ? undefined : { opacity: 0, x: -20 }}
-								transition={motionTokens.editorial}
-								aria-label="展开章节导航"
-								type="button"
-								onClick={() => {
-									persistLeafMarkmapCollapsed(false);
-									setMarkmapCollapsed(false);
-								}}
-								className="leaf-markmap-expand"
-							>
-								<ChevronRight aria-hidden="true" />
-							</motion.button>
-						)}
-					</AnimatePresence>,
-					document.body,
-				)
-			: null;
+function LeafReadyPage({
+	token,
+	userUid,
+	response,
+	reload,
+}: LeafReadyPageProps) {
+	const { selectedSectionId, select } = useSectionSelection(response, userUid);
+	const layout = useMarkmapLayout();
+	const selectedSection = useMemo(
+		() => findLeafSectionById(response.sections, selectedSectionId),
+		[response, selectedSectionId],
+	);
+	const chapter = useMemo(
+		() => getGenerationSection(response, selectedSection),
+		[response, selectedSection],
+	);
+	const page = useLeafPageGeneration(token, response, chapter, reload);
+	const { generation } = page;
 
 	return (
 		<section
@@ -454,52 +463,97 @@ export function LeafPage() {
 		>
 			<div className="leaf-ambient-sun" aria-hidden="true" />
 			<div className="leaf-paper-canvas" aria-hidden="true" />
-			{markmapToggleButton}
-
+			<MarkmapExpandButton
+				visible={layout.collapsed}
+				onExpand={() => layout.setCollapsed(false)}
+			/>
+			<p className="sr-only" aria-live="polite" data-testid="leaf-announcer">
+				{page.announcement}
+			</p>
 			<AnimatePresence mode="wait">
-				{!markmapCollapsed && (
+				{!layout.collapsed && (
 					<LeafMarkmap
 						key="expanded-layout"
 						response={response}
 						selectedSectionId={selectedSectionId}
-						markmapCollapsed={markmapCollapsed}
-						collapsedSectionIds={collapsedSectionIds}
-						onToggleMarkmapCollapsed={() => {
-							persistLeafMarkmapCollapsed(true);
-							setMarkmapCollapsed(true);
-						}}
-						onCollapsedSectionIdsChange={setCollapsedSectionIds}
-						onSelectSection={handleSelectSection}
-						onGenerateOutline={handleGenerateOutline}
+						markmapCollapsed={layout.collapsed}
+						collapsedSectionIds={layout.collapsedSectionIds}
+						progressKey={generation.key}
+						progressSectionIds={page.ringSet}
+						onToggleMarkmapCollapsed={layout.collapse}
+						onCollapsedSectionIdsChange={layout.setCollapsedSectionIds}
+						onSelectSection={select}
+						onGenerateOutline={page.askOutline}
 					/>
 				)}
 			</AnimatePresence>
+			<LeafMain
+				response={response}
+				collapsed={layout.collapsed}
+				selectedSection={selectedSection}
+				selectedSectionId={selectedSectionId}
+				canGenerate={canGenerateChapter(response, chapter)}
+				generation={generation}
+				onStart={page.start}
+			/>
+		</section>
+	);
+}
 
-			<div
-				className={`leaf-page-main ${markmapCollapsed ? "leaf-page-main-collapsed" : "leaf-page-main-with-map"}`}
-			>
-				<div className="leaf-page-main-inner">
-					<LeafTopBar
-						course={response.course}
-						selectedSection={selectedSection}
-						generationStatus={liveGenerationStatus}
-						liveGenerationMessage={liveGenerationMessage}
-						sectionResourceRetryable={
-							selectedSectionResourceError?.retryable ?? false
-						}
-						canGenerate={canGenerate}
-						onGenerate={handleGenerate}
-					/>
-					<div className={markmapCollapsed ? "mt-8" : "mt-0"}>
-						<LeafContent
-							section={selectedSection}
-							composedSection={composedSection}
-							sectionResourceError={selectedSectionResourceError}
-							lockedReason={response.locked_reason}
+interface LeafMainProps {
+	response: LeafCourseResponse;
+	collapsed: boolean;
+	selectedSection: LeafSection | null;
+	selectedSectionId: string | null;
+	canGenerate: boolean;
+	generation: ReturnType<typeof useLeafGeneration>;
+	onStart: (mode: "generate" | "regenerate", focus?: string) => void;
+}
+
+function LeafMain({
+	response,
+	collapsed,
+	selectedSection,
+	selectedSectionId,
+	canGenerate,
+	generation,
+	onStart,
+}: LeafMainProps) {
+	const composedSection = getLeafComposedSection(response, selectedSectionId);
+	const panel = growingPanel(
+		generation.state,
+		selectedSectionId,
+		Boolean(composedSection),
+	);
+	const resourceError = selectedSectionId
+		? (response.section_resource_errors?.[selectedSectionId] ?? null)
+		: null;
+	return (
+		<div
+			className={`leaf-page-main ${collapsed ? "leaf-page-main-collapsed" : "leaf-page-main-with-map"}`}
+		>
+			<div className="leaf-page-main-inner">
+				<LeafTopBar course={response.course} selectedSection={selectedSection}>
+					{canGenerate ? (
+						<LeafGenerateControl
+							state={generation.state}
+							summary={generation.summary}
+							onStart={onStart}
+							onPause={generation.pause}
 						/>
-					</div>
+					) : null}
+				</LeafTopBar>
+				<div className={collapsed ? "mt-8" : "mt-0"}>
+					<LeafContent
+						section={selectedSection}
+						composedSection={composedSection}
+						sectionResourceError={panel ? null : resourceError}
+						lockedReason={response.locked_reason}
+						growingActionKey={panel && generation.key ? generation.key : null}
+						growingPaused={panel === "paused"}
+					/>
 				</div>
 			</div>
-		</section>
+		</div>
 	);
 }

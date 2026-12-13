@@ -1,0 +1,236 @@
+/*
+ * 叶茂页“原位生成”的样式（docs/ui-design/12 §11）。
+ * 动效只用 opacity / transform；颜色只用 OKLCH 令牌。
+ */
+
+.leaf-gen-control {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--space-8);
+	min-inline-size: 0;
+}
+
+.leaf-gen-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-12);
+}
+
+.leaf-gen-status {
+	font-size: 0.875rem;
+	color: var(--color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.leaf-gen-status[data-phase="paused"],
+.leaf-gen-status[data-phase="partial"] {
+	color: var(--color-text-primary);
+}
+
+.leaf-gen-notice > div {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8);
+	max-inline-size: calc(var(--space-120) * 3);
+	padding: var(--space-8) var(--space-12);
+	border-radius: var(--radius-sm);
+	background: var(--color-warning-bg);
+	color: var(--color-text-primary);
+	font-size: 0.875rem;
+	line-height: 1.5;
+}
+
+.leaf-gen-notice > div[data-kind="error"],
+.leaf-gen-notice > div[data-kind="busy_exhausted"] {
+	background: var(--color-error-bg);
+}
+
+.leaf-gen-notice > div[data-kind="refused"] {
+	background: var(--color-info-bg);
+}
+
+.leaf-gen-focus {
+	inline-size: min(100%, calc(var(--space-120) * 3));
+}
+
+.leaf-gen-focus form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	padding: var(--space-16);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-md);
+}
+
+.leaf-gen-focus label {
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: var(--color-text-primary);
+}
+
+.leaf-gen-focus textarea {
+	resize: vertical;
+	padding: var(--space-8) var(--space-12);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+	background: var(--color-surface);
+	color: var(--color-text-primary);
+	font: inherit;
+	font-size: 0.875rem;
+	line-height: 1.6;
+}
+
+.leaf-gen-focus textarea:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+}
+
+.leaf-gen-focus-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-8);
+}
+
+/* ── 导航上的四段进度环 ── */
+.leaf-progress-ring {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+	transform: rotate(-90deg);
+}
+
+.leaf-progress-segment {
+	fill: none;
+	stroke-width: 2.4;
+	stroke-linecap: round;
+	stroke: var(--color-border);
+}
+
+/* 生成中只用颜色表示，不做循环动画：“AI 在工作”由在场层的眼睛表达（同时只有一个主角），
+   也不常驻合成图层（PF-5）。 */
+.leaf-progress-segment[data-state="growing"] {
+	stroke: var(--color-primary);
+}
+
+.leaf-progress-segment[data-state="ready"] {
+	stroke: var(--color-intent-success);
+}
+
+.leaf-progress-segment[data-state="failed"] {
+	stroke: var(--color-error);
+}
+
+.leaf-progress-segment[data-state="skipped"] {
+	stroke: var(--color-text-muted);
+	opacity: 0.5;
+}
+
+/* ── 正文里原位生长的面板 ── */
+.leaf-grow {
+	margin-block-end: var(--space-24);
+	padding: var(--space-24);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-sm);
+}
+
+.leaf-grow-title {
+	margin: 0 0 var(--space-16);
+	font-weight: 600;
+	color: var(--color-text-primary);
+}
+
+.leaf-grow-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.leaf-grow-step {
+	display: grid;
+	grid-template-columns: var(--space-32) var(--space-40) 1fr var(--space-24);
+	align-items: center;
+	gap: var(--space-8);
+	min-block-size: var(--space-44);
+	padding-inline: var(--space-8);
+	border-radius: var(--radius-sm);
+	color: var(--color-text-secondary);
+}
+
+.leaf-grow-step[data-state="growing"] {
+	background: var(--color-primary-soft);
+	color: var(--color-text-primary);
+}
+
+.leaf-grow-step[data-state="ready"] {
+	color: var(--color-text-secondary);
+}
+
+.leaf-grow-step[data-state="failed"] {
+	color: var(--color-text-primary);
+}
+
+.leaf-grow-step-icon,
+.leaf-grow-step-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.leaf-grow-step-icon svg,
+.leaf-grow-step-mark svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.leaf-grow-step[data-state="ready"] .leaf-grow-step-mark {
+	color: var(--color-intent-success);
+}
+
+.leaf-grow-step[data-state="failed"] .leaf-grow-step-mark {
+	color: var(--color-error);
+}
+
+.leaf-grow-step-label {
+	font-weight: 600;
+	font-size: 0.875rem;
+}
+
+/* 文案长短变化不改变行高：最多两行，超出省略（完整原因在 title 里）。 */
+.leaf-grow-step-text {
+	display: -webkit-box;
+	min-inline-size: 0;
+	overflow: hidden;
+	font-size: 0.875rem;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+@media (max-width: 767px) {
+	.leaf-gen-control {
+		align-items: stretch;
+		inline-size: 100%;
+	}
+
+	.leaf-gen-row {
+		flex-wrap: wrap;
+	}
+
+	.leaf-grow {
+		padding: var(--space-16);
+	}
+
+	/* 窄屏上说明文字可能折成两行：固定预留两行高度，换文案时面板不跳。 */
+	.leaf-grow-step-text {
+		min-block-size: 3em;
+		align-content: center;
+	}
+}

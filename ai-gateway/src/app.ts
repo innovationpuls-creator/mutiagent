@@ -130,6 +130,7 @@ export function createApp({ config, backend, logSink = stdoutSink, builtinOverri
 			logger,
 			heartbeatMs: config.sseHeartbeatMs,
 			web,
+			frameLogDir: config.leafSseLogDir,
 		}),
 	);
 

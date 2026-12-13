@@ -106,14 +106,19 @@ export class ActionStore {
 		};
 	}
 
-	/** 用服务器快照对账：没有进行中的运行时，以快照为准（§5.5）。 */
+	/**
+	 * 用服务器快照对账：没有进行中的运行时，以快照为准（§5.5）。
+	 * 快照是“现状”而不是“刚发生的事”：只通知订阅者重渲染，不广播信号，
+	 * 否则打开页面就会被当成“刚生成完”（播报、AI 情绪、数据刷新都会误触发）。
+	 */
 	reconcile<P>(key: string, adapter: ActionAdapter<P>, baseline: ActionState) {
 		const record = this.ensure(key, adapter as ActionAdapter<unknown>);
 		if (isActive(record.state.phase)) return;
-		this.commit(record, {
+		record.state = {
 			...baseline,
 			notice: record.state.notice ?? baseline.notice,
-		});
+		};
+		this.notify(key);
 	}
 
 	/** 发起；同一个键已在运行时直接返回 false（RT-6）。 */

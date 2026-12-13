@@ -48,10 +48,7 @@ import {
 	findLatestLearningPath,
 	hasLearningOutputInMessages,
 } from "../../onboarding/learningPathFlow";
-import {
-	dispatchLeafGenerationCompleted,
-	dispatchLeafGenerationEvent,
-} from "../../pages/leaf/leafGenerationEvents";
+import { notifyLeafDataChanged } from "../../pages/leaf/leafDataEvents";
 import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	AgentRunStep,
@@ -955,7 +952,6 @@ export function AiGreetingInput({
 						if (runIdRef.current !== runId) return;
 						setAgentSteps((current) => mergeSessionAgentStep(current, event));
 						setAgentEvents((current) => [...current, event]);
-						dispatchLeafGenerationEvent(event);
 						if (event.course_id) {
 							leafCourseIdRef.current = event.course_id;
 						}
@@ -1061,7 +1057,7 @@ export function AiGreetingInput({
 
 						if (event.event === "session_completed") {
 							if (leafCourseIdRef.current) {
-								dispatchLeafGenerationCompleted(leafCourseIdRef.current);
+								notifyLeafDataChanged(leafCourseIdRef.current);
 								leafCourseIdRef.current = null;
 							}
 							const text =
@@ -1152,10 +1148,7 @@ export function AiGreetingInput({
 							shouldFetchCourseOutline &&
 							structuredData.courseKnowledge?.course_id
 						) {
-							dispatchLeafGenerationCompleted(
-								structuredData.courseKnowledge.course_id,
-								"course_outline",
-							);
+							notifyLeafDataChanged(structuredData.courseKnowledge.course_id);
 						}
 						if (shouldFetchLearningPath && structuredData.learningPath) {
 							dispatchLearningPathUpdated(finalSessionId);

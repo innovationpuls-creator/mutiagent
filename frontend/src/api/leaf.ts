@@ -5,7 +5,9 @@ import type {
 	LeafCourse,
 	LeafCourseResponse,
 	LeafGenerationStatus,
+	LeafPhaseStatus,
 	LeafSection,
+	LeafSectionProgress,
 	LeafSectionResourceError,
 	LeafVideoBlock,
 } from "../types/leaf";
@@ -169,6 +171,31 @@ function normalizeSectionResourceError(
 	return value as unknown as LeafSectionResourceError;
 }
 
+const PHASES = ["markdown", "video", "animation", "compose"] as const;
+
+function normalizePhaseStatus(value: unknown): LeafPhaseStatus {
+	return value === "completed" || value === "failed" ? value : null;
+}
+
+/** 阶段检查点：缺字段或未知值一律视为“未运行”，不让整页失败。 */
+function normalizeSectionProgress(
+	value: unknown,
+): Record<string, LeafSectionProgress> {
+	if (!isRecord(value)) return {};
+	const entries = Object.entries(value).filter(([, phases]) =>
+		isRecord(phases),
+	);
+	return Object.fromEntries(
+		entries.map(([sectionId, phases]) => {
+			const record = phases as Record<string, unknown>;
+			const progress = Object.fromEntries(
+				PHASES.map((phase) => [phase, normalizePhaseStatus(record[phase])]),
+			) as unknown as LeafSectionProgress;
+			return [sectionId, progress];
+		}),
+	);
+}
+
 function normalizeGenerationStatus(
 	value: unknown,
 ): LeafGenerationStatus | null {
@@ -244,6 +271,7 @@ export async function fetchLeafCourse(
 		sections: payload.sections.map(normalizeSection),
 		section_composed_markdowns: sectionComposedMarkdowns,
 		section_resource_errors: sectionResourceErrors,
+		section_progress: normalizeSectionProgress(payload.section_progress),
 		generation_status: normalizeGenerationStatus(payload.generation_status),
 		can_generate: payload.can_generate === true,
 		first_generatable_chapter_id:

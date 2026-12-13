@@ -19,7 +19,11 @@ function onPhase(
 	presence.setMood(signal.key, PHASE_MOOD[signal.phase] ?? null);
 	if (signal.phase === "submitting" && signal.previous !== "running") {
 		presence.rearm(signal.key);
-		if (signal.origin) presence.cue("receive", signal.origin, signal.key);
+		if (signal.origin) {
+			// “交给 AI”的因果：AI 先看向发起的按钮，再看向正在生长的地方。
+			presence.cue("receive", signal.origin, signal.key);
+			presence.lookAt(signal.origin);
+		}
 	}
 	if (signal.phase === "succeeded" && signal.origin)
 		presence.cue("deliver", signal.origin, signal.key);

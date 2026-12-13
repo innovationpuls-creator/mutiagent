@@ -30,7 +30,7 @@ test("branch opens current courses and explains locked courses", async ({
 	).toBeVisible();
 });
 
-test("leaf renders generated resources and opens AI draft", async ({
+test("leaf renders generated resources and regenerates in place with a focus", async ({
 	page,
 }) => {
 	await installMocks(page);
@@ -59,15 +59,19 @@ test("leaf renders generated resources and opens AI draft", async ({
 	await expect(
 		page.getByRole("heading", { name: "AI Agent 开发", level: 1 }),
 	).toBeVisible();
-	// 生成请求直接发给 AI 组件（openWithMessage），不再预填到输入框
+	// 已生成的章节：重新生成前先问侧重点，然后直接请求章节生成接口（不再绕道聊天）
 	const generationRequest = page.waitForRequest(
 		(request) =>
 			request.method() === "POST" &&
-			(request.postData() ?? "").includes("[LEAF_RESOURCE_GENERATION]"),
+			/\/api\/leaf\/courses\/year_3_course_2\/chapters\/1\/generate$/.test(
+				request.url(),
+			),
 	);
-	await page.getByRole("button", { name: "让 AI 生成本章内容" }).click();
-	await expect(page.getByTestId("global-ai-widget-shell")).toBeVisible();
-	expect((await generationRequest).postData()).toContain(
-		"course_node_id: year_3_course_2",
-	);
+	await page.getByRole("button", { name: "按侧重点重新生成" }).click();
+	await page.getByLabel("下一版需要侧重哪里？").fill("多一些代码例子");
+	await page.getByRole("button", { name: "开始重新生成" }).click();
+	expect((await generationRequest).postDataJSON()).toEqual({
+		mode: "regenerate",
+		focus: "多一些代码例子",
+	});
 });

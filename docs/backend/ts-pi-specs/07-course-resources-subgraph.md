@@ -19,10 +19,10 @@
 
 ## 2. 现有源码盘点与必须兼容的边界约束
 
-1. **前端叶茂页事件消费强契约**（`frontend/src/pages/leaf/leafGenerationEvents.ts`、`leafPrompt.ts`）
-   - 前端点击“生成/重新生成本章内容”时发送包含 `[LEAF_RESOURCE_GENERATION]` 块的消息（含 `course_node_id`、`chapter_section_id`、`scope`、`mode`）。
-   - 前端 `dispatchLeafGenerationEvent()` 严格校验：事件必须携带 `course_id`、`chapter_section_id`，且 `kind` 必须为 `"course_resource_section"` 或 `"course_resource_chapter"`，附带 `section_id`、`phase`（`markdown` / `video` / `animation` / `compose`）、`status`（`queued` / `running` / `completed` / `error`）。
-   - 当收到 `event === "agent_result"` 且 `success === true` 且 `status === "completed"` 时，前端会立刻触发页面刷新加载已落库内容——**这意味着只要我们每完成一个小节就即时落库并推 `compose` 的 `agent_result`，叶茂页无需改代码就能实现“首小节完成即刻可读”！**
+1. **前端叶茂页事件消费强契约**（2026-12 起：`frontend/src/lib/ai-action/adapters/leafChapter.ts`，契约夹具 `contracts/sse/leaf-chapter-*.jsonl`）
+   - 叶茂页的“生成 / 继续 / 重试 / 按侧重点重新生成”直接请求 `POST /api/leaf/courses/{course}/chapters/{chapter}/generate`（SSE，请求体 `{mode, focus?}`），不再发送带 `[LEAF_RESOURCE_GENERATION]` 块的聊天消息。网关聊天通道仍识别该标记，用于对话里自然语言触发和历史会话。
+   - 进度帧必须携带 `kind`（`"course_resource_chapter"` 或 `"course_resource_section"`）；小节帧附带 `section_id`、`phase`（`markdown` / `video` / `animation` / `compose`）、`status`（`running` / `completed` / `error`）。终止帧为 `generation_completed` 或 `generation_error`。
+   - 小节 `compose` 完成时前端在后台静默重拉叶茂快照，所以**每完成一个小节就即时落库并推 `compose` 的 `agent_result`，即可实现“首小节完成即刻可读”**。快照里的 `section_progress` 让刷新后的页面如实显示“已暂停 / 部分完成”。
 2. **章节解锁与并发锁门禁**（`backend/app/api/chat_handlers.py`、`course_generation_status_service.py`）
    - 仅允许为当前学习课程生成资源；仅允许为第一章或上一章测验已通过（`passed`）的章节生成；生成期间必须持有章节级并发锁防止重复点击，无论成功或异常退出必须在 `finally` 释放锁。
 3. **小节正文质量与占位符契约**（`backend/app/orchestration/agents/course_resources/markdown.py`）
@@ -87,7 +87,7 @@
 
 | 编号 | 验收维度 | 具体验证步骤 | 预期达成结果 |
 |---|---|---|---|
-| **AC-1** | 单一子图消除双轨 | 分别从叶茂页点击“生成本章内容”和在对话框输入“生成第一章教学内容” | 两条入口均进入同一资源子图，前端 `leafGenerationEvents` 正常接收进度与完成刷新。 |
+| **AC-1** | 单一子图消除双轨 | 分别从叶茂页点击“生成本章内容”和在对话框输入“生成第一章教学内容” | 两条入口均进入同一资源子图；叶茂页经专用生成接口接收进度并原位刷新，聊天入口完成后由 `leafDataEvents` 通知叶茂页刷新。 |
 | **AC-2** | 视频与动画并行 + 首节即刻可读 | 生成含 3 个小节的章节，观测日志时间戳与前端叶茂页 | 同一小节内视频检索与动画生成时间窗口重叠；第 1 小节 `compose` 完成后数据库立即可查、叶茂页无需等整章结束即可阅读第 1 小节。 |
 | **AC-3** | 检查点断点续跑 | 模拟第 2 小节在动画阶段失败 → 再次触发本章生成 | 第 1 小节全部阶段与第 2 小节的图文/视频阶段自动跳过复用，仅补跑第 2 小节的动画与拼装。 |
 | **AC-4** | 高质量视频检索与平稳降级 | ① 正常知识点检索教学视频<br>② 模拟外部视频源全部无合格结果 | ① 返回真实可访问且主题匹配的教学视频<br>② 图文与交互动画正常拼装落库交付，正文优雅跳过视频占位，整章不报错。 |
