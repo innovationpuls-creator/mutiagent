@@ -1,0 +1,4 @@
+{"event":"report_stage","data":{"stage":"collecting"}}
+{"event":"report_stage","data":{"stage":"analyzing"}}
+{"event":"report_stage","data":{"stage":"writing"}}
+{"event":"report_error","data":{"message":"成长报告暂时未能生成，请稍后重试。"}}

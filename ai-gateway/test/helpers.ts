@@ -20,6 +20,14 @@ import { createApp } from "../src/app.js";
 import { type GatewayConfig, loadConfig } from "../src/config.js";
 import { BackendBusinessError, internalServiceUnavailable } from "../src/errors.js";
 
+/** 后端校验通过后补上的报告外层字段（generated_at、stats、evidence、coverage）。 */
+const REPORT_ENVELOPE = {
+	generated_at: "2026-09-05T06:00:00Z",
+	stats: { passed_chapters: 1, tested_chapters: 1, attempts: 1 },
+	evidence: [{ id: "quiz:q1", kind: "quiz", title: "编程基础 · 循环测验", detail: "最近作答 85 分。", course_id: null }],
+	coverage: "统计覆盖累计记录；正文判断关联具体测验。",
+};
+
 export const JWT_SECRET = "test-jwt-secret";
 export const INTERNAL_TOKEN = "test-internal-token";
 
@@ -255,7 +263,8 @@ export function fakeBackend(): FakeBackend {
 		async validateReport(_uid, narrative, details) {
 			backend.report.validations.push({ narrative, details });
 			const issue = backend.report.reject(narrative, details);
-			return issue ? { ok: false, issue } : { ok: true, report: { ...(narrative as object), stats: { attempts: 1 }, evidence: [] } };
+			// 与后端 GrowthReport（backend/app/report_schemas.py）同形：契约夹具会被前端按真实形状解析。
+			return issue ? { ok: false, issue } : { ok: true, report: { ...(narrative as object), ...REPORT_ENVELOPE } };
 		},
 		async saveSectionResource(_uid, _course, sectionId, body) {
 			const r = backend.resource;

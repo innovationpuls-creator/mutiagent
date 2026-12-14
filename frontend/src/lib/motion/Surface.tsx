@@ -23,8 +23,10 @@ import {
 import {
 	applyStartPose,
 	compositorTransition,
+	EMERGE_DELAY,
 	poseTransform,
 	REST_TRANSFORM,
+	riseTransition,
 } from "./pose";
 import { holdStageWait } from "./stage";
 import { useMotionTier } from "./useMotionTier";
@@ -43,6 +45,8 @@ interface SurfaceProps {
 	/** 表面本身的类名。 */
 	className?: string;
 	style?: CSSProperties;
+	/** 点遮罩空白处（不是表面本身）时调用，通常就是关闭。 */
+	onDismiss?: () => void;
 }
 
 /**
@@ -77,8 +81,6 @@ interface RiseParts {
 /** 遮罩淡入：≤120ms，减少动效档也一样（MQ-8）。 */
 const SCRIM_FADE = { duration: 0.12, ease: "linear" } as const;
 const PANEL_FADE = { duration: 0.12, ease: "linear" } as const;
-/** 表面先在起点显形再出发的时间（秒）。 */
-const EMERGE_DELAY = 0.034;
 
 /** 打开：从起点出发落到原位。返回本次占用的主运动预算的释放函数。 */
 function riseIn(
@@ -109,7 +111,7 @@ function riseIn(
 		{ transform: [poseTransform(start), REST_TRANSFORM], opacity: [0, 1] },
 		// 先在起点处显出来（约两帧）再出发：第一帧可见时就在起点（MQ-4）。
 		{
-			...compositorTransition(enter.transition),
+			...riseTransition(enter.transition, Math.hypot(start.x, start.y)),
 			delay: EMERGE_DELAY,
 			opacity: PANEL_FADE,
 		},
@@ -209,9 +211,12 @@ function SurfaceBody({
 	scrimClassName,
 	className,
 	style,
+	onDismiss,
 }: SurfaceProps) {
 	const { scope, panelRef } = useRise(origin);
 	return (
+		// 键盘关闭（Esc）由调用方的对话框逻辑负责；这里只补上点遮罩关闭。
+		// biome-ignore lint/a11y/useKeyWithClickEvents: Esc 由 useDialogAccessibility 处理
 		<div
 			ref={scope}
 			className={scrimClassName}
@@ -219,6 +224,13 @@ function SurfaceBody({
 			aria-modal="true"
 			aria-label={label}
 			data-surface-origin={origin}
+			onClick={
+				onDismiss
+					? (event) => {
+							if (event.target === event.currentTarget) onDismiss();
+						}
+					: undefined
+			}
 		>
 			<div ref={panelRef} className={className} style={style}>
 				{children}

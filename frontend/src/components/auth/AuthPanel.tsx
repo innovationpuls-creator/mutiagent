@@ -1,7 +1,8 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { useCallback, useState } from "react";
+import { useVerb } from "../../lib/motion";
 import type {
 	AuthEntry,
 	AuthMode,
@@ -56,16 +57,14 @@ const entries: { value: AuthEntry; label: string }[] = [
 ];
 
 export function AuthPanel(props: AuthPanelProps) {
-	const reduceMotion = useReducedMotion();
+	// 共享滑块在选项之间滑动：travel 动词（减少动效时只换位不过渡）。
+	const pillTransition = useVerb("travel").enter;
 
 	if (props.result) {
 		return <SuccessPanel result={props.result} />;
 	}
 
 	const isLogin = props.mode === "login";
-	const pillTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.42, ease: [0.33, 1, 0.68, 1] as const };
 
 	return (
 		<section className="auth-glass-panel" aria-label="登录注册">
@@ -137,7 +136,7 @@ function AuthForm({
 }: Omit<AuthPanelProps, "result" | "onModeChange" | "onEntryChange">) {
 	const [fields, setFields] = useState(initialFields);
 	const [identifierError, setIdentifierError] = useState<string | null>(null);
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
 
 	const fieldKey = mode === "login" ? "account" : ("identifier" as const);
 	const fieldValue = fields[fieldKey];
@@ -179,14 +178,12 @@ function AuthForm({
 		});
 	};
 
-	const fieldReveal = reduceMotion
-		? undefined
-		: {
-				initial: { opacity: 0, y: 12 },
-				animate: { opacity: 1, y: 0 },
-				exit: { opacity: 0, y: -8 },
-				transition: { duration: 0.42, ease: [0.25, 1, 0.5, 1] as const },
-			};
+	const fieldReveal = {
+		initial: reveal.pose({ opacity: 0, y: 12 }),
+		animate: { opacity: 1, y: 0 },
+		exit: { ...reveal.pose({ opacity: 0, y: -8 }), transition: reveal.exit },
+		transition: reveal.enter,
+	};
 
 	return (
 		<form className="auth-form-glass" onSubmit={submit}>
@@ -303,16 +300,14 @@ function AuthForm({
 }
 
 function SuccessPanel({ result }: { result: AuthResponse }) {
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
 	return (
 		<motion.div
 			className="auth-glass-panel auth-success"
 			aria-label="登录成功"
-			initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
-			animate={reduceMotion ? undefined : { opacity: 1, scale: 1 }}
-			transition={
-				reduceMotion ? undefined : { duration: 0.6, ease: [0.25, 1, 0.5, 1] }
-			}
+			initial={reveal.pose({ opacity: 0, scale: 0.96 })}
+			animate={{ opacity: 1, scale: 1 }}
+			transition={reveal.enter}
 		>
 			<CheckCircle2 aria-hidden="true" className="success-icon" />
 			<h2>思绪已对齐</h2>

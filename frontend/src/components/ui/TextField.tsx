@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import type {
 	InputHTMLAttributes,
 	ReactNode,
@@ -6,6 +6,7 @@ import type {
 	TextareaHTMLAttributes,
 } from "react";
 import { forwardRef, useId } from "react";
+import { useMotionTier } from "../../lib/motion";
 import { motionPresets, motionTokens } from "../../styles/motion-tokens";
 
 export type FieldStatus = "default" | "success" | "error";
@@ -54,7 +55,7 @@ function FieldError({
 	errorId?: string;
 	errorMessage?: string;
 }) {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	return (
 		<AnimatePresence mode="wait">
 			{errorMessage ? (

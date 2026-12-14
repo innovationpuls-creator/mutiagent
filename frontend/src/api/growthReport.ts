@@ -34,7 +34,6 @@ export interface GrowthReport {
 	evidence: ReportEvidence[];
 	coverage: string;
 }
-export type ReportStage = "collecting" | "analyzing" | "writing";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object";
@@ -93,33 +92,35 @@ function parseReport(value: unknown): GrowthReport {
 	return value as unknown as GrowthReport;
 }
 
+/** 报告流里的一帧（交给 AI 动作运行时归约成“收集 → 分析 → 撰写”三个单元）。 */
+export interface ReportFrame {
+	event: string;
+	data: Record<string, unknown>;
+}
+
 function handleEvent(
 	frame: SseFrame,
-	onStage: (stage: ReportStage) => void,
+	onFrame: (frame: ReportFrame) => void,
 ): GrowthReport | null {
 	const value = frameJson(frame);
+	const data = isRecord(value) ? value : {};
+	if (frame.event === "report_completed") {
+		const report = parseReport(value);
+		onFrame({ event: frame.event, data: {} });
+		return report;
+	}
+	onFrame({ event: frame.event, data });
 	if (frame.event === "report_error")
 		throw new Error(
-			isRecord(value) && typeof value.message === "string"
-				? value.message
-				: "成长报告生成失败。",
+			typeof data.message === "string" ? data.message : "成长报告生成失败。",
 		);
-	if (frame.event === "report_completed") return parseReport(value);
-	if (frame.event === "report_stage" && isRecord(value)) {
-		if (
-			value.stage === "collecting" ||
-			value.stage === "analyzing" ||
-			value.stage === "writing"
-		)
-			onStage(value.stage);
-	}
 	return null;
 }
 
 export async function streamGrowthReport(
 	token: string,
 	signal: AbortSignal,
-	onStage: (stage: ReportStage) => void,
+	onFrame: (frame: ReportFrame) => void,
 ): Promise<GrowthReport> {
 	const response = await fetch(
 		`${API_BASE_URL}/api/branch/canopy/report/stream`,
@@ -140,7 +141,7 @@ export async function streamGrowthReport(
 	}
 	if (!response.body) throw new Error("报告连接不可用，请重试。");
 	for await (const frame of readSseFrames(response.body, { signal })) {
-		const report = handleEvent(frame, onStage);
+		const report = handleEvent(frame, onFrame);
 		if (report) return report;
 	}
 	throw new Error("报告连接已中断，请重新生成。");

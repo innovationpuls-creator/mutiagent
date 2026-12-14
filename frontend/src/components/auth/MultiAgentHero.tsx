@@ -1,6 +1,8 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 
+import { useMotionTier } from "../../lib/motion";
+import { storyMotion } from "../../styles/motion-tokens";
 import { AgentSandtable } from "./AgentSandtable";
 
 const STAGES = [
@@ -10,7 +12,8 @@ const STAGES = [
 ];
 
 export function MultiAgentHero() {
-	const reduceMotion = useReducedMotion();
+	// 登录页叙事是装饰：只在 full 档播放，其他档位直接呈现终态（只改透明度和位移，不动 filter）。
+	const reduceMotion = useMotionTier() !== "full";
 	const [stageIndex, setStageIndex] = useState(0);
 
 	return (
@@ -23,12 +26,7 @@ export function MultiAgentHero() {
 					className="ambient-sun"
 					aria-hidden="true"
 					animate={{ scale: [0.96, 1.04], opacity: [0.66, 0.86] }}
-					transition={{
-						duration: 6,
-						repeat: Infinity,
-						ease: "easeInOut",
-						repeatType: "reverse",
-					}}
+					transition={storyMotion.sunBreath}
 				/>
 			)}
 
@@ -60,15 +58,9 @@ export function MultiAgentHero() {
 					{/* Brand Header — Logo + 品牌名 + 系统定义 */}
 					<motion.div
 						className="hero-brand-header"
-						initial={reduceMotion ? false : { opacity: 0, filter: "blur(8px)" }}
-						animate={
-							reduceMotion ? undefined : { opacity: 1, filter: "blur(0px)" }
-						}
-						transition={
-							reduceMotion
-								? undefined
-								: { duration: 1.5, delay: 2.5, ease: "easeOut" }
-						}
+						initial={reduceMotion ? false : { opacity: 0 }}
+						animate={reduceMotion ? undefined : { opacity: 1 }}
+						transition={storyMotion.brandIn}
 						style={{
 							display: "flex",
 							alignItems: "center",
@@ -107,26 +99,14 @@ export function MultiAgentHero() {
 						className="hero-prelude"
 						initial={reduceMotion ? false : { opacity: 0, y: 20 }}
 						animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-						transition={
-							reduceMotion
-								? undefined
-								: { duration: 1.2, delay: 0.3, ease: "easeOut" }
-						}
+						transition={storyMotion.preludeIn}
 						style={{ fontFamily: "var(--font-heading)" }}
 					>
 						从一句轻声的提问，到一张
 						<motion.span
-							initial={
-								reduceMotion ? false : { opacity: 0, filter: "blur(8px)" }
-							}
-							animate={
-								reduceMotion ? undefined : { opacity: 1, filter: "blur(0px)" }
-							}
-							transition={
-								reduceMotion
-									? undefined
-									: { duration: 1.5, delay: 0.9, ease: "easeOut" }
-							}
+							initial={reduceMotion ? false : { opacity: 0 }}
+							animate={reduceMotion ? undefined : { opacity: 1 }}
+							transition={storyMotion.accentIn}
 							style={{ color: "oklch(70% 0.08 60)" }}
 						>
 							自然舒展
@@ -147,7 +127,7 @@ export function MultiAgentHero() {
 					}}
 					initial={reduceMotion ? false : { opacity: 0 }}
 					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={reduceMotion ? undefined : { duration: 1, delay: 2.6 }}
+					transition={storyMotion.sandtableIn}
 				>
 					<div
 						style={{
@@ -160,24 +140,10 @@ export function MultiAgentHero() {
 						<AnimatePresence mode="wait">
 							<motion.div
 								key={stageIndex}
-								initial={
-									reduceMotion
-										? false
-										: { opacity: 0, y: 15, filter: "blur(4px)" }
-								}
-								animate={
-									reduceMotion
-										? undefined
-										: { opacity: 1, y: 0, filter: "blur(0px)" }
-								}
-								exit={
-									reduceMotion
-										? undefined
-										: { opacity: 0, y: -15, filter: "blur(4px)" }
-								}
-								transition={
-									reduceMotion ? undefined : { duration: 0.8, ease: "easeOut" }
-								}
+								initial={reduceMotion ? false : { opacity: 0, y: 15 }}
+								animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+								exit={reduceMotion ? undefined : { opacity: 0, y: -15 }}
+								transition={storyMotion.stageSwap}
 								style={{
 									display: "flex",
 									alignItems: "center",

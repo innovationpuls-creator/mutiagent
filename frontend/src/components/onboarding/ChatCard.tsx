@@ -1,6 +1,6 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import React from "react";
-import { motionTokens } from "../../styles/motion-tokens";
+import { useVerb } from "../../lib/motion";
 import type {
 	ConfirmedInfo,
 	PartialStructuredData,
@@ -157,7 +157,7 @@ export function ChatCard({
 	partialData,
 	showProfileTransition = true,
 }: ChatCardProps) {
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
 	const [inputValue, setInputValue] = React.useState("");
 	const [hasSubmittedReply, setHasSubmittedReply] = React.useState(false);
 	const [formValues, setFormValues] = React.useState<
@@ -546,11 +546,9 @@ export function ChatCard({
 											data-variant="pill"
 											key={key}
 											data-streaming={isFieldStreaming(key) ? true : undefined}
-											initial={
-												reduceMotion ? false : { opacity: 0, scale: 0.96 }
-											}
+											initial={reveal.pose({ opacity: 0, scale: 0.96 })}
 											animate={{ opacity: 1, scale: 1 }}
-											transition={motionTokens.fast}
+											transition={reveal.enter}
 										>
 											<strong>{FIELD_LABELS[key]}</strong>
 											{value}

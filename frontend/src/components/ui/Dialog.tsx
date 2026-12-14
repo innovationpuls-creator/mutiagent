@@ -1,6 +1,7 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef } from "react";
+import { useMotionTier } from "../../lib/motion";
 import { motionPresets, motionTokens } from "../../styles/motion-tokens";
 import { useDialogAccessibility } from "./useDialogAccessibility";
 
@@ -35,7 +36,7 @@ export function Dialog({
 	backdropClassName,
 	children,
 }: DialogProps) {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const titleId = useId();
 	const defaultTitleRef = useRef<HTMLHeadingElement>(null);
 	useDialogAccessibility({

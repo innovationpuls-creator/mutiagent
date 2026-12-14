@@ -16,6 +16,7 @@ import type { MotionTier } from "./environment";
 import { flipFrom, type OriginRect, takeOrigin } from "./origin";
 import {
 	applyStartPose,
+	clearPose,
 	compositorTransition,
 	poseTransform,
 	REST_TRANSFORM,
@@ -90,16 +91,6 @@ function playRest(
 		keyframes,
 		compositorTransition(transition as Transition),
 	).then(() => clearPose(el));
-}
-
-/**
- * 动画结束后清掉内联的 transform / opacity：恒等 transform 也会让页面层成为
- * position: fixed 后代的包含块，页面里的浮层会跟着错位。
- */
-function clearPose(el: HTMLElement) {
-	el.style.transform = "";
-	el.style.opacity = "";
-	el.style.transformOrigin = "";
 }
 
 function playTurn(el: HTMLElement, animate: Animate, tier: MotionTier) {

@@ -693,3 +693,10 @@
 	stroke-linecap: round;
 	filter: drop-shadow(0 0 6px oklch(76% 0.12 55 / 0.5));
 }
+
+/* 新路径生成后课程卡原位生长的外层：占满所在格，不改变卡片布局 */
+.branch-grow {
+	display: flex;
+	justify-content: center;
+	inline-size: 100%;
+}

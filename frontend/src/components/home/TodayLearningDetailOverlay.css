@@ -6,14 +6,8 @@
 	align-items: center;
 	justify-content: center;
 	padding: var(--space-24);
-}
-
-.today-detail-backdrop {
-	position: absolute;
-	inset: 0;
+	/* 遮罩只改透明度、不用 filter（§7.4 wait） */
 	background: var(--color-overlay);
-	backdrop-filter: var(--overlay-blur);
-	-webkit-backdrop-filter: var(--overlay-blur);
 }
 
 .today-detail-panel {

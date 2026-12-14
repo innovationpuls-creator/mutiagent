@@ -1,0 +1,10 @@
+{
+	"outcome": "succeeded",
+	"notice": null,
+	"groups": ["path"],
+	"units": {
+		"path:draft": "ready",
+		"path:plan": "ready",
+		"path:save": "ready"
+	}
+}

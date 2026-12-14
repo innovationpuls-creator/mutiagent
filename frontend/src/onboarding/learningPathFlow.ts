@@ -1,6 +1,5 @@
 import type { ChatMessage, LearningPathResult } from "../types/chat";
 
-export const LEARNING_PATH_UPDATED_EVENT = "mutiagent-learning-path-updated";
 export const LEARNING_PATH_GENERATION_DRAFT = "进入学习路径草案智能体";
 
 export function buildLearningPathGenerationDraft(): string {
@@ -48,14 +47,4 @@ export function findLatestLearningPath(
 		if (path) return path;
 	}
 	return null;
-}
-
-export function dispatchLearningPathUpdated(
-	sessionId: string | null | undefined,
-): void {
-	window.dispatchEvent(
-		new CustomEvent(LEARNING_PATH_UPDATED_EVENT, {
-			detail: { sessionId: sessionId ?? null },
-		}),
-	);
 }

@@ -13,18 +13,8 @@
 	align-items: center;
 	justify-content: center;
 	padding: var(--space-80) var(--space-24) var(--space-24); /* 顶部留出安全距离，避开导航栏 */
-}
-
-.overlay-backdrop {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	background-color: oklch(91% 0.06 68 / 0.15); /* 极其微弱的暖色遮罩 */
-	/* 用模糊弱化背景，而非用黑色变暗 */
-	backdrop-filter: var(--overlay-blur);
-	-webkit-backdrop-filter: var(--overlay-blur);
+	/* 遮罩只改透明度、不用 filter：背后的页面层同时略缩来让出注意力（§7.4 wait） */
+	background-color: var(--color-overlay);
 }
 
 .overlay-content {

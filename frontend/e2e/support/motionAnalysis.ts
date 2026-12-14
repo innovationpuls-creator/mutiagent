@@ -37,6 +37,14 @@ export function settleTime(samples: MotionSample[], t0: number): number {
 }
 
 /** 相邻两帧的最大中心位移（px）与最大缩放变化（比例）。 */
+/** 60fps 一帧的毫秒数。 */
+const FRAME_MS = 1000 / 60;
+
+/**
+ * 相邻两帧的最大位移与尺寸变化（MQ-2），按“每帧”折算：采样的 rAF 偶尔漏掉一帧时，
+ * 两个样本之间隔了两帧，位移要除以 2。合成线程上的动画不会因为主线程漏采而跳帧
+ * （M6 实测一次漏采把 2×24px 记成了 48px）。
+ */
 export function maxJump(samples: MotionSample[]) {
 	const list = visible(samples);
 	let px = 0;
@@ -44,8 +52,9 @@ export function maxJump(samples: MotionSample[]) {
 	for (let i = 1; i < list.length; i += 1) {
 		const a = list[i - 1];
 		const b = list[i];
-		px = Math.max(px, Math.hypot(b.cx - a.cx, b.cy - a.cy));
-		if (a.w > 0) scale = Math.max(scale, Math.abs(b.w / a.w - 1));
+		const frames = Math.max(1, Math.round((b.t - a.t) / FRAME_MS));
+		px = Math.max(px, Math.hypot(b.cx - a.cx, b.cy - a.cy) / frames);
+		if (a.w > 0) scale = Math.max(scale, Math.abs(b.w / a.w - 1) / frames);
 	}
 	return { px, scale };
 }

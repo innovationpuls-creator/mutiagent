@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { adminDataApi } from "../../api/adminData";
 import { adminProgramApi } from "../../api/adminProgram";
@@ -12,6 +12,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { Tabs } from "../../components/ui/Tabs";
 import { useAuth } from "../../contexts/AuthContext";
+import { useMotionTier } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import type { BranchCourseNode } from "../../types/branch";
 import { ProgramDetailDrawer } from "./components/ProgramDetailDrawer";
@@ -207,7 +208,7 @@ function downloadJsonFile(filename: string, data: unknown): void {
 
 export function AdminProgramsPage() {
 	const { user, token } = useAuth();
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [pageState, setPageState] = useState<ProgramPageState>("empty");
 	const [courses, setCourses] = useState<BranchCourseNode[]>([]);

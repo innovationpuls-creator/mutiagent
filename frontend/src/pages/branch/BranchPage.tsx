@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
 	mergeProgramCourses,
@@ -6,18 +13,22 @@ import {
 } from "../../lib/studentCourses";
 import "../../components/home/BlankPage.css";
 import "./branch.css";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { adminProgramApi } from "../../api/adminProgram";
 import { fetchBranchOverview } from "../../api/branch";
 import { fetchProfileDashboard } from "../../api/profile";
-import { PathInitOverlay } from "../../components/onboarding/PathInitOverlay";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { Tabs } from "../../components/ui/Tabs";
 import { useAuth } from "../../contexts/AuthContext";
+import {
+	BRANCH_PATH_ANCHOR,
+	branchPathKey,
+	useActionSucceeded,
+} from "../../lib/ai-action";
+import { Grow, useMotionTier, useVerb } from "../../lib/motion";
+import { anchorProps } from "../../lib/presence";
 import { profileYearIdFromCurrentGrade } from "../../lib/profileContract";
-import { LEARNING_PATH_UPDATED_EVENT } from "../../onboarding/learningPathFlow";
-import { motionTokens } from "../../styles/motion-tokens";
 import type { BranchCourseNode, BranchOverview } from "../../types/branch";
 
 const YEAR_ORDER = ["year_1", "year_2", "year_3", "year_4"] as const;
@@ -235,27 +246,6 @@ function generateBezierConnectionPath(
 	const cp1 = { x: fromPt.x + (toPt.x - fromPt.x) * 0.5, y: fromPt.y };
 	const cp2 = { x: fromPt.x + (toPt.x - fromPt.x) * 0.5, y: toPt.y };
 	return `M ${fromPt.x} ${fromPt.y} C ${cp1.x} ${cp1.y}, ${cp2.x} ${cp2.y}, ${toPt.x} ${toPt.y}`;
-}
-
-function getCurrentCourseFromOverview(
-	overview: BranchOverview | null,
-): BranchCourseNode | null {
-	if (!overview) return null;
-	for (const yearId of YEAR_ORDER) {
-		const year = overview.years[yearId];
-		if (!year) continue;
-		const currentCourse = year.current_course_id
-			? year.courses.find(
-					(course) => course.course_node_id === year.current_course_id,
-				)
-			: null;
-		if (currentCourse) return currentCourse;
-		const fallbackCurrent = year.courses.find(
-			(course) => course.status === "current",
-		);
-		if (fallbackCurrent) return fallbackCurrent;
-	}
-	return null;
 }
 
 function yearIdFromProfileGrade(currentGrade: string): YearId | null {
@@ -537,6 +527,16 @@ const tendril2Path = generateTendrilPath(
 	-1,
 );
 
+/** 新路径生成后，课程卡在原位长出一次（grow）；首屏和普通切换不播放。 */
+function GrowIn({ grown, children }: { grown: number; children: ReactNode }) {
+	if (grown === 0) return <>{children}</>;
+	return (
+		<Grow key={grown} className="branch-grow">
+			{children}
+		</Grow>
+	);
+}
+
 function PathSession({
 	gradeName,
 	courses,
@@ -545,6 +545,7 @@ function PathSession({
 	showCoachmark,
 	onCloseCoachmark,
 	allCourses = [],
+	grown = 0,
 }: {
 	gradeName: string;
 	courses: BranchCourseNode[];
@@ -553,8 +554,15 @@ function PathSession({
 	showCoachmark?: boolean;
 	onCloseCoachmark?: () => void;
 	allCourses?: BranchCourseNode[];
+	/** 新路径生成后递增：舞台上的课程在原位长出一次（M6 路径原地生长）。 */
+	grown?: number;
 }) {
-	const reduceMotion = useReducedMotion();
+	const press = useVerb("press");
+	const ambient = useMotionTier() === "full";
+	const hover = (lift: number, scale: number) =>
+		press.allowTransform ? { y: -lift, scale } : undefined;
+	const tap = (scale: number) =>
+		press.allowTransform ? { y: -1, scale } : undefined;
 
 	const resolvedCourses = useMemo(() => {
 		return courses.map((c) => {
@@ -811,7 +819,7 @@ function PathSession({
 							/>
 
 							{/* Flowing micro-particles (disabled when prefers-reduced-motion is true) */}
-							{!reduceMotion && (
+							{ambient && (
 								<>
 									<circle r="3.5" fill="oklch(80% 0.09 56 / 0.85)">
 										<animateMotion
@@ -842,47 +850,52 @@ function PathSession({
 								/>
 							))}
 						</svg>
-						<div className="branch-stage-layout">
+						<div
+							className="branch-stage-layout"
+							{...anchorProps(BRANCH_PATH_ANCHOR)}
+						>
 							{stage.left ? (
 								<div className="branch-stage-slot branch-stage-slot-left">
-									<motion.button
-										className={`branch-blob-card branch-blob-card-${iconLabel(stage.left.status)} ${stage.left.is_custom ? "branch-blob-card-custom" : ""}`}
-										type="button"
-										aria-label={courseButtonLabel(stage.left)}
-										aria-pressed={stage.left.course_node_id === focusedCourseId}
-										whileHover={
-											reduceMotion ? undefined : { y: -5, scale: 1.05 }
-										}
-										whileTap={reduceMotion ? undefined : { y: -1, scale: 1.01 }}
-										transition={motionTokens.lazy}
-										onClick={() =>
-											handleCourseClick(stage.left as BranchCourseNode)
-										}
-									>
-										<div
-											className={`branch-blob-icon branch-blob-icon-${iconLabel(stage.left.status)}`}
-											aria-hidden="true"
+									<GrowIn grown={grown}>
+										<motion.button
+											className={`branch-blob-card branch-blob-card-${iconLabel(stage.left.status)} ${stage.left.is_custom ? "branch-blob-card-custom" : ""}`}
+											type="button"
+											aria-label={courseButtonLabel(stage.left)}
+											aria-pressed={
+												stage.left.course_node_id === focusedCourseId
+											}
+											whileHover={hover(5, 1.05)}
+											whileTap={tap(1.01)}
+											transition={press.enter}
+											onClick={() =>
+												handleCourseClick(stage.left as BranchCourseNode)
+											}
 										>
-											<StageIcon kind={iconLabel(stage.left.status)} />
-											{stage.left.is_custom && (
-												<span
-													className="branch-custom-glow-dot"
-													aria-hidden="true"
-												/>
-											)}
-										</div>
-										<div className="branch-blob-text">
-											<CourseSourceBadge course={stage.left} />
-											<h2 className="branch-blob-title">
-												{stage.left.course_or_chapter_theme}
-											</h2>
-											<p
-												className={`branch-blob-status branch-blob-status-${iconLabel(stage.left.status)}`}
+											<div
+												className={`branch-blob-icon branch-blob-icon-${iconLabel(stage.left.status)}`}
+												aria-hidden="true"
 											>
-												{statusLabel(stage.left.status)}
-											</p>
-										</div>
-									</motion.button>
+												<StageIcon kind={iconLabel(stage.left.status)} />
+												{stage.left.is_custom && (
+													<span
+														className="branch-custom-glow-dot"
+														aria-hidden="true"
+													/>
+												)}
+											</div>
+											<div className="branch-blob-text">
+												<CourseSourceBadge course={stage.left} />
+												<h2 className="branch-blob-title">
+													{stage.left.course_or_chapter_theme}
+												</h2>
+												<p
+													className={`branch-blob-status branch-blob-status-${iconLabel(stage.left.status)}`}
+												>
+													{statusLabel(stage.left.status)}
+												</p>
+											</div>
+										</motion.button>
+									</GrowIn>
 								</div>
 							) : null}
 
@@ -901,121 +914,126 @@ function PathSession({
 											<div className="balloon-arrow" />
 										</button>
 									)}
-									<motion.article className="branch-blob-card-shell">
-										{iconLabel(stage.center.status) === "current" && (
-											<div className="branch-current-glow" aria-hidden="true" />
-										)}
-										<motion.button
-											className={`branch-blob-card branch-blob-card-${iconLabel(stage.center.status)} ${stage.center.is_custom ? "branch-blob-card-custom" : ""}`}
-											type="button"
-											aria-label={courseButtonLabel(stage.center)}
-											aria-pressed={
-												stage.center.course_node_id === focusedCourseId
-											}
-											whileHover={
-												reduceMotion ? undefined : { y: -5, scale: 1.02 }
-											}
-											whileTap={
-												reduceMotion ? undefined : { y: -1, scale: 1.005 }
-											}
-											transition={motionTokens.lazy}
-											onClick={() =>
-												handleCourseClick(stage.center as BranchCourseNode)
-											}
-										>
-											<div className="branch-blob-copy-current">
+									<GrowIn grown={grown}>
+										<motion.article className="branch-blob-card-shell">
+											{iconLabel(stage.center.status) === "current" && (
 												<div
-													className={`branch-blob-icon branch-blob-icon-${iconLabel(stage.center.status)}`}
+													className="branch-current-glow"
 													aria-hidden="true"
-												>
-													<StageIcon kind={iconLabel(stage.center.status)} />
-													{stage.center.is_custom && (
-														<span
-															className="branch-custom-glow-dot"
-															aria-hidden="true"
-														/>
-													)}
-												</div>
-												<div className="branch-blob-text">
-													<span className="branch-blob-eyebrow">
-														{focusLabel(stage.center.status)}
-													</span>
-													<CourseSourceBadge course={stage.center} />
-													<h2 className="branch-blob-title branch-blob-title-current">
-														{stage.center.course_or_chapter_theme}
-													</h2>
-												</div>
-											</div>
-											{(stage.center.status === "current" ||
-												stage.center.status === "completed") && (
-												<motion.span
-													className="branch-focus-button"
-													whileHover={reduceMotion ? undefined : { y: -2 }}
-													whileTap={
-														reduceMotion ? undefined : { y: 0, scale: 0.992 }
-													}
-													transition={motionTokens.lazy}
-												>
-													<span>专注模式</span>
-													<motion.span
-														className="branch-focus-button-arrow"
-														aria-hidden="true"
-														whileHover={reduceMotion ? undefined : { x: 4 }}
-														transition={motionTokens.lazy}
-													>
-														→
-													</motion.span>
-												</motion.span>
+												/>
 											)}
-										</motion.button>
-									</motion.article>
+											<motion.button
+												className={`branch-blob-card branch-blob-card-${iconLabel(stage.center.status)} ${stage.center.is_custom ? "branch-blob-card-custom" : ""}`}
+												type="button"
+												aria-label={courseButtonLabel(stage.center)}
+												aria-pressed={
+													stage.center.course_node_id === focusedCourseId
+												}
+												whileHover={hover(5, 1.02)}
+												whileTap={tap(1.005)}
+												transition={press.enter}
+												onClick={() =>
+													handleCourseClick(stage.center as BranchCourseNode)
+												}
+											>
+												<div className="branch-blob-copy-current">
+													<div
+														className={`branch-blob-icon branch-blob-icon-${iconLabel(stage.center.status)}`}
+														aria-hidden="true"
+													>
+														<StageIcon kind={iconLabel(stage.center.status)} />
+														{stage.center.is_custom && (
+															<span
+																className="branch-custom-glow-dot"
+																aria-hidden="true"
+															/>
+														)}
+													</div>
+													<div className="branch-blob-text">
+														<span className="branch-blob-eyebrow">
+															{focusLabel(stage.center.status)}
+														</span>
+														<CourseSourceBadge course={stage.center} />
+														<h2 className="branch-blob-title branch-blob-title-current">
+															{stage.center.course_or_chapter_theme}
+														</h2>
+													</div>
+												</div>
+												{(stage.center.status === "current" ||
+													stage.center.status === "completed") && (
+													<motion.span
+														className="branch-focus-button"
+														whileHover={
+															press.allowTransform ? { y: -2 } : undefined
+														}
+														whileTap={
+															press.allowTransform
+																? { y: 0, scale: 0.992 }
+																: undefined
+														}
+														transition={press.enter}
+													>
+														<span>专注模式</span>
+														<motion.span
+															className="branch-focus-button-arrow"
+															aria-hidden="true"
+															whileHover={
+																press.allowTransform ? { x: 4 } : undefined
+															}
+															transition={press.enter}
+														>
+															→
+														</motion.span>
+													</motion.span>
+												)}
+											</motion.button>
+										</motion.article>
+									</GrowIn>
 								</div>
 							) : null}
 
 							{stage.right ? (
 								<div className="branch-stage-slot branch-stage-slot-right">
-									<motion.button
-										className={`branch-blob-card branch-blob-card-${iconLabel(stage.right.status)} ${stage.right.is_custom ? "branch-blob-card-custom" : ""}`}
-										type="button"
-										aria-label={courseButtonLabel(stage.right)}
-										aria-pressed={
-											stage.right.course_node_id === focusedCourseId
-										}
-										whileHover={
-											reduceMotion ? undefined : { y: -3, scale: 1.02 }
-										}
-										whileTap={
-											reduceMotion ? undefined : { y: -1, scale: 0.995 }
-										}
-										transition={motionTokens.lazy}
-										onClick={() =>
-											handleCourseClick(stage.right as BranchCourseNode)
-										}
-									>
-										<div
-											className={`branch-blob-icon branch-blob-icon-${iconLabel(stage.right.status)}`}
-											aria-hidden="true"
+									<GrowIn grown={grown}>
+										<motion.button
+											className={`branch-blob-card branch-blob-card-${iconLabel(stage.right.status)} ${stage.right.is_custom ? "branch-blob-card-custom" : ""}`}
+											type="button"
+											aria-label={courseButtonLabel(stage.right)}
+											aria-pressed={
+												stage.right.course_node_id === focusedCourseId
+											}
+											whileHover={hover(3, 1.02)}
+											whileTap={tap(0.995)}
+											transition={press.enter}
+											onClick={() =>
+												handleCourseClick(stage.right as BranchCourseNode)
+											}
 										>
-											<StageIcon kind={iconLabel(stage.right.status)} />
-											{stage.right.is_custom && (
-												<span
-													className="branch-custom-glow-dot"
-													aria-hidden="true"
-												/>
-											)}
-										</div>
-										<div className="branch-blob-text">
-											<CourseSourceBadge course={stage.right} />
-											<h2 className="branch-blob-title">
-												{stage.right.course_or_chapter_theme}
-											</h2>
-											<p
-												className={`branch-blob-status branch-blob-status-${iconLabel(stage.right.status)}`}
+											<div
+												className={`branch-blob-icon branch-blob-icon-${iconLabel(stage.right.status)}`}
+												aria-hidden="true"
 											>
-												{statusLabel(stage.right.status)}
-											</p>
-										</div>
-									</motion.button>
+												<StageIcon kind={iconLabel(stage.right.status)} />
+												{stage.right.is_custom && (
+													<span
+														className="branch-custom-glow-dot"
+														aria-hidden="true"
+													/>
+												)}
+											</div>
+											<div className="branch-blob-text">
+												<CourseSourceBadge course={stage.right} />
+												<h2 className="branch-blob-title">
+													{stage.right.course_or_chapter_theme}
+												</h2>
+												<p
+													className={`branch-blob-status branch-blob-status-${iconLabel(stage.right.status)}`}
+												>
+													{statusLabel(stage.right.status)}
+												</p>
+											</div>
+										</motion.button>
+									</GrowIn>
 								</div>
 							) : null}
 						</div>
@@ -1040,18 +1058,18 @@ function PathSession({
 }
 
 export function BranchPage() {
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
 	const navigate = useNavigate();
 	const location = useLocation();
-	const { token, isAuthReady } = useAuth();
+	const { token, isAuthReady, user } = useAuth();
 	const [overview, setOverview] = useState<BranchOverview | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [activeYear, setActiveYear] = useState<YearId>("year_1");
-	const [showPathOverlay, setShowPathOverlay] = useState(() => {
-		return location.state?.justGeneratedProfile === true;
-	});
-	const [showCoachmark, setShowCoachmark] = useState(false);
+	// 从对话里“查看学习路径”过来（刚生成）：课程在原位长出一次，再提示从哪里开始。
+	const arrivedWithNewPath = location.state?.justGeneratedPath === true;
+	const [grown, setGrown] = useState(arrivedWithNewPath ? 1 : 0);
+	const [showCoachmark, setShowCoachmark] = useState(arrivedWithNewPath);
 	const isMountedRef = useRef(true);
 
 	const loadOverview = useCallback(
@@ -1135,22 +1153,12 @@ export function BranchPage() {
 		};
 	}, [loadOverview]);
 
-	useEffect(() => {
-		const handleLearningPathUpdated = () => {
-			void loadOverview({ background: true });
-		};
-
-		window.addEventListener(
-			LEARNING_PATH_UPDATED_EVENT,
-			handleLearningPathUpdated,
-		);
-		return () => {
-			window.removeEventListener(
-				LEARNING_PATH_UPDATED_EVENT,
-				handleLearningPathUpdated,
-			);
-		};
-	}, [loadOverview]);
+	// 对话里生成了新路径（运行时通知）：静默刷新，课程在原位长出一次。
+	useActionSucceeded([branchPathKey(user?.uid ?? "anonymous")], () => {
+		void loadOverview({ background: true });
+		setGrown((n) => n + 1);
+		setShowCoachmark(true);
+	});
 
 	const yearTabs = YEAR_ORDER.map((yearId) => ({
 		value: yearId,
@@ -1158,94 +1166,71 @@ export function BranchPage() {
 		disabled: !(overview?.years[yearId]?.is_clickable ?? false),
 	}));
 	const activeYearData = overview?.years[activeYear] ?? null;
-	const currentCourse = getCurrentCourseFromOverview(overview);
 
+	// 整页进入由页面层负责，这里不再自己淡入。
 	return (
-		<>
-			<motion.div
-				className="home-page"
-				initial={reduceMotion ? false : { opacity: 0 }}
-				animate={reduceMotion ? undefined : { opacity: 1 }}
-				exit={
-					reduceMotion
-						? { opacity: 0 }
-						: { opacity: 0, transition: motionTokens.instant }
-				}
-			>
-				<div className="home-ambient-sun" aria-hidden="true" />
-				<div className="home-paper-canvas" aria-hidden="true" />
+		<div className="home-page">
+			<div className="home-ambient-sun" aria-hidden="true" />
+			<div className="home-paper-canvas" aria-hidden="true" />
 
-				<div className="home-content branch-content">
-					<nav className="branch-nav">
-						<Tabs
-							items={yearTabs}
-							value={activeYear}
-							onChange={setActiveYear}
-							ariaLabel="年级切换"
-							mode="segmented"
-						/>
-					</nav>
-
-					<div className="branch-view-container">
-						{loading ? (
-							<FeedbackState
-								variant="loading"
-								title="正在加载课程路径"
-								description="请稍候片刻。"
-							/>
-						) : error ? (
-							<FeedbackState
-								variant="error"
-								title="课程路径暂时不可用"
-								description={error}
-							/>
-						) : (
-							<motion.div
-								key={activeYear}
-								initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={motionTokens.editorial}
-								style={{ width: "100%" }}
-							>
-								<PathSession
-									gradeName={
-										activeYearData?.grade_name ?? YEAR_LABELS[activeYear]
-									}
-									courses={activeYearData?.courses ?? []}
-									currentCourseId={activeYearData?.current_course_id ?? null}
-									onOpenCourse={(course) => {
-										navigate(
-											`/leaf/${encodeURIComponent(course.course_node_id)}`,
-										);
-									}}
-									showCoachmark={showCoachmark}
-									onCloseCoachmark={() => setShowCoachmark(false)}
-									allCourses={
-										overview
-											? YEAR_ORDER.flatMap(
-													(yId) => overview.years[yId]?.courses ?? [],
-												)
-											: []
-									}
-								/>
-							</motion.div>
-						)}
-					</div>
-				</div>
-			</motion.div>
-
-			<AnimatePresence>
-				{showPathOverlay && (
-					<PathInitOverlay
-						currentCourseName={currentCourse?.course_or_chapter_theme ?? null}
-						currentCourseId={currentCourse?.course_node_id ?? null}
-						onComplete={() => {
-							setShowPathOverlay(false);
-							setShowCoachmark(true);
-						}}
+			<div className="home-content branch-content">
+				<nav className="branch-nav">
+					<Tabs
+						items={yearTabs}
+						value={activeYear}
+						onChange={setActiveYear}
+						ariaLabel="年级切换"
+						mode="segmented"
 					/>
-				)}
-			</AnimatePresence>
-		</>
+				</nav>
+
+				<div className="branch-view-container">
+					{loading ? (
+						<FeedbackState
+							variant="loading"
+							title="正在加载课程路径"
+							description="请稍候片刻。"
+						/>
+					) : error ? (
+						<FeedbackState
+							variant="error"
+							title="课程路径暂时不可用"
+							description={error}
+						/>
+					) : (
+						<motion.div
+							key={activeYear}
+							initial={reveal.pose({ opacity: 0, y: 16 })}
+							animate={{ opacity: 1, y: 0 }}
+							transition={reveal.enter}
+							style={{ width: "100%" }}
+						>
+							<PathSession
+								gradeName={
+									activeYearData?.grade_name ?? YEAR_LABELS[activeYear]
+								}
+								courses={activeYearData?.courses ?? []}
+								currentCourseId={activeYearData?.current_course_id ?? null}
+								onOpenCourse={(course) => {
+									navigate(
+										`/leaf/${encodeURIComponent(course.course_node_id)}`,
+									);
+								}}
+								showCoachmark={showCoachmark}
+								onCloseCoachmark={() => setShowCoachmark(false)}
+								allCourses={
+									overview
+										? YEAR_ORDER.flatMap(
+												(yId) => overview.years[yId]?.courses ?? [],
+											)
+										: []
+								}
+								grown={grown}
+							/>
+						</motion.div>
+					)}
+				</div>
+			</div>
+		</div>
 	);
 }

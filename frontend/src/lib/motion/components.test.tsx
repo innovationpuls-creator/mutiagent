@@ -191,7 +191,7 @@ describe("PageStage", () => {
 		);
 		const outer = container.firstElementChild as HTMLElement;
 		const inner = container.querySelector(".inner") as HTMLElement;
-		let release = () => undefined as void;
+		let release: () => void = () => undefined;
 		act(() => {
 			release = holdStageWait();
 		});
@@ -211,7 +211,7 @@ describe("PageStage", () => {
 				<p>测验</p>
 			</PageStage>,
 		);
-		let release = () => undefined as void;
+		let release: () => void = () => undefined;
 		act(() => {
 			release = holdStageWait();
 		});

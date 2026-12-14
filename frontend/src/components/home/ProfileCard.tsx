@@ -1,13 +1,32 @@
-import { motion, useReducedMotion } from "framer-motion";
-import { motionTokens } from "../../styles/motion-tokens";
+import type React from "react";
+import { originProps } from "../../lib/motion";
 import type { UserProfile } from "../../types/profile";
 import { StatusBadge } from "../ui/StatusBadge";
+
+/** 完整画像从这张卡片升起、关闭时回到它（ProfileDetailOverlay）。 */
+export const PROFILE_CARD_ORIGIN = "sprout-profile-card";
 
 interface ProfileCardProps {
 	profile: UserProfile;
 	completeness: number;
 	summaryText: string;
 	onClick?: () => void;
+}
+
+/** 可点击时：按钮语义、键盘可用，并登记为完整画像的起点。 */
+function interactiveProps(onClick: () => void) {
+	return {
+		...originProps(PROFILE_CARD_ORIGIN),
+		role: "button" as const,
+		tabIndex: 0,
+		onClick,
+		onKeyDown: (event: React.KeyboardEvent) => {
+			if (event.key === "Enter" || event.key === " ") {
+				event.preventDefault();
+				onClick();
+			}
+		},
+	};
 }
 
 /**
@@ -20,30 +39,12 @@ export function ProfileCard({
 	summaryText,
 	onClick,
 }: ProfileCardProps) {
-	const reduceMotion = useReducedMotion();
-
 	const topTags = profile.contentPreference.slice(0, 3);
 
 	return (
-		<motion.div
-			layoutId="profile-card-container"
+		<div
 			className={`profile-card ${onClick ? "profile-card--interactive" : ""}`}
-			onClick={onClick}
-			onKeyDown={
-				onClick
-					? (event) => {
-							if (event.key === "Enter" || event.key === " ") {
-								event.preventDefault();
-								onClick();
-							}
-						}
-					: undefined
-			}
-			role={onClick ? "button" : undefined}
-			tabIndex={onClick ? 0 : undefined}
-			initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-			animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-			transition={{ ...motionTokens.routeStudent, delay: 0.08 }}
+			{...(onClick ? interactiveProps(onClick) : {})}
 		>
 			{/* Whisper badge — 对应 Headspace 的 "TODAY · 10 MIN" */}
 			<div className="profile-card-whisper">
@@ -116,6 +117,6 @@ export function ProfileCard({
 					/>
 				</div>
 			</div>
-		</motion.div>
+		</div>
 	);
 }

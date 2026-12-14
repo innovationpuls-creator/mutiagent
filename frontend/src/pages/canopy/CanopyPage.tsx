@@ -7,7 +7,6 @@ import { GrowthReportPanel } from "../../components/canopy/GrowthReportPanel";
 import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
 import { useGrowthReport } from "../../components/canopy/useGrowthReport";
 import { useSeenStage } from "../../components/canopy/useSeenStage";
-import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAuth } from "../../contexts/AuthContext";
 import { useVerb } from "../../lib/motion";
@@ -139,7 +138,7 @@ export function CanopyPage() {
 	const reveal = useVerb("reveal");
 	const navigate = useNavigate();
 	const { token, isAuthReady, user } = useAuth();
-	const growthReport = useGrowthReport(token);
+	const growthReport = useGrowthReport(token, user?.uid ?? null);
 	const [courses, setCourses] = useState<CanopyCourseNode[]>([]);
 	const [milestones, setMilestones] = useState<CanopyMilestone[]>([]);
 	const [growthStage, setGrowthStage] = useState(1);
@@ -235,33 +234,17 @@ export function CanopyPage() {
 			<div className="forest-paper-canvas" aria-hidden="true" />
 
 			{/* 整页进入由页面层负责（普通进入或翻页），这里不再自己动。 */}
-			<div
-				className="canopy-layout"
-				data-report-visible={
-					!!(growthReport.report || growthReport.stage || growthReport.error)
-				}
-			>
+			<div className="canopy-layout">
 				<section className="graph-section" aria-label="知识雨林图谱">
 					<header className="section-header">
 						<h2>知识雨林图谱</h2>
 						<p>
 							当前阶段：{stageLabel} · 雨林点亮率 {activeRate}%
 						</p>
-						<Button
-							variant="secondary"
-							size="sm"
-							className="canopy-report-trigger"
-							disabled={!isAuthReady || !token || !!growthReport.stage}
-							onClick={() => {
-								void growthReport.generate();
-							}}
-						>
-							{growthReport.stage
-								? "正在生成成长报告…"
-								: growthReport.report
-									? "更新成长报告"
-									: "生成成长报告"}
-						</Button>
+						{/* 生成入口在报告卡里（原地写出）；这里只给一个跳转链接，由学生自己决定是否过去。 */}
+						<a className="canopy-report-link" href="#growth-report">
+							AI 成长报告
+						</a>
 					</header>
 
 					<div className="network-container">
@@ -531,8 +514,10 @@ export function CanopyPage() {
 
 				<GrowthReportPanel
 					report={growthReport.report}
-					stage={growthReport.stage}
+					action={growthReport.action}
+					busy={growthReport.busy}
 					error={growthReport.error}
+					disabled={!isAuthReady || !token}
 					onGenerate={() => {
 						void growthReport.generate();
 					}}
@@ -619,6 +604,7 @@ const PageWrapper = styled.section`
     grid-template-columns: minmax(0, 1.72fr) minmax(calc(var(--space-80) * 4), 0.88fr);
     grid-template-areas:
       "graph stats"
+      "report report"
       "timeline timeline";
     align-items: stretch;
     /* 与其它页面同宽，右侧留给 AI 浮球，避免遮挡统计数值 */
@@ -962,21 +948,14 @@ const PageWrapper = styled.section`
     }
   }
 
-  .canopy-layout[data-report-visible="true"] {
-    grid-template-areas: "graph stats" "report report" "timeline timeline";
-  }
-
   @media (max-width: 960px) {
     .canopy-layout {
       grid-template-columns: 1fr;
       grid-template-areas:
         "graph"
         "stats"
+        "report"
         "timeline";
-    }
-
-    .canopy-layout[data-report-visible="true"] {
-      grid-template-areas: "graph" "stats" "report" "timeline";
     }
 
     .graph-section {

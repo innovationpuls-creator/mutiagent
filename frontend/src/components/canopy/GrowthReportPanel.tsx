@@ -1,22 +1,37 @@
-import { useReducedMotion } from "framer-motion";
 import { ArrowUpRight, Leaf, RotateCcw } from "lucide-react";
-import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import type {
 	GrowthReport,
 	ReportAction,
 	ReportEvidence,
 	ReportInsight,
-	ReportStage,
 } from "../../api/growthReport";
+import {
+	type ActionState,
+	CANOPY_REPORT_ANCHOR,
+	CANOPY_REPORT_STEPS,
+	type CanopyReportStep,
+	canopyReportUnitId,
+	type UnitState,
+} from "../../lib/ai-action";
+import { Grow } from "../../lib/motion";
+import { anchorProps } from "../../lib/presence";
 import { Button } from "../ui/Button";
-import { FeedbackState } from "../ui/FeedbackState";
 import "./growth-report.css";
 
-const STAGES: Record<ReportStage, string> = {
-	collecting: "正在整理学习记录",
-	analyzing: "正在分析测验表现",
-	writing: "正在生成报告",
+/** 每一步的名字与进行中的说法（报告卡里原地显示）。 */
+const STEPS: Record<CanopyReportStep, { name: string; doing: string }> = {
+	collect: { name: "整理学习记录", doing: "正在整理学习记录" },
+	analyze: { name: "分析测验表现", doing: "正在分析测验表现" },
+	write: { name: "撰写报告", doing: "正在撰写报告" },
+};
+
+const STATE_TEXT: Record<UnitState, string> = {
+	seed: "等待",
+	growing: "进行中",
+	ready: "完成",
+	failed: "未完成",
+	skipped: "跳过",
 };
 
 function EvidenceDetails({
@@ -190,16 +205,25 @@ function ReportBody({ report }: { report: GrowthReport }) {
 
 interface ReportPanelProps {
 	report: GrowthReport | null;
-	stage: ReportStage | null;
+	/** 本次生成的动作状态（运行时提供）；从没生成过时为 undefined。 */
+	action: ActionState | undefined;
+	busy: boolean;
 	error: string | null;
+	disabled?: boolean;
 	onGenerate: () => void;
+}
+
+function triggerLabel(report: GrowthReport | null, busy: boolean) {
+	if (busy) return "正在生成成长报告…";
+	return report ? "重新生成" : "生成成长报告";
 }
 
 function ReportHeader({
 	report,
-	stage,
+	busy,
+	disabled,
 	onGenerate,
-}: Omit<ReportPanelProps, "error">) {
+}: Pick<ReportPanelProps, "report" | "busy" | "disabled" | "onGenerate">) {
 	return (
 		<header className="growth-report-header">
 			<div>
@@ -207,112 +231,108 @@ function ReportHeader({
 					<Leaf size={16} aria-hidden="true" /> 每一步，都在生长
 				</span>
 				<h2>AI 成长报告</h2>
-				{report && (
-					<p className="growth-report-muted">
-						截至{" "}
-						{new Date(report.generated_at).toLocaleString("zh-CN", {
-							hour12: false,
-						})}{" "}
-						· 累计学习回顾
-					</p>
-				)}
+				<p className="growth-report-muted">
+					{report
+						? `截至 ${new Date(report.generated_at).toLocaleString("zh-CN", {
+								hour12: false,
+							})} · 累计学习回顾`
+						: "把学习足迹整理成一份清晰的回顾，每条判断都附依据。"}
+				</p>
 			</div>
-			{report && (
-				<Button
-					variant="ghost"
-					size="sm"
-					icon={<RotateCcw size={16} aria-hidden="true" />}
-					disabled={!!stage}
-					onClick={onGenerate}
-				>
-					重新生成
-				</Button>
-			)}
+			<Button
+				variant={report ? "ghost" : "secondary"}
+				size="sm"
+				className="canopy-report-trigger"
+				icon={report ? <RotateCcw size={16} aria-hidden="true" /> : undefined}
+				disabled={busy || disabled}
+				onClick={onGenerate}
+			>
+				{triggerLabel(report, busy)}
+			</Button>
 		</header>
 	);
 }
 
-function ReportFeedback({
-	stage,
-	error,
-	onGenerate,
-}: Omit<ReportPanelProps, "report">) {
+/** 三步进度：就写在报告卡里，不另起浮层，也不滚动页面（MQ-10）。 */
+function ReportSteps({ action }: { action: ActionState }) {
+	const current = CANOPY_REPORT_STEPS.find(
+		(step) => action.units[canopyReportUnitId(step)]?.state === "growing",
+	);
 	return (
-		<>
-			{stage && (
-				<FeedbackState
-					className="growth-report-status"
-					variant="loading"
-					title={STAGES[stage]}
-					description="将学习足迹整理成一份清晰的回顾"
-					icon={
-						<Leaf
-							className="growth-report-breath"
-							size={24}
-							aria-hidden="true"
-						/>
-					}
-				/>
-			)}
-			{error && (
-				<FeedbackState
-					className="growth-report-error"
-					variant="error"
-					title="成长报告暂时无法生成"
-					description={error}
-					actions={
-						<Button
-							variant="secondary"
-							size="sm"
-							onClick={onGenerate}
-							disabled={!!stage}
-						>
-							重试
-						</Button>
-					}
-				/>
-			)}
-		</>
+		<div className="growth-report-progress">
+			<p className="growth-report-progress-text" role="status">
+				{current ? STEPS[current].doing : "正在准备生成…"}
+			</p>
+			<ol className="growth-report-steps">
+				{CANOPY_REPORT_STEPS.map((step) => {
+					const state = action.units[canopyReportUnitId(step)]?.state ?? "seed";
+					return (
+						<li key={step} data-state={state}>
+							<span className="growth-report-step-dot" aria-hidden="true" />
+							{STEPS[step].name}
+							<span className="sr-only">：{STATE_TEXT[state]}</span>
+						</li>
+					);
+				})}
+			</ol>
+		</div>
+	);
+}
+
+/** 失败就地说明（错误写在报告卡里，旧报告保留）。 */
+function ReportError({
+	error,
+	busy,
+	onGenerate,
+}: Pick<ReportPanelProps, "busy" | "onGenerate"> & { error: string }) {
+	return (
+		<div className="growth-report-error" role="alert">
+			<p>
+				<strong>成长报告暂时无法生成</strong>
+				{error}
+			</p>
+			<Button
+				variant="secondary"
+				size="sm"
+				onClick={onGenerate}
+				disabled={busy}
+			>
+				重试
+			</Button>
+		</div>
 	);
 }
 
 export function GrowthReportPanel({
 	report,
-	stage,
+	action,
+	busy,
 	error,
+	disabled,
 	onGenerate,
 }: ReportPanelProps) {
-	const panel = useRef<HTMLElement>(null);
-	const reduceMotion = useReducedMotion();
-	useEffect(() => {
-		if (stage === "collecting") {
-			panel.current?.scrollIntoView({
-				behavior: reduceMotion ? "instant" : "smooth",
-				block: "start",
-			});
-		}
-	}, [stage, reduceMotion]);
-	if (!report && !stage && !error) return null;
 	return (
 		<section
 			className="growth-report"
-			ref={panel}
 			id="growth-report"
 			aria-label="AI 成长报告"
+			aria-busy={busy}
+			{...anchorProps(CANOPY_REPORT_ANCHOR)}
 		>
-			<ReportHeader report={report} stage={stage} onGenerate={onGenerate} />
-			<ReportFeedback stage={stage} error={error} onGenerate={onGenerate} />
-			{report ? (
-				<ReportBody report={report} />
-			) : (
-				stage && (
-					<div className="growth-report-skeleton" aria-hidden="true">
-						<i />
-						<i />
-						<i />
-						<i />
-					</div>
-				)
+			<ReportHeader
+				report={report}
+				busy={busy}
+				disabled={disabled}
+				onGenerate={onGenerate}
+			/>
+			{busy && action && <ReportSteps action={action} />}
+			{error && !busy && (
+				<ReportError error={error} busy={busy} onGenerate={onGenerate} />
+			)}
+			{report && (
+				<Grow key={report.generated_at} className="growth-report-body">
+					<ReportBody report={report} />
+				</Grow>
 			)}
 		</section>
 	);

@@ -17,12 +17,21 @@
 | `leaf-chapter-oauth-expired.jsonl` | 手写，终态由网关测试与 `errorPayload` 比对 | 模型授权过期中断 |
 | `forest-grade-pass.jsonl` | 后端真实输出 | 成林测验批改：批改 → 分析 → 完成 |
 | `forest-grade-error.jsonl` | 后端真实输出 | 批改中模型异常：只给固定中文说明（不透出内部异常），状态 500 |
+| `canopy-report-pass.jsonl` | 网关真实输出 | 成长报告：收集 → 分析 → 撰写 → 完成 |
+| `canopy-report-error.jsonl` | 网关真实输出 | 成长报告撰写中模型异常（`report_error`） |
+| `chat-profile-collecting.jsonl` | 网关真实输出 | 对话画像：信息还不够，继续追问（保存步骤跳过） |
+| `chat-profile-saved.jsonl` | 网关真实输出 | 对话画像：基础画像已保存 |
+| `chat-path-generated.jsonl` | 网关真实输出 | 对话学习路径：草案 → 规划 → 保存 |
+| `chat-path-failed.jsonl` | 网关真实输出 | 学习路径智能体失败，带可重试的 `error` 帧 |
 
 重新生成网关真实输出：
 
 ```bash
 cd ai-gateway && UPDATE_CONTRACTS=1 npx vitest run test/contracts.test.ts
+cd ai-gateway && UPDATE_CONTRACTS=1 npx vitest run test/aiActionContracts.test.ts
 ```
+
+自由文本字段（`message`、`reason`、`label`、`summary`、`chunk`、`full_text`、`generated_at`、`query`、`args`）不参与比对，只比帧序列和结构化字段。
 
 重新生成后端真实输出：
 

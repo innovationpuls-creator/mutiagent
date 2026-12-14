@@ -1,6 +1,7 @@
-import { motion, stagger, useAnimate, useReducedMotion } from "framer-motion";
+import { motion, stagger, useAnimate } from "framer-motion";
 import { useEffect } from "react";
-import { EASING } from "../../styles/motion-tokens";
+import { useMotionTier } from "../../lib/motion";
+import { motionTokens, storyMotion } from "../../styles/motion-tokens";
 import "./AgentSandtable.css";
 
 interface AgentSandtableProps {
@@ -131,7 +132,8 @@ function useStageScale(root: { current: HTMLElement | null }) {
 export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 	const [scope, animate] = useAnimate();
 	useStageScale(scope);
-	const reduceMotion = useReducedMotion();
+	// 装饰性循环只在 full 档播放；减少动效或设备吃力时直接摆出终态。
+	const ambient = useMotionTier() === "full";
 
 	useEffect(() => {
 		const runAnimate = (...args: Parameters<typeof animate>) => {
@@ -140,35 +142,35 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 		};
 
 		/* ── 无障碍：prefers-reduced-motion 静态降级 ── */
-		if (reduceMotion) {
+		if (!ambient) {
 			runAnimate(
 				".node-el",
 				{ opacity: 1, filter: "blur(0px)", scale: 1 },
-				{ duration: 0 },
+				storyMotion.snap,
 			);
-			runAnimate(".task-item", { opacity: 1, x: 0 }, { duration: 0 });
-			runAnimate(".check-icon", { opacity: 1, scale: 1 }, { duration: 0 });
-			runAnimate(".sandtable-line", { pathLength: 1 }, { duration: 0 });
+			runAnimate(".task-item", { opacity: 1, x: 0 }, storyMotion.snap);
+			runAnimate(".check-icon", { opacity: 1, scale: 1 }, storyMotion.snap);
+			runAnimate(".sandtable-line", { pathLength: 1 }, storyMotion.snap);
 			SUBS.forEach((s) => {
 				runAnimate(
 					`#${s.id}`,
 					{ x: s.dx, y: s.dy, scale: 1, opacity: 1 },
-					{ duration: 0 },
+					storyMotion.snap,
 				);
 			});
-			runAnimate(".sub-line-path", { opacity: 0.4 }, { duration: 0 });
-			runAnimate("#tree-trunk", { pathLength: 1 }, { duration: 0 });
-			runAnimate(".tree-branch", { pathLength: 1 }, { duration: 0 });
+			runAnimate(".sub-line-path", { opacity: 0.4 }, storyMotion.snap);
+			runAnimate("#tree-trunk", { pathLength: 1 }, storyMotion.snap);
+			runAnimate(".tree-branch", { pathLength: 1 }, storyMotion.snap);
 			BRANCHES.forEach((b) => {
 				runAnimate(
 					`#${b.id}`,
 					{ x: b.dx, y: b.dy, scale: 1, opacity: 1 },
-					{ duration: 0 },
+					storyMotion.snap,
 				);
 			});
-			runAnimate(".term-line", { opacity: 1 }, { duration: 0 });
-			runAnimate(".term-char", { opacity: 1 }, { duration: 0 });
-			runAnimate(".terminal-cursor", { opacity: 1 }, { duration: 0 });
+			runAnimate(".term-line", { opacity: 1 }, storyMotion.snap);
+			runAnimate(".term-char", { opacity: 1 }, storyMotion.snap);
+			runAnimate(".terminal-cursor", { opacity: 1 }, storyMotion.snap);
 			return;
 		}
 
@@ -176,8 +178,6 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 		const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 		const run = async () => {
-			const ed: [number, number, number, number] = [0.4, 0, 0.2, 1];
-
 			await wait(2600);
 
 			while (alive) {
@@ -185,31 +185,31 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				runAnimate(
 					".node-el",
 					{ opacity: 0, filter: "blur(10px)", scale: 0.88 },
-					{ duration: 0 },
+					storyMotion.snap,
 				);
-				runAnimate(".task-item", { opacity: 0, x: -10 }, { duration: 0 });
-				runAnimate(".check-icon", { opacity: 0, scale: 0 }, { duration: 0 });
-				runAnimate(".sandtable-line", { pathLength: 0 }, { duration: 0 });
+				runAnimate(".task-item", { opacity: 0, x: -10 }, storyMotion.snap);
+				runAnimate(".check-icon", { opacity: 0, scale: 0 }, storyMotion.snap);
+				runAnimate(".sandtable-line", { pathLength: 0 }, storyMotion.snap);
 				runAnimate(
 					".sub-dot",
 					{ opacity: 0, scale: 0, x: 0, y: 0 },
-					{ duration: 0 },
+					storyMotion.snap,
 				);
-				runAnimate(".sub-line-path", { opacity: 0 }, { duration: 0 });
-				runAnimate("#tree-trunk", { pathLength: 0 }, { duration: 0 });
-				runAnimate(".tree-branch", { pathLength: 0 }, { duration: 0 });
+				runAnimate(".sub-line-path", { opacity: 0 }, storyMotion.snap);
+				runAnimate("#tree-trunk", { pathLength: 0 }, storyMotion.snap);
+				runAnimate(".tree-branch", { pathLength: 0 }, storyMotion.snap);
 				runAnimate(
 					".tree-leaf",
 					{ opacity: 0, scale: 0, x: 0, y: 0 },
-					{ duration: 0 },
+					storyMotion.snap,
 				);
-				runAnimate(".term-line", { opacity: 0 }, { duration: 0 });
-				runAnimate(".term-char", { opacity: 0 }, { duration: 0 });
-				runAnimate(".terminal-cursor", { opacity: 0 }, { duration: 0 });
+				runAnimate(".term-line", { opacity: 0 }, storyMotion.snap);
+				runAnimate(".term-char", { opacity: 0 }, storyMotion.snap);
+				runAnimate(".terminal-cursor", { opacity: 0 }, storyMotion.snap);
 				runAnimate(
 					"#pulse-line",
 					{ opacity: 0, pathLength: 0, pathOffset: 0 },
-					{ duration: 0 },
+					storyMotion.snap,
 				);
 
 				await wait(350);
@@ -219,7 +219,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				runAnimate(
 					"#user-input",
 					{ opacity: 1, filter: "blur(0px)", scale: 1 },
-					{ duration: 0.7, ease: ed },
+					storyMotion.emerge,
 				);
 				await wait(600);
 				if (!alive) break;
@@ -228,24 +228,20 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				setStageIndex(0);
 
 				// 终端 Line 1: 极速逐字流淌 (与标题 AnimatePresence 同步触发)
-				runAnimate("#term-1", { opacity: 1 }, { duration: 0.01 });
+				runAnimate("#term-1", { opacity: 1 }, storyMotion.type);
 				runAnimate(
 					".term-char-term-1",
 					{ opacity: 1 },
-					{ duration: 0.01, delay: stagger(0.018) },
+					{ ...storyMotion.type, delay: stagger(0.018) },
 				);
-				runAnimate(".terminal-cursor", { opacity: 1 }, { duration: 0.01 });
+				runAnimate(".terminal-cursor", { opacity: 1 }, storyMotion.type);
 
-				runAnimate(
-					"#line-0",
-					{ pathLength: 1 },
-					{ duration: 0.6, ease: "easeInOut" },
-				);
+				runAnimate("#line-0", { pathLength: 1 }, storyMotion.draw);
 				await wait(600);
 				runAnimate(
 					"#planner-node",
 					{ opacity: 1, filter: "blur(0px)", scale: 1 },
-					{ duration: 0.8, ease: ed },
+					storyMotion.settle,
 				);
 				await wait(860);
 
@@ -253,7 +249,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				runAnimate(
 					".task-item",
 					{ opacity: 1, x: 0 },
-					{ duration: 0.3, delay: stagger(0.16), ease: "easeOut" },
+					{ ...storyMotion.taskIn, delay: stagger(0.16) },
 				);
 				await wait(1250);
 
@@ -261,16 +257,16 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				runAnimate(
 					".check-icon",
 					{ opacity: 1, scale: 1 },
-					{ duration: 0.2, delay: stagger(0.2), ease: "easeOut" },
+					{ ...storyMotion.check, delay: stagger(0.2) },
 				);
 				await wait(1350);
 
 				// 终端 Line 2
-				runAnimate("#term-2", { opacity: 1 }, { duration: 0.01 });
+				runAnimate("#term-2", { opacity: 1 }, storyMotion.type);
 				runAnimate(
 					".term-char-term-2",
 					{ opacity: 1 },
-					{ duration: 0.01, delay: stagger(0.018) },
+					{ ...storyMotion.type, delay: stagger(0.018) },
 				);
 				await wait(940);
 				if (!alive) break;
@@ -279,23 +275,19 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				setStageIndex(1);
 
 				// 终端 Line 3: 并行唤醒 (与标题 AnimatePresence 同步触发)
-				runAnimate("#term-3", { opacity: 1 }, { duration: 0.01 });
+				runAnimate("#term-3", { opacity: 1 }, storyMotion.type);
 				runAnimate(
 					".term-char-term-3",
 					{ opacity: 1 },
-					{ duration: 0.01, delay: stagger(0.018) },
+					{ ...storyMotion.type, delay: stagger(0.018) },
 				);
 
-				runAnimate(
-					"#line-1",
-					{ pathLength: 1 },
-					{ duration: 0.6, ease: "easeInOut" },
-				);
+				runAnimate("#line-1", { pathLength: 1 }, storyMotion.draw);
 				await wait(600);
 				runAnimate(
 					"#researcher-node",
 					{ opacity: 1, filter: "blur(0px)", scale: 1 },
-					{ duration: 0.8, ease: ed },
+					storyMotion.settle,
 				);
 				await wait(700);
 
@@ -304,10 +296,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 					runAnimate(
 						`#${s.id}`,
 						{ x: s.dx, y: s.dy, scale: 1, opacity: 1 },
-						{
-							duration: 0.42,
-							ease: EASING.lazy,
-						},
+						motionTokens.lazy,
 					);
 					await wait(95);
 				}
@@ -317,15 +306,15 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				runAnimate(
 					".sub-line-path",
 					{ opacity: 0.45 },
-					{ duration: 0.4, delay: stagger(0.08), ease: "easeOut" },
+					{ ...storyMotion.linkIn, delay: stagger(0.08) },
 				);
 
 				// 终端 Line 4: 降维清洗 (具体数字)
-				runAnimate("#term-4", { opacity: 1 }, { duration: 0.01 });
+				runAnimate("#term-4", { opacity: 1 }, storyMotion.type);
 				runAnimate(
 					".term-char-term-4",
 					{ opacity: 1 },
-					{ duration: 0.01, delay: stagger(0.016) },
+					{ ...storyMotion.type, delay: stagger(0.016) },
 				);
 				await wait(1555);
 				await wait(1640);
@@ -335,42 +324,34 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				setStageIndex(2);
 
 				// 终端 Line 5: 路径收敛 (与标题 AnimatePresence 同步触发)
-				runAnimate("#term-5", { opacity: 1 }, { duration: 0.01 });
+				runAnimate("#term-5", { opacity: 1 }, storyMotion.type);
 				runAnimate(
 					".term-char-term-5",
 					{ opacity: 1 },
-					{ duration: 0.01, delay: stagger(0.018) },
+					{ ...storyMotion.type, delay: stagger(0.018) },
 				);
 
 				// 标题先出，视觉动画 0.5s 后启动
 				await wait(500);
 
-				runAnimate(
-					"#line-2",
-					{ pathLength: 1 },
-					{ duration: 0.6, ease: "easeInOut" },
-				);
+				runAnimate("#line-2", { pathLength: 1 }, storyMotion.draw);
 				await wait(600);
 				runAnimate(
 					"#path-node",
 					{ opacity: 1, filter: "blur(0px)", scale: 1 },
-					{ duration: 0.8, ease: ed },
+					storyMotion.settle,
 				);
 				await wait(700);
 
 				// 主干生长
-				runAnimate(
-					"#tree-trunk",
-					{ pathLength: 1 },
-					{ duration: 0.45, ease: "easeOut" },
-				);
+				runAnimate("#tree-trunk", { pathLength: 1 }, storyMotion.trunk);
 				await wait(500);
 
 				// 三根分支藤蔓展开
 				runAnimate(
 					".tree-branch",
 					{ pathLength: 1 },
-					{ duration: 0.35, delay: stagger(0.1), ease: "easeOut" },
+					{ ...storyMotion.branch, delay: stagger(0.1) },
 				);
 				await wait(500);
 
@@ -379,10 +360,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 					runAnimate(
 						`#${b.id}`,
 						{ x: b.dx, y: b.dy, scale: 1, opacity: 1 },
-						{
-							duration: 0.42,
-							ease: EASING.lazy,
-						},
+						motionTokens.lazy,
 					);
 					await wait(120);
 				}
@@ -398,7 +376,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 						pathLength: [0, 0.3, 0.3, 0],
 						pathOffset: [0, 0, 0.7, 1],
 					},
-					{ duration: 2.5, times: [0, 0.2, 0.8, 1], ease: "easeInOut" },
+					storyMotion.pulse,
 				);
 				await wait(2800);
 				if (!alive) break;
@@ -407,11 +385,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 				await runAnimate(
 					".hide-on-reset",
 					{ opacity: 0 },
-					{
-						duration: 1,
-						ease: "easeInOut",
-						delay: stagger(0.02),
-					},
+					{ ...storyMotion.fadeAll, delay: stagger(0.02) },
 				);
 				await wait(350);
 			}
@@ -421,7 +395,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 		return () => {
 			alive = false;
 		};
-	}, [animate, setStageIndex, reduceMotion, scope.current]);
+	}, [animate, setStageIndex, ambient, scope.current]);
 
 	/* ── SVG 路径计算 ── */
 	const { user: u, planner: p, research: r, path: pe } = NODES;

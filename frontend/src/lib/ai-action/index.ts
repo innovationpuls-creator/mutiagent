@@ -1,4 +1,32 @@
 export {
+	CANOPY_REPORT_ANCHOR,
+	CANOPY_REPORT_STEPS,
+	type CanopyReportParams,
+	type CanopyReportStep,
+	canopyReportAdapter,
+	canopyReportKey,
+	canopyReportUnitId,
+	reduceCanopyReport,
+} from "./adapters/canopyReport";
+export {
+	BRANCH_PATH_ANCHOR,
+	BRANCH_PATH_STEPS,
+	type BranchPathStep,
+	branchPathAdapter,
+	branchPathKey,
+	branchPathUnitId,
+	type ChatActionParams,
+	PROFILE_PENDING_REASON,
+	reduceBranchPath,
+	reduceSproutProfile,
+	SPROUT_PROFILE_ANCHOR,
+	SPROUT_PROFILE_STEPS,
+	type SproutProfileStep,
+	sproutProfileAdapter,
+	sproutProfileKey,
+	sproutProfileUnitId,
+} from "./adapters/chatAgents";
+export {
 	FOREST_GRADE_STEPS,
 	FOREST_SUBMIT_ANCHOR,
 	type ForestGradeParams,
@@ -21,6 +49,7 @@ export {
 	reduceLeafChapter,
 	VIDEO_SKIPPED_REASON,
 } from "./adapters/leafChapter";
+export { createStepFlow, type StepFlow } from "./adapters/stepFlow";
 export { createFrameChannel, type FrameChannel } from "./channel";
 export { isActive, transition } from "./machine";
 export {
@@ -31,4 +60,8 @@ export {
 	createActionStore,
 } from "./store";
 export * from "./types";
-export { useActionState, useActionUnit } from "./useAiAction";
+export {
+	useActionState,
+	useActionSucceeded,
+	useActionUnit,
+} from "./useAiAction";

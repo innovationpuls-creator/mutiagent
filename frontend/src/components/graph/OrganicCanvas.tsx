@@ -1,6 +1,7 @@
 import dagre from "dagre";
 import { motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useVerb } from "../../lib/motion";
 import BezierEdge from "./BezierEdge";
 import { NodeCard, type NodeStatus } from "./NodeCard";
 import "../../styles/organic-canvas.css";
@@ -37,6 +38,7 @@ export function OrganicCanvas({
 	edges,
 	onNodeSelect,
 }: OrganicCanvasProps) {
+	const travel = useVerb("travel").enter;
 	// 1. First Pass: Store actual DOM sizes reported by ResizeObserver
 	const [nodeSizes, setNodeSizes] = useState<Record<string, NodeSize>>({});
 	const nodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -200,7 +202,8 @@ export function OrganicCanvas({
 										}
 									: { opacity: 0 }
 							} // Hidden until measured and calculated
-							transition={{ duration: 0.6, ease: [0.4, 0, 0.2, 1] }} // Smooth Framer Motion Tween
+							// 节点换位：travel 动词（减少动效时直接到位）
+							transition={travel}
 							style={{
 								// Prevent jumping on first mount
 								position: "absolute",

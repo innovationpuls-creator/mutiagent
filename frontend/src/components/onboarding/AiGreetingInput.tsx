@@ -44,10 +44,10 @@ import {
 } from "../../onboarding/hooks/useChatSession";
 import {
 	buildLearningPathGenerationDraft,
-	dispatchLearningPathUpdated,
 	findLatestLearningPath,
 	hasLearningOutputInMessages,
 } from "../../onboarding/learningPathFlow";
+import { useChatActions } from "../../onboarding/useChatActions";
 import { notifyLeafDataChanged } from "../../pages/leaf/leafDataEvents";
 import { motionTokens } from "../../styles/motion-tokens";
 import type {
@@ -518,6 +518,8 @@ export function AiGreetingInput({
 		openWithMessage,
 	} = useAiWidget();
 	const { token, user } = useAuth();
+	// 画像、学习路径两个 AI 动作：每轮的事件交给运行时，页面在动作成功时自行刷新。
+	const chatActions = useChatActions(user?.uid ?? null);
 
 	const handleGeneratePathDraft = () => {
 		openWithMessage(buildLearningPathGenerationDraft());
@@ -659,7 +661,7 @@ export function AiGreetingInput({
 	const handleOpenPath = () => {
 		setHiddenPathActionsMessageId(latestLearningPathMessageId);
 		setWidgetState("WIDGET");
-		navigate("/branch", { state: { justGeneratedProfile: true } });
+		navigate("/branch", { state: { justGeneratedPath: true } });
 	};
 
 	const latestKnowledgeGapNotice = Array.isArray(knowledgeGapNotices)
@@ -685,7 +687,6 @@ export function AiGreetingInput({
 							m.role === "assistant" &&
 							hasCompleteBasicProfileSessionMessage(m.sessionMessage),
 					);
-				window.dispatchEvent(new CustomEvent("mutiagent-profile-updated"));
 			},
 			recoveryMetaRef,
 		);
@@ -933,6 +934,7 @@ export function AiGreetingInput({
 			lastEventTimeRef.current = runStartedAt;
 			retryActionRef.current = null;
 			let finalSessionId: string | undefined;
+			const actionRun = chatActions.begin();
 
 			try {
 				let finalTurnText = "";
@@ -950,6 +952,7 @@ export function AiGreetingInput({
 					executionIdRef.current,
 					(event) => {
 						if (runIdRef.current !== runId) return;
+						actionRun.push(event);
 						setAgentSteps((current) => mergeSessionAgentStep(current, event));
 						setAgentEvents((current) => [...current, event]);
 						if (event.course_id) {
@@ -1150,16 +1153,9 @@ export function AiGreetingInput({
 						) {
 							notifyLeafDataChanged(structuredData.courseKnowledge.course_id);
 						}
-						if (shouldFetchLearningPath && structuredData.learningPath) {
-							dispatchLearningPathUpdated(finalSessionId);
-						}
 					} catch {
 						// Ignore structured follow-up errors and keep text result visible.
 					}
-				}
-
-				if (hasCompleteProfileRef.current) {
-					window.dispatchEvent(new CustomEvent("mutiagent-profile-updated"));
 				}
 			} catch (err) {
 				if (runIdRef.current !== runId) return;
@@ -1174,6 +1170,7 @@ export function AiGreetingInput({
 				}
 				const message =
 					err instanceof Error ? err.message : "对话请求失败，请稍后重试";
+				actionRun.fail(message);
 				if (message === "会话不存在") {
 					clearInvalidSessionAnchor(finalSessionId ?? executionIdRef.current);
 				}
@@ -1197,9 +1194,11 @@ export function AiGreetingInput({
 							: step,
 					),
 				);
+			} finally {
+				actionRun.end();
 			}
 		},
-		[clearInvalidSessionAnchor, isPending, token, eventToStep],
+		[clearInvalidSessionAnchor, isPending, token, eventToStep, chatActions],
 	);
 
 	const retryLearningPath = useCallback(() => {
@@ -1390,7 +1389,7 @@ export function AiGreetingInput({
 							<div className="session-title-cluster">
 								<div className="agent-face" data-ai-state={aiMood}>
 									<span className="agent-face-glow" aria-hidden="true" />
-									<AiEyes layoutId="eyes" />
+									<AiEyes />
 								</div>
 								<div className="session-title-copy">
 									<span>
@@ -1695,7 +1694,7 @@ export function AiGreetingInput({
 						aria-label="打开 AI 学习助手"
 						onClick={handleCardClick}
 					>
-						<AiEyes layoutId="eyes" />
+						<AiEyes />
 						<AiEyes isHappy hoverFace />
 					</button>
 				)}

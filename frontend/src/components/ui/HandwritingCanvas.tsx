@@ -1,7 +1,8 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import { useMotionTier } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import { Button } from "./Button";
 import { useDialogAccessibility } from "./useDialogAccessibility";
@@ -40,7 +41,7 @@ export function HandwritingCanvas({ onSave, onClose }: HandwritingCanvasProps) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const [isDrawing, setIsDrawing] = useState(false);
 	const [lineWidth, setLineWidth] = useState(3);
-	const shouldReduceMotion = useReducedMotion();
+	const shouldReduceMotion = useMotionTier() === "minimal";
 	const closeButtonRef = useRef<HTMLButtonElement>(null);
 	useDialogAccessibility({
 		isOpen: true,

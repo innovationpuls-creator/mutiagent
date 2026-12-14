@@ -1,0 +1,4 @@
+{"event":"report_stage","data":{"stage":"collecting"}}
+{"event":"report_stage","data":{"stage":"analyzing"}}
+{"event":"report_stage","data":{"stage":"writing"}}
+{"event":"report_completed","data":{"overview":"你完成了 1 次测验。","strengths":[{"title":"概念","body":"概念题正确。","evidence_ids":["quiz:q1"]}],"improvements":[],"actions":[{"title":"练习","body":"做循环题","evidence_ids":["quiz:q1"],"check":"能写出边界","course_id":null}],"generated_at":"2026-09-05T06:00:00Z","stats":{"passed_chapters":1,"tested_chapters":1,"attempts":1},"evidence":[{"id":"quiz:q1","kind":"quiz","title":"编程基础 · 循环测验","detail":"最近作答 85 分。","course_id":null}],"coverage":"统计覆盖累计记录；正文判断关联具体测验。"}}

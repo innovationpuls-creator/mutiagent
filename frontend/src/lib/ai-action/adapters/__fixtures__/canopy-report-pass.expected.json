@@ -1,0 +1,10 @@
+{
+	"outcome": "succeeded",
+	"notice": null,
+	"groups": ["report"],
+	"units": {
+		"report:collect": "ready",
+		"report:analyze": "ready",
+		"report:write": "ready"
+	}
+}

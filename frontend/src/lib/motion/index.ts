@@ -26,6 +26,7 @@ export {
 } from "./presets";
 export { Surface } from "./Surface";
 export { holdStageWait, requestTurn, useStageWaiting } from "./stage";
+export { useMorphRise } from "./useMorphRise";
 export { useMotionTier } from "./useMotionTier";
 export { useVerb, type VerbHandle } from "./useVerb";
 export {

@@ -14,14 +14,14 @@ export interface Frame {
 	data: Record<string, unknown>;
 }
 
-/** 读取网关契约夹具（真实接口录出来的帧），课程号换成页面上的课程。 */
+/** 读取网关契约夹具（真实接口录出来的帧），课程号换成页面上的课程（给空串则保持原样）。 */
 export function contractFrames(name: string, courseId: string): Frame[] {
 	return readFileSync(resolve(CONTRACTS, `${name}.jsonl`), "utf8")
 		.split("\n")
 		.filter((line) => line.trim())
 		.map((line) => JSON.parse(line) as Frame)
 		.map((frame) =>
-			frame.data.course_id
+			courseId && frame.data.course_id
 				? { ...frame, data: { ...frame.data, course_id: courseId } }
 				: frame,
 		);

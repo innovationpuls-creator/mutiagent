@@ -97,6 +97,20 @@
 	margin-block-end: var(--space-24);
 }
 
+/* 画像卡的位置（AI 画像动作的锚点）；卡片撑满这一格 */
+.hero-profile-slot,
+.hero-profile-grow {
+	display: grid;
+	min-inline-size: 0;
+}
+
+.hero-skeleton-line {
+	inline-size: calc(var(--space-40) * 5);
+	block-size: var(--space-20);
+	border-radius: var(--radius-full);
+	background: var(--color-surface);
+}
+
 /* ── 主卡片（左大卡：用户画像） ── */
 .profile-card {
 	background: var(--color-surface);

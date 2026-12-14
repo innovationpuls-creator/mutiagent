@@ -1,10 +1,16 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { fetchProfileDashboard } from "../../api/profile";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
-import { motionTokens } from "../../styles/motion-tokens";
+import {
+	branchPathKey,
+	SPROUT_PROFILE_ANCHOR,
+	sproutProfileKey,
+	useActionSucceeded,
+} from "../../lib/ai-action";
+import { Grow } from "../../lib/motion";
+import { anchorProps } from "../../lib/presence";
 import type { ProfileDashboardData } from "../../types/profile";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
@@ -35,6 +41,22 @@ function getWeekday(): string {
 	return days[new Date().getDay()];
 }
 
+/** 画像卡：对话里更新画像后在原位长出一次（grow），首屏不播放。 */
+function ProfileSlot({
+	grown,
+	children,
+}: {
+	grown: number;
+	children: ReactNode;
+}) {
+	if (grown === 0) return <>{children}</>;
+	return (
+		<Grow key={grown} className="hero-profile-grow">
+			{children}
+		</Grow>
+	);
+}
+
 /**
  * SproutHero — 萌芽页面的 Hero 仪表板
  *
@@ -49,9 +71,15 @@ export function SproutHero() {
 	const navigate = useNavigate();
 	const { setWidgetState } = useAiWidget();
 	const [params, setParams] = useSearchParams();
-	const reduceMotion = useReducedMotion();
 	const [data, setData] = useState<ProfileDashboardData | null>(null);
 	const [retry, setRetry] = useState(0);
+	// 对话里画像或学习路径生成成功：重新取数，画像卡在原位长出新内容一次。
+	const [grown, setGrown] = useState(0);
+	const uid = auth.user?.uid ?? "anonymous";
+	useActionSucceeded([sproutProfileKey(uid), branchPathKey(uid)], () => {
+		setGrown((n) => n + 1);
+		setRetry((n) => n + 1);
+	});
 	const [error, setError] = useState<string | null>(null);
 	const [isOverlayOpen, setIsOverlayOpen] = useState(false);
 	const [isTodayOverlayOpen, setIsTodayOverlayOpen] = useState(false);
@@ -81,11 +109,9 @@ export function SproutHero() {
 		};
 
 		loadDashboard();
-		window.addEventListener("mutiagent-profile-updated", loadDashboard);
 
 		return () => {
 			alive = false;
-			window.removeEventListener("mutiagent-profile-updated", loadDashboard);
 		};
 	}, [auth.token, retry]);
 
@@ -110,21 +136,12 @@ export function SproutHero() {
 		);
 	}
 
-	/* 加载态：skeleton 呼吸 */
+	/* 加载态：静态占位（不跑循环动画，不常驻合成图层） */
 	if (!data) {
 		return (
-			<section className="sprout-hero">
+			<section className="sprout-hero" aria-busy="true">
 				<div className="hero-greeting-zone">
-					<motion.div
-						style={{
-							width: 200,
-							height: 20,
-							borderRadius: "var(--radius-full)",
-							background: "var(--color-surface)",
-						}}
-						animate={reduceMotion ? undefined : { opacity: [0.56, 0.86, 0.56] }}
-						transition={{ duration: 2.1, repeat: Infinity, ease: "easeInOut" }}
-					/>
+					<div className="hero-skeleton-line" aria-hidden="true" />
 				</div>
 			</section>
 		);
@@ -140,35 +157,21 @@ export function SproutHero() {
 		<section className="sprout-hero">
 			{/* ── 问候区 ── */}
 			<div className="hero-greeting-zone">
-				<motion.p
-					className="hero-whisper"
-					initial={reduceMotion ? false : { opacity: 0 }}
-					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={motionTokens.fast}
-				>
+				{/* 整页进入由页面层负责，这里不再逐个淡入。 */}
+				<p className="hero-whisper">
 					{getWeekday()} · {getGreeting()}，{username}
-				</motion.p>
+				</p>
 
-				<motion.h1
-					className="hero-title"
-					initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-					animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-					transition={{ ...motionTokens.routeStudent, delay: 0.04 }}
-				>
+				<h1 className="hero-title">
 					{canStartCurrentLearning
 						? "继续今天的学习"
 						: data.hasCompleteProfile
 							? "准备好，迈出下一步"
 							: "从了解自己开始"}
-				</motion.h1>
+				</h1>
 
 				{/* 辅助信息条 — 对应 Headspace 的 streak / sunrise */}
-				<motion.div
-					className="hero-meta-strip"
-					initial={reduceMotion ? false : { opacity: 0 }}
-					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={{ ...motionTokens.routeStudent, delay: 0.08 }}
-				>
+				<div className="hero-meta-strip">
 					<span className="hero-meta-highlight">
 						<span className="hero-whisper-dot" aria-hidden="true" />
 						画像完成度 {data.profileCompleteness}%
@@ -177,7 +180,7 @@ export function SproutHero() {
 					<span>{data.profile.major}</span>
 					<span className="hero-meta-separator" aria-hidden="true" />
 					<span>{data.profile.currentGrade}</span>
-				</motion.div>
+				</div>
 			</div>
 
 			{(!data.hasCompleteProfile || !canStartCurrentLearning) && (
@@ -202,12 +205,19 @@ export function SproutHero() {
 			)}
 			{/* ── 双卡区 ── */}
 			<div className="hero-cards-row">
-				<ProfileCard
-					profile={data.profile}
-					completeness={data.profileCompleteness}
-					summaryText={data.profileSummaryText}
-					onClick={() => setIsOverlayOpen(true)}
-				/>
+				<div
+					className="hero-profile-slot"
+					{...anchorProps(SPROUT_PROFILE_ANCHOR)}
+				>
+					<ProfileSlot grown={grown}>
+						<ProfileCard
+							profile={data.profile}
+							completeness={data.profileCompleteness}
+							summaryText={data.profileSummaryText}
+							onClick={() => setIsOverlayOpen(true)}
+						/>
+					</ProfileSlot>
+				</div>
 				<TodayLearningCard
 					data={data.todayLearning}
 					onClick={
@@ -235,34 +245,29 @@ export function SproutHero() {
 			)}
 			{/* ── 底部推荐行 ── */}
 			<div className="hero-recs-row">
-				{data.recommendations.map((rec, i) => (
-					<RecommendationCard key={rec.id} data={rec} index={i} />
+				{data.recommendations.map((rec) => (
+					<RecommendationCard key={rec.id} data={rec} />
 				))}
 			</div>
 
-			<AnimatePresence>
-				{isOverlayOpen && (
-					<ProfileDetailOverlay
-						isOpen={isOverlayOpen}
-						onClose={() => {
-							setIsOverlayOpen(false);
-							if (params.has("panel")) {
-								const next = new URLSearchParams(params);
-								next.delete("panel");
-								setParams(next, { replace: true });
-							}
-						}}
-						profile={data.profile}
-					/>
-				)}
-				{isTodayOverlayOpen && (
-					<TodayLearningDetailOverlay
-						isOpen={isTodayOverlayOpen}
-						onClose={() => setIsTodayOverlayOpen(false)}
-						data={data.todayLearning}
-					/>
-				)}
-			</AnimatePresence>
+			{/* 两个详情都从各自的卡片升起；常驻挂载，关闭时才能飞回卡片。 */}
+			<ProfileDetailOverlay
+				isOpen={isOverlayOpen}
+				onClose={() => {
+					setIsOverlayOpen(false);
+					if (params.has("panel")) {
+						const next = new URLSearchParams(params);
+						next.delete("panel");
+						setParams(next, { replace: true });
+					}
+				}}
+				profile={data.profile}
+			/>
+			<TodayLearningDetailOverlay
+				isOpen={isTodayOverlayOpen}
+				onClose={() => setIsTodayOverlayOpen(false)}
+				data={data.todayLearning}
+			/>
 		</section>
 	);
 }

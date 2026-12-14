@@ -1,15 +1,11 @@
-import {
-	AnimatePresence,
-	motion,
-	useReducedMotion,
-	type Variants,
-} from "framer-motion";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { LogOut } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
+import { useMotionTier } from "../../lib/motion";
 import {
 	DURATION_INSTANT,
 	DURATION_ROUTE_STUDENT,
@@ -87,7 +83,7 @@ export function Navbar() {
 	const navigate = useNavigate();
 	const auth = useAuth();
 	const { needsSetup } = useModelConfig();
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const dropdownId = useId();
 	const dropdownRef = useRef<HTMLDivElement>(null);
 	const [isScrolled, setIsScrolled] = useState(false);
@@ -332,7 +328,7 @@ export function Navbar() {
 }
 
 function LogoutOverlay() {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const auth = useAuth();
 
 	return (

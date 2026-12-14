@@ -65,8 +65,8 @@ describe("页面等待", () => {
 	it("任一持有者存在即等待；重复释放无副作用", () => {
 		const { result } = renderHook(() => useStageWaiting());
 		expect(result.current).toBe(false);
-		let a = () => undefined as void;
-		let b = () => undefined as void;
+		let a: () => void = () => undefined;
+		let b: () => void = () => undefined;
 		act(() => {
 			a = holdStageWait();
 			b = holdStageWait();

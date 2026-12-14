@@ -11,6 +11,13 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiWidgetProvider } from "../../contexts/AiWidgetContext";
 import { AuthProvider } from "../../contexts/AuthContext";
+import {
+	actionStore,
+	BRANCH_PATH_ANCHOR,
+	branchPathAdapter,
+	branchPathKey,
+	createFrameChannel,
+} from "../../lib/ai-action";
 import { BranchPage } from "./BranchPage";
 
 vi.mock("../../contexts/AiWidgetContext", () => ({
@@ -1078,7 +1085,7 @@ describe("BranchPage", () => {
 		expect(screen.queryByText("工程化 Web 开发基础")).toBeNull();
 	});
 
-	it("renders PathInitOverlay when justGeneratedProfile state is passed, and shows coachmark after completion", async () => {
+	it("刚生成路径进入繁枝：课程在原位长出，不再盖全屏浮层，直接提示从哪里开始", async () => {
 		fetchProfileDashboardMock.mockResolvedValue({
 			profile: {
 				currentGrade: "大三",
@@ -1193,7 +1200,7 @@ describe("BranchPage", () => {
 			<AuthProvider>
 				<MemoryRouter
 					initialEntries={[
-						{ pathname: "/branch", state: { justGeneratedProfile: true } },
+						{ pathname: "/branch", state: { justGeneratedPath: true } },
 					]}
 				>
 					<Routes>
@@ -1203,28 +1210,12 @@ describe("BranchPage", () => {
 			</AuthProvider>,
 		);
 
-		// Verify overlay is shown
 		await waitFor(() => {
-			expect(
-				screen.getByText("你的自适应学习路径已顺利编织完成。"),
-			).toBeTruthy();
+			expect(screen.getByText("点击此处，开启第一章学习")).toBeTruthy();
 		});
-
-		// Since useReducedMotion returns true, the button is immediately rendered
-		const btn = screen.getByRole("button", {
-			name: "开始《AI 应用开发项目课》",
-		});
-		expect(btn).toBeTruthy();
-
-		// Click button to close overlay and trigger coachmark
-		fireEvent.click(btn);
-
-		// Wait for overlay to disappear
-		await waitFor(() => {
-			expect(
-				screen.queryByText("你的自适应学习路径已顺利编织完成。"),
-			).toBeNull();
-		});
+		// 不再有全屏浮层，也不再有写死的“剪枝精简了 2 门”之类的说法。
+		expect(screen.queryByText("你的自适应学习路径已顺利编织完成。")).toBeNull();
+		expect(screen.queryByText(/剪枝精简/)).toBeNull();
 
 		// Verify coachmark balloon is rendered
 		expect(screen.getByText("点击此处，开启第一章学习")).toBeTruthy();
@@ -1239,7 +1230,7 @@ describe("BranchPage", () => {
 		});
 	});
 
-	it("refreshes branch overview when the learning path update event is dispatched", async () => {
+	it("对话里生成了新路径（运行时报告成功）：静默刷新繁枝，新课程在原位出现", async () => {
 		fetchProfileDashboardMock.mockResolvedValue({
 			profile: {
 				currentGrade: "大三",
@@ -1380,12 +1371,29 @@ describe("BranchPage", () => {
 			expect(screen.getByText("旧课程路径")).toBeTruthy();
 		});
 
-		act(() => {
-			window.dispatchEvent(
-				new CustomEvent("mutiagent-learning-path-updated", {
-					detail: { sessionId: "session-follow-up" },
-				}),
+		await act(async () => {
+			const channel = createFrameChannel();
+			actionStore.start(
+				branchPathKey("user-1"),
+				branchPathAdapter,
+				{ channel },
+				BRANCH_PATH_ANCHOR,
 			);
+			for (const event of [
+				"agent_calling",
+				"data_update",
+				"agent_result",
+			] as const)
+				channel.push({
+					event,
+					data: {
+						agent: "learning_path_agent",
+						update_type: "learning_path_generated",
+						success: true,
+					},
+				});
+			channel.end();
+			await Promise.resolve();
 		});
 
 		await waitFor(() => {

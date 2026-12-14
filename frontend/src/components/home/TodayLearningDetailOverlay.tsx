@@ -1,7 +1,6 @@
-import { motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { motionTokens } from "../../styles/motion-tokens";
+import { type RefObject, useEffect, useRef } from "react";
+import { peekOriginElement, Surface } from "../../lib/motion";
 import type { TodayLearning } from "../../types/profile";
 import {
 	getChildSections,
@@ -15,6 +14,7 @@ import {
 } from "../learning/courseKnowledgeHelpers";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useDialogAccessibility } from "../ui/useDialogAccessibility";
+import { TODAY_CARD_ORIGIN } from "./TodayLearningCard";
 import "./TodayLearningDetailOverlay.css";
 
 interface TodayLearningDetailOverlayProps {
@@ -80,8 +80,15 @@ export function TodayLearningDetailOverlay({
 	data,
 }: TodayLearningDetailOverlayProps) {
 	const closeRef = useRef<HTMLButtonElement>(null);
-	useDialogAccessibility({ isOpen, onClose, initialFocusRef: closeRef });
-	const reduceMotion = useReducedMotion();
+	const hasDetail = Boolean(
+		data.currentCourseDetail && data.currentLearningCourse,
+	);
+	useDialogAccessibility({
+		isOpen: isOpen && hasDetail,
+		onClose,
+		initialFocusRef: closeRef,
+		returnFocus: () => peekOriginElement(TODAY_CARD_ORIGIN),
+	});
 
 	useEffect(() => {
 		if (isOpen) {
@@ -92,9 +99,33 @@ export function TodayLearningDetailOverlay({
 		};
 	}, [isOpen]);
 
-	if (!isOpen || !data.currentCourseDetail || !data.currentLearningCourse)
-		return null;
+	// 从今日学习卡升起，关闭时回到卡片（rise）。
+	return (
+		<Surface
+			open={isOpen && hasDetail}
+			origin={TODAY_CARD_ORIGIN}
+			label="今日学习详情"
+			scrimClassName="today-detail-portal"
+			className="today-detail-panel"
+			onDismiss={onClose}
+		>
+			{hasDetail ? (
+				<TodayDetailBody data={data} onClose={onClose} closeRef={closeRef} />
+			) : null}
+		</Surface>
+	);
+}
 
+function TodayDetailBody({
+	data,
+	onClose,
+	closeRef,
+}: {
+	data: TodayLearning;
+	onClose: () => void;
+	closeRef: RefObject<HTMLButtonElement>;
+}) {
+	if (!data.currentCourseDetail || !data.currentLearningCourse) return null;
 	const course = data.currentCourseDetail;
 	const current = data.currentLearningCourse;
 	const orderedSections = data.currentCourseOutline
@@ -108,169 +139,147 @@ export function TodayLearningDetailOverlay({
 		: course.learning_sequence;
 
 	return (
-		<div className="today-detail-portal">
-			<motion.div
-				className="today-detail-backdrop"
-				initial={{ opacity: 0 }}
-				animate={{ opacity: 1 }}
-				exit={{ opacity: 0 }}
-				transition={motionTokens.editorial}
-				onClick={onClose}
-			/>
+		<>
+			<header className="today-detail-header">
+				<span>今日推荐 · 当前课程</span>
+				<button
+					ref={closeRef}
+					type="button"
+					onClick={onClose}
+					aria-label="关闭今日学习详情"
+				>
+					<X size={16} aria-hidden="true" />
+				</button>
+			</header>
 
-			<motion.article
-				className="today-detail-panel"
-				role="dialog"
-				aria-modal="true"
-				aria-label="今日学习详情"
-				initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.98 }}
-				animate={reduceMotion ? undefined : { opacity: 1, y: 0, scale: 1 }}
-				exit={reduceMotion ? undefined : { opacity: 0, y: 16, scale: 0.98 }}
-				transition={motionTokens.editorial}
-			>
-				<header className="today-detail-header">
-					<span>今日推荐 · 当前课程</span>
-					<button
-						ref={closeRef}
-						type="button"
-						onClick={onClose}
-						aria-label="关闭今日学习详情"
-					>
-						<X size={16} aria-hidden="true" />
-					</button>
-				</header>
+			<section className="today-detail-hero">
+				<StatusBadge
+					className="today-detail-status"
+					surface="dark"
+					tone={
+						current.progress_state === "in_progress" ? "success" : "neutral"
+					}
+				>
+					{progressStateLabel(current.progress_state)}
+				</StatusBadge>
+				<h2>{current.course_or_chapter_theme}</h2>
+				<strong>{current.current_focus}</strong>
+				{current.next_action && (
+					<p className="next-action-tip">{current.next_action}</p>
+				)}
+			</section>
 
-				<section className="today-detail-hero">
-					<StatusBadge
-						className="today-detail-status"
-						surface="dark"
-						tone={
-							current.progress_state === "in_progress" ? "success" : "neutral"
-						}
-					>
-						{progressStateLabel(current.progress_state)}
-					</StatusBadge>
-					<h2>{current.course_or_chapter_theme}</h2>
-					<strong>{current.current_focus}</strong>
-					{current.next_action && (
-						<p className="next-action-tip">{current.next_action}</p>
-					)}
-				</section>
+			<section className="today-detail-grid">
+				<div className="today-detail-section">
+					<h3>课程目标</h3>
+					<p>{course.course_goal}</p>
+				</div>
 
-				<section className="today-detail-grid">
-					<div className="today-detail-section">
-						<h3>课程目标</h3>
-						<p>{course.course_goal}</p>
-					</div>
+				<div className="today-detail-section">
+					<h3>时间安排</h3>
+					<p>
+						{course.time_arrangement.semester_scope} ·{" "}
+						{course.time_arrangement.duration}
+					</p>
+					<p className="sub-text">{course.time_arrangement.pace_reason}</p>
+				</div>
 
-					<div className="today-detail-section">
-						<h3>时间安排</h3>
-						<p>
-							{course.time_arrangement.semester_scope} ·{" "}
-							{course.time_arrangement.duration}
-						</p>
-						<p className="sub-text">{course.time_arrangement.pace_reason}</p>
-					</div>
+				<div className="today-detail-section">
+					<h3>重点</h3>
+					{renderList(course.key_points)}
+				</div>
 
-					<div className="today-detail-section">
-						<h3>重点</h3>
-						{renderList(course.key_points)}
-					</div>
+				<div className="today-detail-section">
+					<h3>难点</h3>
+					{renderList(course.difficult_points)}
+				</div>
 
-					<div className="today-detail-section">
-						<h3>难点</h3>
-						{renderList(course.difficult_points)}
-					</div>
+				<div className="today-detail-section">
+					<h3>推荐学习步骤</h3>
+					{renderList(learningSequence)}
+				</div>
 
-					<div className="today-detail-section">
-						<h3>推荐学习步骤</h3>
-						{renderList(learningSequence)}
-					</div>
+				<div className="today-detail-section">
+					<h3>验收标准</h3>
+					{renderList(course.acceptance_criteria)}
+				</div>
 
-					<div className="today-detail-section">
-						<h3>验收标准</h3>
-						{renderList(course.acceptance_criteria)}
-					</div>
+				{data.currentCourseOutline && (
+					<>
+						<div className="today-detail-section">
+							<h3>课程大纲说明</h3>
+							<p>{getOutlineSummary(data.currentCourseOutline)}</p>
+							<p className="sub-text">
+								预计总投入：{getOutlineHours(data.currentCourseOutline)}
+							</p>
+						</div>
 
-					{data.currentCourseOutline && (
-						<>
-							<div className="today-detail-section">
-								<h3>课程大纲说明</h3>
-								<p>{getOutlineSummary(data.currentCourseOutline)}</p>
-								<p className="sub-text">
-									预计总投入：{getOutlineHours(data.currentCourseOutline)}
-								</p>
-							</div>
-
-							<div className="today-detail-section today-detail-section--wide">
-								<h3>章节主线</h3>
-								<div className="today-detail-outline-stack">
-									{topLevelSections.map((section) => (
-										<article
-											className="today-detail-outline-card"
-											key={section.section_id}
-										>
-											<div className="today-detail-outline-head">
-												<span>{getSectionLabel(section.section_id)}</span>
-												<div>
-													<strong>{getSectionHeading(section)}</strong>
-													<p>{getSectionDescription(section)}</p>
-												</div>
+						<div className="today-detail-section today-detail-section--wide">
+							<h3>章节主线</h3>
+							<div className="today-detail-outline-stack">
+								{topLevelSections.map((section) => (
+									<article
+										className="today-detail-outline-card"
+										key={section.section_id}
+									>
+										<div className="today-detail-outline-head">
+											<span>{getSectionLabel(section.section_id)}</span>
+											<div>
+												<strong>{getSectionHeading(section)}</strong>
+												<p>{getSectionDescription(section)}</p>
 											</div>
-											{section.key_knowledge_points.length > 0 &&
-												renderList(section.key_knowledge_points)}
-											{renderOutlineSectionTree(
-												orderedSections,
-												section.section_id,
-											)}
-										</article>
-									))}
-								</div>
+										</div>
+										{section.key_knowledge_points.length > 0 &&
+											renderList(section.key_knowledge_points)}
+										{renderOutlineSectionTree(
+											orderedSections,
+											section.section_id,
+										)}
+									</article>
+								))}
 							</div>
-						</>
-					)}
-				</section>
+						</div>
+					</>
+				)}
+			</section>
 
-				<section className="today-detail-following">
-					<h3>同年级完整学习路径</h3>
-					{data.gradeCourses.length === 0 ? (
-						<p className="today-detail-empty">等待学习路径 Agent 补充。</p>
-					) : (
-						<ol className="today-detail-grade-courses">
-							{data.gradeCourses.map((item) => (
-								<li
-									key={item.course_node_id}
-									className={
-										item.course_node_id === current.course_node_id
-											? "is-current"
-											: undefined
-									}
-								>
-									<span>{item.course_or_chapter_theme}</span>
-									{item.course_node_id === current.course_node_id && (
-										<small>当前课程</small>
-									)}
-								</li>
-							))}
-						</ol>
-					)}
-				</section>
+			<section className="today-detail-following">
+				<h3>同年级完整学习路径</h3>
+				{data.gradeCourses.length === 0 ? (
+					<p className="today-detail-empty">等待学习路径 Agent 补充。</p>
+				) : (
+					<ol className="today-detail-grade-courses">
+						{data.gradeCourses.map((item) => (
+							<li
+								key={item.course_node_id}
+								className={
+									item.course_node_id === current.course_node_id
+										? "is-current"
+										: undefined
+								}
+							>
+								<span>{item.course_or_chapter_theme}</span>
+								{item.course_node_id === current.course_node_id && (
+									<small>当前课程</small>
+								)}
+							</li>
+						))}
+					</ol>
+				)}
+			</section>
 
-				<section className="today-detail-following today-detail-following--subtle">
-					<h3>同年级后续课程</h3>
-					{data.followingCourses.length === 0 ? (
-						<p className="today-detail-empty">当前年级后续课程已完成。</p>
-					) : (
-						<ol>
-							{data.followingCourses.map((item) => (
-								<li key={item.course_node_id}>
-									{item.course_or_chapter_theme}
-								</li>
-							))}
-						</ol>
-					)}
-				</section>
-			</motion.article>
-		</div>
+			<section className="today-detail-following today-detail-following--subtle">
+				<h3>同年级后续课程</h3>
+				{data.followingCourses.length === 0 ? (
+					<p className="today-detail-empty">当前年级后续课程已完成。</p>
+				) : (
+					<ol>
+						{data.followingCourses.map((item) => (
+							<li key={item.course_node_id}>{item.course_or_chapter_theme}</li>
+						))}
+					</ol>
+				)}
+			</section>
+		</>
 	);
 }

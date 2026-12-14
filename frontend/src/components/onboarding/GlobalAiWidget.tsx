@@ -1,8 +1,13 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef } from "react";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
-import { motionTokens } from "../../styles/motion-tokens";
+import {
+	MINIMAL_FADE,
+	useMorphRise,
+	useMotionTier,
+	useVerb,
+} from "../../lib/motion";
 import { AiGreetingInput } from "./AiGreetingInput";
 
 const CENTER_INPUT_OFFSET =
@@ -27,7 +32,11 @@ function getCurrentUrl(): URL | null {
 export function GlobalAiWidget() {
 	const { widgetState, setWidgetState, clearPendingMessage } = useAiWidget();
 	const { token } = useAuth();
-	const reduceMotion = useReducedMotion();
+	const tier = useMotionTier();
+	const reveal = useVerb("reveal");
+	// 对话从 AI 角色升起：展开时从右下角 AI 角色的位置升到对话框的位置（M6）。
+	const morphRef = useRef<HTMLDivElement>(null);
+	useMorphRise(morphRef, widgetState, "EXPANDED");
 	const expandedLayout = getExpandedLayout();
 	const isDockedExpanded =
 		widgetState === "EXPANDED" && expandedLayout === "docked";
@@ -70,19 +79,16 @@ export function GlobalAiWidget() {
 				{widgetState === "EXPANDED" && (
 					<motion.div
 						data-testid="global-ai-widget-overlay"
-						initial={reduceMotion ? false : { opacity: 0 }}
+						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
 						exit={{ opacity: 0 }}
-						transition={
-							reduceMotion ? { duration: 0 } : motionTokens.routeStudent
-						}
+						transition={MINIMAL_FADE}
+						// 遮罩只改透明度，不用 filter（页面层同时略缩，§7.4 wait）。
 						style={{
 							position: "fixed",
 							inset: 0,
 							zIndex: 9998,
 							backgroundColor: "var(--color-overlay)",
-							backdropFilter: "var(--overlay-blur)",
-							WebkitBackdropFilter: "var(--overlay-blur)",
 							pointerEvents: "none",
 						}}
 					/>
@@ -95,12 +101,13 @@ export function GlobalAiWidget() {
 						data-testid="global-ai-widget-shell"
 						className="student-ai-shell"
 						data-widget-state={widgetState}
-						initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+						initial={reveal.pose({ opacity: 0, y: 24 })}
 						animate={{ opacity: 1, y: 0 }}
-						exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 24 }}
-						transition={
-							reduceMotion ? { duration: 0 } : motionTokens.routeStudent
-						}
+						exit={{
+							...reveal.pose({ opacity: 0, y: 24 }),
+							transition: reveal.exit,
+						}}
+						transition={reveal.enter}
 						style={{
 							position: "fixed",
 							inset: 0,
@@ -126,12 +133,16 @@ export function GlobalAiWidget() {
 									widgetState === "CENTER_INPUT"
 										? `translateY(${CENTER_INPUT_OFFSET})`
 										: "translateY(0)",
-								transition: reduceMotion
-									? "none"
-									: "transform var(--duration-route) var(--ease-editorial)",
+								transition:
+									tier === "minimal"
+										? "none"
+										: "transform var(--duration-route) var(--ease-editorial)",
 							}}
 						>
-							<AiGreetingInput expandedLayout={expandedLayout} />
+							{/* 升起只动这一层：外层的 CSS transition 会盖过合成线程上的动画。 */}
+							<div ref={morphRef} data-testid="global-ai-widget-morph">
+								<AiGreetingInput expandedLayout={expandedLayout} />
+							</div>
 						</div>
 					</motion.div>
 				)}

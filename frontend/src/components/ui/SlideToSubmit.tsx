@@ -194,7 +194,7 @@ export function SlideToSubmit({
 					<ChevronsRight aria-hidden="true" />
 				)}
 			</motion.button>
-			<span id={hintId} className="slide-submit-hint">
+			<span id={hintId} className="sr-only">
 				把滑块拖到右端提交，或按回车键提交
 			</span>
 		</div>

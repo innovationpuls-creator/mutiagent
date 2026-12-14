@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { ChevronDown, ChevronUp, SendHorizonal } from "lucide-react";
 import {
 	type FormEvent,
@@ -19,6 +19,7 @@ import type {
 } from "../../api/knowledgeBase";
 import { Button } from "../../components/ui/Button";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { useMotionTier } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import { AdminTextbookInspector } from "./AdminTextbookInspector";
 
@@ -157,7 +158,7 @@ export function AdminKnowledgeBaseAgent({
 	onEditSelectedOutline,
 	selectedTextbookSections,
 }: AdminKnowledgeBaseAgentProps) {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const [draft, setDraft] = useState("");
 	const [isResourcesExpanded, setIsResourcesExpanded] = useState(false);
 	const threadRef = useRef<HTMLDivElement>(null);

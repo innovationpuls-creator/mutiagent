@@ -15,8 +15,8 @@ const FRAMEWORK_DIRS = [
 	"lib/ai-action",
 	"lib/presence",
 ];
-// 名单条目总数的上限：只能改小（M1 36 个文件 → M4 33 个，M6 目标为 0）。
-const ALLOWLIST_FILE_CAP = 30;
+// 名单条目总数的上限：只能改小（M1 36 个文件 → M4 33 个 → M6 清零）。
+const ALLOWLIST_FILE_CAP = 0;
 
 const RAW_MOTION: Record<string, RegExp> = {
 	duration: /\bduration:\s*\d/g,

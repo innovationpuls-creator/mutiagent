@@ -152,10 +152,68 @@ export const springTokens = {
 	turn: { type: "spring", visualDuration: 0.55, bounce: 0 },
 	/**
 	 * 表面飞回起点（rise / arrive 的退场）。唯一的补间：退场 ≤260ms 又要逐帧位移 ≤40px（MQ-2），
-	 * 弹簧把速度集中在开头，350px 的回程峰值约 90px/帧；这条中段较平的缓入缓出在 400px、240ms 时峰值 35.6px/帧，
-	 * 且不超过进场（land，320px 落定 402ms）的 60%。
+	 * 弹簧把速度集中在开头，350px 的回程峰值约 90px/帧；这条曲线中段平、到达时减速：400px、240ms 时
+	 * 峰值 37px/帧，最后一帧只走 5px，落回起点前一帧离起点很近（MQ-4）。原曲线 (0.3, 0.1, 0.7, 0.9)
+	 * 到达时仍有约 14px/帧，M6 回归时“关闭最后一帧距起点”5 次里 1 次超过 8px。
+	 * 时长不超过进场（land，320px 落定 402ms）的 60%。
 	 */
-	return: { type: "tween", duration: 0.24, ease: [0.3, 0.1, 0.7, 0.9] },
+	return: { type: "tween", duration: 0.24, ease: [0.2, 0.2, 0.7, 1] },
 } as const satisfies Record<string, Transition>;
 
 export type SpringToken = keyof typeof springTokens;
+
+/**
+ * 登录页沙盘叙事的节拍（装饰性循环）。只在 full 档播放；其他档位直接摆出终态
+ * （docs/ui-design/12 §7.3 环境循环）。
+ */
+const STORY_EASE = [0.4, 0, 0.2, 1] as const;
+export const storyMotion = {
+	/** 重置 / 静态终态：直接摆好 */
+	snap: { duration: 0 },
+	/** 终端逐字：每个字几乎瞬现，节奏靠错峰 */
+	type: { duration: 0.01 },
+	/** 节点从模糊中浮现 */
+	emerge: { duration: 0.7, ease: STORY_EASE },
+	/** 智能体节点落定 */
+	settle: { duration: 0.8, ease: STORY_EASE },
+	/** 连线描出 */
+	draw: { duration: 0.6, ease: "easeInOut" },
+	/** 任务项滑入（逐项错峰） */
+	taskIn: { duration: 0.3, ease: "easeOut" },
+	/** 打勾弹出（逐项错峰） */
+	check: { duration: 0.2, ease: "easeOut" },
+	/** 虚线连线淡入（逐条错峰） */
+	linkIn: { duration: 0.4, ease: "easeOut" },
+	/** 主干生长 */
+	trunk: { duration: 0.45, ease: "easeOut" },
+	/** 分支展开（逐根错峰） */
+	branch: { duration: 0.35, ease: "easeOut" },
+	/** 脉冲沿路径走一遍 */
+	pulse: { duration: 2.5, times: [0, 0.2, 0.8, 1], ease: "easeInOut" },
+	/** 一轮结束后整体淡出 */
+	fadeAll: { duration: 1, ease: "easeInOut" },
+	/** 背景光晕缓慢呼吸 */
+	sunBreath: {
+		duration: 6,
+		repeat: Number.POSITIVE_INFINITY,
+		repeatType: "reverse",
+		ease: "easeInOut",
+	},
+	/** 首屏叙事：主标题、强调词、品牌、沙盘依次出现 */
+	preludeIn: { duration: 1.2, delay: 0.3, ease: "easeOut" },
+	accentIn: { duration: 1.5, delay: 0.9, ease: "easeOut" },
+	brandIn: { duration: 1.5, delay: 2.5, ease: "easeOut" },
+	sandtableIn: { duration: 1, delay: 2.6 },
+	/** 阶段标题切换 */
+	stageSwap: { duration: 0.8, ease: "easeOut" },
+} as const satisfies Record<string, Transition>;
+
+/** 管理端培养方案图：连线描出、进行中连线上的流动脉冲（环境循环，只在 full 档）。 */
+export const graphMotion = {
+	draw: { duration: 0.8, ease: "easeOut" },
+	pulse: {
+		duration: 3,
+		repeat: Number.POSITIVE_INFINITY,
+		ease: "linear",
+	},
+} as const satisfies Record<string, Transition>;

@@ -1,6 +1,5 @@
-import { motion, useReducedMotion } from "framer-motion";
 import { Play } from "lucide-react";
-import { motionTokens } from "../../styles/motion-tokens";
+import { originProps } from "../../lib/motion";
 import type { TodayLearning } from "../../types/profile";
 import {
 	getOutlineHours,
@@ -12,6 +11,9 @@ import {
 } from "../learning/courseKnowledgeHelpers";
 import { Button } from "../ui/Button";
 import { StatusBadge } from "../ui/StatusBadge";
+
+/** 今日学习详情从这张卡片升起、关闭时回到它（TodayLearningDetailOverlay）。 */
+export const TODAY_CARD_ORIGIN = "sprout-today-card";
 
 interface TodayLearningCardProps {
 	data: TodayLearning;
@@ -28,7 +30,6 @@ export function TodayLearningCard({
 	onClick,
 	onStartLearning,
 }: TodayLearningCardProps) {
-	const reduceMotion = useReducedMotion();
 	const hasDetailAction = typeof onClick === "function";
 	const hasStartAction = typeof onStartLearning === "function";
 	const outlineSectionCount = data.currentCourseOutline?.sections.length ?? 0;
@@ -37,12 +38,7 @@ export function TodayLearningCard({
 		: [];
 
 	return (
-		<motion.div
-			className="today-card"
-			initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-			animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-			transition={{ ...motionTokens.routeStudent, delay: 0.14 }}
-		>
+		<div className="today-card" {...originProps(TODAY_CARD_ORIGIN)}>
 			<div>
 				<div className="today-card-whisper-row">
 					<span className="today-card-whisper">今日推荐</span>
@@ -127,6 +123,6 @@ export function TodayLearningCard({
 
 			{/* 装饰光点 — 对应 Headspace 深色卡上的微妙视觉锚 */}
 			<span className="today-card-glow" aria-hidden="true" />
-		</motion.div>
+		</div>
 	);
 }

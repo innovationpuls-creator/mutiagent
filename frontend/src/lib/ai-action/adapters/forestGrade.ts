@@ -1,11 +1,6 @@
 import type { FrameChannel } from "../channel";
-import type {
-	ActionAdapter,
-	ActionFrame,
-	ActionState,
-	Unit,
-	UnitState,
-} from "../types";
+import type { ActionAdapter, ActionFrame, ActionState } from "../types";
+import { createStepFlow } from "./stepFlow";
 
 /** 批改流的两个阶段，顺序即界面上的步骤顺序（docs/ui-design/12 §11.1）。 */
 export const FOREST_GRADE_STEPS = ["grade", "analyze"] as const;
@@ -29,55 +24,10 @@ export function forestGradeKey(quizId: string): string {
 	return `forest.grade:${quizId}`;
 }
 
+const flow = createStepFlow(GROUP, FOREST_GRADE_STEPS);
+
 export function forestGradeUnitId(step: ForestGradeStep): string {
-	return `${GROUP}:${step}`;
-}
-
-function unit(step: ForestGradeStep, state: UnitState, reason?: string): Unit {
-	return {
-		id: forestGradeUnitId(step),
-		group: GROUP,
-		step,
-		state,
-		retryable: state === "failed",
-		...(reason ? { reason } : {}),
-	};
-}
-
-/** 推进到某一步：之前的步骤完成，这一步生长中，之后的保持种子。 */
-function advanceTo(state: ActionState, step: ForestGradeStep): ActionState {
-	const at = FOREST_GRADE_STEPS.indexOf(step);
-	const units: Record<string, Unit> = {};
-	FOREST_GRADE_STEPS.forEach((s, i) => {
-		const current = state.units[forestGradeUnitId(s)];
-		const wanted: UnitState = i < at ? "ready" : i === at ? "growing" : "seed";
-		units[forestGradeUnitId(s)] =
-			current?.state === wanted ? current : unit(s, wanted);
-	});
-	return { ...state, groups: [GROUP], units };
-}
-
-function finish(state: ActionState): ActionState {
-	const units = Object.fromEntries(
-		FOREST_GRADE_STEPS.map((s) => [forestGradeUnitId(s), unit(s, "ready")]),
-	);
-	return { ...state, groups: [GROUP], units, outcome: "succeeded" };
-}
-
-function fail(state: ActionState, message: string): ActionState {
-	const base = state.groups.length ? state : advanceTo(state, "grade");
-	const units = { ...base.units };
-	const growing = FOREST_GRADE_STEPS.find(
-		(s) => units[forestGradeUnitId(s)]?.state === "growing",
-	);
-	const step = growing ?? "grade";
-	units[forestGradeUnitId(step)] = unit(step, "failed", message);
-	return {
-		...base,
-		units,
-		outcome: "failed",
-		notice: { kind: "error", message, retryable: true },
-	};
+	return flow.unitId(step);
 }
 
 /** 纯函数：未知或残缺的帧原样返回（同一引用）。 */
@@ -87,15 +37,15 @@ export function reduceForestGrade(
 ): ActionState {
 	if (frame.event === "status") {
 		const step = PHASE_STEP[String(frame.data.phase)];
-		return step ? advanceTo(state, step) : state;
+		return step ? flow.advanceTo(state, step) : state;
 	}
-	if (frame.event === "done") return finish(state);
+	if (frame.event === "done") return flow.finish(state);
 	if (frame.event === "error") {
 		const message =
 			typeof frame.data.message === "string" && frame.data.message.trim()
 				? frame.data.message
 				: FALLBACK_ERROR;
-		return fail(state, message);
+		return flow.fail(state, message);
 	}
 	return state;
 }

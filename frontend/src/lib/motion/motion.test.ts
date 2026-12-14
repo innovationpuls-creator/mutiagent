@@ -8,7 +8,7 @@ import {
 	reportFrameDuration,
 	resetMotionEnvironmentForTest,
 } from "./environment";
-import { compositorTransition } from "./pose";
+import { compositorTransition, riseTransition } from "./pose";
 import {
 	SHAKE_KEYFRAMES,
 	SHAKE_TRANSITION,
@@ -80,7 +80,7 @@ describe("spring tokens meet MQ 4.1", () => {
 		expect(SHAKE_KEYFRAMES.at(-1)).toBe(0);
 	});
 
-	it("飞回起点（return）：≤260ms、≤进场 60%、400px 回程逐帧位移 ≤40px、不过冲", () => {
+	it("飞回起点（return）：≤260ms、≤进场 60%、400px 回程逐帧位移 ≤40px、最后一帧 ≤8px、不过冲", () => {
 		const { duration, ease } = springTokens.return;
 		expect(duration * 1000).toBeLessThanOrEqual(260);
 		expect(duration * 1000).toBeLessThanOrEqual(
@@ -90,13 +90,17 @@ describe("spring tokens meet MQ 4.1", () => {
 		const frame = 1000 / 60;
 		let peak = 0;
 		let prev = 0;
+		let last = 0;
 		for (let t = frame; t <= duration * 1000 + frame; t += frame) {
 			const value = 400 * curve(Math.min(1, t / (duration * 1000)));
 			expect(value).toBeLessThanOrEqual(400);
 			peak = Math.max(peak, value - prev);
+			last = value - prev || last;
 			prev = value;
 		}
 		expect(peak).toBeLessThanOrEqual(40);
+		// 到达时减速：落回起点前一帧离起点不超过 MQ-4 的 8px。
+		expect(last).toBeLessThanOrEqual(8);
 	});
 
 	it("exit is at most 60% of the matching enter", () => {
@@ -225,5 +229,43 @@ describe("motion budget", () => {
 		now = 10_000;
 		expect(budget.allowLean()).toBe(true);
 		warn.mockRestore();
+	});
+});
+
+describe("riseTransition：飞得远时按距离加长，单帧位移不超过上限（MQ-2）", () => {
+	type Tween = { duration: number; ease: (t: number) => number };
+	const maxStepPx = (t: Tween, distance: number) => {
+		const frames = Math.ceil((t.duration * 1000) / (1000 / 60));
+		let peak = 0;
+		for (let i = 1; i <= frames; i += 1) {
+			const a = t.ease(Math.min(1, (i - 1) / frames));
+			const b = t.ease(Math.min(1, i / frames));
+			peak = Math.max(peak, (b - a) * distance);
+		}
+		return peak;
+	};
+
+	it("近距离（≤ 弹簧安全范围）保持原来的弹簧曲线", () => {
+		const base = compositorTransition(springTokens.land) as Tween;
+		const short = riseTransition(springTokens.land, 120) as Tween;
+		expect(short.duration).toBe(base.duration);
+		expect(short.ease).toBe(base.ease);
+	});
+
+	it.each([
+		400, 650, 750,
+	])("%ipx：单帧 ≤40px、≤500ms、两端速度为 0（不过冲）", (d) => {
+		const t = riseTransition(springTokens.land, d) as Tween;
+		expect(maxStepPx(t, d)).toBeLessThanOrEqual(40);
+		expect(t.duration).toBeLessThanOrEqual(0.5);
+		expect(t.ease(0.001)).toBeLessThan(0.0001);
+		expect(Math.max(...[0.25, 0.5, 0.75, 1].map(t.ease))).toBeLessThanOrEqual(
+			1,
+		);
+	});
+
+	it("补间原样返回", () => {
+		const tween = { duration: 0.2, ease: "linear" } as const;
+		expect(riseTransition(tween, 900)).toBe(tween);
 	});
 });

@@ -14,6 +14,7 @@ import {
 	useAiWidget,
 } from "../../../contexts/AiWidgetContext";
 import { AuthProvider } from "../../../contexts/AuthContext";
+import { actionStore, branchPathKey } from "../../../lib/ai-action";
 import { LEAF_DATA_CHANGED_EVENT } from "../../../pages/leaf/leafDataEvents";
 import { AiGreetingInput } from "../AiGreetingInput";
 
@@ -2959,11 +2960,12 @@ test("reuses the same session after profile completion instead of creating a new
 			}),
 		});
 	vi.stubGlobal("fetch", fetchMock);
-	const learningPathUpdated = vi.fn();
-	window.addEventListener(
-		"mutiagent-learning-path-updated",
-		learningPathUpdated,
-	);
+	// 路径生成成功由运行时广播（取代 window 自定义事件桥），繁枝页、萌芽页据此刷新。
+	const succeeded: string[] = [];
+	const stopObserving = actionStore.observe((signal) => {
+		if (signal.type === "phase" && signal.phase === "succeeded")
+			succeeded.push(signal.key);
+	});
 
 	render(
 		<AuthProvider>
@@ -3000,13 +3002,13 @@ test("reuses the same session after profile completion instead of creating a new
 		expect(document.querySelector(".composer-completed-cta-panel")).toBeNull();
 		expect(screen.getByRole("button", { name: /开始学习/ })).toBeTruthy();
 		expect(screen.queryByRole("button", { name: /开始第一门课/ })).toBeNull();
-		expect(learningPathUpdated).toHaveBeenCalled();
+		expect(succeeded).toContain(branchPathKey("user-1"));
 	});
 
 	fireEvent.click(screen.getByRole("button", { name: /开始学习/ }));
 
 	expect(mockNavigate).toHaveBeenCalledWith("/branch", {
-		state: { justGeneratedProfile: true },
+		state: { justGeneratedPath: true },
 	});
 	expect(screen.queryByRole("button", { name: /开始学习/ })).toBeNull();
 
@@ -3031,10 +3033,7 @@ test("reuses the same session after profile completion instead of creating a new
 			message: "进入学习路径草案智能体",
 		}),
 	);
-	window.removeEventListener(
-		"mutiagent-learning-path-updated",
-		learningPathUpdated,
-	);
+	stopObserving();
 });
 
 test("loads saved course outline when stream marks course knowledge loaded", async () => {
