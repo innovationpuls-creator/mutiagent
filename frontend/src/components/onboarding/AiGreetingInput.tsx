@@ -16,23 +16,11 @@ import {
 	followKnowledgeGap,
 	type KnowledgeGapNoticeRead,
 } from "../../api/knowledgeBase";
-import {
-	fetchSessionState,
-	isCourseKnowledgeStructuredCompletionContent,
-	isLearningPathStructuredCompletionContent,
-	type SessionAgentEvent,
-	SessionStreamError,
-	streamSession,
-} from "../../api/orchestration";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { type Mood, presenceStore } from "../../lib/presence";
 import { hasCompleteBasicProfileSessionMessage } from "../../lib/profileContract";
-import {
-	chatReducer,
-	initialChatStore,
-	nextMessageId,
-} from "../../onboarding/chatReducer";
+import { chatReducer, initialChatStore } from "../../onboarding/chatReducer";
 import {
 	type SessionRecoveryMeta,
 	useChatSession,
@@ -43,22 +31,11 @@ import {
 	hasLearningOutputInMessages,
 } from "../../onboarding/learningPathFlow";
 import { useChatActions } from "../../onboarding/useChatActions";
-import { notifyLeafDataChanged } from "../../pages/leaf/leafDataEvents";
 import { motionTokens } from "../../styles/motion-tokens";
-import type {
-	AgentRunStep,
-	AgentRunStepKind,
-	ChatMessage,
-	SessionMessage,
-} from "../../types/chat";
+import type { ChatMessage } from "../../types/chat";
 import { CourseKnowledgeCard } from "../learning/CourseKnowledgeCard";
 import { LearningPathCard } from "../learning/LearningPathCard";
-import {
-	isModelGuidanceError,
-	type ModelErrorInfo,
-	ModelGuidanceCard,
-	modelErrorInfo,
-} from "../models/ModelGuidanceCard";
+import { ModelGuidanceCard } from "../models/ModelGuidanceCard";
 import { ModelQuickSwitcher } from "../models/ModelQuickSwitcher";
 import { Button } from "../ui/Button";
 import { HandwritingCanvas } from "../ui/HandwritingCanvas";
@@ -67,10 +44,12 @@ import { AgentRunTimeline } from "./AgentRunTimeline";
 import { AiEyes } from "./AiEyes";
 import { StyledWrapper } from "./AiGreetingInput.styles";
 import { AssistantMessage, SystemMessage } from "./AssistantMessage";
-import { type AgentStepStatus, currentProgressLabel } from "./agentSteps";
+import { currentProgressLabel } from "./agentSteps";
 import { ChatCard } from "./ChatCard";
 import { MessageBubble } from "./MessageBubble";
 import { ProfileStepper } from "./ProfileStepper";
+import { isStructuredMessage } from "./sessionTimeline";
+import { useSessionTurn } from "./useSessionTurn";
 
 const CHAT_PRESENCE_MOOD: Record<
 	"error" | "thinking" | "happy" | "idle",
@@ -81,266 +60,6 @@ const CHAT_PRESENCE_MOOD: Record<
 	happy: "happy",
 	idle: null,
 };
-
-const AGENT_LABELS: Record<string, string> = {
-	main_agent: "主智能体",
-	intent_recognition_agent: "意图识别智能体",
-	profile_agent: "基础画像智能体",
-	learning_path_intake_agent: "课程草案智能体",
-	learning_path_agent: "学习路径智能体",
-	course_knowledge_agent: "课程知识智能体",
-	learning_resource_agent: "资源推荐智能体",
-	dynamic_update_agent: "动态更新智能体",
-	chat: "日常对话智能体",
-};
-
-function isStructuredMessage(answer: unknown): answer is SessionMessage {
-	if (!answer || typeof answer !== "object") return false;
-	const a = answer as Record<string, unknown>;
-	return a.type === "collecting" || a.type === "basic_profile";
-}
-
-const DEFAULT_AGENT_STEPS: AgentStepStatus[] = [
-	{
-		id: "context",
-		title: "读取上下文",
-		status: "pending",
-		detail: "等待接收你的学习线索",
-		agentType: "scan",
-	},
-	{
-		id: "intent",
-		title: "意图识别智能体",
-		status: "pending",
-		detail: "判断该由哪个智能体处理",
-		agentType: "scan",
-	},
-	{
-		id: "route",
-		title: "路由决策",
-		status: "pending",
-		detail: "等待意图识别结果",
-		agentType: "pulse",
-	},
-	{
-		id: "profile",
-		title: "基础画像智能体",
-		status: "pending",
-		detail: "等待路由转交",
-		agentType: "spin",
-	},
-	{
-		id: "update",
-		title: "更新画像 / 生成问题",
-		status: "pending",
-		detail: "等待智能体返回内容",
-		agentType: "write",
-	},
-];
-
-const MIN_VISIBLE_DURATION_MS = 0.1;
-
-function isLoadedDataUpdate(updateType: string | undefined): boolean {
-	return (
-		updateType === "learning_path_loaded" ||
-		updateType === "course_knowledge_loaded"
-	);
-}
-
-function getDataUpdateLabel(
-	updateType: string | undefined,
-	label: string | undefined,
-): string {
-	if (label) return label;
-	if (updateType === "learning_path_loaded") return "学习路径";
-	if (updateType === "course_knowledge_loaded") return "课程大纲";
-	if (updateType === "profile_loaded") return "学习画像";
-	if (updateType === "paths_loaded") return "学习路径";
-	return updateType ?? "数据更新";
-}
-
-function getTimelineNow(): number {
-	return typeof performance !== "undefined" ? performance.now() : Date.now();
-}
-
-function getVisibleDuration(startTime: number, endTime: number): number {
-	if (!Number.isFinite(startTime) || !Number.isFinite(endTime))
-		return MIN_VISIBLE_DURATION_MS;
-	return Math.max(endTime - startTime, MIN_VISIBLE_DURATION_MS);
-}
-
-function updateStep(
-	steps: AgentStepStatus[],
-	id: string,
-	status: AgentStepStatus["status"],
-	detail: string,
-): AgentStepStatus[] {
-	return steps.map((step) =>
-		step.id === id ? { ...step, status, detail } : step,
-	);
-}
-
-function getSessionEventAgent(event: SessionAgentEvent): string | undefined {
-	return event.agent;
-}
-
-function getSessionEventStepId(event: SessionAgentEvent): string {
-	return (
-		event.stepId ??
-		getSessionEventAgent(event) ??
-		event.session_id ??
-		event.event
-	);
-}
-
-export function getSessionEventTimingKey(event: SessionAgentEvent): string {
-	const agent = getSessionEventAgent(event);
-	if (
-		agent &&
-		event.course_id &&
-		event.chapter_section_id &&
-		event.section_id
-	) {
-		return [
-			"structured",
-			event.kind ?? "agent",
-			agent,
-			event.course_id,
-			event.chapter_section_id,
-			event.section_id,
-		].join("|");
-	}
-	return `step|${getSessionEventStepId(event)}`;
-}
-
-export function rememberSessionEventStartTime(
-	starts: Record<string, number>,
-	event: SessionAgentEvent,
-	now: number,
-): void {
-	const stepId = getSessionEventStepId(event);
-	const timingKey = getSessionEventTimingKey(event);
-	const startTime = starts[stepId] ?? starts[timingKey] ?? now;
-	starts[stepId] = startTime;
-	starts[timingKey] = startTime;
-}
-
-export function getSessionEventStartTime(
-	starts: Record<string, number>,
-	event: SessionAgentEvent,
-	fallback: number,
-): number {
-	return (
-		starts[getSessionEventTimingKey(event)] ??
-		starts[getSessionEventStepId(event)] ??
-		fallback
-	);
-}
-
-function getSessionEventTitle(event: SessionAgentEvent): string {
-	const agent = getSessionEventAgent(event);
-	return event.label ?? (agent ? (AGENT_LABELS[agent] ?? agent) : event.event);
-}
-
-function getSessionEventDetail(event: SessionAgentEvent): string {
-	return (
-		event.error ??
-		event.message ??
-		event.summary ??
-		event.reason ??
-		"等待下一步结果"
-	);
-}
-
-function getTimelineSummary(
-	event: SessionAgentEvent,
-	fallback: string,
-): string {
-	const details = [fallback];
-	if (event.parallelGroup) details.push(`并行中：${event.parallelGroup}`);
-	if (event.dependsOn && event.dependsOn.length > 0)
-		details.push(`依赖：${event.dependsOn.join("、")}`);
-	return details.join(" · ");
-}
-
-function upsertPanelStep(
-	current: AgentStepStatus[],
-	nextStep: AgentStepStatus,
-): AgentStepStatus[] {
-	const existingIndex = current.findIndex((step) => step.id === nextStep.id);
-	if (existingIndex < 0) {
-		return [...current, nextStep];
-	}
-
-	return current.map((step, index) =>
-		index === existingIndex ? { ...step, ...nextStep } : step,
-	);
-}
-
-function mergeSessionAgentStep(
-	current: AgentStepStatus[],
-	event: SessionAgentEvent,
-): AgentStepStatus[] {
-	if (event.event === "agent_calling" || event.event === "agent_progress") {
-		return upsertPanelStep(
-			updateStep(current, "context", "completed", "已读取本轮输入与历史对话"),
-			{
-				id: getSessionEventStepId(event),
-				title: getSessionEventTitle(event),
-				status: "running",
-				detail: getSessionEventDetail(event),
-				agentType: "scan",
-			},
-		);
-	}
-
-	if (event.event === "agent_result") {
-		const status = event.success === false ? "error" : "completed";
-		return upsertPanelStep(current, {
-			id: getSessionEventStepId(event),
-			title: getSessionEventTitle(event),
-			status,
-			detail: getSessionEventDetail(event),
-			agentType: "write",
-		});
-	}
-
-	if (event.event === "error") {
-		return upsertPanelStep(current, {
-			id: getSessionEventStepId(event),
-			title: getSessionEventTitle(event),
-			status: "error",
-			detail: getSessionEventDetail(event),
-			agentType: "write",
-		});
-	}
-
-	if (event.event === "data_update") {
-		const label = getDataUpdateLabel(event.update_type, event.label);
-		const isLoaded = isLoadedDataUpdate(event.update_type);
-		return upsertPanelStep(current, {
-			id: getSessionEventStepId(event),
-			title: isLoaded
-				? `读取 ${label}`
-				: event.schemaName
-					? `生成 ${event.schemaName}`
-					: "结构化数据处理中",
-			status: "running",
-			detail: isLoaded ? `正在读取已保存的${label}...` : `正在处理 ${label}...`,
-			agentType: "write",
-		});
-	}
-
-	if (event.event === "session_completed") {
-		return current.map((step) =>
-			step.status === "running" || step.status === "routed"
-				? { ...step, status: "completed" as const, detail: "本轮内容已生成" }
-				: step,
-		);
-	}
-
-	return current;
-}
 
 interface AssistantMessageFrameProps {
 	message: ChatMessage;
@@ -411,13 +130,7 @@ export function AiGreetingInput() {
 			el.scrollTop = el.scrollHeight;
 		}
 	}, [lastMessageSignature]);
-	const [agentSteps, setAgentSteps] =
-		useState<AgentStepStatus[]>(DEFAULT_AGENT_STEPS);
-	const [agentEvents, setAgentEvents] = useState<SessionAgentEvent[]>([]);
 	const [globalError, setGlobalError] = useState<string | null>(null);
-	const [modelGuidance, setModelGuidance] = useState<ModelErrorInfo | null>(
-		null,
-	);
 	const [showCanvas, setShowCanvas] = useState(false);
 	const [showDetails, setShowDetails] = useState(false);
 	const [imageAttachment, setImageAttachment] = useState<string | null>(null);
@@ -428,19 +141,11 @@ export function AiGreetingInput() {
 		KnowledgeGapNoticeRead[]
 	>([]);
 
-	const runIdRef = useRef(0);
-	const startTimeRef = useRef<Record<string, number>>({});
-	const runStartTimeRef = useRef(0);
-	const lastEventTimeRef = useRef(0);
 	const executionIdRef = useRef<string | null>(null);
 	const hasCompleteProfileRef = useRef(false);
 	const recoveryMetaRef = useRef<SessionRecoveryMeta | null>(null);
-	const finalTextRef = useRef("");
-	const accumulatedTextRef = useRef("");
-	const retryActionRef = useRef<"retry_learning_path" | null>(null);
 	const consumedPendingMessageIdRef = useRef<number | null>(null);
 	const resetConversationOnNextSendRef = useRef(false);
-	const leafCourseIdRef = useRef<string | null>(null);
 	const hasKnowledgeGapMessage = store.messages.some(
 		(message) => message.sessionMessage?.gap_id,
 	);
@@ -638,433 +343,21 @@ export function AiGreetingInput() {
 		};
 	}, [widgetState, x, y]);
 
-	const eventToStep = useCallback(
-		(event: SessionAgentEvent, now: number): { step: AgentRunStep | null } => {
-			const agent = getSessionEventAgent(event);
-			const label = getSessionEventTitle(event);
-			const kind: AgentRunStepKind =
-				(event.kind as AgentRunStepKind) || "agent";
-
-			if (event.event === "agent_calling" || event.event === "agent_progress") {
-				const stepId = getSessionEventStepId(event);
-				rememberSessionEventStartTime(startTimeRef.current, event, now);
-				return {
-					step: {
-						stepId,
-						kind,
-						status: "running",
-						title: label,
-						summary: getTimelineSummary(event, event.message ?? "正在执行..."),
-						agent: agent ?? null,
-						startedAtMs: getSessionEventStartTime(
-							startTimeRef.current,
-							event,
-							now,
-						),
-						dependsOn: event.dependsOn,
-						parallelGroup: event.parallelGroup,
-					},
-				};
-			}
-
-			if (event.event === "agent_result") {
-				const stepId = getSessionEventStepId(event);
-				const startTime = getSessionEventStartTime(
-					startTimeRef.current,
-					event,
-					lastEventTimeRef.current || runStartTimeRef.current || now,
-				);
-				const status = event.success === false ? "error" : "success";
-				const fallbackSummary =
-					event.success === false ? "这一步没有正常完成" : "完成";
-				return {
-					step: {
-						stepId,
-						kind,
-						status,
-						title: label,
-						summary: getTimelineSummary(
-							event,
-							event.summary ?? event.error ?? event.message ?? fallbackSummary,
-						),
-						agent: agent ?? null,
-						startedAtMs: startTime,
-						durationMs: getVisibleDuration(startTime, now),
-						dependsOn: event.dependsOn,
-						parallelGroup: event.parallelGroup,
-					},
-				};
-			}
-
-			if (event.event === "error") {
-				const stepId = getSessionEventStepId(event);
-				const startTime = getSessionEventStartTime(
-					startTimeRef.current,
-					event,
-					lastEventTimeRef.current || runStartTimeRef.current || now,
-				);
-				return {
-					step: {
-						stepId,
-						kind,
-						status: "error",
-						title: label,
-						summary: getTimelineSummary(
-							event,
-							event.error ?? event.message ?? "这一步没有正常完成",
-						),
-						agent: agent ?? null,
-						startedAtMs: startTime,
-						durationMs: getVisibleDuration(startTime, now),
-						dependsOn: event.dependsOn,
-						parallelGroup: event.parallelGroup,
-					},
-				};
-			}
-
-			if (event.event === "supervisor_plan") {
-				const stepId = getSessionEventStepId(event);
-				const toolStepId = `tool-${event.toolName ?? stepId}`;
-				return {
-					step: {
-						stepId: toolStepId,
-						kind: "tool_call" as AgentRunStepKind,
-						status: "running",
-						title: event.label ?? `调用 ${event.toolName ?? "工具"}`,
-						summary: getTimelineSummary(event, event.message ?? "正在调用..."),
-						agent: agent ?? null,
-						startedAtMs: now,
-					},
-				};
-			}
-
-			if (event.event === "session_completed") {
-				const startTime =
-					lastEventTimeRef.current || runStartTimeRef.current || now;
-				return {
-					step: {
-						stepId: `step-answer-${event.session_id ?? now}`,
-						kind: "answer",
-						status: "success",
-						title: "生成回复",
-						summary: event.message ?? "本轮内容已生成",
-						agent: agent ?? null,
-						startedAtMs: startTime,
-						durationMs: getVisibleDuration(startTime, now),
-					},
-				};
-			}
-
-			return { step: null };
-		},
-		[],
-	);
-
-	const sendMessage = useCallback(
-		async (text: string, imageAttachmentArg?: string | null) => {
-			const query = text.trim();
-			if ((!query && !imageAttachmentArg) || isPending) return;
-			if (!token) {
-				setGlobalError("请先登录后再开始基础画像对话。");
-				return;
-			}
-			if (resetConversationOnNextSendRef.current) {
-				dispatch({ type: "NEW_SESSION" });
-				resetConversationOnNextSendRef.current = false;
-			}
-
-			setInputValue("");
-			const userMsgId = nextMessageId();
-			dispatch({
-				type: "ADD_USER_MESSAGE",
-				id: userMsgId,
-				content: query,
-				imageAttachment: imageAttachmentArg ?? null,
-			});
-
-			const assistantMsgId = nextMessageId();
-			dispatch({ type: "ADD_ASSISTANT_MESSAGE", id: assistantMsgId });
-			dispatch({ type: "CONNECTING" });
-
-			setAgentSteps(DEFAULT_AGENT_STEPS);
-			setAgentEvents([]);
-			setGlobalError(null);
-			setModelGuidance(null);
-
-			const runId = runIdRef.current + 1;
-			runIdRef.current = runId;
-			startTimeRef.current = {};
-			const runStartedAt = getTimelineNow();
-			runStartTimeRef.current = runStartedAt;
-			lastEventTimeRef.current = runStartedAt;
-			retryActionRef.current = null;
-			let finalSessionId: string | undefined;
-			const actionRun = chatActions.begin();
-
-			try {
-				let finalTurnText = "";
-				let finalTurnHasPaths = false;
-				let finalTurnHasOutline = false;
-				let generatedProfileThisTurn = false;
-				let generatedLearningPathThisTurn = false;
-				let generatedCourseOutlineThisTurn = false;
-				let loadedLearningPathThisTurn = false;
-				let loadedCourseOutlineThisTurn = false;
-
-				const turn = await streamSession(
-					token,
-					query,
-					executionIdRef.current,
-					(event) => {
-						if (runIdRef.current !== runId) return;
-						actionRun.push(event);
-						setAgentSteps((current) => mergeSessionAgentStep(current, event));
-						setAgentEvents((current) => [...current, event]);
-						if (event.course_id) {
-							leafCourseIdRef.current = event.course_id;
-						}
-
-						if (event.event === "supervisor_thinking") {
-							dispatch({ type: "MESSAGE_STARTED", messageId: assistantMsgId });
-							return;
-						}
-
-						if (event.event === "session_started") {
-							finalSessionId = event.session_id ?? finalSessionId;
-							executionIdRef.current =
-								event.session_id ?? executionIdRef.current;
-							if (event.session_id) {
-								dispatch({
-									type: "SET_SESSION_ID",
-									sessionId: event.session_id,
-								});
-							}
-							return;
-						}
-
-						if (event.event === "text_chunk" && event.chunk) {
-							accumulatedTextRef.current += event.chunk;
-							dispatch({
-								type: "TEXT_CHUNK",
-								messageId: assistantMsgId,
-								chunk: event.chunk,
-							});
-							return;
-						}
-
-						if (event.event === "supervisor_plan") {
-							if (event.event === "supervisor_plan") {
-								dispatch({ type: "STREAMING_STARTED" });
-							}
-							const { step } = eventToStep(event, getTimelineNow());
-							if (step) {
-								dispatch({ type: "STEP", messageId: assistantMsgId, step });
-							}
-							lastEventTimeRef.current = getTimelineNow();
-							return;
-						}
-
-						if (event.event === "data_update") {
-							if (event.update_type === "learning_path_loaded") {
-								loadedLearningPathThisTurn = true;
-							}
-							if (event.update_type === "course_knowledge_loaded") {
-								loadedCourseOutlineThisTurn = true;
-							}
-							dispatch({
-								type: "DATA_SCHEMA_STARTED",
-								messageId: assistantMsgId,
-								schemaName: getDataUpdateLabel(event.update_type, event.label),
-							});
-							return;
-						}
-
-						if (event.event === "message_completed" && event.full_text) {
-							finalTextRef.current = event.full_text;
-							if (isLearningPathStructuredCompletionContent(event.full_text)) {
-								loadedLearningPathThisTurn = true;
-							}
-							if (
-								isCourseKnowledgeStructuredCompletionContent(event.full_text)
-							) {
-								loadedCourseOutlineThisTurn = true;
-							}
-							return;
-						}
-
-						const now = getTimelineNow();
-
-						if (
-							event.event === "agent_calling" ||
-							event.event === "agent_progress" ||
-							event.event === "agent_result" ||
-							event.event === "error" ||
-							event.event === "session_completed"
-						) {
-							if (event.event === "agent_calling") {
-								dispatch({ type: "STREAMING_STARTED" });
-							}
-							const { step } = eventToStep(event, now);
-							if (step) {
-								dispatch({ type: "STEP", messageId: assistantMsgId, step });
-							}
-							lastEventTimeRef.current = now;
-						}
-
-						if (event.event === "agent_result" && event.success) {
-							if (event.agent === "profile_agent") {
-								generatedProfileThisTurn = true;
-							}
-							if (event.agent === "learning_path_agent") {
-								generatedLearningPathThisTurn = true;
-							}
-							if (event.agent === "course_knowledge_agent") {
-								generatedCourseOutlineThisTurn = true;
-							}
-						}
-
-						if (event.event === "session_completed") {
-							if (leafCourseIdRef.current) {
-								notifyLeafDataChanged(leafCourseIdRef.current);
-								leafCourseIdRef.current = null;
-							}
-							const text =
-								finalTextRef.current || accumulatedTextRef.current || "";
-							finalTurnText = text;
-							finalTurnHasPaths = event.has_paths ?? false;
-							finalTurnHasOutline = event.has_outline ?? false;
-							executionIdRef.current = event.session_id ?? null;
-							hasCompleteProfileRef.current = event.has_profile ?? false;
-							finalSessionId = event.session_id ?? undefined;
-
-							dispatch({
-								type: "RUN_DONE",
-								messageId: assistantMsgId,
-								content: text,
-								sessionMessage: null,
-								agentAnswer: null,
-								learningPath: null,
-								sessionId: event.session_id ?? undefined,
-							});
-							finalTextRef.current = "";
-							accumulatedTextRef.current = "";
-							retryActionRef.current = null;
-						}
-
-						if (event.event === "error") {
-							retryActionRef.current = event.retryAction ?? null;
-							const message =
-								event.error ?? event.message ?? "对话请求失败，请稍后重试";
-							dispatch({
-								type: "RUN_ERROR",
-								messageId: assistantMsgId,
-								message,
-								retryAction: retryActionRef.current,
-							});
-							// 错误已显示在这条回复里，不再额外弹顶部横幅（否则会同时出现两条）
-						}
-					},
-					imageAttachmentArg,
-				);
-
-				if (runIdRef.current !== runId) return;
-
-				finalSessionId = finalSessionId ?? turn.sessionId;
-				finalTurnText = finalTurnText || turn.text;
-				finalTurnHasPaths = finalTurnHasPaths || turn.hasPaths;
-				finalTurnHasOutline = finalTurnHasOutline || turn.hasOutline;
-
-				if (finalSessionId) {
-					executionIdRef.current = finalSessionId;
-				}
-
-				const shouldFetchLearningPath =
-					generatedLearningPathThisTurn || loadedLearningPathThisTurn;
-				const shouldFetchCourseOutline =
-					generatedCourseOutlineThisTurn || loadedCourseOutlineThisTurn;
-				const shouldFetchProfile = generatedProfileThisTurn;
-
-				if (
-					finalSessionId &&
-					(shouldFetchProfile ||
-						shouldFetchLearningPath ||
-						shouldFetchCourseOutline)
-				) {
-					try {
-						const structuredData = await fetchSessionState(
-							token,
-							finalSessionId,
-						);
-						if (runIdRef.current !== runId) return;
-						dispatch({
-							type: "RUN_DONE",
-							messageId: assistantMsgId,
-							content: finalTurnText,
-							sessionMessage: shouldFetchProfile
-								? structuredData.profile
-								: null,
-							agentAnswer: null,
-							learningPath: shouldFetchLearningPath
-								? structuredData.learningPath
-								: null,
-							courseKnowledge: shouldFetchCourseOutline
-								? structuredData.courseKnowledge
-								: null,
-							sessionId: finalSessionId,
-						});
-						if (
-							shouldFetchCourseOutline &&
-							structuredData.courseKnowledge?.course_id
-						) {
-							notifyLeafDataChanged(structuredData.courseKnowledge.course_id);
-						}
-					} catch {
-						// Ignore structured follow-up errors and keep text result visible.
-					}
-				}
-			} catch (err) {
-				if (runIdRef.current !== runId) return;
-				const errorSessionId =
-					err instanceof SessionStreamError
-						? (err.sessionId ?? finalSessionId ?? executionIdRef.current)
-						: (finalSessionId ?? executionIdRef.current);
-				if (errorSessionId) {
-					finalSessionId = errorSessionId;
-					executionIdRef.current = errorSessionId;
-					dispatch({ type: "SET_SESSION_ID", sessionId: errorSessionId });
-				}
-				const message =
-					err instanceof Error ? err.message : "对话请求失败，请稍后重试";
-				actionRun.fail(message);
-				if (message === "会话不存在") {
-					clearInvalidSessionAnchor(finalSessionId ?? executionIdRef.current);
-				}
-				dispatch({
-					type: "RUN_ERROR",
-					messageId: assistantMsgId,
-					message,
-					sessionId: finalSessionId,
-					retryAction: retryActionRef.current,
-				});
-				const guidance = modelErrorInfo(err);
-				setModelGuidance(isModelGuidanceError(guidance) ? guidance : null);
-				setAgentSteps((current) =>
-					current.map((step) =>
-						step.status === "running" || step.status === "routed"
-							? {
-									...step,
-									status: "error" as const,
-									detail: "这一步没有正常完成",
-								}
-							: step,
-					),
-				);
-			} finally {
-				actionRun.end();
-			}
-		},
-		[clearInvalidSessionAnchor, isPending, token, eventToStep, chatActions],
-	);
+	const { sendMessage, agentSteps, agentEvents, modelGuidance } =
+		useSessionTurn({
+			token,
+			isPending,
+			dispatch,
+			setInputValue,
+			setGlobalError,
+			chatActions,
+			clearInvalidSessionAnchor,
+			shared: {
+				executionId: executionIdRef,
+				hasCompleteProfile: hasCompleteProfileRef,
+				resetOnNextSend: resetConversationOnNextSendRef,
+			},
+		});
 
 	const retryLearningPath = useCallback(() => {
 		void sendMessage("重试生成学习路径");
