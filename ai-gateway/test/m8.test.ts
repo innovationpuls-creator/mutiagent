@@ -115,6 +115,20 @@ describe("AC-2 mixed grading", () => {
 		expect(request.model).toBe("m-vision");
 		expect(JSON.stringify(request.messages)).toContain("image_url");
 	});
+	it("without a separate vision model, an image-capable main model grades the image", async () => {
+		gradeModel();
+		const cfg = h.backend.runtimeConfigs.get(CHAT_USER)!;
+		const main = cfg.preferences.default_model_ref!;
+		cfg.custom_models = cfg.custom_models.map((m) =>
+			m.provider_id === main.provider_id && m.model_id === main.model_id ? { ...m, supports_vision: true } : m,
+		);
+		cfg.preferences.default_vision_model_ref = null;
+		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[2]], answers: { q3: { file_name: "a.png", mime_type: "image/png", data_url: PNG } } });
+		expect(res.status).toBe(200);
+		const request = h.primary.requests[0]!.body;
+		expect(request.model).toBe(main.model_id);
+		expect(JSON.stringify(request.messages)).toContain("image_url");
+	});
 	it("a real image without a vision model is refused up front", async () => {
 		gradeModel();
 		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[2]], answers: { q3: { data_url: PNG } } });
