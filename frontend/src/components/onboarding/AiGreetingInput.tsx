@@ -1265,7 +1265,9 @@ export function AiGreetingInput() {
 									</span>
 								</div>
 							</div>
-							{!isLearningPathStage && (
+							{/* 对话报告过画像进度后才显示：开场时不知道账号上是否已有画像，
+							    显示“0/4”会让已有画像的同学以为要从头填。 */}
+							{!isLearningPathStage && latestSessionMessage && (
 								<ProfileStepper message={latestSessionMessage} />
 							)}
 							<button

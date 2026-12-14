@@ -329,7 +329,9 @@ describe("ForestQuizPage", () => {
 	it("keeps the real rejection message when grading is refused before saving (428)", async () => {
 		fetchForestQuizSessionMock.mockResolvedValue(forestSession());
 		generateForestQuizMock.mockResolvedValue({
-			quiz_id: "quiz_1",
+			// 草稿按测验隔离：前面的用例用 quiz_1 提交过，它们排队中的草稿写入在高负载下
+			// 可能晚于清理才落盘，留下“待确认提交”把这里的作答区锁住。
+			quiz_id: "quiz_428",
 			quiz_version: "a".repeat(64),
 			course_node_id: "year_3_course_2",
 			chapter_id: "1",

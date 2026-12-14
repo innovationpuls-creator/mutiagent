@@ -902,6 +902,11 @@ test("renders collecting profile card and keeps composer in incomplete-profile m
 			).toBeTruthy();
 			expect(screen.getByText("已确认")).toBeTruthy();
 			expect(screen.getByText("大三")).toBeTruthy();
+			// 对话报告了画像进度，头部的进度条随之出现，停在“基础信息”。
+			const stepper = screen.getByLabelText(/画像收集进度/);
+			expect(
+				stepper.querySelector('li[aria-current="step"]')?.textContent,
+			).toBe("基础信息");
 			expect(screen.queryByText("画像已整理成可继续更新的学习底稿")).toBeNull();
 		},
 		{ timeout: 4000 },
@@ -4203,26 +4208,13 @@ test("allows using handwriting canvas, previews sketch, and submits message with
 	});
 }, 10000);
 
-it("renders progress bar indicating the active collection stage", () => {
+it("hides the profile stepper until the chat reports profile progress", () => {
 	renderWithRouter(<AiGreetingInput />);
 	expect(
 		screen.getByText(/欢迎！告诉我你的年级、专业、学习目标或当前卡点/),
 	).toBeTruthy();
-	// 四格对应画像的四组字段，叫法与画像卡片一致；开局停在第一组。
-	const stepper = screen.getByLabelText("画像收集进度：已完成 0 / 4 组");
-	const items = Array.from(stepper.querySelectorAll("li"));
-	expect(items.map((li) => li.textContent)).toEqual([
-		"基础信息",
-		"学习偏好",
-		"能力基础",
-		"目标约束",
-	]);
-	expect(items.map((li) => li.dataset.status)).toEqual([
-		"active",
-		"pending",
-		"pending",
-		"pending",
-	]);
+	// 开场时不知道账号上是否已有画像：不显示“0/4”，免得已有画像的同学以为要从头填。
+	expect(screen.queryByLabelText(/画像收集进度/)).toBeNull();
 });
 
 test("shows model guidance when the gateway answers MODEL_NOT_CONFIGURED (428)", async () => {
