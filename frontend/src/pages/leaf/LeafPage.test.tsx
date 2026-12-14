@@ -256,7 +256,8 @@ describe("LeafPage", () => {
 		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
 		expect(screen.getByLabelText("AI Agent 开发课程内容")).toBeTruthy();
 		expect(screen.getByText("正文内容")).toBeTruthy();
-		expect(screen.getByText("视频生成失败")).toBeTruthy();
+		expect(screen.getByText(/这一节暂时没有找到合适的视频/)).toBeTruthy();
+		expect(screen.queryByText("视频生成失败")).toBeNull();
 		expect(screen.getByText("动画生成失败")).toBeTruthy();
 		expect(screen.queryByText("Key Concept")).toBeNull();
 		expect(screen.queryByText("Lesson Quiz")).toBeNull();
@@ -661,6 +662,17 @@ describe("LeafPage", () => {
 			focus: "多一些代码例子",
 		});
 		expect(openWithMessageMock).not.toHaveBeenCalled();
+		// 旧内容不算进本次进度：重新生成从 0 节数起。
+		stream.push({
+			event: "agent_calling",
+			data: {
+				kind: "course_resource_chapter",
+				course_id: "year_3_course_1",
+				chapter_section_id: "1",
+				section_ids: ["1.1"],
+			},
+		});
+		expect(await screen.findByText("生成中 · 0/1 节")).toBeTruthy();
 	});
 
 	it("closes the focus panel with Escape and returns focus to the trigger", async () => {

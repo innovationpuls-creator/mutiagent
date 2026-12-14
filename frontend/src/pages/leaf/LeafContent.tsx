@@ -4,6 +4,7 @@ import { memo, useEffect, useState } from "react";
 import { MarkdownRenderer } from "../../components/markdown";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { VIDEO_SKIPPED_REASON } from "../../lib/ai-action";
 import { Grow, useVerb } from "../../lib/motion";
 import type {
 	LeafAnimationBlock,
@@ -65,19 +66,17 @@ function VideoCard({ block, index }: { block: LeafVideoBlock; index: number }) {
 		setCoverSrc(normalizedCoverUrl || fallbackCoverSrc);
 	}, [fallbackCoverSrc, normalizedCoverUrl]);
 
+	// 视频靠检索，没有合适的就跳过：与生成面板同一句话、中性语气，不当成失败。
 	if (block.status !== "available" || !firstVideo?.url) {
 		return (
-			<section
+			<p
 				className="leaf-media-missing"
+				data-tone="skipped"
 				key={`${block.brief_id}-${index}`}
 			>
 				<span className="leaf-media-kind">视频</span>
-				<h3 className="leaf-media-title">{block.title}</h3>
-				<p className="leaf-media-missing-purpose">{block.purpose}</p>
-				<StatusBadge variant="pill" tone="error" showDot={false}>
-					视频生成失败
-				</StatusBadge>
-			</section>
+				{VIDEO_SKIPPED_REASON}
+			</p>
 		);
 	}
 

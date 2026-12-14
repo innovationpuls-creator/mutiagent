@@ -208,10 +208,24 @@ function reduceError(state: ActionState, frame: ActionFrame): ActionState {
 }
 
 /** 纯函数归约：服务端一帧 → 单元变化（CT-2、CT-6）。 */
+/**
+ * 本地帧：服务端接受了一次“重新生成”。重新生成会逐节覆盖旧内容，进度要从零数起；
+ * 等服务端真正开跑（agent_calling）才清，被拒绝（忙、未配置模型）时旧状态原样保留。
+ */
+export const LEAF_RESTART_EVENT = "leaf_restart";
+
+function reduceRestart(state: ActionState): ActionState {
+	const units: Record<string, Unit> = {};
+	for (const { id, group, step } of Object.values(state.units))
+		units[id] = { id, group, step, state: "seed", retryable: false };
+	return { ...state, units };
+}
+
 export function reduceLeafChapter(
 	state: ActionState,
 	frame: ActionFrame,
 ): ActionState {
+	if (frame.event === LEAF_RESTART_EVENT) return reduceRestart(state);
 	if (frame.event === "generation_completed")
 		return reduceCompleted(state, frame);
 	if (frame.event === "generation_error") return reduceError(state, frame);
@@ -325,13 +339,18 @@ async function* requestLeafChapter(
 			error?.action ?? null,
 		);
 	}
+	let restartPending = params.mode === "regenerate";
 	for await (const frame of readSseFrames(response.body, {
 		signal,
 		idleTimeoutMs: IDLE_TIMEOUT_MS,
 	})) {
 		const data = frameJson(frame);
-		if (data && typeof data === "object")
-			yield { event: frame.event, data: data as Record<string, unknown> };
+		if (!data || typeof data !== "object") continue;
+		if (restartPending && frame.event === "agent_calling") {
+			restartPending = false;
+			yield { event: LEAF_RESTART_EVENT, data: {} };
+		}
+		yield { event: frame.event, data: data as Record<string, unknown> };
 	}
 }
 

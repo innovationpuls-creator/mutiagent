@@ -764,10 +764,9 @@
 	color: var(--color-error);
 }
 
-.leaf-media-missing-purpose {
-	flex-basis: 100%;
+.leaf-media-missing[data-tone="skipped"] {
 	margin: 0;
-	color: var(--color-text-secondary);
+	color: var(--color-text-muted);
 	font-size: var(--text-body-sm);
 }
 

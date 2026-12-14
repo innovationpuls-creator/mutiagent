@@ -43,7 +43,7 @@ test("leaf renders generated resources and regenerates in place with a focus", a
 		page.getByRole("heading", { name: "1.1 学习目标", exact: true }),
 	).toBeVisible();
 	await expect(page.getByText("正文内容")).toBeVisible();
-	await expect(page.getByText("视频生成失败")).toBeVisible();
+	await expect(page.getByText(/这一节暂时没有找到合适的视频/)).toBeVisible();
 	await expect(page.getByText("动画生成失败")).toBeVisible();
 
 	await page.getByRole("button", { name: "收起章节导航" }).click();

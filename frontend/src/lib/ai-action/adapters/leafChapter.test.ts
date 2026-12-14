@@ -7,6 +7,7 @@ import {
 	EMPTY_ACTION_STATE,
 } from "../types";
 import {
+	LEAF_RESTART_EVENT,
 	LEAF_STEPS,
 	leafChapterAdapter,
 	leafChapterFromSnapshot,
@@ -82,6 +83,22 @@ describe("归约语义", () => {
 			reason: VIDEO_SKIPPED_REASON,
 		});
 		expect(state.outcome).toBe("succeeded");
+	});
+
+	it("重置帧把已有单元退回种子，小节列表不变", () => {
+		const done = readFrames("leaf-chapter-generate.jsonl").reduce(
+			reduceLeafChapter,
+			EMPTY_ACTION_STATE,
+		);
+		const reset = reduceLeafChapter(done, {
+			event: LEAF_RESTART_EVENT,
+			data: {},
+		});
+		expect(reset.groups).toEqual(done.groups);
+		expect(Object.keys(reset.units)).toEqual(Object.keys(done.units));
+		expect(Object.values(reset.units).every((u) => u.state === "seed")).toBe(
+			true,
+		);
 	});
 
 	it("自动重试成功后，先前失败的单元变为就绪", () => {
@@ -308,6 +325,56 @@ describe("请求：经 L0 读流，失败时抛带中文说明的 ActionRequestE
 			mode: "regenerate",
 			focus: "多举例",
 		});
+	});
+
+	function streamOf(file: string) {
+		const body = readFileSync(resolve(CONTRACTS, file), "utf8")
+			.trim()
+			.split("\n")
+			.map((line) => {
+				const frame = JSON.parse(line) as ActionFrame;
+				return `event: ${frame.event}\ndata: ${JSON.stringify(frame.data)}\n\n`;
+			})
+			.join("");
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(body, { status: 200 })),
+		);
+	}
+
+	const regenerate = {
+		token: "t",
+		courseId: "c",
+		chapterId: "1",
+		mode: "regenerate",
+	} as never;
+
+	it("重新生成：服务端开跑时先发一次本地重置帧，进度从零数起", async () => {
+		streamOf("leaf-chapter-generate.jsonl");
+		const frames = await collect(regenerate);
+		const events = frames.map((frame) => frame.event);
+		expect(events.filter((event) => event === LEAF_RESTART_EVENT)).toHaveLength(
+			1,
+		);
+		expect(events.indexOf(LEAF_RESTART_EVENT)).toBe(
+			events.indexOf("agent_calling") - 1,
+		);
+	});
+
+	it("重新生成被拒（忙）时不重置，旧进度原样保留", async () => {
+		streamOf("leaf-chapter-busy.jsonl");
+		const frames = await collect(regenerate);
+		expect(frames.some((frame) => frame.event === LEAF_RESTART_EVENT)).toBe(
+			false,
+		);
+	});
+
+	it("首次生成不发重置帧", async () => {
+		streamOf("leaf-chapter-generate.jsonl");
+		const frames = await collect();
+		expect(frames.some((frame) => frame.event === LEAF_RESTART_EVENT)).toBe(
+			false,
+		);
 	});
 
 	it("非 2xx：读出后端 detail、错误码与建议动作", async () => {
