@@ -18,9 +18,13 @@ export interface ProbeResult {
 	vision: ProbeItem;
 }
 
-// 1x1 red PNG.
-const RED_PIXEL =
-	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+/**
+ * 16x16 solid red PNG (RGB). Must be byte-exact: strict decoders (Anthropic) reject a
+ * chunk with a bad CRC as "Could not process image", lenient ones silently accept it.
+ * `test/probeImage.test.ts` re-checks every chunk.
+ */
+export const PROBE_IMAGE_PNG =
+	"iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP4z8BAEmIY1TCqYfhqAACQ+f8B8u7oVwAAAABJRU5ErkJggg==";
 
 const PROBE_TIMEOUT_MS = 20_000;
 
@@ -140,7 +144,7 @@ export async function probeModel(
 							role: "user",
 							content: [
 								{ type: "text", text: "What color is this image? One word." },
-								{ type: "image", data: RED_PIXEL, mimeType: "image/png" },
+								{ type: "image", data: PROBE_IMAGE_PNG, mimeType: "image/png" },
 							],
 							timestamp: Date.now(),
 						},
