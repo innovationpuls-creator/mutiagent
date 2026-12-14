@@ -943,6 +943,34 @@ describe("BranchPage", () => {
 		expect(screen.getByRole("status").textContent).toBe(
 			"「锁定课程」还未开放，先完成前面的课程。",
 		);
+
+		// 后台刷新课程（新数组、同样的课程）不能把刚给出的提示冲掉。
+		const calls = fetchBranchOverviewMock.mock.calls.length;
+		await act(async () => {
+			const channel = createFrameChannel();
+			actionStore.start(
+				branchPathKey("user-1"),
+				branchPathAdapter,
+				{ channel },
+				BRANCH_PATH_ANCHOR,
+			);
+			channel.push({
+				event: "agent_result",
+				data: {
+					agent: "learning_path_agent",
+					update_type: "learning_path_generated",
+					success: true,
+				},
+			});
+			channel.end();
+			await Promise.resolve();
+		});
+		await waitFor(() =>
+			expect(fetchBranchOverviewMock.mock.calls.length).toBeGreaterThan(calls),
+		);
+		expect(screen.getByRole("status").textContent).toBe(
+			"「锁定课程」还未开放，先完成前面的课程。",
+		);
 	});
 
 	it("switches the stage content when the user selects another clickable year", async () => {

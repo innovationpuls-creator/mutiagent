@@ -376,5 +376,5 @@ describe("ForestQuizPage", () => {
 
 		await screen.findByText(/尚未配置可用的视觉模型/);
 		expect(screen.queryByText(/尚未确认本次提交是否保存/)).toBeNull();
-	});
+	}, 15_000); // 内部两段等待各允许 5s，整条测试的上限要容得下它们
 });

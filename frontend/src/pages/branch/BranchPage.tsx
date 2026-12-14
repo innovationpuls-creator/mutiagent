@@ -581,7 +581,20 @@ function PathSession({
 	const [focusedCourseId, setFocusedCourseId] = useState<string | null>(() =>
 		defaultFocusCourseId(resolvedCourses, currentCourseId),
 	);
-	const [lockedCourseHint, setLockedCourseHint] = useState<string | null>(null);
+	// 记住点的是哪门未开放课程，提示文案按当前数据推出：后台刷新课程不会把提示冲掉，
+	// 课程解锁或不在列表里时提示自然消失。
+	const [lockedHintCourseId, setLockedHintCourseId] = useState<string | null>(
+		null,
+	);
+	const lockedHintCourse = resolvedCourses.find(
+		(course) =>
+			course.course_node_id === lockedHintCourseId &&
+			course.status !== "completed" &&
+			course.status !== "current",
+	);
+	const lockedCourseHint = lockedHintCourse
+		? `「${lockedHintCourse.course_or_chapter_theme}」还未开放，先完成前面的课程。`
+		: null;
 
 	useEffect(() => {
 		const nextDefaultFocusCourseId = defaultFocusCourseId(
@@ -599,7 +612,6 @@ function PathSession({
 			}
 			return nextDefaultFocusCourseId;
 		});
-		setLockedCourseHint(null);
 	}, [resolvedCourses, currentCourseId]);
 
 	useEffect(() => {
@@ -642,23 +654,13 @@ function PathSession({
 		}
 		if (focusedCourseId !== course.course_node_id) {
 			setFocusedCourseId(course.course_node_id);
-			if (course.status === "completed" || course.status === "current") {
-				setLockedCourseHint(null);
-			} else {
-				setLockedCourseHint(
-					`「${course.course_or_chapter_theme}」还未开放，先完成前面的课程。`,
-				);
-			}
+			setLockedHintCourseId(course.course_node_id);
 			return;
 		}
+		setLockedHintCourseId(course.course_node_id);
 		if (course.status === "completed" || course.status === "current") {
-			setLockedCourseHint(null);
 			onOpenCourse(course);
-			return;
 		}
-		setLockedCourseHint(
-			`「${course.course_or_chapter_theme}」还未开放，先完成前面的课程。`,
-		);
 	}
 
 	const highlightPaths = useMemo(() => {
