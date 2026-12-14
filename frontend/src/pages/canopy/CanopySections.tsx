@@ -1,0 +1,99 @@
+import { motion } from "framer-motion";
+import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
+import { useVerb } from "../../lib/motion";
+import { getStaggerDelay } from "../../styles/motion-tokens";
+import type { CanopyMilestone } from "../../types/canopy";
+import { milestoneState } from "./canopyLayout";
+
+/** 成长树与三项统计。 */
+export function CanopyStats({
+	stageLabel,
+	activeRate,
+	growthStage,
+	loading,
+	seenStage,
+	completedCount,
+	avgScore,
+	focusedHours,
+}: {
+	stageLabel: string;
+	activeRate: number;
+	growthStage: number;
+	loading: boolean;
+	seenStage: number | undefined;
+	completedCount: number;
+	avgScore: number;
+	focusedHours: number;
+}) {
+	return (
+		<section className="stats-section" aria-label="成森统计指标">
+			<header className="card-header">
+				<h3>成长树</h3>
+				<p>
+					{stageLabel} · 点亮率 {activeRate}%
+				</p>
+			</header>
+			<div className="growth-tree-panel">
+				<GrowthTreeSVG
+					key={loading ? "loading" : "ready"}
+					stage={growthStage}
+					grownFrom={loading ? undefined : seenStage}
+				/>
+			</div>
+			<dl className="canopy-facts">
+				<div>
+					<dt>已点亮叶片数</dt>
+					<dd>{completedCount}</dd>
+				</div>
+				<div>
+					<dt>测验平均得分</dt>
+					<dd>{avgScore}分</dd>
+				</div>
+				<div>
+					<dt>专注学习时长</dt>
+					<dd>{focusedHours.toFixed(1)}小时</dd>
+				</div>
+			</dl>
+		</section>
+	);
+}
+
+/** 成长里程：依次显现。 */
+export function MilestoneTimeline({
+	milestones,
+}: {
+	milestones: CanopyMilestone[];
+}) {
+	const reveal = useVerb("reveal");
+	return (
+		<section className="timeline-card" aria-label="成长里程">
+			<header className="card-header">
+				<h3>成长里程</h3>
+			</header>
+			<div className="milestones-list">
+				{milestones.map((milestone, index) => {
+					const state = milestoneState(milestones, index);
+					return (
+						<motion.div
+							key={milestone.title}
+							className={`milestone-item milestone-${state}`}
+							initial={reveal.pose({ opacity: 0, y: 8 })}
+							animate={reveal.pose({ opacity: 1, y: 0 })}
+							transition={{
+								...reveal.enter,
+								delay: getStaggerDelay(index, 0.045, 0.22),
+							}}
+						>
+							<span className="milestone-dot" aria-hidden="true" />
+							<span className="date">{milestone.date}</span>
+							<div className="details">
+								<strong>{milestone.title}</strong>
+								<p>{milestone.desc}</p>
+							</div>
+						</motion.div>
+					);
+				})}
+			</div>
+		</section>
+	);
+}
