@@ -1,9 +1,4 @@
-import {
-	AnimatePresence,
-	MotionConfig,
-	motion,
-	useReducedMotion,
-} from "framer-motion";
+import { MotionConfig } from "framer-motion";
 import { lazy, Suspense } from "react";
 import {
 	createBrowserRouter,
@@ -18,7 +13,7 @@ import {
 import { IcpFilingLink } from "./components/layout/IcpFilingLink";
 import { AiWidgetProvider } from "./contexts/AiWidgetContext";
 import { useAuth } from "./contexts/AuthContext";
-import { motionPresets, motionTokens } from "./styles/motion-tokens";
+import { PageStage } from "./lib/motion";
 import type { AuthRole } from "./types/auth";
 
 const AuthPage = lazy(() =>
@@ -150,7 +145,6 @@ function RoleRoute({ allowedRoles }: { allowedRoles: AuthRole[] }) {
 
 function AnimatedRoutes() {
 	const location = useLocation();
-	const reduceMotion = useReducedMotion();
 	const isAppRoute = [
 		"/sprout",
 		"/branch",
@@ -166,71 +160,52 @@ function AnimatedRoutes() {
 	const routeKey = isAppRoute ? "app" : location.pathname;
 
 	return (
-		<AnimatePresence mode="wait" initial={false}>
-			<motion.div
-				key={routeKey}
-				variants={reduceMotion ? undefined : motionPresets.pageStudent}
-				initial={reduceMotion ? { opacity: 0 } : "initial"}
-				animate={reduceMotion ? { opacity: 1 } : "animate"}
-				exit={reduceMotion ? { opacity: 0 } : "exit"}
-				transition={reduceMotion ? motionTokens.instant : undefined}
-				style={{ minHeight: "100%" }}
-			>
-				<Suspense fallback={<RouteLoadingFallback />}>
-					<Routes location={location}>
-						<Route path="/login" element={<AuthPage />} />
+		<PageStage routeKey={routeKey} style={{ minHeight: "100%" }}>
+			<Suspense fallback={<RouteLoadingFallback />}>
+				<Routes location={location}>
+					<Route path="/login" element={<AuthPage />} />
 
-						<Route element={<ProtectedRoute />}>
-							<Route element={<RoleRoute allowedRoles={["admin"]} />}>
-								<Route element={<AdminLayout />}>
-									<Route
-										path="/admin/programs"
-										element={<AdminProgramsPage />}
-									/>
-									<Route
-										path="/admin/accounts"
-										element={<AdminAccountsPage />}
-									/>
-									<Route path="/admin/data" element={<AdminDataPage />} />
-									<Route
-										path="/admin/knowledge-base"
-										element={<AdminKnowledgeBasePage />}
-									/>
-									<Route path="/admin/models" element={<ModelConfigPage />} />
-								</Route>
-							</Route>
-
-							<Route element={<RoleRoute allowedRoles={["student"]} />}>
-								<Route element={<MainLayout />}>
-									<Route path="/sprout" element={<SproutPage />} />
-									<Route path="/branch" element={<BranchPage />} />
-									<Route
-										path="/leaf"
-										element={<StudentCoursesPage mode="learn" />}
-									/>
-									<Route path="/leaf/:courseNodeId" element={<LeafPage />} />
-									<Route
-										path="/forest"
-										element={<StudentCoursesPage mode="quiz" />}
-									/>
-									<Route
-										path="/forest/:courseNodeId"
-										element={<ForestQuizPage />}
-									/>
-									<Route path="/canopy" element={<CanopyPage />} />
-									<Route
-										path="/settings/models"
-										element={<ModelConfigPage />}
-									/>
-								</Route>
+					<Route element={<ProtectedRoute />}>
+						<Route element={<RoleRoute allowedRoles={["admin"]} />}>
+							<Route element={<AdminLayout />}>
+								<Route path="/admin/programs" element={<AdminProgramsPage />} />
+								<Route path="/admin/accounts" element={<AdminAccountsPage />} />
+								<Route path="/admin/data" element={<AdminDataPage />} />
+								<Route
+									path="/admin/knowledge-base"
+									element={<AdminKnowledgeBasePage />}
+								/>
+								<Route path="/admin/models" element={<ModelConfigPage />} />
 							</Route>
 						</Route>
 
-						<Route path="*" element={<Navigate replace to="/login" />} />
-					</Routes>
-				</Suspense>
-			</motion.div>
-		</AnimatePresence>
+						<Route element={<RoleRoute allowedRoles={["student"]} />}>
+							<Route element={<MainLayout />}>
+								<Route path="/sprout" element={<SproutPage />} />
+								<Route path="/branch" element={<BranchPage />} />
+								<Route
+									path="/leaf"
+									element={<StudentCoursesPage mode="learn" />}
+								/>
+								<Route path="/leaf/:courseNodeId" element={<LeafPage />} />
+								<Route
+									path="/forest"
+									element={<StudentCoursesPage mode="quiz" />}
+								/>
+								<Route
+									path="/forest/:courseNodeId"
+									element={<ForestQuizPage />}
+								/>
+								<Route path="/canopy" element={<CanopyPage />} />
+								<Route path="/settings/models" element={<ModelConfigPage />} />
+							</Route>
+						</Route>
+					</Route>
+
+					<Route path="*" element={<Navigate replace to="/login" />} />
+				</Routes>
+			</Suspense>
+		</PageStage>
 	);
 }
 

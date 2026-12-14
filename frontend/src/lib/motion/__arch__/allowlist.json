@@ -1,7 +1,4 @@
 {
-	"App.tsx": {
-		"useReducedMotion": 1
-	},
 	"components/auth/AgentSandtable.tsx": {
 		"duration": 52,
 		"useReducedMotion": 1
@@ -49,12 +46,6 @@
 		"useReducedMotion": 1
 	},
 	"components/home/TodayLearningDetailOverlay.tsx": {
-		"useReducedMotion": 1
-	},
-	"components/layout/AdminLayout.tsx": {
-		"useReducedMotion": 1
-	},
-	"components/layout/MainLayout.tsx": {
 		"useReducedMotion": 1
 	},
 	"components/onboarding/ChatCard.tsx": {

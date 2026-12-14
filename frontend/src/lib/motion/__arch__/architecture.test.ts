@@ -16,7 +16,7 @@ const FRAMEWORK_DIRS = [
 	"lib/presence",
 ];
 // 名单条目总数的上限：只能改小（M1 36 个文件 → M4 33 个，M6 目标为 0）。
-const ALLOWLIST_FILE_CAP = 33;
+const ALLOWLIST_FILE_CAP = 30;
 
 const RAW_MOTION: Record<string, RegExp> = {
 	duration: /\bduration:\s*\d/g,

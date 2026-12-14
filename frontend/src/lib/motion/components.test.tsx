@@ -1,10 +1,11 @@
 import { render, renderHook, screen } from "@testing-library/react";
 import { AnimatePresence } from "framer-motion";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { springTokens } from "../../styles/motion-tokens";
 import { resetMotionEnvironmentForTest } from "./environment";
 import { Grow } from "./Grow";
 import { MINIMAL_FADE } from "./index";
+import { PageStage } from "./PageStage";
 import { useVerb } from "./useVerb";
 
 afterEach(() => resetMotionEnvironmentForTest());
@@ -58,5 +59,58 @@ describe("Grow", () => {
 		expect(screen.getByText("内容").parentElement?.style.transformOrigin).toBe(
 			"top center",
 		);
+	});
+});
+
+describe("PageStage", () => {
+	it("换页时旧页面立即卸载，只调用一次 onEnter；首屏不调用", () => {
+		const onEnter = vi.fn();
+		const { rerender } = render(
+			<PageStage routeKey="/a" onEnter={onEnter}>
+				<h1>页面 A</h1>
+			</PageStage>,
+		);
+		expect(onEnter).not.toHaveBeenCalled();
+		rerender(
+			<PageStage routeKey="/b" onEnter={onEnter}>
+				<h1>页面 B</h1>
+			</PageStage>,
+		);
+		expect(screen.queryByRole("heading", { name: "页面 A" })).toBeNull();
+		expect(screen.getByRole("heading", { name: "页面 B" })).toBeTruthy();
+		expect(onEnter).toHaveBeenCalledTimes(1);
+		rerender(
+			<PageStage routeKey="/b" onEnter={onEnter}>
+				<h1>页面 B</h1>
+			</PageStage>,
+		);
+		expect(onEnter).toHaveBeenCalledTimes(1);
+	});
+
+	it("首屏直接就位，不从隐藏状态进入；换页后才进入", () => {
+		const { container, rerender } = render(
+			<PageStage routeKey="/a">
+				<p>首屏</p>
+			</PageStage>,
+		);
+		const first = container.firstElementChild as HTMLElement;
+		expect(first.style.opacity).not.toBe("0");
+		rerender(
+			<PageStage routeKey="/b">
+				<p>第二页</p>
+			</PageStage>,
+		);
+		const second = container.firstElementChild as HTMLElement;
+		expect(second.style.opacity).toBe("0");
+	});
+
+	it("减少动效与管理端变体都能渲染内容", () => {
+		resetMotionEnvironmentForTest({ reducedMotion: true });
+		const { container } = render(
+			<PageStage routeKey="/x" variant="admin" className="stage">
+				<p>管理端页面</p>
+			</PageStage>,
+		);
+		expect(container.querySelector(".stage")?.textContent).toBe("管理端页面");
 	});
 });

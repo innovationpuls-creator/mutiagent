@@ -8,6 +8,7 @@ export {
 	subscribeMotionTier,
 } from "./environment";
 export { Grow } from "./Grow";
+export { PageStage } from "./PageStage";
 export {
 	actionHintVariants,
 	breathingGlowClassName,

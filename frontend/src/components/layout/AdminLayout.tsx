@@ -1,7 +1,6 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
-import { motionPresets, motionTokens } from "../../styles/motion-tokens";
+import { PageStage } from "../../lib/motion";
 import "../../pages/admin/admin.css";
 
 const adminRoutes = [
@@ -18,7 +17,6 @@ const adminRoutes = [
 
 export function AdminLayout() {
 	const location = useLocation();
-	const reduceMotion = useReducedMotion();
 	const { user } = useAuth();
 
 	return (
@@ -55,23 +53,17 @@ export function AdminLayout() {
 			</nav>
 
 			<section className="admin-shell">
-				<AnimatePresence mode="wait" initial={false}>
-					<motion.div
-						key={location.pathname}
-						variants={reduceMotion ? undefined : motionPresets.pageAdmin}
-						initial={reduceMotion ? { opacity: 0 } : "initial"}
-						animate={reduceMotion ? { opacity: 1 } : "animate"}
-						exit={reduceMotion ? { opacity: 0 } : "exit"}
-						transition={reduceMotion ? motionTokens.instant : undefined}
-						style={{
-							minHeight: "100%",
-							display: "grid",
-							gap: "var(--gap-md)",
-						}}
-					>
-						<Outlet />
-					</motion.div>
-				</AnimatePresence>
+				<PageStage
+					routeKey={location.pathname}
+					variant="admin"
+					style={{
+						minHeight: "100%",
+						display: "grid",
+						gap: "var(--gap-md)",
+					}}
+				>
+					<Outlet />
+				</PageStage>
 			</section>
 		</main>
 	);
