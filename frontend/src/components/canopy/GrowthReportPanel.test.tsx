@@ -93,6 +93,7 @@ describe("growth report panel", () => {
 		fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
 		expect(await screen.findByRole("alert")).toBeDefined();
 		expect(screen.getByText(report.overview)).toBeDefined();
+		expect(screen.getByRole("status").textContent).toBe("");
 	});
 	it("进度写在报告卡里：三步依次推进，当前步骤读屏可见；不滚动页面（MQ-10）", async () => {
 		let push: FrameSink = () => undefined;
@@ -121,7 +122,8 @@ describe("growth report panel", () => {
 			finish(report);
 		});
 		expect(await screen.findByText(report.overview)).toBeDefined();
-		expect(screen.queryByRole("status")).toBeNull();
+		// 步骤行卸载了，常驻播报区报完成，读屏不会停在“正在撰写报告”。
+		expect(screen.getByRole("status").textContent).toBe("成长报告已生成");
 		expect(screen.getByRole("button", { name: "重新生成" })).toBeDefined();
 		expect(scrollIntoView).not.toHaveBeenCalled();
 	});

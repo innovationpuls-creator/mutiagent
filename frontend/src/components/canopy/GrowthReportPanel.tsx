@@ -253,15 +253,33 @@ function ReportHeader({
 	);
 }
 
-/** 三步进度：就写在报告卡里，不另起浮层，也不滚动页面（MQ-10）。 */
-function ReportSteps({ action }: { action: ActionState }) {
+function currentStepText(action: ActionState): string {
 	const current = CANOPY_REPORT_STEPS.find(
 		(step) => action.units[canopyReportUnitId(step)]?.state === "growing",
 	);
+	return current ? STEPS[current].doing : "正在准备生成…";
+}
+
+/**
+ * 读屏播报：常驻的一个区域，生成中报当前步骤，完成时报“成长报告已生成”。
+ * 步骤行在完成时会卸载，播报不能放在它里面，否则读屏只听到“正在撰写报告”就没有下文。
+ */
+function liveText(
+	action: ActionState | undefined,
+	busy: boolean,
+	error: string | null,
+): string {
+	if (!action) return "";
+	if (busy) return currentStepText(action);
+	return !error && action.outcome === "succeeded" ? "成长报告已生成" : "";
+}
+
+/** 三步进度：就写在报告卡里，不另起浮层，也不滚动页面（MQ-10）。 */
+function ReportSteps({ action }: { action: ActionState }) {
 	return (
 		<div className="growth-report-progress">
-			<p className="growth-report-progress-text" role="status">
-				{current ? STEPS[current].doing : "正在准备生成…"}
+			<p className="growth-report-progress-text" aria-hidden="true">
+				{currentStepText(action)}
 			</p>
 			<ol className="growth-report-steps">
 				{CANOPY_REPORT_STEPS.map((step) => {
@@ -325,6 +343,9 @@ export function GrowthReportPanel({
 				disabled={disabled}
 				onGenerate={onGenerate}
 			/>
+			<p className="sr-only" role="status">
+				{liveText(action, busy, error)}
+			</p>
 			{busy && action && <ReportSteps action={action} />}
 			{error && !busy && (
 				<ReportError error={error} busy={busy} onGenerate={onGenerate} />
