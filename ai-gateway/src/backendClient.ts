@@ -105,6 +105,8 @@ export type ResourcePrepare =
 			course_id: string;
 			course_name: string;
 			chapter_section_id: string;
+			/** Present to renew and finish; the chapter frees itself when renewals stop. */
+			lease_id: string;
 			sections: ResourceSectionInfo[];
 	  };
 
@@ -242,7 +244,10 @@ export interface BackendClient {
 		courseId: string,
 		chapterId: string,
 		succeededSectionIds: string[],
+		leaseId: string,
 	): Promise<void>;
+	/** False once another live run holds the chapter. */
+	renewResourceGeneration(userUid: string, courseId: string, chapterId: string, leaseId: string): Promise<boolean>;
 	getMarkdownPrompt(
 		userUid: string,
 		courseId: string,
@@ -502,12 +507,19 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 				`${courseBase(userUid, courseId)}/chapters/${encodeURIComponent(chapterRef || "default")}/generation-prepare`,
 				{ method: "POST", body: { mode } },
 			),
-		async finishResourceGeneration(userUid, courseId, chapterId, succeededSectionIds) {
+		async finishResourceGeneration(userUid, courseId, chapterId, succeededSectionIds, leaseId) {
 			await request(`${courseBase(userUid, courseId)}/chapters/${encodeURIComponent(chapterId)}/generation-finish`, {
 				method: "POST",
-				body: { succeeded_section_ids: succeededSectionIds },
+				body: { succeeded_section_ids: succeededSectionIds, lease_id: leaseId },
 				timeoutMs: 60_000,
 			});
+		},
+		async renewResourceGeneration(userUid, courseId, chapterId, leaseId) {
+			const result = await request<{ renewed: boolean }>(
+				`${courseBase(userUid, courseId)}/chapters/${encodeURIComponent(chapterId)}/generation-renew`,
+				{ method: "POST", body: { lease_id: leaseId } },
+			);
+			return result.renewed;
 		},
 		getMarkdownPrompt: (userUid, courseId, sectionId, regenerationFocus) =>
 			request(`${sectionBase(userUid, courseId, sectionId)}/markdown/prompt`, {

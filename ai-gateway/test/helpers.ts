@@ -92,7 +92,10 @@ export interface FakeResources {
 	sections: string[];
 	locked: boolean;
 	prepares: Array<{ chapterRef: string; mode: string }>;
-	finishes: Array<{ chapterId: string; succeeded: string[] }>;
+	finishes: Array<{ chapterId: string; succeeded: string[]; leaseId: string }>;
+	renews: Array<{ chapterId: string; leaseId: string }>;
+	/** What renewals answer; false = another run now holds the chapter. */
+	renewResult: boolean;
 	saves: Array<{ sectionId: string; phase: ResourcePhase; value?: unknown; failure?: string; at: number }>;
 	checkpoints: Map<string, Partial<Record<ResourcePhase, string>>>;
 	markdownFocus: string[];
@@ -162,6 +165,8 @@ export function fakeBackend(): FakeBackend {
 			locked: false,
 			prepares: [],
 			finishes: [],
+			renews: [],
+			renewResult: true,
 			saves: [],
 			checkpoints: new Map(),
 			markdownFocus: [],
@@ -182,7 +187,7 @@ export function fakeBackend(): FakeBackend {
 			const r = backend.resource;
 			r.prepares.push({ chapterRef, mode });
 			if (r.prepareOverride) return structuredClone(r.prepareOverride);
-			if (r.locked) return { status: "busy", message: "这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。" };
+			if (r.locked) return { status: "busy", message: "这一章正在生成中，请等它完成后再试；如果生成意外中断，约 2 分钟后可以重新发起。" };
 			r.locked = true;
 			const sections: ResourceSectionInfo[] = r.sections.map((id) => ({
 				section_id: id,
@@ -191,11 +196,22 @@ export function fakeBackend(): FakeBackend {
 				has_composed: r.checkpoints.get(id)?.compose === "completed",
 				has_markdown: Boolean(r.checkpoints.get(id)?.markdown),
 			}));
-			return { status: "ready", course_id: courseId, course_name: "课程", chapter_section_id: chapterRef || "1", sections };
+			return {
+				status: "ready",
+				course_id: courseId,
+				course_name: "课程",
+				chapter_section_id: chapterRef || "1",
+				lease_id: `lease-${r.prepares.length}`,
+				sections,
+			};
 		},
-		async finishResourceGeneration(_uid, _course, chapterId, succeeded) {
-			backend.resource.finishes.push({ chapterId, succeeded });
+		async finishResourceGeneration(_uid, _course, chapterId, succeeded, leaseId) {
+			backend.resource.finishes.push({ chapterId, succeeded, leaseId });
 			backend.resource.locked = false;
+		},
+		async renewResourceGeneration(_uid, _course, chapterId, leaseId) {
+			backend.resource.renews.push({ chapterId, leaseId });
+			return backend.resource.renewResult;
 		},
 		async getMarkdownPrompt(_uid, _course, _sectionId, focus) {
 			backend.resource.markdownFocus.push(focus);

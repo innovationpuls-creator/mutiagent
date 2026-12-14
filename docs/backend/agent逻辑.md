@@ -81,7 +81,7 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 
 工具调用统一经 [agentRunner.ts](../../ai-gateway/src/chat/agentRunner.ts) 运行 Pi `Agent`，工具失败会把可读原因回喂模型自纠，超过上限后以“可重试”错误收口。
 
-确定性逻辑留在 Python，通过 `/internal/students/{uid}/...` 暴露：画像校验、路径装配、大纲 `outline-source-context`、`course-outlines/compose|batch`、章节 `generation-prepare/finish`、小节 `markdown/prompt|validate`、`video/search`、`animation/prompt|validate`、`resources`（按阶段合并保存）。
+确定性逻辑留在 Python，通过 `/internal/students/{uid}/...` 暴露：画像校验、路径装配、大纲 `outline-source-context`、`course-outlines/compose|batch`、章节 `generation-prepare/renew/finish`（生成租约，网关每 30 秒续期）、小节 `markdown/prompt|validate`、`video/search`、`animation/prompt|validate`、`resources`（按阶段合并保存）。
 
 ---
 

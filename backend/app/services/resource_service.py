@@ -27,6 +27,7 @@ from app.orchestration.contracts import quality_passed
 from app.orchestration.recovery import update_section_phase_checkpoint
 from app.services.course_generation_status_service import (
     finish_course_generation,
+    renew_course_generation,
     start_course_generation,
 )
 from app.services.course_knowledge_service import (
@@ -140,7 +141,7 @@ def prepare_generation(
     if mode == "generate" and has_composed:
         return {"status": "needs_focus", "chapter_section_id": ref}
     try:
-        start_course_generation(user_uid, course_id, ref)
+        lease = start_course_generation(user_uid, course_id, ref)
     except ValueError as exc:
         return {"status": "busy", "message": str(exc)}
 
@@ -163,6 +164,7 @@ def prepare_generation(
         "course_id": course_id,
         "course_name": _clean(outline.get("course_name")),
         "chapter_section_id": ref,
+        "lease_id": lease.lease_id,
         "sections": sections,
     }
 
@@ -534,8 +536,9 @@ def finish_generation(
     course_id: str,
     chapter_id: str,
     succeeded_section_ids: list[str],
+    lease_id: str,
 ) -> dict:
-    """Release the chapter lock (always) and, when something was produced, score it."""
+    """Release this run's chapter lease (always); score what was produced."""
     scored = False
     try:
         if succeeded_section_ids:
@@ -560,5 +563,14 @@ def finish_generation(
             "Resource scoring failed for %s/%s", user_uid, course_id, exc_info=True
         )
     finally:
-        finish_course_generation(user_uid, course_id, chapter_id)
-    return {"released": True, "scored": scored}
+        released = finish_course_generation(user_uid, course_id, chapter_id, lease_id)
+    return {"released": released, "scored": scored}
+
+
+def renew_generation(
+    user_uid: str, course_id: str, chapter_id: str, lease_id: str
+) -> dict:
+    """Keep this run's chapter lease alive; ``renewed`` is false once it was lost."""
+    return {
+        "renewed": renew_course_generation(user_uid, course_id, chapter_id, lease_id)
+    }

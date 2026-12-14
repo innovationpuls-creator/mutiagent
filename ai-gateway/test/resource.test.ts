@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LEASE_LOST_TEXT, LEASE_RENEW_INTERVAL_MS } from "../src/chat/chapterLease.js";
 import { parseLeafResourceRequest } from "../src/chat/resourceAgent.js";
 import { CHAT_USER, pathContext, setupChatHarness } from "./chatHarness.js";
 
@@ -257,7 +258,7 @@ describe("AC-6 chapter lock", () => {
 		})()]);
 		expect(completed(first)).toBe("本章教学内容已生成。");
 		const refusal = second.frames.find((f) => f.event === "error");
-		expect(refusal?.data).toMatchObject({ message: "这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。", kind: "course_resource_chapter", status: "error" });
+		expect(refusal?.data).toMatchObject({ message: "这一章正在生成中，请等它完成后再试；如果生成意外中断，约 2 分钟后可以重新发起。", kind: "course_resource_chapter", status: "error" });
 		expect(h.backend.resource.locked).toBe(false);
 		setup("r6c");
 		expect(completed(await h.send("r6c", BUTTON()))).toBe("本章教学内容已生成。");
@@ -274,6 +275,50 @@ describe("AC-6 chapter lock", () => {
 		h.backend.resource.failSaveOf = null;
 		setup("r6e");
 		expect(completed(await h.send("r6e", BUTTON()))).toBe("本章教学内容已生成。");
+	});
+
+	it("finishes with the lease it was given", async () => {
+		setup("r6g");
+		scriptModel();
+		await h.send("r6g", BUTTON());
+		expect(h.backend.resource.finishes).toEqual([
+			expect.objectContaining({ chapterId: "1", leaseId: "lease-1" }),
+		]);
+	});
+
+	describe("lease renewal while running", () => {
+		beforeEach(() => {
+			// Only the renewal interval is faked; the harness delays keep real time.
+			vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it("renews the lease during a long run", async () => {
+			setup("r6h");
+			scriptModel();
+			h.backend.resource.videoDelayMs = 150;
+			const run = h.send("r6h", BUTTON());
+			await new Promise((r) => setTimeout(r, 40));
+			vi.advanceTimersByTime(LEASE_RENEW_INTERVAL_MS);
+			expect(completed(await run)).toBe("本章教学内容已生成。");
+			expect(h.backend.resource.renews).toEqual([{ chapterId: "1", leaseId: "lease-1" }]);
+		});
+
+		it("stops writing and says why once another run holds the chapter", async () => {
+			setup("r6i");
+			scriptModel();
+			h.backend.resource.videoDelayMs = 150;
+			h.backend.resource.renewResult = false;
+			const run = h.send("r6i", BUTTON());
+			await new Promise((r) => setTimeout(r, 40));
+			vi.advanceTimersByTime(LEASE_RENEW_INTERVAL_MS);
+			const res = await run;
+			expect(res.frames.find((f) => f.event === "error")?.data).toMatchObject({ message: LEASE_LOST_TEXT });
+			expect(h.backend.resource.saves.filter((s) => s.phase === "compose")).toHaveLength(0);
+			expect(h.backend.resource.finishes).toHaveLength(1);
+		});
 	});
 
 	it("gate refusals are plain replies, not errors, and take no lock", async () => {

@@ -5,6 +5,7 @@ import { BackendBusinessError, GatewayError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
 import { runVideoAgent } from "./videoAgent.js";
+import { keepChapterLease, LEASE_LOST_TEXT } from "./chapterLease.js";
 import type { WebConfig } from "../tools/web.js";
 import { mapWithConcurrency } from "./outlineAgent.js";
 import type { Emit } from "./types.js";
@@ -91,6 +92,8 @@ export interface ResourceAgentInput {
 	signal?: AbortSignal;
 	emit: Emit;
 	now?: () => number;
+	/** Lease renewal period; tests shorten it. */
+	leaseRenewMs?: number;
 }
 
 function text(value: string, extra: Partial<AgentToolResult<unknown>> = {}): AgentToolResult<unknown> {
@@ -123,6 +126,14 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	}
 
 	const chapterId = prepared.chapter_section_id;
+	// Losing the lease means another run now owns the chapter: stop writing to it.
+	const leaseLost = new AbortController();
+	const signal = input.signal ? AbortSignal.any([input.signal, leaseLost.signal]) : leaseLost.signal;
+	const lease = keepChapterLease({
+		renew: () => backend.renewResourceGeneration(userUid, courseId, chapterId, prepared.lease_id),
+		onLost: () => leaseLost.abort(new GatewayError(409, undefined, LEASE_LOST_TEXT)),
+		...(input.leaseRenewMs ? { intervalMs: input.leaseRenewMs } : {}),
+	});
 	const succeeded: string[] = [];
 	const failed: FailedSection[] = [];
 	const reuse = input.mode !== "regenerate";
@@ -161,7 +172,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 
 	// ── per-phase work; each returns without throwing for "degrade" outcomes ──
 	/** The student left (connection closed): stop before the next model call or save, keep finished checkpoints. */
-	const halt = () => input.signal?.throwIfAborted();
+	const halt = () => signal.throwIfAborted();
 
 	async function markdownStage(section: ResourceSectionInfo): Promise<void> {
 		const prompt = await backend.getMarkdownPrompt(userUid, courseId, section.section_id, input.regenerationFocus);
@@ -191,7 +202,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			tools: [submit],
 			history: [],
 			userText: prompt.query,
-			signal: input.signal,
+			signal,
 			shouldStop: () => value !== undefined || failures > MAX_MARKDOWN_CORRECTIONS,
 			maxTurns: MAX_MARKDOWN_CORRECTIONS + 3,
 		});
@@ -208,7 +219,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			userUid,
 			courseId,
 			sectionId: section.section_id,
-			signal: input.signal,
+			signal,
 		});
 		halt();
 		await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "video", value: result.value });
@@ -250,13 +261,13 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 					tools: [submit],
 					history: [],
 					userText: prompt.query,
-					signal: input.signal,
+					signal,
 					shouldStop: () => animationValue !== undefined || failures > MAX_ANIMATION_CORRECTIONS,
 					maxTurns: MAX_ANIMATION_CORRECTIONS + 3,
 				});
 			} catch (error) {
 				if (error instanceof GatewayError && error.errorCode === "MODEL_OAUTH_EXPIRED") throw error;
-				if (input.signal?.aborted) throw error;
+				if (signal.aborted) throw error;
 				// A flaky model call must not cost the student the animation: fall through to the template.
 			}
 		}
@@ -301,7 +312,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 					);
 				} catch (error) {
 					if (error instanceof GatewayError && error.errorCode === "MODEL_OAUTH_EXPIRED") throw error;
-					if (input.signal?.aborted) throw error;
+					if (signal.aborted) throw error;
 					// The video source is an external service: never let it block text and animation.
 					phaseEvent(section, "video", "completed", "视频检索暂不可用，已平稳跳过", { video_unavailable: true });
 				}
@@ -325,7 +336,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			succeeded.push(section.section_id);
 		} catch (error) {
 			if (error instanceof GatewayError && error.errorCode === "MODEL_OAUTH_EXPIRED") throw error;
-			if (input.signal?.aborted) throw error;
+			if (signal.aborted) throw error;
 			const phase = error instanceof SectionStageError ? error.phase : "markdown";
 			const reason = error instanceof Error ? error.message : String(error);
 			const message = `小节 ${section.section_id} 的${PHASE_AGENT[phase].label}生成失败：${reason}`.slice(0, 300);
@@ -357,7 +368,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 
 		// Model hiccups are common (e.g. the document tool never called): give every failed section one more automatic try.
 		const firstFailures = failed.splice(0);
-		if (firstFailures.length > 0 && !input.signal?.aborted) {
+		if (firstFailures.length > 0 && !signal.aborted) {
 			const retryIds = new Set(firstFailures.map((f) => f.sectionId));
 			emit("agent_progress", {
 				agent: "section_markdown_agent",
@@ -377,12 +388,17 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 				runSection,
 			);
 		}
+	} catch (error) {
+		// Stopped because the lease was lost (not because the client left): say so.
+		if (leaseLost.signal.aborted && !input.signal?.aborted) throw leaseLost.signal.reason;
+		throw error;
 	} finally {
+		lease.stop();
 		// Whatever happened above, the chapter must never stay locked.
 		try {
-			await backend.finishResourceGeneration(userUid, courseId, chapterId, succeeded);
+			await backend.finishResourceGeneration(userUid, courseId, chapterId, succeeded, prepared.lease_id);
 		} catch {
-			// The lock also expires on its own; do not mask the original outcome.
+			// The lease also lapses on its own once renewals stop; do not mask the outcome.
 		}
 	}
 

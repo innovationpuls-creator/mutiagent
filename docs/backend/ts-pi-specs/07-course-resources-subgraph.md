@@ -70,9 +70,10 @@
 
 ## 4. Python 内部接口契约新增
 
-- `POST /internal/students/{user_uid}/courses/{course_id}/chapters/{chapter_id}/generation-prepare`：完成当前课程校验、章节解锁校验、教材可见性校验、申请章节生成锁，并返回目标章下全部叶子小节的教材正文切片（按 `source_char_range`）与已有资源检查点。
+- `POST /internal/students/{user_uid}/courses/{course_id}/chapters/{chapter_id}/generation-prepare`：完成当前课程校验、章节解锁校验、教材可见性校验、申请章节生成租约（返回 `lease_id`），并返回目标章下全部叶子小节的教材正文切片（按 `source_char_range`）与已有资源检查点。
 - `PUT /internal/students/{user_uid}/courses/{course_id}/sections/{section_id}/resources`：加学生锁原子合并写入单个小节的图文、视频、动画、拼装结果与阶段检查点（避免并发小节互相覆盖整个大纲 JSON）。
-- `POST /internal/students/{user_uid}/courses/{course_id}/chapters/{chapter_id}/generation-finish`：释放章节生成锁并触发课程质量打分。
+- `POST /internal/students/{user_uid}/courses/{course_id}/chapters/{chapter_id}/generation-renew`：网关生成期间每 30 秒续期一次（`{"lease_id"}` → `{"renewed"}`）。租约 2 分钟不续期即失效，网关崩溃或重启后章节最多锁 2 分钟。章节空闲时续期会按原 id 收回租约（后端重启会丢失内存中的租约）；另一次运行持有有效租约时返回 `false`，网关随即停止本次生成，不再写入。
+- `POST /internal/students/{user_uid}/courses/{course_id}/chapters/{chapter_id}/generation-finish`：凭 `lease_id` 释放章节生成租约并触发课程质量打分；租约已不属于本次运行时不释放（`released: false`），旧运行收尾不会放掉新运行的锁。
 
 ---
 

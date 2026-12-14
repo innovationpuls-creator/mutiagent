@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from app.core.config import DEFAULT_INTERNAL_API_TOKEN
@@ -107,20 +109,12 @@ def test_prepare_gates_locks_and_releases(outlined) -> None:
     ]
     assert all(s["checkpoints"] == {} for s in ready["sections"])
 
-    # AC-6: a second request is refused while the first holds the chapter lock.
+    assert ready["lease_id"]
+
+    # AC-6: a second request is refused while the first holds the chapter lease.
     busy = _prepare(client, course_id).json()
-    assert busy == {
-        "status": "busy",
-        "message": (
-            "这一章正在生成中，请等它完成后再试；如果"
-            "超过 30 分钟仍没有进展，可以重新发起。"
-        ),
-    }
-    finish = client.post(
-        f"{BASE}/courses/{course_id}/chapters/1/generation-finish",
-        headers=INTERNAL,
-        json={"succeeded_section_ids": []},
-    )
+    assert busy == {"status": "busy", "message": lock_service.BUSY_MESSAGE}
+    finish = _finish(client, course_id, ready["lease_id"])
     assert finish.json()["released"] is True
     assert _prepare(client, course_id).json()["status"] == "ready"
 
@@ -129,12 +123,75 @@ def test_prepare_gates_locks_and_releases(outlined) -> None:
     assert _prepare(client, course_id, "default").json()["chapter_section_id"] == "1"
 
 
-def test_stale_lock_expires(outlined) -> None:
+def _finish(client, course_id, lease_id, chapter="1"):
+    return client.post(
+        f"{BASE}/courses/{course_id}/chapters/{chapter}/generation-finish",
+        headers=INTERNAL,
+        json={"succeeded_section_ids": [], "lease_id": lease_id},
+    )
+
+
+def _renew(client, course_id, lease_id, chapter="1"):
+    return client.post(
+        f"{BASE}/courses/{course_id}/chapters/{chapter}/generation-renew",
+        headers=INTERNAL,
+        json={"lease_id": lease_id},
+    )
+
+
+def _age_leases(seconds: float) -> None:
+    for key, status in list(lock_service._RUNNING.items()):
+        lock_service._RUNNING[key] = replace(
+            status, renewed_at=status.renewed_at - seconds
+        )
+
+
+def test_silent_run_frees_the_chapter_after_the_lease_ttl(outlined) -> None:
     client, course_id, _ = outlined
     assert _prepare(client, course_id).json()["status"] == "ready"
-    for key, status in list(lock_service._RUNNING.items()):
-        object.__setattr__(status, "started_at", status.started_at - 3600)
+    _age_leases(lock_service.LEASE_TTL_SECONDS - 1)
+    assert _prepare(client, course_id).json()["status"] == "busy"
+    _age_leases(1)
     assert _prepare(client, course_id).json()["status"] == "ready"
+
+
+def test_renewal_keeps_a_live_run_locked(outlined) -> None:
+    client, course_id, _ = outlined
+    lease = _prepare(client, course_id).json()["lease_id"]
+    _age_leases(lock_service.LEASE_TTL_SECONDS - 1)
+    assert _renew(client, course_id, lease).json() == {"renewed": True}
+    _age_leases(lock_service.LEASE_TTL_SECONDS - 1)
+    assert _prepare(client, course_id).json()["status"] == "busy"
+
+
+def test_a_lost_lease_cannot_be_renewed_or_release_the_new_run(outlined) -> None:
+    client, course_id, _ = outlined
+    old = _prepare(client, course_id).json()["lease_id"]
+    _age_leases(lock_service.LEASE_TTL_SECONDS)
+    new = _prepare(client, course_id).json()["lease_id"]
+    assert new != old
+
+    assert _renew(client, course_id, old).json() == {"renewed": False}
+    assert _finish(client, course_id, old).json()["released"] is False
+    assert _prepare(client, course_id).json()["status"] == "busy"
+    assert _finish(client, course_id, new).json()["released"] is True
+
+
+def test_renew_takes_back_a_free_chapter_after_a_backend_restart(outlined) -> None:
+    client, course_id, _ = outlined
+    lease = _prepare(client, course_id).json()["lease_id"]
+    lock_service._RUNNING.clear()  # a restarted backend forgets every lease
+    assert _renew(client, course_id, lease).json() == {"renewed": True}
+    assert _prepare(client, course_id).json()["status"] == "busy"
+    assert _finish(client, course_id, lease).json()["released"] is True
+
+
+def test_expired_lease_is_not_reported_as_running(outlined) -> None:
+    _, course_id, _ = outlined
+    lock_service.start_course_generation("u", course_id, "1")
+    assert lock_service.get_course_generation_status("u", course_id) is not None
+    _age_leases(lock_service.LEASE_TTL_SECONDS)
+    assert lock_service.get_course_generation_status("u", course_id) is None
 
 
 def test_markdown_prompt_uses_only_the_chunk_slice(outlined) -> None:
@@ -226,11 +283,7 @@ def test_section_resources_merge_per_section_and_compose(outlined) -> None:
         json={"mode": "generate"},
     ).json()
     assert resumed["status"] == "ready"
-    client.post(
-        f"{BASE}/courses/{course_id}/chapters/1/generation-finish",
-        headers=INTERNAL,
-        json={"succeeded_section_ids": []},
-    ).raise_for_status()
+    _finish(client, course_id, resumed["lease_id"]).raise_for_status()
     _save(client, course_id, second, "video", found["value"]).raise_for_status()
     _save(client, course_id, second, "animation", fallback["value"]).raise_for_status()
     _save(client, course_id, second, "compose").raise_for_status()

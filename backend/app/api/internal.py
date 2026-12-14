@@ -124,6 +124,11 @@ class SectionResourcePayload(BaseModel):
 
 class FinishPayload(BaseModel):
     succeeded_section_ids: list[str] = Field(default_factory=list)
+    lease_id: str
+
+
+class RenewPayload(BaseModel):
+    lease_id: str
 
 
 def create_internal_router(engine: Engine, internal_token: str | None) -> APIRouter:  # noqa: C901
@@ -449,8 +454,21 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
         return _resource_call(
             user_uid,
             lambda s: resource_service.finish_generation(
-                s, user_uid, course_id, chapter_id, payload.succeeded_section_ids
+                s,
+                user_uid,
+                course_id,
+                chapter_id,
+                payload.succeeded_section_ids,
+                payload.lease_id,
             ),
+        )
+
+    @router.post(_RES + "/chapters/{chapter_id}/generation-renew")
+    def generation_renew(
+        user_uid: str, course_id: str, chapter_id: str, payload: RenewPayload
+    ) -> dict:
+        return resource_service.renew_generation(
+            user_uid, course_id, chapter_id, payload.lease_id
         )
 
     @router.post(_RES + "/sections/{section_id}/markdown/prompt")

@@ -292,7 +292,7 @@
 | 检查点真正落库 | 旧实现只在内存里存检查点；现存 `section_resource_checkpoints[sec][phase]`（及 `section_resource_errors`），重跑时已完成阶段直接复用（`mode≠regenerate`）。结构变更时这两个键随其它生成物一并清空。 |
 | 偏差 4：部分失败可续跑 | `generate` 仅在**整章所有小节都已 compose** 时才进入“请先告知侧重点”；部分小节失败后再点按钮是续跑。（验收中发现原先 `any` 判定会让失败的章节无法续跑，已改为 `all` 并改了单测。） |
 | 重新生成侧重点 | 存 `session_state.pending_leaf_regeneration {course_node_id, chapter_section_id, requested_at}`，不再用 `[LEAF_REGEN_PENDING]` 隐藏标签；用户下一条消息直接进 `resource_agent`（`mode=regenerate`，消息作 focus），完成后置 `null` 清除。 |
-| 章节锁 | `finish` 在 TS `finally` 中必调；锁加 30 分钟 TTL，网关崩溃不会永久锁章。重复点击返回“这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。”（2026-11-28 起；此前是“这一章正在生成。”）。 |
+| 章节锁 | `finish` 在 TS `finally` 中必调。2026-12-14 起改为租约：`prepare` 返回 `lease_id`，网关每 30 秒 `generation-renew`，2 分钟不续即失效；续期失败（另一次运行持有）时网关停止本次生成；`finish` 必须带同一 `lease_id`。重复点击返回“这一章正在生成中，请等它完成后再试；如果生成意外中断，约 2 分钟后可以重新发起。”（此前为 30 分钟 TTL）。 |
 | 超长拆分小节取证 | `get_textbook_evidence_pack(..., char_range)`：M6 拆出的小节只取各自 `source_char_range` 切片，修复了 >8000 字证据包超限。 |
 | 前端事件契约 | 事件顶层带 `course_id / chapter_section_id / section_id / kind(course_resource_section|course_resource_chapter) / phase / status / stepId / success`；最终 `agent_result success=true, status="completed"` 触发叶子页刷新。前端**无改动**。 |
 | 失败泛化 | `ChatFailure{agent,label,message,retryAction?,extra?}`；`finalize` 先落库再发 `error`。路径智能体同步改用。 |
@@ -456,4 +456,4 @@
 - **新**：联网搜索支持 Tavily（`ai-gateway/src/tools/web.ts` 按 base URL 自动选协议：`*.tavily.com` 走 `/search`、`/extract`，其余仍是 DeepSeek 兼容 `/v1/tools/*`）；画像 agent 对“选项点选”确定性写入字段并拦截对同一字段的重复追问（`pending_profile_followup` 现含 `field`）；章节生成失败小节自动重试一次；对话区新消息自动滚动、失败后通用“重试”按钮；注册/登录请求中防重复提交；路由鉴权加载占位，避免白屏闪烁。
 - **改**：章节生成的“繁忙”提示改为可操作文案；测验出题提示词新增三条约束：只考已生成正文的小节、整套小测控制在 10～15 分钟（代码题约 30 行内、不要求跑脚本实测）、题干里不写评分要点/参考答案；叶茂页样式、AI 输出拍平、内部提示词隐藏、测验题干 Markdown 渲染等见同日前一提交 `d528f96`。
 - **验证**：前端 331 passed、网关 150 passed、后端 `test_internal_resources_api.py` 9 passed，tsc/biome 无报错；真实模型（`gpt-6.1-terra`，中思考）+ Tavily 走完第 1 章 8 小节（1.3、1.5 首轮“模型未提交文档”，自动重试后补齐），视频经 Tavily 检出 Bilibili 链接；随后用同一模型重新生成第 1 章测验（16 秒）：1 道单选、1 道小代码题（起始代码约 20 行、无需跑脚本）、1 道单图题，题干无评分要点，页面渲染正常（“只考已生成小节”这一条因此时 8 小节已全部生成，未能单独验证）。
-- **未解决/遗留**：管理员入口注册时后端忽略 `role`（实际建学生号）；AI 生成动画的内容质量不稳；网关崩溃后章节锁最长残留 30 分钟（只改了提示文案）；375px 宽度下叶茂页与登录页的新样式未复测；`deploy/env.production.example` 仍只写 DeepSeek 示例。
+- **未解决/遗留**：管理员入口注册时后端忽略 `role`（实际建学生号）；AI 生成动画的内容质量不稳；网关崩溃后章节锁最长残留 30 分钟（只改了提示文案；2026-12-14 已改为 2 分钟租约）；375px 宽度下叶茂页与登录页的新样式未复测；`deploy/env.production.example` 仍只写 DeepSeek 示例。

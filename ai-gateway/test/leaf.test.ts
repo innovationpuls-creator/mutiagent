@@ -69,7 +69,7 @@ describe("POST /api/leaf/courses/:course/chapters/:chapter/generate", () => {
 		expect(last?.event).toBe("generation_completed");
 		expect(last?.data).toMatchObject({ outcome: "completed", chapter_section_id: "1", succeeded: ["1.1", "1.2", "1.3"], failed: [] });
 		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "generate" }]);
-		expect(h.backend.resource.finishes).toEqual([{ chapterId: "1", succeeded: ["1.1", "1.2", "1.3"] }]);
+		expect(h.backend.resource.finishes).toEqual([{ chapterId: "1", succeeded: ["1.1", "1.2", "1.3"], leaseId: "lease-1" }]);
 	});
 
 	it("passes the regeneration focus to every section", async () => {
