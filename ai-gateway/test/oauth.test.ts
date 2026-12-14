@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { BackendBusinessError } from "../src/errors.js";
 import type { OAuthLockResult } from "../src/backendClient.js";
+import { pickHeadlessMethod } from "../src/models/oauth.js";
 import { ModelRuntime } from "../src/models/runtime.js";
 import type { RuntimeConfig } from "../src/models/types.js";
 import { createLogger } from "../src/observability.js";
@@ -24,7 +25,7 @@ afterAll(async () => {
 
 const fingerprint = (refresh: string) => createHash("sha256").update(refresh).digest("hex");
 
-function mockOAuthProvider(counters: { refresh: number }) {
+function mockOAuthProvider(counters: { refresh: number; methods?: string[] }, askMethod = false) {
 	return createProvider({
 		id: "mockoauth",
 		name: "Mock OAuth",
@@ -33,6 +34,18 @@ function mockOAuthProvider(counters: { refresh: number }) {
 			oauth: {
 				name: "Mock OAuth",
 				async login(interaction: any) {
+					if (askMethod) {
+						// Mirrors Pi's Anthropic / Codex / Radius providers: a method choice comes first.
+						const method = await interaction.prompt({
+							type: "select",
+							message: "method",
+							options: [
+								{ id: "browser", label: "Browser login (default)" },
+								{ id: "copy_code", label: "Copy code login (headless)" },
+							],
+						});
+						counters.methods?.push(method);
+					}
 					interaction.notify({ type: "auth_url", url: "https://auth.example.test/authorize?x=1", instructions: "粘贴授权码" });
 					const code = await interaction.prompt({ type: "manual_code", message: "code" });
 					return { type: "oauth", access: `access-${code}`, refresh: `refresh-${code}`, expires: Date.now() + 3600_000 };
@@ -98,8 +111,8 @@ function oauthConfig(userUid: string, credential: Record<string, unknown> | null
 	};
 }
 
-function setup(credential: Record<string, unknown> | null) {
-	const counters = { refresh: 0 };
+function setup(credential: Record<string, unknown> | null, askMethod = false) {
+	const counters = { refresh: 0, methods: [] as string[] };
 	const backend = fakeBackend();
 	for (const uid of [USER, OTHER]) backend.users.set(uid, { user_uid: uid, exists: true, role: "student", is_active: true });
 	backend.runtimeConfigs.set(USER, oauthConfig(USER, credential));
@@ -124,7 +137,7 @@ function setup(credential: Record<string, unknown> | null) {
 		row = { credential: body.credential, fingerprint: fingerprint(String(body.credential.refresh)) };
 	};
 
-	const builtinOverride = [mockOAuthProvider(counters)];
+	const builtinOverride = [mockOAuthProvider(counters, askMethod)];
 	const runtime = new ModelRuntime({ backend, logger: createLogger(() => {}), builtinOverride });
 	const app = createApp({ config: testConfig(), backend, logSink: () => {}, runtime, builtinOverride });
 	return { counters, backend, runtime, app, getRow: () => row };
@@ -193,6 +206,23 @@ describe("OAuth login flow (AC-4 ①)", () => {
 		const replay = await call(app, USER, "/api/ai/oauth/mockoauth/complete", { state, code: "abc" });
 		expect(replay.status).toBe(400);
 		expect(backend.savedCredentials).toHaveLength(1);
+	});
+
+	it("answers a login-method choice with the headless method and still completes by pasted code", async () => {
+		const { app, backend, counters } = setup(null, true);
+		const start = await call(app, USER, "/api/ai/oauth/mockoauth/start");
+		expect(start.status).toBe(200);
+		expect(start.json.mode).toBe("redirect");
+		expect(counters.methods).toEqual(["copy_code"]);
+		const done = await call(app, USER, "/api/ai/oauth/mockoauth/complete", { state: start.json.state, code: "xyz" });
+		expect(done.json.status).toBe("authorized");
+		expect((backend.savedCredentials[0]!.credential as any).credential.access).toBe("access-xyz");
+	});
+
+	it("picks copy-code or device-code ids and nothing else", () => {
+		expect(pickHeadlessMethod([{ id: "browser" }, { id: "device_code" }])).toBe("device_code");
+		expect(pickHeadlessMethod([{ id: "browser" }, { id: "device-code" }])).toBe("device-code");
+		expect(pickHeadlessMethod([{ id: "api-key" }, { id: "adc" }])).toBeUndefined();
 	});
 
 	it("rejects providers without OAuth support", async () => {
