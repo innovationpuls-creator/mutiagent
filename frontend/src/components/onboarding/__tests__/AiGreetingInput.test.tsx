@@ -18,6 +18,10 @@ import { actionStore, branchPathKey } from "../../../lib/ai-action";
 import { LEAF_DATA_CHANGED_EVENT } from "../../../pages/leaf/leafDataEvents";
 import { AiGreetingInput } from "../AiGreetingInput";
 
+async function openDetails() {
+	fireEvent.click(await screen.findByRole("button", { name: "执行详情" }));
+}
+
 function TestExpandedWrapper({ children }: { children: React.ReactNode }) {
 	const { setWidgetState } = useAiWidget();
 	useEffect(() => {
@@ -233,7 +237,10 @@ test("shows the Codex-style progress panel beside the chat flow when expanded", 
 		</AuthProvider>,
 	);
 
-	expect(await screen.findByLabelText("多智能体调用状态")).toBeTruthy();
+	// 执行详情默认收起，不占对话高度；头部按钮打开。
+	expect(screen.queryByLabelText("多智能体调用状态")).toBeNull();
+	await openDetails();
+	expect(screen.getByLabelText("多智能体调用状态")).toBeTruthy();
 	expect(screen.getByText("进度")).toBeTruthy();
 	expect(screen.getByText("Agent 步骤")).toBeTruthy();
 	expect(screen.getByText("等待本轮调用开始...")).toBeTruthy();
@@ -1851,6 +1858,7 @@ test("treats failed agent_result events as error steps instead of successful com
 	);
 
 	const input = await screen.findByPlaceholderText("输入你的学习情况...");
+	await openDetails();
 	fireEvent.change(input, { target: { value: "继续生成学习路径" } });
 	fireEvent.click(screen.getByLabelText("发送消息"));
 
@@ -2190,6 +2198,7 @@ test("updates the progress panel as soon as streaming agent events arrive", asyn
 	);
 
 	const input = await screen.findByPlaceholderText("输入你的学习情况...");
+	await openDetails();
 	fireEvent.change(input, { target: { value: "你好" } });
 	fireEvent.click(screen.getByLabelText("发送消息"));
 
@@ -4199,10 +4208,21 @@ it("renders progress bar indicating the active collection stage", () => {
 	expect(
 		screen.getByText(/欢迎！告诉我你的年级、专业、学习目标或当前卡点/),
 	).toBeTruthy();
-	expect(screen.getByText("画像线索")).toBeTruthy();
-	expect(screen.getByText("目标锚定")).toBeTruthy();
-	expect(screen.getByText("路径生成")).toBeTruthy();
-	expect(screen.getByText("持续更新")).toBeTruthy();
+	// 四格对应画像的四组字段，叫法与画像卡片一致；开局停在第一组。
+	const stepper = screen.getByLabelText("画像收集进度：已完成 0 / 4 组");
+	const items = Array.from(stepper.querySelectorAll("li"));
+	expect(items.map((li) => li.textContent)).toEqual([
+		"基础信息",
+		"学习偏好",
+		"能力基础",
+		"目标约束",
+	]);
+	expect(items.map((li) => li.dataset.status)).toEqual([
+		"active",
+		"pending",
+		"pending",
+		"pending",
+	]);
 });
 
 test("shows model guidance when the gateway answers MODEL_NOT_CONFIGURED (428)", async () => {

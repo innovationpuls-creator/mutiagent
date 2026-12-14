@@ -11,6 +11,7 @@ import { MarkdownRenderer } from "../markdown";
 import { Button } from "../ui/Button";
 import { StatusBadge } from "../ui/StatusBadge";
 import { CardWrapper } from "./ChatCard.styles";
+import { PROFILE_STAGE_LABELS } from "./profileStages";
 
 interface ChatCardProps {
 	message: SessionMessage;
@@ -71,14 +72,6 @@ const FIELD_GROUPS: { title: string; keys: FieldKey[] }[] = [
 		],
 	},
 ];
-
-const STAGE_LABELS: Record<SessionMessage["stage"], string> = {
-	basic_info: "基础信息",
-	learning_preference: "学习偏好",
-	ability_basis: "能力基础",
-	goal_constraint: "目标约束",
-	generated: "画像完成",
-};
 
 function fieldValue(
 	info: Partial<ConfirmedInfo> | undefined,
@@ -421,7 +414,9 @@ export function ChatCard({
 	return (
 		<CardWrapper data-state={message.type}>
 			<header className="card-head">
-				<span className="card-kicker">{STAGE_LABELS[message.stage]}</span>
+				<span className="card-kicker">
+					{PROFILE_STAGE_LABELS[message.stage]}
+				</span>
 				<StatusBadge
 					className="card-state"
 					tone={message.type === "basic_profile" ? "success" : "accent"}

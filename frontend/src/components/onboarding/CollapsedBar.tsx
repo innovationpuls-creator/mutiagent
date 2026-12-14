@@ -29,7 +29,9 @@ export function CollapsedBar({
 			whileTap={{ scale: 0.99 }}
 			transition={motionTokens.fast}
 		>
-			<span>{summary}</span>
+			<span className="summary" title={summary}>
+				{summary}
+			</span>
 			<span className="chevron">展开详情</span>
 		</CollapsedButton>
 	);
@@ -47,7 +49,7 @@ const CollapsedButton = styled.button`
   cursor: pointer;
   width: 100%;
   text-align: left;
-  padding: var(--space-12) var(--space-12);
+  padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-md);
   transition:
     background var(--duration-lazy-hover) var(--ease-lazy),
@@ -55,6 +57,14 @@ const CollapsedButton = styled.button`
 
   &:hover {
     background: var(--color-hover-wash);
+  }
+
+  /* 一行放下：摘要过长时省略，完整内容在悬停提示和展开后的日志里 */
+  .summary {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .chevron {

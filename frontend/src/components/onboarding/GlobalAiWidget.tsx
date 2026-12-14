@@ -141,7 +141,7 @@ export function GlobalAiWidget() {
 						>
 							{/* 升起只动这一层：外层的 CSS transition 会盖过合成线程上的动画。 */}
 							<div ref={morphRef} data-testid="global-ai-widget-morph">
-								<AiGreetingInput expandedLayout={expandedLayout} />
+								<AiGreetingInput />
 							</div>
 						</div>
 					</motion.div>
