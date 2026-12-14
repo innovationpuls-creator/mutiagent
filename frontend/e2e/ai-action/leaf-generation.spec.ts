@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import {
 	COURSE,
@@ -12,26 +11,19 @@ import {
 	streamRequests,
 } from "../support/leafStream";
 import { installStudentMocks } from "../support/studentFixtures";
+import {
+	axeViolations,
+	clippedText,
+	horizontalOverflow,
+	overlaps,
+	VIEWPORTS,
+	watchConsole,
+} from "../support/visual";
 
 /**
  * 叶茂“原位生成”的运行时验收（docs/ui-design/13 RT / VS）。
  * 帧来自网关契约夹具，页面只认契约，不认测试里临时编的形状。
  */
-
-// 测试兜底把没 mock 的接口回 404（isolateApi），AI 组件的模型目录属于这类，与叶茂页无关。
-const UNMOCKED = /\/api\/(model-config|ai\/models\/catalog)$/;
-
-function watchConsole(page: Page) {
-	const errors: string[] = [];
-	page.on("console", (message) => {
-		if (message.type() !== "error" && message.type() !== "warning") return;
-		const url = message.location().url;
-		if (UNMOCKED.test(url) && message.text().includes("404")) return;
-		errors.push(`${message.text()} ${url}`);
-	});
-	page.on("pageerror", (error) => errors.push(error.message));
-	return errors;
-}
 
 const ring = (page: Page, sectionId: string, step: number) =>
 	page
@@ -208,11 +200,7 @@ test("needs_focus：网关要求侧重点时，就地打开输入框并聚焦", 
 	).toBeFocused();
 });
 
-for (const viewport of [
-	{ name: "desktop", width: 1280, height: 800 },
-	{ name: "tablet", width: 768, height: 1024 },
-	{ name: "mobile", width: 375, height: 812 },
-]) {
+for (const viewport of VIEWPORTS) {
 	test(`VS 生成中的页面：无障碍、无横向溢出、无遮挡（${viewport.name}）`, async ({
 		page,
 	}, testInfo) => {
@@ -232,57 +220,14 @@ for (const viewport of [
 		await expect(page.getByText("正在找合适的教学视频")).toBeVisible();
 		await page.waitForTimeout(600);
 
-		const overflow = await page.evaluate(
-			() => document.documentElement.scrollWidth - window.innerWidth,
-		);
-		expect(overflow).toBeLessThanOrEqual(0);
-
-		// VS-2：文字没有被截断溢出（设了省略号的除外）
-		const clipped = await page.evaluate(() =>
-			[...document.querySelectorAll(".leaf-page *")]
-				.filter(
-					(el) => el.children.length === 0 && (el.textContent ?? "").trim(),
-				)
-				.filter((el) => {
-					const cs = getComputedStyle(el);
-					return (
-						el.scrollWidth > el.clientWidth + 1 &&
-						cs.textOverflow !== "ellipsis" &&
-						cs.overflowX !== "visible"
-					);
-				})
-				.map((el) => el.textContent?.slice(0, 20)),
-		);
-		expect(clipped).toEqual([]);
-
-		// VS-3：可交互元素两两不重叠
-		const overlaps = await page.evaluate(() => {
-			const rects = [
-				...document.querySelectorAll(
-					".leaf-page button, .leaf-page a, .leaf-page textarea",
-				),
-			]
-				.map((el) => ({
-					name:
-						el.getAttribute("aria-label") ??
-						el.textContent?.trim().slice(0, 12) ??
-						"",
-					r: el.getBoundingClientRect(),
-				}))
-				.filter(({ r }) => r.width > 0 && r.height > 0);
-			const hits: string[] = [];
-			for (let i = 0; i < rects.length; i += 1)
-				for (let j = i + 1; j < rects.length; j += 1) {
-					const a = rects[i].r;
-					const b = rects[j].r;
-					const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-					const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-					if (w > 0.5 && h > 0.5)
-						hits.push(`${rects[i].name} × ${rects[j].name}`);
-				}
-			return hits;
-		});
-		expect(overlaps).toEqual([]);
+		expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+		expect(await clippedText(page, ".leaf-page")).toEqual([]);
+		expect(
+			await overlaps(
+				page,
+				".leaf-page button, .leaf-page a, .leaf-page textarea",
+			),
+		).toEqual([]);
 
 		const pause = page.getByRole("button", { name: "暂停生成" });
 		const box = await pause.boundingBox();
@@ -297,15 +242,7 @@ for (const viewport of [
 			expect(box.height).toBeGreaterThanOrEqual(viewport.width < 768 ? 36 : 32);
 		}
 
-		const axe = await new AxeBuilder({ page })
-			.include(".leaf-page")
-			.withTags(["wcag2a", "wcag2aa"])
-			.analyze();
-		expect(
-			axe.violations.map(
-				(v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`,
-			),
-		).toEqual([]);
+		expect(await axeViolations(page, ".leaf-page")).toEqual([]);
 		await page.screenshot({
 			path: testInfo.outputPath(`leaf-growing-${viewport.name}.png`),
 			fullPage: false,

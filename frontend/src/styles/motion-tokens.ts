@@ -148,6 +148,14 @@ export const springTokens = {
 	leave: { type: "spring", visualDuration: 0.12, bounce: 0 },
 	/** 内容原地生长、新叶 */
 	grow: { type: "spring", visualDuration: 0.34, bounce: 0.06 },
+	/** 翻页：只给里程碑；大动作要稳，临界阻尼不过冲 */
+	turn: { type: "spring", visualDuration: 0.55, bounce: 0 },
+	/**
+	 * 表面飞回起点（rise / arrive 的退场）。唯一的补间：退场 ≤260ms 又要逐帧位移 ≤40px（MQ-2），
+	 * 弹簧把速度集中在开头，350px 的回程峰值约 90px/帧；这条中段较平的缓入缓出在 400px、240ms 时峰值 35.6px/帧，
+	 * 且不超过进场（land，320px 落定 402ms）的 60%。
+	 */
+	return: { type: "tween", duration: 0.24, ease: [0.3, 0.1, 0.7, 0.9] },
 } as const satisfies Record<string, Transition>;
 
 export type SpringToken = keyof typeof springTokens;

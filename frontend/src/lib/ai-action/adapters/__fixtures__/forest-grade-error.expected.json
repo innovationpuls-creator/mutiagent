@@ -1,0 +1,13 @@
+{
+	"outcome": "failed",
+	"notice": {
+		"kind": "error",
+		"message": "批改没有完成，答案已保存，请稍后重试",
+		"retryable": true
+	},
+	"groups": ["attempt"],
+	"units": {
+		"attempt:grade": "failed · 批改没有完成，答案已保存，请稍后重试",
+		"attempt:analyze": "seed"
+	}
+}

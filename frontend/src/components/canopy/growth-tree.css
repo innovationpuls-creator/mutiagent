@@ -1,0 +1,59 @@
+/* 成长树（成森页与测验结果共用）。只动 transform / opacity。 */
+.growth-tree-svg {
+	inline-size: 88%;
+	block-size: 88%;
+	overflow: visible;
+}
+
+.tree-stage {
+	opacity: 0;
+	transform-box: fill-box;
+	transform-origin: center bottom;
+	transform: translateY(var(--space-12)) scale(0.96);
+	transition:
+		opacity var(--duration-reveal) var(--ease-editorial),
+		transform var(--duration-reveal) var(--ease-editorial);
+}
+
+.tree-stage.is-visible {
+	opacity: 1;
+	transform: translateY(0) scale(1);
+}
+
+/* 新叶：这次才长出来的一层从更小处长出来，只长一次（docs/ui-design/12 §11.1 第 6 点）。 */
+.tree-stage.is-new:not(.is-visible) {
+	transform: translateY(var(--space-8)) scale(0.6);
+}
+
+.tree-stage.is-visible.canopy-breathe {
+	animation: growth-tree-breathe var(--duration-breathe) var(--ease-breathe)
+		infinite alternate;
+}
+
+@keyframes growth-tree-breathe {
+	from {
+		transform: scale(0.98);
+		opacity: 0.72;
+	}
+	to {
+		transform: scale(1.03);
+		opacity: 0.9;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tree-stage,
+	.tree-stage.is-new:not(.is-visible) {
+		animation: none;
+		transition: opacity var(--duration-instant) ease;
+		transform: none;
+	}
+
+	.tree-stage.is-visible.canopy-breathe {
+		animation: none;
+	}
+}
+
+html:not([data-motion-tier="full"]) .tree-stage.is-visible.canopy-breathe {
+	animation: none;
+}

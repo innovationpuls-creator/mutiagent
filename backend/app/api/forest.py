@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import AsyncGenerator, Callable, Generator
 from uuid import UUID
 
@@ -43,6 +44,10 @@ from app.services.forest_submission_service import (
 SessionDependency = Callable[[], Generator[Session, None, None]]
 
 
+logger = logging.getLogger(__name__)
+GRADING_FAILED = "批改没有完成，答案已保存，请稍后重试"
+
+
 async def _gateway(path: str, body: dict) -> dict:
     """Run one AI job on the student's own model; surface gateway errors faithfully."""
     try:
@@ -72,7 +77,12 @@ async def grade_quiz_answers(uid: str, questions: list, answers: dict) -> dict:
         "/internal/ai/quiz/grade",
         {"user_uid": uid, "questions": questions, "answers": answers},
     )
-    return normalize_grading_result(result)
+    try:
+        return normalize_grading_result(result)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=502, detail="判题结果不合规，请稍后重试"
+        ) from exc
 
 
 def _sse(event: str, payload: dict) -> str:
@@ -231,18 +241,15 @@ def create_forest_router(session_dependency: SessionDependency) -> APIRouter:  #
                     grading,
                 )
                 yield _sse("done", result)
-            except Exception as exc:
+            except HTTPException as exc:
                 yield _sse(
                     "error",
-                    {
-                        "message": str(exc.detail)
-                        if isinstance(exc, HTTPException)
-                        else str(exc) or "测验提交失败",
-                        "status_code": exc.status_code
-                        if isinstance(exc, HTTPException)
-                        else 500,
-                    },
+                    {"message": str(exc.detail), "status_code": exc.status_code},
                 )
+            except Exception:
+                # 内部异常的原文（常是英文、带实现细节）不给学生看（验收 RT-9）。
+                logger.exception("forest grading stream failed")
+                yield _sse("error", {"message": GRADING_FAILED, "status_code": 500})
 
         return StreamingResponse(
             event_generator(),

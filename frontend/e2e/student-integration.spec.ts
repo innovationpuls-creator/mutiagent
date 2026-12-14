@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { slideToSubmit } from "./support/slide";
 
 for (const width of [375, 768, 1280]) {
 	test(`real API learning and committed-result recovery at ${width}px`, async ({
@@ -47,7 +48,7 @@ for (const width of [375, 768, 1280]) {
 			.click();
 		await page.getByLabel("正确答案").check();
 		await expect(page.getByText("已保存到本机")).toBeVisible();
-		await page.getByRole("button", { name: "提交测验", exact: true }).click();
+		await slideToSubmit(page);
 		await expect(page.getByRole("dialog", { name: "测验结果" })).toBeVisible();
 		const token = await page.evaluate(
 			() => JSON.parse(localStorage.getItem("mutiagent-auth") ?? "{}").token,

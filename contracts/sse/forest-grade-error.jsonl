@@ -1,0 +1,2 @@
+{"event": "status", "data": {"phase": "grading", "message": "正在批改你的答案…"}}
+{"event": "error", "data": {"message": "批改没有完成，答案已保存，请稍后重试", "status_code": 500}}

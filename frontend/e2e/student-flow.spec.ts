@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { slideToSubmit, submitThumb } from "./support/slide";
 
 const stamp = "2026-10-07T00:00:00Z";
 const auth = {
@@ -421,7 +422,7 @@ for (const width of [375, 768, 1280])
 		await page.screenshot({
 			path: test.info().outputPath(`quiz-submit-${width}.png`),
 		});
-		await submitButton.click();
+		await slideToSubmit(page);
 		await expect(page.getByRole("dialog", { name: "测验结果" })).toBeVisible();
 		await expect(page.getByText("90", { exact: true })).toBeVisible();
 		expect(server.writes()).toBe(1);
@@ -430,6 +431,8 @@ for (const width of [375, 768, 1280])
 		await expect(
 			page.getByRole("dialog", { name: "测验结果" }),
 		).not.toBeVisible();
+		// VS-7：关闭后焦点回到起点控件（提交滑块）。
+		await expect(submitButton).toBeFocused();
 		expect(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= innerWidth,
@@ -504,7 +507,9 @@ test("unconfirmed submission survives reload and retries only on demand with the
 	const server = await install(page, { unconfirmed: true });
 	await page.goto("/forest/c1?chapter_id=1");
 	await page.getByLabel("分析问题").check();
-	await page.getByRole("button", { name: "提交测验", exact: true }).click();
+	// 键盘用户：聚焦滑块按回车直接提交。
+	await submitThumb(page).focus();
+	await page.keyboard.press("Enter");
 	await expect(
 		page.getByRole("button", { name: "使用原答案重试" }),
 	).toBeVisible();
@@ -636,7 +641,7 @@ test("failed submission snapshot stays editable and can be saved and submitted a
 	});
 	await page.getByLabel("分析问题").check();
 	await expect(page.getByRole("button", { name: "重试保存" })).toBeVisible();
-	await page.getByRole("button", { name: "提交测验", exact: true }).click();
+	await slideToSubmit(page);
 	await expect(
 		page.getByText("storage temporarily unavailable").first(),
 	).toBeVisible();
@@ -652,7 +657,7 @@ test("failed submission snapshot stays editable and can be saved and submitted a
 	});
 	await page.getByRole("button", { name: "重试保存" }).click();
 	await expect(page.getByText("已保存到本机")).toBeVisible();
-	await page.getByRole("button", { name: "提交测验", exact: true }).click();
+	await slideToSubmit(page);
 	await expect(
 		page.getByRole("button", { name: "重新查询提交结果" }),
 	).toBeVisible();

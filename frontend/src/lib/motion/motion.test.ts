@@ -1,4 +1,4 @@
-import { spring } from "framer-motion";
+import { cubicBezier, spring } from "framer-motion";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { springTokens } from "../../styles/motion-tokens";
 import { createMotionBudget } from "./budget";
@@ -8,10 +8,25 @@ import {
 	reportFrameDuration,
 	resetMotionEnvironmentForTest,
 } from "./environment";
-import { VERBS, type Verb, verbMotion } from "./verbs";
+import { compositorTransition } from "./pose";
+import {
+	SHAKE_KEYFRAMES,
+	SHAKE_TRANSITION,
+	VERBS,
+	type Verb,
+	verbMotion,
+} from "./verbs";
 
 /** 用 framer-motion 自己的弹簧求解器，逐毫秒求落定时间与过冲（验收 MQ 4.1）。 */
-function measure(token: keyof typeof springTokens, distance: number) {
+type SpringName = {
+	[K in keyof typeof springTokens]: (typeof springTokens)[K] extends {
+		type: "spring";
+	}
+		? K
+		: never;
+}[keyof typeof springTokens];
+
+function measure(token: SpringName, distance: number) {
 	const { visualDuration, bounce } = springTokens[token];
 	const gen = spring({ keyframes: [0, distance], visualDuration, bounce });
 	let settledAt = 0;
@@ -32,9 +47,7 @@ function measure(token: keyof typeof springTokens, distance: number) {
 }
 
 // 动词 → [弹簧, 落定上限 ms, 过冲上限比例, 回摆上限]；典型位移取 120px（叶茂页内）与 320px（表面升起）。
-const BUDGET: Array<
-	[string, keyof typeof springTokens, number, number, number, number]
-> = [
+const BUDGET: Array<[string, SpringName, number, number, number, number]> = [
 	["press", "press", 24, 200, 0.02, 1],
 	["travel/gaze", "gaze", 120, 400, 0.005 / 120, 0],
 	["reveal", "settle", 120, 350, 0.5 / 120, 0],
@@ -42,6 +55,7 @@ const BUDGET: Array<
 	["rise", "land", 320, 550, 0.03, 1],
 	["arrive", "land", 320, 700, 0.04, 1],
 	["leave", "leave", 120, 260, 0.5 / 120, 0],
+	["turn", "turn", 320, 1000, 0, 0],
 ];
 
 describe("spring tokens meet MQ 4.1", () => {
@@ -54,12 +68,73 @@ describe("spring tokens meet MQ 4.1", () => {
 		expect(m.reversals).toBeLessThanOrEqual(maxReversals);
 	});
 
+	it("shake settles within 300ms with at most 3 reversals", () => {
+		expect(SHAKE_TRANSITION.duration).toBeLessThanOrEqual(0.3);
+		let reversals = 0;
+		for (let i = 2; i < SHAKE_KEYFRAMES.length; i += 1) {
+			const before = Math.sign(SHAKE_KEYFRAMES[i - 1] - SHAKE_KEYFRAMES[i - 2]);
+			const after = Math.sign(SHAKE_KEYFRAMES[i] - SHAKE_KEYFRAMES[i - 1]);
+			if (before !== 0 && after !== 0 && before !== after) reversals += 1;
+		}
+		expect(reversals).toBeLessThanOrEqual(3);
+		expect(SHAKE_KEYFRAMES.at(-1)).toBe(0);
+	});
+
+	it("飞回起点（return）：≤260ms、≤进场 60%、400px 回程逐帧位移 ≤40px、不过冲", () => {
+		const { duration, ease } = springTokens.return;
+		expect(duration * 1000).toBeLessThanOrEqual(260);
+		expect(duration * 1000).toBeLessThanOrEqual(
+			0.6 * measure("land", 320).settledAt,
+		);
+		const curve = cubicBezier(...ease);
+		const frame = 1000 / 60;
+		let peak = 0;
+		let prev = 0;
+		for (let t = frame; t <= duration * 1000 + frame; t += frame) {
+			const value = 400 * curve(Math.min(1, t / (duration * 1000)));
+			expect(value).toBeLessThanOrEqual(400);
+			peak = Math.max(peak, value - prev);
+			prev = value;
+		}
+		expect(peak).toBeLessThanOrEqual(40);
+	});
+
 	it("exit is at most 60% of the matching enter", () => {
 		const leave = measure("leave", 120).settledAt;
 		expect(leave).toBeLessThanOrEqual(0.6 * measure("settle", 120).settledAt);
 		expect(measure("leave", 320).settledAt).toBeLessThanOrEqual(
 			0.6 * measure("land", 320).settledAt,
 		);
+	});
+});
+
+describe("compositorTransition：弹簧换成合成线程可跑的时长 + 缓动", () => {
+	it.each(
+		BUDGET,
+	)("%s：曲线与弹簧一致，时长不超过落定上限", (_n, token, distance, maxMs, maxOvershoot) => {
+		const t = compositorTransition(springTokens[token]) as {
+			duration: number;
+			ease: (p: number) => number;
+		};
+		expect(t.duration * 1000).toBeLessThanOrEqual(maxMs);
+		expect(t.ease(0)).toBe(0);
+		expect(t.ease(1)).toBe(1);
+		let peak = 0;
+		for (let i = 0; i <= 100; i += 1) peak = Math.max(peak, t.ease(i / 100));
+		expect((peak - 1) * distance).toBeLessThanOrEqual(
+			maxOvershoot * distance + 1e-6,
+		);
+		// 与弹簧本身逐点一致
+		const gen = spring({
+			keyframes: [0, 1],
+			visualDuration: springTokens[token].visualDuration,
+			bounce: springTokens[token].bounce,
+		});
+		expect(t.ease(0.5)).toBeCloseTo(gen.next(t.duration * 500).value, 6);
+	});
+
+	it("补间原样返回", () => {
+		expect(compositorTransition(springTokens.return)).toBe(springTokens.return);
 	});
 });
 
@@ -82,6 +157,9 @@ describe("verbMotion", () => {
 	it("full tier uses the verb's springs", () => {
 		expect(verbMotion("rise", "full").transition).toBe(springTokens.land);
 		expect(verbMotion("rise", "full", "exit").transition).toBe(
+			springTokens.return,
+		);
+		expect(verbMotion("grow", "full", "exit").transition).toBe(
 			springTokens.leave,
 		);
 	});

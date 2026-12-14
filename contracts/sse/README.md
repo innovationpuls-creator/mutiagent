@@ -15,11 +15,19 @@
 | `leaf-chapter-needs-focus.jsonl` | 网关真实输出 | 整章已生成，需要先给侧重点 |
 | `leaf-chapter-refused.jsonl` | 网关真实输出 | 章节未开放 |
 | `leaf-chapter-oauth-expired.jsonl` | 手写，终态由网关测试与 `errorPayload` 比对 | 模型授权过期中断 |
+| `forest-grade-pass.jsonl` | 后端真实输出 | 成林测验批改：批改 → 分析 → 完成 |
+| `forest-grade-error.jsonl` | 后端真实输出 | 批改中模型异常：只给固定中文说明（不透出内部异常），状态 500 |
 
 重新生成网关真实输出：
 
 ```bash
 cd ai-gateway && UPDATE_CONTRACTS=1 npx vitest run test/contracts.test.ts
+```
+
+重新生成后端真实输出：
+
+```bash
+cd backend && UPDATE_CONTRACTS=1 uv run pytest tests/test_forest_stream_contract.py
 ```
 
 前端适配器对每份夹具的期望单元表放在 `frontend/src/lib/ai-action/adapters/__fixtures__/*.expected.json`。

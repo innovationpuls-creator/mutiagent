@@ -1,0 +1,106 @@
+/* 滑动提交（docs/ui-design/12 §11.1）：只动 transform，颜色只用 token。 */
+.slide-submit {
+	position: relative;
+	display: flex;
+	align-items: center;
+	inline-size: min(100%, 22rem);
+	block-size: var(--space-48);
+	padding: var(--space-4);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-inset);
+	box-shadow: var(--shadow-inset);
+	overflow: hidden;
+	touch-action: pan-y;
+	user-select: none;
+}
+
+.slide-submit-fill {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--color-primary-soft);
+	transform-origin: left center;
+	pointer-events: none;
+}
+
+.slide-submit-text {
+	position: absolute;
+	inset-inline: var(--space-48);
+	text-align: center;
+	font-size: 0.9375rem;
+	color: var(--color-text-secondary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	pointer-events: none;
+}
+
+.slide-submit-thumb {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-40);
+	block-size: var(--space-40);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--color-primary);
+	color: var(--color-on-primary);
+	box-shadow: var(--shadow-sm);
+	cursor: grab;
+	touch-action: none;
+}
+
+.slide-submit-thumb:active {
+	cursor: grabbing;
+}
+
+.slide-submit-thumb:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+}
+
+.slide-submit-thumb svg {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+}
+
+.slide-submit[data-state="disabled"] .slide-submit-thumb {
+	background: var(--color-disabled-bg);
+	color: var(--color-disabled-text);
+	box-shadow: none;
+	cursor: not-allowed;
+}
+
+.slide-submit[data-state="busy"] .slide-submit-thumb {
+	cursor: progress;
+}
+
+.slide-submit-spin {
+	animation: slide-submit-spin 0.9s linear infinite;
+}
+
+@keyframes slide-submit-spin {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.slide-submit-spin {
+		animation: none;
+	}
+}
+
+html:not([data-motion-tier="full"]) .slide-submit-spin {
+	animation: none;
+}
+
+.slide-submit-hint {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

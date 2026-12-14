@@ -350,7 +350,7 @@ textarea.field-control {
 
 .ui-status-badge[data-variant="pill"][data-tone="info"] {
 	background: var(--color-info-bg);
-	color: var(--color-secondary);
+	color: var(--color-text-primary);
 }
 
 .ui-status-badge[data-variant="pill"][data-tone="accent"] {

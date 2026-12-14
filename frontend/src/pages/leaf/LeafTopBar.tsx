@@ -6,6 +6,7 @@ import {
 	StatusBadge,
 	type StatusBadgeTone,
 } from "../../components/ui/StatusBadge";
+import { originProps, PAGE_ORIGIN } from "../../lib/motion";
 import type { LeafCourse, LeafSection } from "../../types/leaf";
 
 interface LeafTopBarProps {
@@ -95,6 +96,7 @@ export function LeafTopBar({
 					variant="secondary"
 					size="sm"
 					icon={<PenTool aria-hidden="true" />}
+					{...originProps(PAGE_ORIGIN)}
 					onClick={() =>
 						navigate(
 							`/forest/${encodeURIComponent(course.course_node_id)}?chapter_id=${encodeURIComponent(chapterId)}`,

@@ -15,8 +15,11 @@ import {
 	type FeedbackStateVariant,
 } from "../../components/ui/FeedbackState";
 import { HandwritingCanvas } from "../../components/ui/HandwritingCanvas";
+import { SlideToSubmit } from "../../components/ui/SlideToSubmit";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { FOREST_SUBMIT_ANCHOR } from "../../lib/ai-action";
 import { whisperVariants } from "../../lib/motion";
+import { anchorProps } from "../../lib/presence";
 import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	ForestAiContext,
@@ -56,6 +59,10 @@ export interface ForestQuestionPanelProps {
 	canSubmit: boolean;
 	unansweredCount?: number;
 	isSubmitting: boolean;
+	/** 提交中当前步骤的文字，显示在滑块轨道上。 */
+	submitProgress?: string | null;
+	/** 每次提交失败加一：滑块回位并轻摇。 */
+	submitFailureKey?: number;
 	isGenerating: boolean;
 	errorMessage: string | null;
 	reduceMotion: boolean;
@@ -331,6 +338,8 @@ export function ForestQuestionPanel({
 	canSubmit,
 	unansweredCount = 0,
 	isSubmitting,
+	submitProgress = null,
+	submitFailureKey = 0,
 	isGenerating,
 	errorMessage,
 	reduceMotion,
@@ -390,9 +399,25 @@ export function ForestQuestionPanel({
 								? `还有 ${unansweredCount} 题没有作答，答完全部题目后才能提交。`
 								: getResultText(attempt)}
 						</p>
-						<Button onClick={onSubmit} disabled={!canSubmit || isSubmitting}>
-							{isSubmitting ? "提交中" : "提交测验"}
-						</Button>
+						<div
+							className="forest-submit-anchor"
+							{...anchorProps(FOREST_SUBMIT_ANCHOR)}
+						>
+							<SlideToSubmit
+								label="提交测验"
+								origin={FOREST_SUBMIT_ANCHOR}
+								onSubmit={onSubmit}
+								disabled={!canSubmit}
+								disabledText={
+									unansweredCount > 0
+										? `还有 ${unansweredCount} 题未作答`
+										: "暂时不能提交"
+								}
+								busy={isSubmitting || Boolean(submitProgress)}
+								busyText={submitProgress ?? "正在提交…"}
+								failureKey={submitFailureKey}
+							/>
+						</div>
 					</div>
 				</>
 			) : (
@@ -411,7 +436,11 @@ export function ForestQuestionPanel({
 				</div>
 			)}
 
-			{errorMessage && <p className="forest-inline-error">{errorMessage}</p>}
+			{errorMessage && (
+				<p className="forest-inline-error" role="alert">
+					{errorMessage}
+				</p>
+			)}
 		</motion.div>
 	);
 }

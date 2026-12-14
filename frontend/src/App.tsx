@@ -160,7 +160,11 @@ function AnimatedRoutes() {
 	const routeKey = isAppRoute ? "app" : location.pathname;
 
 	return (
-		<PageStage routeKey={routeKey} style={{ minHeight: "100%" }}>
+		<PageStage
+			routeKey={routeKey}
+			reactsToWait={false}
+			style={{ minHeight: "100%" }}
+		>
 			<Suspense fallback={<RouteLoadingFallback />}>
 				<Routes location={location}>
 					<Route path="/login" element={<AuthPage />} />

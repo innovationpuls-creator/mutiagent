@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { motionBudget } from "../../lib/motion/budget";
+import { resetStageForTest, takeTurn } from "../../lib/motion/stage";
 import type {
 	CanopyOverview,
 	ChapterWeaknessData,
@@ -76,7 +78,7 @@ function renderOverlay(
 				nextCourseId={null}
 				courseNodeId="year_3_course_2"
 				weaknesses={[]}
-				reduceMotion={true}
+				origin="forest-submit"
 				{...props}
 			/>
 		</MemoryRouter>,
@@ -116,7 +118,8 @@ describe("ForestQuizOverlay", () => {
 
 	it("displays growth stage badge", () => {
 		renderOverlay();
-		expect(screen.getByLabelText("成长树阶段: 3")).toBeTruthy();
+		// 与成森页同一棵树（不再各画一份）。
+		expect(screen.getByRole("img", { name: "成森成长阶段 3" })).toBeTruthy();
 		expect(screen.getByText("繁枝期 — 分叉成长")).toBeTruthy();
 	});
 
@@ -176,5 +179,41 @@ describe("ForestQuizOverlay", () => {
 		renderOverlay({ onClose });
 		fireEvent.click(screen.getByLabelText("关闭"));
 		expect(onClose).toHaveBeenCalled();
+	});
+
+	it("通关后“返回雨林”请求一次翻页；未通关不翻页", () => {
+		resetStageForTest();
+		motionBudget.reset();
+		renderOverlay();
+		fireEvent.click(screen.getByText("返回雨林"));
+		expect(takeTurn()).toBe("chapter-complete");
+		cleanup();
+		renderOverlay({ attempt: baseAttempt({ passed: false, score: 40 }) });
+		fireEvent.click(screen.getByText("返回雨林"));
+		expect(takeTurn()).toBeNull();
+	});
+
+	it("关闭后焦点回到起点控件（提交滑块）", async () => {
+		const origin = document.createElement("button");
+		origin.dataset.motionOrigin = "forest-submit";
+		document.body.append(origin);
+		const { rerender } = renderOverlay();
+		rerender(
+			<MemoryRouter>
+				<ForestQuizOverlay
+					isOpen={false}
+					onClose={vi.fn()}
+					attempt={baseAttempt()}
+					canopyOverview={baseCanopy()}
+					nextUnlockedChapterId="ch2"
+					nextCourseId={null}
+					courseNodeId="year_3_course_2"
+					weaknesses={[]}
+					origin="forest-submit"
+				/>
+			</MemoryRouter>,
+		);
+		expect(document.activeElement).toBe(origin);
+		origin.remove();
 	});
 });

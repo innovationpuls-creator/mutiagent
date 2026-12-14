@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import styled from "styled-components";
@@ -6,10 +6,12 @@ import { fetchCanopyOverview } from "../../api/branch";
 import { GrowthReportPanel } from "../../components/canopy/GrowthReportPanel";
 import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
 import { useGrowthReport } from "../../components/canopy/useGrowthReport";
+import { useSeenStage } from "../../components/canopy/useSeenStage";
 import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAuth } from "../../contexts/AuthContext";
-import { getStaggerDelay, motionTokens } from "../../styles/motion-tokens";
+import { useVerb } from "../../lib/motion";
+import { getStaggerDelay } from "../../styles/motion-tokens";
 import type {
 	CanopyCourseNode,
 	CanopyCourseStatus,
@@ -134,9 +136,9 @@ function milestoneState(milestones: CanopyMilestone[], index: number): string {
 }
 
 export function CanopyPage() {
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
 	const navigate = useNavigate();
-	const { token, isAuthReady } = useAuth();
+	const { token, isAuthReady, user } = useAuth();
 	const growthReport = useGrowthReport(token);
 	const [courses, setCourses] = useState<CanopyCourseNode[]>([]);
 	const [milestones, setMilestones] = useState<CanopyMilestone[]>([]);
@@ -151,6 +153,10 @@ export function CanopyPage() {
 	>({});
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
+	const seenStage = useSeenStage(
+		user?.uid,
+		loading || error ? null : growthStage,
+	);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -228,15 +234,12 @@ export function CanopyPage() {
 			<div className="forest-ambient-sun" aria-hidden="true" />
 			<div className="forest-paper-canvas" aria-hidden="true" />
 
-			<motion.div
+			{/* 整页进入由页面层负责（普通进入或翻页），这里不再自己动。 */}
+			<div
 				className="canopy-layout"
 				data-report-visible={
 					!!(growthReport.report || growthReport.stage || growthReport.error)
 				}
-				initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-				animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-				exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-				transition={motionTokens.routeStudent}
 			>
 				<section className="graph-section" aria-label="知识雨林图谱">
 					<header className="section-header">
@@ -504,7 +507,11 @@ export function CanopyPage() {
 						</p>
 					</header>
 					<div className="growth-tree-panel">
-						<GrowthTreeSVG stage={growthStage} />
+						<GrowthTreeSVG
+							key={loading ? "loading" : "ready"}
+							stage={growthStage}
+							grownFrom={loading ? undefined : seenStage}
+						/>
 					</div>
 					<dl className="canopy-facts">
 						<div>
@@ -541,10 +548,10 @@ export function CanopyPage() {
 								<motion.div
 									key={milestone.title}
 									className={`milestone-item milestone-${state}`}
-									initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-									animate={{ opacity: 1, y: 0 }}
+									initial={reveal.pose({ opacity: 0, y: 8 })}
+									animate={reveal.pose({ opacity: 1, y: 0 })}
 									transition={{
-										...motionTokens.routeStudent,
+										...reveal.enter,
 										delay: getStaggerDelay(index, 0.045, 0.22),
 									}}
 								>
@@ -559,7 +566,7 @@ export function CanopyPage() {
 						})}
 					</div>
 				</section>
-			</motion.div>
+			</div>
 		</PageWrapper>
 	);
 }
@@ -827,39 +834,6 @@ const PageWrapper = styled.section`
     overflow: hidden;
   }
 
-  .growth-tree-svg {
-    inline-size: 88%;
-    block-size: 88%;
-    overflow: visible;
-  }
-
-  .tree-stage {
-    opacity: 0;
-    transform-box: fill-box;
-    transform-origin: center;
-    transform: translateY(var(--space-12)) scale(0.96);
-    transition:
-      opacity var(--duration-reveal) var(--ease-editorial),
-      transform var(--duration-reveal) var(--ease-editorial);
-  }
-
-  .tree-stage.is-visible {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-
-  .canopy-breathe {
-    animation: canopy-breathe var(--duration-breathe) var(--ease-breathe) infinite alternate;
-  }
-
-  .tree-stage.canopy-breathe {
-    animation: none;
-  }
-
-  .tree-stage.is-visible.canopy-breathe {
-    animation: canopy-breathe var(--duration-breathe) var(--ease-breathe) infinite alternate;
-  }
-
   .canopy-facts {
     display: grid;
     margin: 0;
@@ -1054,11 +1028,9 @@ const PageWrapper = styled.section`
 
   @media (prefers-reduced-motion: reduce) {
     .forest-ambient-sun,
-    .canopy-breathe,
     .course-node .node-glow,
     .course-node .node-shell,
-    .course-node .node-core,
-    .tree-stage {
+    .course-node .node-core {
       animation: none;
       transition: opacity var(--duration-instant) ease;
       transform: none;

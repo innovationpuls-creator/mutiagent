@@ -1,4 +1,3 @@
-import { useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -18,6 +17,8 @@ import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useAuth } from "../../contexts/AuthContext";
+import { FOREST_SUBMIT_ANCHOR } from "../../lib/ai-action";
+import { useMotionTier } from "../../lib/motion";
 import { DraftNavigationGuard } from "../../lib/quizDraft/DraftNavigationGuard";
 import type { PendingSubmission, QuizDraft } from "../../lib/quizDraft/store";
 import { useQuizDraft } from "../../lib/quizDraft/useQuizDraft";
@@ -41,13 +42,15 @@ import {
 	initAnswers,
 	toAnswerRecord,
 } from "./ForestQuizPanels";
+import { useForestGrade } from "./useForestGrade";
 import "./forest-quiz.css";
 
 export function ForestQuizPage() {
 	const { courseNodeId } = useParams<{ courseNodeId: string }>();
 	const [searchParams] = useSearchParams();
 	const { token, user } = useAuth();
-	const reduceMotion = useReducedMotion() ?? false;
+	// 只有“减少动效”档才收掉位移；低配档仍由框架内的动词自己降级。
+	const reduceMotion = useMotionTier() === "minimal";
 	const isWideLayout = useMediaQuery("(min-width: 1024px)");
 	const chapterId = searchParams.get("chapter_id");
 
@@ -67,6 +70,7 @@ export function ForestQuizPage() {
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [isGenerating, setIsGenerating] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const grade = useForestGrade(quiz?.quiz_id ?? null);
 	const [submitStatusMessage, setSubmitStatusMessage] = useState<string | null>(
 		null,
 	);
@@ -447,6 +451,7 @@ export function ForestQuizPage() {
 		};
 		let result: ForestSubmitStreamDonePayload | null = null;
 		let snapshotSaved = false;
+		const run = grade.begin();
 		try {
 			await draft.save(false, pending);
 			snapshotSaved = true;
@@ -456,8 +461,7 @@ export function ForestQuizPage() {
 				pending,
 				(event) => {
 					if (identity !== scopeIdentityRef.current) return;
-					if (event.event === "status")
-						setSubmitStatusMessage(event.message ?? "正在提交…");
+					run.push(event);
 					if (event.event === "done" && event.doneData) result = event.doneData;
 					// An "error" event is turned into a ForestSubmissionError (with the
 					// HTTP-like status) by submitForestQuizAttemptStream itself.
@@ -474,9 +478,9 @@ export function ForestQuizPage() {
 				await confirmSubmission(pending);
 		} catch (error) {
 			if (identity === scopeIdentityRef.current) {
-				setErrorMessage(
-					error instanceof Error ? error.message : "测验提交失败",
-				);
+				const message = error instanceof Error ? error.message : "测验提交失败";
+				setErrorMessage(message);
+				run.fail(message);
 				if (
 					error instanceof ForestSubmissionError &&
 					[403, 404, 409].includes(error.status)
@@ -492,6 +496,7 @@ export function ForestQuizPage() {
 				} else if (snapshotSaved) await confirmSubmission(pending);
 			}
 		} finally {
+			run.end();
 			submissionBusyRef.current = false;
 			if (identity === scopeIdentityRef.current) {
 				setIsSubmitting(false);
@@ -509,6 +514,7 @@ export function ForestQuizPage() {
 		acceptResult,
 		confirmSubmission,
 		askForestAi,
+		grade.begin,
 	]);
 
 	const handleAskForestAi = useCallback(
@@ -677,6 +683,8 @@ export function ForestQuizPage() {
 						canSubmit={canSubmit && draft.ready && !draft.conflict}
 						unansweredCount={unansweredCount}
 						isSubmitting={isSubmitting}
+						submitProgress={submitStatusMessage ?? grade.stepText}
+						submitFailureKey={grade.failureKey}
 						isGenerating={isGenerating}
 						errorMessage={errorMessage}
 						reduceMotion={reduceMotion}
@@ -720,10 +728,6 @@ export function ForestQuizPage() {
 				)}
 			</div>
 
-			{submitStatusMessage && (
-				<p className="forest-submit-status">{submitStatusMessage}</p>
-			)}
-
 			{doneDataRef.current && attempt && (
 				<ForestQuizOverlay
 					isOpen={overlayOpen}
@@ -734,7 +738,7 @@ export function ForestQuizPage() {
 					nextCourseId={doneDataRef.current.next_course_id}
 					courseNodeId={courseNodeId}
 					weaknesses={doneDataRef.current.weaknesses}
-					reduceMotion={reduceMotion}
+					origin={FOREST_SUBMIT_ANCHOR}
 				/>
 			)}
 		</section>

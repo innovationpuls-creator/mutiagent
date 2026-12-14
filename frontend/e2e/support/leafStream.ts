@@ -28,21 +28,46 @@ export function contractFrames(name: string, courseId: string): Frame[] {
 }
 
 /**
- * 把章节生成接口换成测试可控的流：测试一帧一帧地推，页面像接真实网关一样读。
+ * 把一个流式接口换成测试可控的流：测试一帧一帧地推，页面像接真实服务一样读。
  * Playwright 的 route.fulfill 不能分段返回，所以在页面里替换 fetch 的这一条路径。
+ * `name` 区分同一页面上的多条流（叶茂生成、测验批改）。
  */
-export async function installLeafStream(page: Page) {
-	await page.addInitScript(() => {
-		type Ctl = ReadableStreamDefaultController<Uint8Array>;
-		const state = {
-			requests: [] as Array<{ url: string; body: string }>,
-			controller: null as Ctl | null,
+export interface StreamStub {
+	name: string;
+	/** 匹配请求 URL 的正则源码 */
+	pattern: string;
+}
+
+export const LEAF_STREAM: StreamStub = {
+	name: "leaf",
+	pattern: "/api/leaf/courses/[^/]+/chapters/[^/]+/generate$",
+};
+
+interface StubState {
+	requests: Array<{ url: string; body: string }>;
+	controller: ReadableStreamDefaultController<Uint8Array> | null;
+	openedFor: number;
+	aborted: number;
+	status: number;
+	errorBody: string;
+}
+
+type StubWindow = { __streams: Record<string, StubState> };
+
+export async function installStreamStub(page: Page, stub: StreamStub) {
+	await page.addInitScript(({ name, pattern }) => {
+		const w = window as unknown as StubWindow;
+		w.__streams ??= {};
+		const state: StubState = {
+			requests: [],
+			controller: null,
 			openedFor: 0,
 			aborted: 0,
 			status: 200,
 			errorBody: "",
 		};
-		(window as unknown as { __leafStream: typeof state }).__leafStream = state;
+		w.__streams[name] = state;
+		const re = new RegExp(pattern);
 		const native = window.fetch.bind(window);
 		window.fetch = (input, init) => {
 			const url =
@@ -51,8 +76,7 @@ export async function installLeafStream(page: Page) {
 					: input instanceof URL
 						? input.href
 						: input.url;
-			if (!/\/api\/leaf\/courses\/[^/]+\/chapters\/[^/]+\/generate$/.test(url))
-				return native(input, init);
+			if (!re.test(url)) return native(input, init);
 			state.requests.push({ url, body: String(init?.body ?? "") });
 			if (state.status !== 200) {
 				return Promise.resolve(
@@ -83,70 +107,58 @@ export async function installLeafStream(page: Page) {
 				}),
 			);
 		};
-	});
+	}, stub);
 }
 
+export const installLeafStream = (page: Page) =>
+	installStreamStub(page, LEAF_STREAM);
+
 /** 推帧前等页面真正发出这次请求（点击到 fetch 之间隔着几个异步步骤）。 */
-export async function pushFrames(page: Page, frames: Frame[]) {
-	await page.waitForFunction(() => {
-		const s = (
-			window as unknown as {
-				__leafStream: { requests: unknown[]; openedFor: number };
-			}
-		).__leafStream;
+export async function pushFrames(
+	page: Page,
+	frames: Frame[],
+	stub: StreamStub = LEAF_STREAM,
+) {
+	await page.waitForFunction((name) => {
+		const s = (window as unknown as StubWindow).__streams[name];
 		return s.requests.length > 0 && s.openedFor === s.requests.length;
-	});
-	await page.evaluate((list) => {
-		const s = (
-			window as unknown as {
-				__leafStream: {
-					controller: ReadableStreamDefaultController<Uint8Array>;
-				};
-			}
-		).__leafStream;
-		const encoder = new TextEncoder();
-		for (const f of list)
-			s.controller.enqueue(
-				encoder.encode(
-					`event: ${f.event}\ndata: ${JSON.stringify(f.data)}\n\n`,
-				),
-			);
-	}, frames);
+	}, stub.name);
+	await page.evaluate(
+		({ list, name }) => {
+			const s = (window as unknown as StubWindow).__streams[name];
+			const encoder = new TextEncoder();
+			for (const f of list)
+				s.controller?.enqueue(
+					encoder.encode(
+						`event: ${f.event}\ndata: ${JSON.stringify(f.data)}\n\n`,
+					),
+				);
+		},
+		{ list: frames, name: stub.name },
+	);
 }
 
 /** 服务器收尾关流；页面读到终止帧后可能已先行取消，这时无需再关。 */
-export async function endStream(page: Page) {
-	await page.evaluate(() => {
-		const s = (
-			window as unknown as {
-				__leafStream: {
-					controller: ReadableStreamDefaultController<Uint8Array>;
-				};
-			}
-		).__leafStream;
+export async function endStream(page: Page, stub: StreamStub = LEAF_STREAM) {
+	await page.evaluate((name) => {
 		try {
-			s.controller.close();
+			(window as unknown as StubWindow).__streams[name].controller?.close();
 		} catch {
 			/* the reader already cancelled after the terminal frame */
 		}
-	});
+	}, stub.name);
 }
 
-export const streamRequests = (page: Page) =>
+export const streamRequests = (page: Page, stub: StreamStub = LEAF_STREAM) =>
 	page.evaluate(
-		() =>
-			(
-				window as unknown as {
-					__leafStream: { requests: Array<{ url: string; body: string }> };
-				}
-			).__leafStream.requests,
+		(name) => (window as unknown as StubWindow).__streams[name].requests,
+		stub.name,
 	);
 
-export const streamAborts = (page: Page) =>
+export const streamAborts = (page: Page, stub: StreamStub = LEAF_STREAM) =>
 	page.evaluate(
-		() =>
-			(window as unknown as { __leafStream: { aborted: number } }).__leafStream
-				.aborted,
+		(name) => (window as unknown as StubWindow).__streams[name].aborted,
+		stub.name,
 	);
 
 /** 生成验收用的课程：第一章两个小节，起步时什么都没生成。 */
@@ -212,11 +224,12 @@ export async function streamFramesInPage(
 		async ({ list, interval }) => {
 			const s = (
 				window as unknown as {
-					__leafStream: {
-						controller: ReadableStreamDefaultController<Uint8Array>;
-					};
+					__streams: Record<
+						string,
+						{ controller: ReadableStreamDefaultController<Uint8Array> }
+					>;
 				}
-			).__leafStream;
+			).__streams.leaf;
 			const encoder = new TextEncoder();
 			for (const f of list) {
 				s.controller.enqueue(

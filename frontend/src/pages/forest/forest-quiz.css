@@ -83,7 +83,7 @@
 
 .forest-panel-header span,
 .forest-ai-header span {
-	color: var(--color-primary);
+	color: var(--color-primary-text);
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-medium);
 	line-height: 1.4;
@@ -259,6 +259,16 @@
 	gap: var(--gap-md);
 }
 
+/* 滑块的宽度要明确给出：放在自适应宽度的容器里，百分比宽度会塌成只剩滑块。 */
+.forest-submit-anchor {
+	flex: 0 1 calc(var(--space-120) * 2.6);
+	min-inline-size: calc(var(--space-120) * 2);
+}
+
+.forest-submit-anchor .slide-submit {
+	inline-size: 100%;
+}
+
 .forest-question-tabs button:hover {
 	transform: translateY(calc(var(--space-4) * -1));
 }
@@ -336,6 +346,11 @@
 	.forest-actions {
 		align-items: stretch;
 		flex-direction: column;
+	}
+
+	.forest-actions .forest-submit-anchor,
+	.forest-actions .slide-submit {
+		inline-size: 100%;
 	}
 }
 
@@ -454,9 +469,8 @@
 	z-index: 9999;
 	display: grid;
 	place-items: center;
+	/* 不用 filter：打开期间页面层自己略缩（wait），遮罩只改透明度。 */
 	background: var(--color-overlay);
-	backdrop-filter: var(--overlay-blur);
-	-webkit-backdrop-filter: var(--overlay-blur);
 	padding: var(--space-24);
 }
 
@@ -551,10 +565,8 @@
 .forest-overlay-tree-section .tree-container {
 	display: grid;
 	place-items: center;
-}
-
-.forest-tree-svg {
-	filter: drop-shadow(0 4px 12px oklch(72% 0.09 145 / 0.18));
+	inline-size: calc(var(--space-120) * 1.6);
+	aspect-ratio: 1;
 }
 
 .forest-overlay-stats-section {
@@ -592,7 +604,7 @@
 
 .stat-label {
 	font-size: var(--text-caption);
-	color: var(--color-text-whisper);
+	color: var(--color-text-secondary);
 	text-transform: uppercase;
 	letter-spacing: var(--font-whisper-spacing);
 }
@@ -636,14 +648,6 @@
 	padding-block-start: var(--space-8);
 }
 
-/* Streaming submit status text */
-.forest-submit-status {
-	text-align: center;
-	color: var(--color-text-whisper);
-	font-size: var(--text-body-sm);
-	padding: var(--space-8) 0;
-}
-
 @media (max-width: 640px) {
 	.forest-overlay-content-grid {
 		grid-template-columns: 1fr;
@@ -663,10 +667,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.forest-tree-svg {
-		filter: none;
-	}
-
 	.forest-question-tabs button:hover {
 		transform: none;
 		transition: none;

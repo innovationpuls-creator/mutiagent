@@ -1,8 +1,9 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { authApi as defaultAuthApi } from "../../api/auth";
 import { useAuth } from "../../contexts/AuthContext";
+import { requestTurn, useVerb } from "../../lib/motion";
 import type {
 	AuthApi,
 	AuthEntry,
@@ -28,7 +29,7 @@ function routeForAuthResult(authResult: AuthResponse): string {
 export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 	const navigate = useNavigate();
 	const auth = useAuth();
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
 	const [mode, setMode] = useState<AuthMode>("login");
 	const [entry, setEntry] = useState<AuthEntry>("student");
 	const [busy, setBusy] = useState(false);
@@ -48,6 +49,8 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 			if (authResult.user.role === "admin") {
 				setTimeout(() => navigate(routeForAuthResult(authResult)), 1500);
 			} else {
+				// 登录成功进入萌芽：里程碑翻页（预算允许的两处之一）。
+				requestTurn("login-to-sprout");
 				navigate(routeForAuthResult(authResult), { replace: true });
 			}
 		} catch (authError) {
@@ -63,26 +66,16 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 	};
 
 	return (
-		<motion.main
-			className="auth-page"
-			exit={
-				reduceMotion
-					? { opacity: 0 }
-					: { opacity: 0, transition: { duration: 0.4 } }
-			}
-		>
+		<main className="auth-page">
 			<MultiAgentHero />
 
 			<section className="auth-right-surface">
 				<motion.div
 					className="auth-panel-wrapper"
-					initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-					animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-					transition={
-						reduceMotion
-							? undefined
-							: { duration: 0.8, ease: [0.16, 1, 0.3, 1] }
-					}
+					// 首屏进入：减少动效时直接就位（连淡入也不做）。
+					initial={reveal.allowTransform ? { opacity: 0, y: 20 } : false}
+					animate={reveal.pose({ opacity: 1, y: 0 })}
+					transition={reveal.enter}
 				>
 					<AuthPanel
 						busy={busy}
@@ -134,6 +127,6 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 				provider={oauthProvider}
 				onClose={() => setOAuthProvider(null)}
 			/>
-		</motion.main>
+		</main>
 	);
 }

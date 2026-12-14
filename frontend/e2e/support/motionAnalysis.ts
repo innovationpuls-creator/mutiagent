@@ -90,6 +90,36 @@ export function layoutChanges(samples: MotionSample[]): string[] {
 	return changed;
 }
 
+/**
+ * 被“动画驱动”的布局属性（MQ-1）：同一元素同一属性在 ≥2 个相邻帧间连续变化才算。
+ * 内容插入或数据到达造成的一次性尺寸变化（例如出现一条报错、图表数据就位）不是动画，
+ * 只会在一帧里变一次；`layoutChanges` 仍给出严格计数，两者都记录。
+ */
+export function animatedLayoutChanges(samples: MotionSample[]): string[] {
+	const list = visible(samples);
+	const runs = new Map<string, number>();
+	const hits = new Set<string>();
+	for (let i = 1; i < list.length; i += 1) {
+		const a = list[i - 1].layout.split("/");
+		const b = list[i].layout.split("/");
+		const changed = new Set<string>();
+		a.forEach((node, n) => {
+			const fa = node.split("|");
+			const fb = (b[n] ?? "").split("|");
+			fa.forEach((v, f) => {
+				if (v !== fb[f]) changed.add(`${n}:${f}`);
+			});
+		});
+		for (const key of runs.keys()) if (!changed.has(key)) runs.delete(key);
+		for (const key of changed) {
+			const run = (runs.get(key) ?? 0) + 1;
+			runs.set(key, run);
+			if (run >= 2) hits.add(key);
+		}
+	}
+	return [...hits];
+}
+
 /** 在 tReverse 时刻反向：反向后第一帧位移与反向前最后一帧位移之比（MQ-3）。 */
 export function reversalRatio(
 	samples: MotionSample[],

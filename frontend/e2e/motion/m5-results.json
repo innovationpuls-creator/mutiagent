@@ -1,0 +1,162 @@
+{
+	"measuredAt": "2026-12-14T05:45:30.215Z",
+	"page": "/forest/year_3_course_2?chapter_id=1",
+	"cpuThrottle": 6,
+	"metrics": {
+		"MQ-4 rise first frame px from origin": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ rise settle ms": {
+			"median": 366.7,
+			"max": 366.7,
+			"runs": [366.7]
+		},
+		"MQ rise overshoot %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ rise reversals": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-1 rise layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-2 rise max jump px": {
+			"median": 38.62,
+			"max": 38.62,
+			"runs": [38.62]
+		},
+		"MQ-7 running animations while result open": {
+			"median": 1,
+			"max": 1,
+			"runs": [1]
+		},
+		"MQ-4 rise last close frame px from origin": {
+			"median": 5.41,
+			"max": 5.41,
+			"runs": [5.41]
+		},
+		"PF-5 layers not reclaimed 500ms after close": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-3 rise reverse step ratio": {
+			"median": 0.3,
+			"max": 0.3,
+			"runs": [0.3]
+		},
+		"MQ shake settle ms": {
+			"median": 250,
+			"max": 250,
+			"runs": [250]
+		},
+		"MQ shake reversals": {
+			"median": 3,
+			"max": 3,
+			"runs": [3]
+		},
+		"MQ-1 shake layout changes": {
+			"median": 1,
+			"max": 1,
+			"runs": [1]
+		},
+		"MQ-1 shake animated layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ turn settle ms": {
+			"median": 781.7,
+			"max": 781.7,
+			"runs": [781.7]
+		},
+		"MQ turn overshoot %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-1 turn layout changes": {
+			"median": 1,
+			"max": 1,
+			"runs": [1]
+		},
+		"MQ-1 turn animated layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-6 plain navigation width change %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-8 reduced rise movement px": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-8 reduced rise fade ms": {
+			"median": 101.6,
+			"max": 101.6,
+			"runs": [101.6]
+		},
+		"MQ-8 reduced turn width change %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"PF-1 slide feedback ms (6x)": {
+			"median": 27.9,
+			"max": 30.4,
+			"runs": [30.4, 27.5, 22.7, 28.4, 27.9]
+		},
+		"PF-2 submit key event ms (6x)": {
+			"median": 48,
+			"max": 48,
+			"runs": [48, 48, 40, 40, 48]
+		},
+		"PF-3 long frames >50ms during rise (6x)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-3 frame interval p95 ms during rise (6x)": {
+			"median": 18.5,
+			"max": 18.7,
+			"runs": [18.4, 18.5, 18.5, 18.6, 18.7]
+		},
+		"PF-5 extra layers during rise": {
+			"median": 2,
+			"max": 2,
+			"runs": [2, 2, 2, 2, 2]
+		},
+		"PF-3 long frames >50ms during turn (6x)": {
+			"median": 0,
+			"max": 1,
+			"runs": [0, 0, 0, 1, 0]
+		},
+		"PF-3 frame interval p95 ms during turn (6x)": {
+			"median": 18.7,
+			"max": 32.3,
+			"runs": [18.6, 18.6, 18.7, 32.3, 18.7]
+		},
+		"PF-4 idle rAF calls in 5s": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-4 running animations offscreen": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		}
+	}
+}

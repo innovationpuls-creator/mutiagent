@@ -3,10 +3,6 @@
 		"duration": 52,
 		"useReducedMotion": 1
 	},
-	"components/auth/AuthPage.tsx": {
-		"duration": 2,
-		"useReducedMotion": 1
-	},
 	"components/auth/AuthPanel.tsx": {
 		"duration": 4,
 		"useReducedMotion": 3
@@ -90,11 +86,5 @@
 	},
 	"pages/branch/BranchPage.tsx": {
 		"useReducedMotion": 2
-	},
-	"pages/canopy/CanopyPage.tsx": {
-		"useReducedMotion": 1
-	},
-	"pages/forest/ForestQuizPage.tsx": {
-		"useReducedMotion": 1
 	}
 }

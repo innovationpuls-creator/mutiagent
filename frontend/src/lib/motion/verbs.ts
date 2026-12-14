@@ -70,25 +70,32 @@ export const VERBS: Record<Verb, VerbSpec> = {
 	rise: {
 		level: 3,
 		enter: "land",
-		exit: "leave",
+		exit: "return",
 		usedFor: "测验、对话、配置",
 		notFor: "提示信息",
 	},
 	arrive: {
 		level: 4,
 		enter: "land",
-		exit: "leave",
+		exit: "return",
 		usedFor: "AI 结果送达",
 		notFor: "普通通知",
 	},
 	turn: {
 		level: 5,
-		enter: "settle",
-		exit: "settle",
+		enter: "turn",
+		exit: "leave",
 		usedFor: "登录进入萌芽、学完一章进入成森",
 		notFor: "其他一切",
 	},
 };
+
+/**
+ * `shake`：校验或保存失败时左右轻摇一次（MQ 4.1：≤300ms，回摆 ≤3 次）。
+ * 用关键帧而不是弹簧：它没有“目标位置”，只是在原地表达“没成”。
+ */
+export const SHAKE_KEYFRAMES = [0, -6, 5, -3, 0];
+export const SHAKE_TRANSITION: Transition = { duration: 0.28, ease: "easeOut" };
 
 /** 最少档（减少动效）：只保留 120ms 以内的透明度变化。 */
 export const MINIMAL_FADE: Transition = { duration: 0.12, ease: "linear" };

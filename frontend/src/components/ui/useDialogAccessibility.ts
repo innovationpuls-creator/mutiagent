@@ -4,14 +4,22 @@ interface UseDialogAccessibilityOptions {
 	isOpen: boolean;
 	onClose: () => void;
 	initialFocusRef: RefObject<HTMLElement>;
+	/**
+	 * 关闭后焦点回到哪里。默认是打开时的焦点元素；从起点升起的表面应回到起点控件
+	 * （打开时它可能正处于禁用状态，比如提交中）。
+	 */
+	returnFocus?: () => HTMLElement | null;
 }
 
 export function useDialogAccessibility({
 	isOpen,
 	onClose,
 	initialFocusRef,
+	returnFocus,
 }: UseDialogAccessibilityOptions) {
 	const onCloseRef = useRef(onClose);
+	const returnFocusTarget = useRef(returnFocus);
+	returnFocusTarget.current = returnFocus;
 	const returnFocusRef = useRef<HTMLElement | null>(null);
 
 	useEffect(() => {
@@ -62,8 +70,13 @@ export function useDialogAccessibility({
 			window.clearTimeout(focusTimer);
 			document.removeEventListener("keydown", handleKeyDown);
 			document.body.style.overflow = previousOverflow;
-			returnFocusRef.current?.focus();
+			const target = returnFocusTarget.current?.() ?? returnFocusRef.current;
 			returnFocusRef.current = null;
+			if (!target) return;
+			// 起点控件可能要等本次提交结束才解除禁用：那时下一轮再还焦点。
+			if (target.matches(":disabled"))
+				window.setTimeout(() => target.focus(), 0);
+			else target.focus();
 		};
 	}, [initialFocusRef, isOpen]);
 }

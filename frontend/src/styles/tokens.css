@@ -8,6 +8,8 @@
 	/* Brand */
 	--color-primary: oklch(76% 0.12 55);
 	--color-primary-hover: oklch(70% 0.12 55);
+	/* 主色用作小字时的深色版：在暖白底上对比度 ≥ 4.5:1（验收 VS-5）。 */
+	--color-primary-text: oklch(50% 0.12 50);
 	--color-primary-soft: oklch(91% 0.05 55);
 	--color-secondary: oklch(49% 0.05 235);
 	--color-secondary-soft: oklch(88% 0.03 220);

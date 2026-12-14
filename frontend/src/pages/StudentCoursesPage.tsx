@@ -7,6 +7,7 @@ import { Button } from "../components/ui/Button";
 import { FeedbackState } from "../components/ui/FeedbackState";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../contexts/AuthContext";
+import { originProps, PAGE_ORIGIN } from "../lib/motion";
 import {
 	mergeProgramCourses,
 	normalizeProgramCourses,
@@ -204,6 +205,7 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 													{chapter.state !== "locked" && (
 														<Link
 															className="button button-secondary button-sm"
+															{...originProps(PAGE_ORIGIN)}
 															to={`/forest/${encodeURIComponent(courseId)}?chapter_id=${encodeURIComponent(chapter.chapter_id)}`}
 														>
 															{chapter.state === "passed"
