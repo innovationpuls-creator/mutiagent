@@ -1,4 +1,10 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BranchCourseNode, BranchOverview } from "../types/branch";
@@ -97,6 +103,32 @@ describe("student course pages", () => {
 		await waitFor(() =>
 			expect(fetchLeafCourse).toHaveBeenCalledWith("token", "a"),
 		);
+	});
+
+	it("窄屏下换课程时把章节区滚回视口；宽屏不滚动", async () => {
+		const scrollIntoView = vi.fn();
+		Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+			configurable: true,
+			value: scrollIntoView,
+		});
+		let narrow = true;
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query.includes("max-width") ? narrow : false,
+		}));
+		fetchBranchOverview.mockResolvedValue(
+			overview([course("a", "completed"), course("b", "current")]),
+		);
+		renderPage("quiz");
+		const [first] = await screen.findAllByRole("button", { name: "查看章节" });
+		fireEvent.click(first);
+		expect(scrollIntoView).toHaveBeenCalledWith(
+			expect.objectContaining({ block: "start" }),
+		);
+		narrow = false;
+		scrollIntoView.mockClear();
+		fireEvent.click(screen.getAllByRole("button", { name: "查看章节" })[1]);
+		expect(scrollIntoView).not.toHaveBeenCalled();
+		vi.unstubAllGlobals();
 	});
 
 	it("学习页只有课程列表，不请求章节，也不留右栏", async () => {

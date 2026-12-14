@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { adminProgramApi } from "../api/adminProgram";
 import { fetchBranchOverview } from "../api/branch";
@@ -7,7 +7,7 @@ import { Button } from "../components/ui/Button";
 import { FeedbackState } from "../components/ui/FeedbackState";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../contexts/AuthContext";
-import { originProps, PAGE_ORIGIN } from "../lib/motion";
+import { bringIntoView, originProps, PAGE_ORIGIN } from "../lib/motion";
 import {
 	mergeProgramCourses,
 	normalizeProgramCourses,
@@ -80,6 +80,14 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 	const courses = Object.values(overview?.years ?? {}).flatMap(
 		(year) => year.courses,
 	);
+	const chaptersRef = useRef<HTMLElement>(null);
+	// 窄屏是单列、章节在课程列表上方：换了课程就把章节区滚回视口，不然看不到变化。
+	function showChapters(id: string) {
+		setCourseId(id);
+		if (window.matchMedia?.("(max-width: 1023px)").matches) {
+			bringIntoView(chaptersRef.current);
+		}
+	}
 	// 测验页是“课程 | 章节”两栏：进来就选中当前在学的课程，右栏不留空。
 	const defaultCourseId = mode === "quiz" ? currentCourseId(courses) : null;
 	useEffect(() => {
@@ -164,7 +172,7 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 											variant="secondary"
 											size="sm"
 											aria-pressed={courseId === course.course_node_id}
-											onClick={() => setCourseId(course.course_node_id)}
+											onClick={() => showChapters(course.course_node_id)}
 										>
 											查看章节
 										</Button>
@@ -173,7 +181,11 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 						))}
 					</ul>
 					{mode === "quiz" && courseId && (
-						<section className="student-chapters" aria-label="章节进度">
+						<section
+							ref={chaptersRef}
+							className="student-chapters"
+							aria-label="章节进度"
+						>
 							{!detail && !error ? (
 								<FeedbackState variant="loading" title="正在加载章节…" />
 							) : (
