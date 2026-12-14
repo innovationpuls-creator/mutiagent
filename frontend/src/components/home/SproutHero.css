@@ -692,3 +692,25 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+/* 画像卡在窄栏里（今日推荐占宽栏时）：球缩小放到标题右侧，正文铺满整卡宽度，
+   不再被挤成每行几个字的窄条。宽栏时保持左球右文。 */
+.hero-profile-slot {
+	container-type: inline-size;
+}
+@container (max-width: 560px) {
+	.profile-card {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-16);
+		padding: var(--space-32);
+	}
+	.profile-sphere-wrap {
+		position: absolute;
+		inset-block-start: calc(var(--space-32) + var(--space-40));
+		inset-inline-end: var(--space-32);
+	}
+	.profile-sphere {
+		width: 64px;
+		height: 64px;
+	}
+}
