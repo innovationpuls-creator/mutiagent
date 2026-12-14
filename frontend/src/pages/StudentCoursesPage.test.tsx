@@ -1,0 +1,116 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BranchCourseNode, BranchOverview } from "../types/branch";
+import { StudentCoursesPage } from "./StudentCoursesPage";
+
+const fetchBranchOverview = vi.fn();
+const fetchLeafCourse = vi.fn();
+vi.mock("../api/branch", () => ({
+	fetchBranchOverview: (...args: unknown[]) => fetchBranchOverview(...args),
+}));
+vi.mock("../api/leaf", () => ({
+	fetchLeafCourse: (...args: unknown[]) => fetchLeafCourse(...args),
+}));
+vi.mock("../api/adminProgram", () => ({
+	adminProgramApi: { getMatchedProgram: async () => null },
+}));
+vi.mock("../contexts/AuthContext", () => ({
+	useAuth: () => ({ token: "token" }),
+}));
+
+function course(
+	id: string,
+	status: BranchCourseNode["status"],
+): BranchCourseNode {
+	return {
+		course_node_id: id,
+		course_or_chapter_theme: `课程 ${id}`,
+		course_goal: `目标 ${id}`,
+		status,
+		has_outline: true,
+	};
+}
+
+function overview(courses: BranchCourseNode[]): BranchOverview {
+	return {
+		updatedAt: null,
+		years: {
+			year_1: {
+				grade_id: "year_1",
+				grade_name: "大一",
+				has_courses: true,
+				has_outline_content: true,
+				is_clickable: true,
+				current_course_id: null,
+				courses,
+			},
+		},
+	};
+}
+
+function renderPage(mode: "learn" | "quiz") {
+	return render(
+		<MemoryRouter>
+			<StudentCoursesPage mode={mode} />
+		</MemoryRouter>,
+	);
+}
+
+beforeEach(() => {
+	fetchBranchOverview.mockReset();
+	fetchLeafCourse.mockReset();
+	fetchLeafCourse.mockImplementation(async (_token: string, id: string) => ({
+		access_state: "open",
+		course: { course_or_chapter_theme: `课程 ${id}` },
+		sections: [{ section_id: "1", title: `${id} 第一章` }],
+		chapter_progress: [{ chapter_id: "1", state: "available" }],
+		locked_reason: null,
+	}));
+});
+afterEach(cleanup);
+
+describe("student course pages", () => {
+	it("测验页进来就选中当前在学的课程，右栏直接列出它的章节", async () => {
+		fetchBranchOverview.mockResolvedValue(
+			overview([
+				course("a", "completed"),
+				course("b", "current"),
+				course("c", "locked"),
+			]),
+		);
+		renderPage("quiz");
+		const panel = await screen.findByRole("region", { name: "章节进度" });
+		await waitFor(() => expect(panel.textContent).toContain("b 第一章"));
+		expect(fetchLeafCourse).toHaveBeenCalledTimes(1);
+		const pressed = screen
+			.getAllByRole("button", { name: "查看章节" })
+			.map((button) => button.getAttribute("aria-pressed"));
+		expect(pressed).toEqual(["false", "true"]);
+	});
+
+	it("课程都完成时选中第一门可学的课程", async () => {
+		fetchBranchOverview.mockResolvedValue(
+			overview([course("a", "completed"), course("b", "completed")]),
+		);
+		renderPage("quiz");
+		await waitFor(() =>
+			expect(fetchLeafCourse).toHaveBeenCalledWith("token", "a"),
+		);
+	});
+
+	it("学习页只有课程列表，不请求章节，也不留右栏", async () => {
+		fetchBranchOverview.mockResolvedValue(
+			overview([course("a", "current"), course("b", "locked")]),
+		);
+		const { container } = renderPage("learn");
+		await screen.findByText("课程 a");
+		expect(
+			container
+				.querySelector(".student-course-layout")
+				?.getAttribute("data-mode"),
+		).toBe("learn");
+		expect(screen.queryByRole("region", { name: "章节进度" })).toBeNull();
+		expect(fetchLeafCourse).not.toHaveBeenCalled();
+	});
+});

@@ -16,6 +16,15 @@ import type { BranchOverview } from "../types/branch";
 import type { LeafCourseResponse } from "../types/leaf";
 import "./student-workspace.css";
 
+/** 第一门可学未完成的课程；都完成了就取第一门可学的。 */
+function currentCourseId(
+	courses: BranchOverview["years"][string]["courses"],
+): string | null {
+	const open = courses.filter((course) => course.status !== "locked");
+	const current = open.find((course) => course.status !== "completed");
+	return (current ?? open[0])?.course_node_id ?? null;
+}
+
 export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 	const { token } = useAuth();
 	const [overview, setOverview] = useState<BranchOverview | null>(null);
@@ -71,6 +80,11 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 	const courses = Object.values(overview?.years ?? {}).flatMap(
 		(year) => year.courses,
 	);
+	// 测验页是“课程 | 章节”两栏：进来就选中当前在学的课程，右栏不留空。
+	const defaultCourseId = mode === "quiz" ? currentCourseId(courses) : null;
+	useEffect(() => {
+		if (defaultCourseId) setCourseId((id) => id ?? defaultCourseId);
+	}, [defaultCourseId]);
 	return (
 		<section
 			className="student-workspace"
@@ -114,7 +128,7 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 					}
 				/>
 			) : (
-				<div className="student-course-layout">
+				<div className="student-course-layout" data-mode={mode}>
 					<ul className="student-course-list">
 						{courses.map((course) => (
 							<li key={course.course_node_id}>
@@ -163,7 +177,9 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 							{!detail && !error ? (
 								<FeedbackState variant="loading" title="正在加载章节…" />
 							) : (
-								detail &&
+								detail && <h2>{detail.course.course_or_chapter_theme}</h2>
+							)}
+							{detail &&
 								(detail.access_state === "locked" ? (
 									<p>{detail.locked_reason}</p>
 								) : !detail.chapter_progress?.length ? (
@@ -180,45 +196,41 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 										}
 									/>
 								) : (
-									<>
-										<h2>{detail.course.course_or_chapter_theme}</h2>
-										<ol>
-											{detail.chapter_progress.map((chapter) => (
-												<li key={chapter.chapter_id}>
-													<div>
-														<h3>
-															{detail.sections.find(
-																(s) => s.section_id === chapter.chapter_id,
-															)?.title ?? chapter.chapter_id}
-														</h3>
-														<p>
-															{chapter.state === "passed"
-																? "已通过"
-																: chapter.state === "locked"
-																	? "通过上一章后解锁"
-																	: "可测验"}
-															{chapter.latest_attempt_id
-																? ` · 最好成绩 ${chapter.best_score} 分`
-																: ""}
-														</p>
-													</div>
-													{chapter.state !== "locked" && (
-														<Link
-															className="button button-secondary button-sm"
-															{...originProps(PAGE_ORIGIN)}
-															to={`/forest/${encodeURIComponent(courseId)}?chapter_id=${encodeURIComponent(chapter.chapter_id)}`}
-														>
-															{chapter.state === "passed"
-																? "再次测验"
-																: "开始测验"}
-														</Link>
-													)}
-												</li>
-											))}
-										</ol>
-									</>
-								))
-							)}
+									<ol>
+										{detail.chapter_progress.map((chapter) => (
+											<li key={chapter.chapter_id}>
+												<div>
+													<h3>
+														{detail.sections.find(
+															(s) => s.section_id === chapter.chapter_id,
+														)?.title ?? chapter.chapter_id}
+													</h3>
+													<p>
+														{chapter.state === "passed"
+															? "已通过"
+															: chapter.state === "locked"
+																? "通过上一章后解锁"
+																: "可测验"}
+														{chapter.latest_attempt_id
+															? ` · 最好成绩 ${chapter.best_score} 分`
+															: ""}
+													</p>
+												</div>
+												{chapter.state !== "locked" && (
+													<Link
+														className="button button-secondary button-sm"
+														{...originProps(PAGE_ORIGIN)}
+														to={`/forest/${encodeURIComponent(courseId)}?chapter_id=${encodeURIComponent(chapter.chapter_id)}`}
+													>
+														{chapter.state === "passed"
+															? "再次测验"
+															: "开始测验"}
+													</Link>
+												)}
+											</li>
+										))}
+									</ol>
+								))}
 						</section>
 					)}
 				</div>
