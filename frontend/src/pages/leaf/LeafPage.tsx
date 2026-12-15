@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, ListTree } from "lucide-react";
 import {
 	startTransition,
 	useCallback,
@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { useParams, useSearchParams } from "react-router-dom";
 import { fetchLeafCourse } from "../../api/leaf";
+import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
@@ -524,6 +525,7 @@ function LeafReadyPage({
 				canGenerate={canGenerateChapter(response, chapter)}
 				generation={generation}
 				onStart={page.start}
+				onGenerateOutline={page.askOutline}
 			/>
 		</section>
 	);
@@ -537,6 +539,24 @@ interface LeafMainProps {
 	canGenerate: boolean;
 	generation: ReturnType<typeof useLeafGeneration>;
 	onStart: (mode: "generate" | "regenerate", focus?: string) => void;
+	onGenerateOutline: () => void;
+}
+
+/** 还没有课程大纲：正文给出唯一的下一步"生成课程大纲"，不显示针对"本章"的生成按钮。 */
+function OutlineMissing({ onGenerate }: { onGenerate: () => void }) {
+	return (
+		<FeedbackState
+			variant="empty"
+			title="这门课还没有课程大纲"
+			description="AI 会根据培养方案和教材先排好章节，之后就能逐章生成讲解、例题和动画。"
+			icon={<ListTree aria-hidden="true" />}
+			actions={
+				<Button variant="primary" onClick={onGenerate}>
+					生成课程大纲
+				</Button>
+			}
+		/>
+	);
 }
 
 function LeafMain({
@@ -547,7 +567,10 @@ function LeafMain({
 	canGenerate,
 	generation,
 	onStart,
+	onGenerateOutline,
 }: LeafMainProps) {
+	const needsOutline =
+		response.sections.length === 0 && !response.locked_reason;
 	const composedSection = getLeafComposedSection(response, selectedSectionId);
 	const panel = growingPanel(
 		generation.state,
@@ -563,7 +586,7 @@ function LeafMain({
 		>
 			<div className="leaf-page-main-inner">
 				<LeafTopBar course={response.course} selectedSection={selectedSection}>
-					{canGenerate ? (
+					{canGenerate && !needsOutline ? (
 						<LeafGenerateControl
 							state={generation.state}
 							summary={generation.summary}
@@ -573,14 +596,18 @@ function LeafMain({
 					) : null}
 				</LeafTopBar>
 				<div className={collapsed ? "mt-8" : "mt-0"}>
-					<LeafContent
-						section={selectedSection}
-						composedSection={composedSection}
-						sectionResourceError={panel ? null : resourceError}
-						lockedReason={response.locked_reason}
-						growingActionKey={panel && generation.key ? generation.key : null}
-						growingPaused={panel === "paused"}
-					/>
+					{needsOutline ? (
+						<OutlineMissing onGenerate={onGenerateOutline} />
+					) : (
+						<LeafContent
+							section={selectedSection}
+							composedSection={composedSection}
+							sectionResourceError={panel ? null : resourceError}
+							lockedReason={response.locked_reason}
+							growingActionKey={panel && generation.key ? generation.key : null}
+							growingPaused={panel === "paused"}
+						/>
+					)}
 				</div>
 			</div>
 		</div>

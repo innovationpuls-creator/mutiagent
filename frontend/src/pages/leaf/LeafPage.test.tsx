@@ -4,6 +4,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -245,6 +246,11 @@ function renderLeaf(initialPath = "/leaf/year_3_course_1") {
 
 async function findSelectedLeafHeading(name: string) {
 	return screen.findByRole("heading", { name, level: 1 }, { timeout: 3000 });
+}
+
+/** 左侧章节导航里的"生成课程大纲"（没有大纲时正文里还有一个同名主按钮）。 */
+function sidebarOutlineButton() {
+	return document.querySelector<HTMLElement>(".leaf-outline-draft-button");
 }
 
 describe("LeafPage", () => {
@@ -525,8 +531,8 @@ describe("LeafPage", () => {
 
 		renderLeaf();
 
-		await waitFor(() => expect(screen.getByText("生成课程大纲")).toBeTruthy());
-		fireEvent.click(screen.getByText("生成课程大纲"));
+		await waitFor(() => expect(sidebarOutlineButton()).toBeTruthy());
+		fireEvent.click(sidebarOutlineButton() as HTMLElement);
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
 			"帮我生成《AI Agent 开发》的大纲",
@@ -552,7 +558,7 @@ describe("LeafPage", () => {
 
 		renderLeaf();
 
-		await waitFor(() => expect(screen.getByText("生成课程大纲")).toBeTruthy());
+		await waitFor(() => expect(sidebarOutlineButton()).toBeTruthy());
 
 		notifyLeafDataChanged("year_3_course_1");
 
@@ -693,7 +699,7 @@ describe("LeafPage", () => {
 		expect(document.activeElement).toBe(button);
 	});
 
-	it("opens AI draft prompt even when the course outline has not been generated yet", async () => {
+	it("没有大纲时正文给出「生成课程大纲」，不显示针对本章的生成按钮", async () => {
 		const base = leafPayload();
 		fetchLeafCourseMock.mockResolvedValue(
 			leafPayload({
@@ -712,9 +718,11 @@ describe("LeafPage", () => {
 		renderLeaf();
 
 		await waitFor(() =>
-			expect(screen.getByText("让 AI 生成本章内容")).toBeTruthy(),
+			expect(screen.getByText("这门课还没有课程大纲")).toBeTruthy(),
 		);
-		fireEvent.click(screen.getByText("让 AI 生成本章内容"));
+		expect(screen.queryByText("让 AI 生成本章内容")).toBeNull();
+		const main = document.querySelector(".leaf-page-main") as HTMLElement;
+		fireEvent.click(within(main).getByRole("button", { name: "生成课程大纲" }));
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
 			expect.stringContaining("帮我生成《AI Agent 开发》的大纲"),
@@ -1018,7 +1026,8 @@ describe("LeafPage 窄屏章节导航", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "展开章节导航" }),
 		);
-		fireEvent.click(await screen.findByText("生成课程大纲"));
+		await waitFor(() => expect(sidebarOutlineButton()).toBeTruthy());
+		fireEvent.click(sidebarOutlineButton() as HTMLElement);
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
 			"帮我生成《AI Agent 开发》的大纲",
