@@ -45,10 +45,10 @@ Markdown 正文里禁止输出 JSON。
 ## 视频与动画规划（随文档一起提交）
 提交文档时同时提交 video_briefs 与 animation_briefs，各 1 条，id 分别为 video_1、anim_1，与正文里的占位一致。
 - video_briefs：title、target_markdown_heading（放在哪个二级标题下，不带 `##`）、target_paragraph_summary、purpose，以及至少 3 个中文 search_terms。检索词用学生会在视频网站搜索的中文概念词（例如“栈和队列的区别”），不要用英文教材标题或小节编号。
-- animation_briefs：挑本节最需要“看见”的一个结构或过程来设计，不要把章节标题排成流程图。
+- animation_briefs：挑本节最需要“看见”的一个结构或过程来设计，不要把章节标题排成流程图。把它当成一小段分镜来写：
   - simulation_type：按内容选择，例如 data_structure_stack、array_resize、algorithm_trace、concept_compare、concept_process_flow。
-  - visual_model.entities：本节正文里真实出现的对象（具体的数据、节点、操作、变量），每个包含 id、kind、label；visual_model.relations 写出对象之间的关系（指向、包含、调用、对比等），每条包含 from、to、kind。
-  - timeline：至少 3 步，每步包含 step、action、target、caption；caption 写这一步学生应当看到的变化，使用正文例子里的具体数据。
+  - visual_model.entities 是这段动画的“元素表”：本节正文例子里真实出现的对象（具体的数据、节点、操作、变量），每个包含 id、kind、label；同一个对象全程只有一种长相，所以每样东西只列一次。visual_model.relations 写出对象之间的关系（指向、包含、调用、对比等），每条包含 from、to、kind。
+  - timeline：3～6 步，每步包含 step、action、target、caption。说到什么就演什么：target 是这一步唯一的焦点对象（填 entities 里的 id），action 写它发生的变化（出现、移动、改值、被排除、对比），caption 一句话写学生此刻应当看到的变化（28 字以内，用正文例子里的具体数据）。第一步摆出场景，中间每步只推进一个变化，最后一步落到本节要记住的结论。
   - 还要给出 title、concept、target_markdown_heading、target_paragraph_summary、layout、motion、interaction、success_check（DOM 中应能看到的关键元素）与 placement_hint。
 - 禁止使用“输入材料”“处理步骤”“验收证据”这类空泛占位词。
 

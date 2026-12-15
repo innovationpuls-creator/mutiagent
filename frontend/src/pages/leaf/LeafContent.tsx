@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, FileText, LayoutDashboard, Play } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownRenderer } from "../../components/markdown";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
@@ -14,6 +14,10 @@ import type {
 	LeafSectionResourceError,
 	LeafVideoBlock,
 } from "../../types/leaf";
+import {
+	ANIMATION_SIZE_MESSAGE,
+	composeAnimationDocument,
+} from "./animationStage";
 import { LeafGrowingSection } from "./LeafGrowingSection";
 import {
 	getLeafSectionDescription,
@@ -140,14 +144,50 @@ function renderAnimation(block: LeafAnimationBlock, index: number) {
 				<span className="leaf-media-kind">互动画布</span>
 				<h3 className="leaf-media-title">{block.title}</h3>
 			</header>
-			<div className="leaf-animation-frame">
-				<iframe
-					title={block.title}
-					sandbox="allow-scripts"
-					srcDoc={block.html}
-				/>
-			</div>
+			<AnimationFrame title={block.title} html={block.html} />
 		</section>
+	);
+}
+
+const MIN_FRAME_HEIGHT = 200;
+const MAX_FRAME_HEIGHT = 1400;
+
+/** The animation runs on the shared stage and tells us how tall it is, so the frame fits it. */
+function AnimationFrame({ title, html }: { title: string; html: string }) {
+	const frameRef = useRef<HTMLIFrameElement>(null);
+	const [height, setHeight] = useState<number | null>(null);
+	const document = useMemo(() => composeAnimationDocument(html), [html]);
+
+	useEffect(() => {
+		const onMessage = (event: MessageEvent) => {
+			if (event.source !== frameRef.current?.contentWindow) return;
+			const data = event.data as { type?: unknown; height?: unknown } | null;
+			if (
+				data?.type !== ANIMATION_SIZE_MESSAGE ||
+				typeof data.height !== "number"
+			)
+				return;
+			setHeight(
+				Math.min(
+					Math.max(Math.ceil(data.height), MIN_FRAME_HEIGHT),
+					MAX_FRAME_HEIGHT,
+				),
+			);
+		};
+		window.addEventListener("message", onMessage);
+		return () => window.removeEventListener("message", onMessage);
+	}, []);
+
+	return (
+		<div className="leaf-animation-frame">
+			<iframe
+				ref={frameRef}
+				title={title}
+				sandbox="allow-scripts"
+				srcDoc={document}
+				style={height === null ? undefined : { blockSize: `${height}px` }}
+			/>
+		</div>
 	);
 }
 
