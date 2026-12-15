@@ -28,6 +28,7 @@ import type {
 	ForestQuizQuestion,
 	ForestQuizSession,
 } from "../../types/forest";
+import { ForestAiStarter } from "./ForestAiStarter";
 export interface ForestMessage {
 	id: string;
 	role: "user" | "assistant";
@@ -447,6 +448,8 @@ export function ForestQuestionPanel({
 
 export function ForestAiPanel({
 	quiz,
+	attempt,
+	selectedQuestion,
 	aiStatus,
 	aiGuidance,
 	messages,
@@ -504,14 +507,14 @@ export function ForestAiPanel({
 					</div>
 				</div>
 			)}
-			{messages.length === 0 && (
-				<Button
-					className="forest-ask-initial-button"
-					onClick={() => onAskForestAi()}
-					disabled={aiStatus === "streaming" || !quiz}
-				>
-					{aiStatus === "streaming" ? "解析中" : "请 AI 助教解析"}
-				</Button>
+			{messages.length === 0 && quiz && (
+				<ForestAiStarter
+					quiz={quiz}
+					attempt={attempt}
+					question={selectedQuestion}
+					disabled={aiStatus === "streaming"}
+					onAsk={(prompt) => onAskForestAi(prompt)}
+				/>
 			)}
 
 			{aiGuidance && <ModelGuidanceCard info={aiGuidance} />}

@@ -792,3 +792,73 @@
 	font-size: var(--text-h5);
 	line-height: 1.7;
 }
+
+/* AI 助教开场：当前题目、助教此刻能做什么、可以直接点的问题 */
+.forest-ai-starter {
+	display: grid;
+	gap: var(--space-12);
+}
+
+.forest-ai-starter-context {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+}
+
+.forest-ai-starter-index {
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+}
+
+.forest-ai-starter-mode {
+	margin: 0;
+	padding: var(--space-12) var(--space-16);
+	border-radius: var(--radius-md);
+	background: var(--color-secondary-soft);
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	line-height: 1.6;
+}
+
+.forest-ai-starter-mode[data-mode="review"] {
+	background: var(--color-success-bg);
+}
+
+.forest-ai-starter-list {
+	display: grid;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.forest-ai-starter-chip {
+	inline-size: 100%;
+	min-block-size: var(--space-44);
+	padding: var(--space-8) var(--space-16);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.forest-ai-starter-chip:hover:not(:disabled) {
+	border-color: var(--color-primary);
+	color: var(--color-primary-text);
+}
+
+.forest-ai-starter-chip:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
+.forest-ai-starter-chip:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
