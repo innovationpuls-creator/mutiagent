@@ -18,6 +18,11 @@ vi.mock("../../api/profile", () => ({
 		fetchProfileDashboardMock(...args),
 }));
 
+// 首页卡片会拉当前课程的进度；这里不测它，让请求失败、卡片退回只显示大纲。
+vi.mock("../../api/leaf", () => ({
+	fetchLeafCourse: () => Promise.reject(new Error("not under test")),
+}));
+
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();

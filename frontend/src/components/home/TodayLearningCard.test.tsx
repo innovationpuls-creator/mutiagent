@@ -168,7 +168,11 @@ describe("TodayLearningCard", () => {
 		render(<TodayLearningCard data={todayLearning} />);
 
 		expect(screen.getByText("AI 应用开发项目课")).toBeTruthy();
-		expect(screen.getByText("正在学习 AI 应用开发项目课")).toBeTruthy();
+		// current_focus 只是"正在学习 <课程名>"，和标题重复：改写课程目标。
+		expect(screen.queryByText("正在学习 AI 应用开发项目课")).toBeNull();
+		expect(
+			screen.getByText("完成一个 AI 功能模块并接入 Web 应用"),
+		).toBeTruthy();
 		expect(screen.getByText("已生成课程大纲")).toBeTruthy();
 		expect(screen.getByText("课程大纲主线")).toBeTruthy();
 		expect(screen.getByText("第一章")).toBeTruthy();

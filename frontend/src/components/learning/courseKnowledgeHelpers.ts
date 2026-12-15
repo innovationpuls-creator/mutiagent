@@ -15,7 +15,7 @@ function cleanText(value: string | null | undefined): string {
 	return text;
 }
 
-function stripTopLevelTitlePrefix(title: string): string {
+export function stripTopLevelTitlePrefix(title: string): string {
 	if (!title) {
 		return "";
 	}

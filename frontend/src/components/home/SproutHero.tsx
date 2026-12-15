@@ -14,6 +14,7 @@ import { anchorProps } from "../../lib/presence";
 import type { ProfileDashboardData } from "../../types/profile";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
+import { useCourseProgress } from "./courseProgress";
 import { ProfileCard } from "./ProfileCard";
 import { ProfileDetailOverlay } from "./ProfileDetailOverlay";
 import { TodayLearningCard } from "./TodayLearningCard";
@@ -83,6 +84,10 @@ export function SproutHero() {
 	const [error, setError] = useState<string | null>(null);
 	const [isOverlayOpen, setIsOverlayOpen] = useState(false);
 	const [isTodayOverlayOpen, setIsTodayOverlayOpen] = useState(false);
+	const courseProgress = useCourseProgress(
+		auth.token,
+		data?.todayLearning.currentLearningCourse?.course_node_id ?? null,
+	);
 
 	const username = auth.user?.username ?? "同学";
 
@@ -152,6 +157,7 @@ export function SproutHero() {
 		currentLearningCourse &&
 			currentLearningCourse.progress_state !== "completed",
 	);
+	const currentCourseId = currentLearningCourse?.course_node_id ?? "";
 
 	return (
 		<section className="sprout-hero">
@@ -217,6 +223,12 @@ export function SproutHero() {
 				</div>
 				<TodayLearningCard
 					data={data.todayLearning}
+					progress={courseProgress}
+					onStartQuiz={(chapterId) =>
+						navigate(
+							`/forest/${encodeURIComponent(currentCourseId)}?chapter_id=${encodeURIComponent(chapterId)}`,
+						)
+					}
 					onClick={
 						currentLearningCourse
 							? () => setIsTodayOverlayOpen(true)
