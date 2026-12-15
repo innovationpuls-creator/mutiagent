@@ -4,6 +4,7 @@ import { useMotionTier } from "../../lib/motion";
 import { anchorProps } from "../../lib/presence";
 import type { BranchCourseNode } from "../../types/branch";
 import { VineCanvas } from "./BranchStageArt";
+import { BranchYearRail } from "./BranchYearRail";
 import {
 	defaultFocusCourseId,
 	highlightPathsFor,
@@ -147,7 +148,7 @@ export function PathSession({
 				<p className="branch-session-subtitle">慢一点，你正在稳稳向前。</p>
 				{resolvedCourses.length > 0 ? (
 					<p className="branch-session-caption">
-						{stageLabel(resolvedCourses.length)}
+						{stageLabel(resolvedCourses)}
 					</p>
 				) : null}
 			</div>
@@ -202,6 +203,15 @@ export function PathSession({
 					</div>
 				)}
 			</div>
+
+			<BranchYearRail
+				courses={resolvedCourses}
+				focusedCourseId={focusedCourseId}
+				onFocus={(course) => {
+					setFocusedCourseId(course.course_node_id);
+					setLockedHintCourseId(course.course_node_id);
+				}}
+			/>
 
 			{lockedCourseHint ? (
 				<p className="branch-course-rail-hint" role="status">

@@ -5,6 +5,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import type React from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -19,6 +20,13 @@ import {
 	createFrameChannel,
 } from "../../lib/ai-action";
 import { BranchPage } from "./BranchPage";
+
+/** 课程名在舞台卡片和全年轨道上各出现一次：舞台上的断言只看舞台。 */
+function stageText(text: string) {
+	const stage = document.querySelector<HTMLElement>(".branch-stage");
+	if (!stage) throw new Error("branch stage not rendered");
+	return within(stage).getByText(text);
+}
 
 vi.mock("../../contexts/AiWidgetContext", () => ({
 	useAiWidget: () => ({
@@ -633,7 +641,7 @@ describe("BranchPage", () => {
 		const { container } = renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("后端接口实战")).toBeTruthy();
+			expect(stageText("后端接口实战")).toBeTruthy();
 		});
 
 		const centerNode = container.querySelector(".branch-node-center");
@@ -743,7 +751,7 @@ describe("BranchPage", () => {
 
 		await waitFor(() => {
 			expect(
-				screen.getByText("这一学年共 3 门课程，按顺序慢慢推进。"),
+				screen.getByText("这一学年共 3 门课程，按顺序一门门解锁。"),
 			).toBeTruthy();
 		});
 
@@ -757,7 +765,7 @@ describe("BranchPage", () => {
 
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 1 门课程（自选课程）：AI 应用开发基础能力搭建，已完成/,
+				name: /大三第 1 门课程（为你规划）：AI 应用开发基础能力搭建，已完成/,
 			}),
 		);
 
@@ -893,15 +901,15 @@ describe("BranchPage", () => {
 		});
 
 		const completedView = renderBranchWithLeafRoute();
-		await waitFor(() => expect(screen.getByText("当前课程")).toBeTruthy());
+		await waitFor(() => expect(stageText("当前课程")).toBeTruthy());
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 1 门课程（自选课程）：已完成课程，已完成/,
+				name: /大三第 1 门课程（为你规划）：已完成课程，已完成/,
 			}),
 		);
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 1 门课程（自选课程）：已完成课程，已完成/,
+				name: /大三第 1 门课程（为你规划）：已完成课程，已完成/,
 			}),
 		);
 		await waitFor(() =>
@@ -912,10 +920,10 @@ describe("BranchPage", () => {
 		completedView.unmount();
 
 		const currentView = renderBranchWithLeafRoute();
-		await waitFor(() => expect(screen.getByText("当前课程")).toBeTruthy());
+		await waitFor(() => expect(stageText("当前课程")).toBeTruthy());
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 2 门课程（自选课程）：当前课程，进行中/,
+				name: /大三第 2 门课程（为你规划）：当前课程，进行中/,
 			}),
 		);
 		await waitFor(() =>
@@ -926,10 +934,10 @@ describe("BranchPage", () => {
 		currentView.unmount();
 
 		renderBranchWithLeafRoute();
-		await waitFor(() => expect(screen.getByText("当前课程")).toBeTruthy());
+		await waitFor(() => expect(stageText("当前课程")).toBeTruthy());
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 3 门课程（自选课程）：锁定课程，未开放/,
+				name: /大三第 3 门课程（为你规划）：锁定课程，未开放/,
 			}),
 		);
 		expect(screen.getByTestId("location").textContent).toBe("/branch");
@@ -1573,11 +1581,13 @@ describe("BranchPage", () => {
 		);
 
 		await waitFor(() => {
-			expect(screen.getByText("编程导论")).toBeTruthy();
-			expect(screen.getByText("C++ 高级编程")).toBeTruthy();
+			expect(stageText("编程导论")).toBeTruthy();
+			expect(stageText("C++ 高级编程")).toBeTruthy();
 		});
 
-		const customCardButton = screen.getByRole("button", { name: /C\+\+/ });
+		const customCardButton = within(
+			document.querySelector<HTMLElement>(".branch-stage") ?? document.body,
+		).getByRole("button", { name: /C\+\+/ });
 		expect(customCardButton).toBeTruthy();
 
 		fireEvent.click(customCardButton);
@@ -1737,22 +1747,22 @@ describe("BranchPage", () => {
 		);
 
 		await waitFor(() => {
-			expect(screen.getByText("编程导论")).toBeTruthy();
-			expect(screen.getByText("C++ 高级编程")).toBeTruthy();
+			expect(stageText("编程导论")).toBeTruthy();
+			expect(stageText("C++ 高级编程")).toBeTruthy();
 		});
 
 		expect(
 			screen.getByRole("button", {
-				name: /^大一第 1 门课程（自选课程）：编程导论，进行中$/,
+				name: /^大一第 1 门课程（为你规划）：编程导论，进行中$/,
 			}),
 		).toBeTruthy();
 		expect(
 			screen.getByRole("button", {
-				name: /^大一第 2 门课程（人培课程）：C\+\+ 高级编程，进行中$/,
+				name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，进行中$/,
 			}),
 		).toBeTruthy();
-		expect(screen.getByText("自选课程")).toBeTruthy();
-		expect(screen.getByText("人培课程")).toBeTruthy();
+		expect(screen.getByText("为你规划")).toBeTruthy();
+		expect(screen.getByText("培养方案")).toBeTruthy();
 	});
 
 	it("loads custom-program courses from the student cohort binding", async () => {
@@ -1896,16 +1906,16 @@ describe("BranchPage", () => {
 		renderBranchWithLeafRoute();
 
 		await waitFor(() => {
-			expect(screen.getByText("编程导论")).toBeTruthy();
-			expect(screen.getByText("C++ 高级编程")).toBeTruthy();
+			expect(stageText("编程导论")).toBeTruthy();
+			expect(stageText("C++ 高级编程")).toBeTruthy();
 		});
 
 		let programCourseButton = screen.getByRole("button", {
-			name: /^大一第 2 门课程（人培课程）：C\+\+ 高级编程，进行中$/,
+			name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，进行中$/,
 		});
 		fireEvent.click(programCourseButton);
 		programCourseButton = await screen.findByRole("button", {
-			name: /^大一第 2 门课程（人培课程）：C\+\+ 高级编程，进行中$/,
+			name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，进行中$/,
 		});
 		fireEvent.click(programCourseButton);
 		await waitFor(() =>

@@ -63,7 +63,7 @@ export function iconLabel(status: BranchCourseNode["status"]): string {
 }
 
 export function courseSourceLabel(course: BranchCourseNode): string {
-	return course.is_custom === true ? "人培课程" : "自选课程";
+	return course.is_custom === true ? "培养方案" : "为你规划";
 }
 
 export function defaultFocusCourseId(
@@ -150,8 +150,17 @@ export function pickStageCourses(
 	return stageCourses;
 }
 
-export function stageLabel(courseCount: number): string {
-	return `这一学年共 ${courseCount} 门课程，按顺序慢慢推进。`;
+/** 路径课程按顺序解锁；班级培养方案的课程另算，免得和首页"已学完 x / n 门"对不上。 */
+export function stageLabel(courses: BranchCourseNode[]): string {
+	const program = courses.filter((course) => course.is_custom === true).length;
+	const path = courses.length - program;
+	if (program === 0) {
+		return `这一学年共 ${path} 门课程，按顺序一门门解锁。`;
+	}
+	if (path === 0) {
+		return `这一学年有 ${program} 门班级培养方案课程。`;
+	}
+	return `这一学年为你规划了 ${path} 门课程，按顺序解锁；另有 ${program} 门班级培养方案课程。`;
 }
 
 export function railAriaLabel(

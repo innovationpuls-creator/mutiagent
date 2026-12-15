@@ -10,7 +10,7 @@ test("branch opens current courses and explains locked courses", async ({
 	await expect(page.getByRole("heading", { name: "你的路径" })).toBeVisible();
 	await page
 		.getByRole("button", {
-			name: /大三第 3 门课程（自选课程）：锁定课程，未开放/,
+			name: /大三第 3 门课程（为你规划）：锁定课程，未开放/,
 		})
 		.click();
 	await expect(page.getByRole("status")).toHaveText(
@@ -19,7 +19,7 @@ test("branch opens current courses and explains locked courses", async ({
 	await expect(page).toHaveURL(/\/branch$/);
 
 	const currentCourseButton = page.getByRole("button", {
-		name: /大三第 2 门课程（自选课程）：当前课程，进行中/,
+		name: /大三第 2 门课程（为你规划）：当前课程，进行中/,
 	});
 	await currentCourseButton.click();
 	await expect(currentCourseButton).toHaveAttribute("aria-pressed", "true");

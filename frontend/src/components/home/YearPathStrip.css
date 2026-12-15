@@ -73,7 +73,7 @@
 .year-path-step:is([data-step="done"], [data-step="current"])::before {
 	background: var(--color-accent-sage);
 }
-.year-path-step > :is(a, span) {
+.year-path-step > :is(a, span, button) {
 	position: relative;
 	display: grid;
 	justify-items: center;
@@ -155,4 +155,31 @@
 	.year-path-step[data-step="current"] a:hover .year-path-dot {
 		transform: none;
 	}
+}
+
+/* 繁枝的全年轨道：每一步都是按钮，点了让舞台移到这一门 */
+.year-path-step > button {
+	inline-size: 100%;
+	min-block-size: var(--space-44);
+	border: 0;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+	transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+}
+.year-path-step > button:hover {
+	background: var(--color-surface-inset);
+}
+.year-path-step > button:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+}
+.year-path-step > button[aria-current="true"] {
+	background: var(--color-surface-inset);
+	color: var(--color-text-primary);
+}
+.year-path-step > button[aria-current="true"] .year-path-dot {
+	box-shadow:
+		0 0 0 2px var(--color-surface),
+		0 0 0 4px var(--color-primary-text);
 }

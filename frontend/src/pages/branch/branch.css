@@ -691,3 +691,39 @@
 	justify-content: center;
 	inline-size: 100%;
 }
+
+/* 舞台下的全年轨道 */
+.branch-year-rail {
+	display: grid;
+	gap: var(--space-16);
+	inline-size: min(100%, var(--container-wide));
+	margin-block-start: var(--space-8);
+	padding: var(--space-24) var(--space-32);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: oklch(98% 0.012 80 / 0.78);
+	box-shadow: var(--shadow-sm);
+}
+.branch-year-rail-group {
+	display: grid;
+	gap: var(--space-12);
+}
+.branch-year-rail-group + .branch-year-rail-group {
+	padding-block-start: var(--space-16);
+	border-block-start: 1px dashed var(--color-border);
+}
+/* 两组用同样的列宽，课程少的一组靠左排，不被拉成一条长线 */
+.branch-year-rail .year-path-track {
+	grid-auto-columns: minmax(var(--space-120), 9.5rem);
+	justify-content: start;
+}
+.branch-year-rail-label {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+@media (max-width: 767px) {
+	.branch-year-rail {
+		padding: var(--space-16);
+	}
+}
