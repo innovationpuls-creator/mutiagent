@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import {
 	ForestSubmissionError,
 	fetchForestQuizSession,
@@ -528,13 +528,12 @@ export function ForestQuizPage() {
 		return null;
 	}
 
+	// 没带章节：回到章节测验目录并选中这门课，直接挑章节，不留死路。
 	if (!chapterId) {
 		return (
-			<EmptyForestState
-				ariaLabel="成林测验缺少章节"
-				variant="empty"
-				title="还没有选中章节"
-				message="请从叶茂章节进入成林测验。"
+			<Navigate
+				replace
+				to={`/forest?course=${encodeURIComponent(courseNodeId)}`}
 			/>
 		);
 	}

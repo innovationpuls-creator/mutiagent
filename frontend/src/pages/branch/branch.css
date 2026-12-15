@@ -465,37 +465,48 @@
 }
 
 @media (max-width: 960px) {
+	/* 窄屏不再用绝对定位叠三张卡（卡片高度随内容变化，叠在一起会互相遮住）：
+	   改成纵向排开的三步——上一门、当前、下一门，曲线藤蔓隐藏。 */
 	.branch-stage {
-		min-height: 680px;
+		min-height: 0;
 	}
 
 	.branch-stage-canvas {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		/* 卡片是不规则的 blob，外缘会比盒子略鼓，留足间距 */
+		gap: var(--space-48);
 		width: min(100%, 560px);
-		height: 680px;
+		height: auto;
+		padding-block: var(--space-24);
 	}
 
-	.branch-stage-slot-left,
-	.branch-stage-slot-center,
-	.branch-stage-slot-right {
-		left: 50%;
-		right: auto;
-		transform: translateX(-50%);
+	.branch-stage-curve {
+		display: none;
+	}
+
+	.branch-stage-slot.branch-stage-slot-left,
+	.branch-stage-slot.branch-stage-slot-center,
+	.branch-stage-slot.branch-stage-slot-right {
+		position: relative;
+		inset: auto;
+		transform: none;
 	}
 
 	.branch-stage-slot-left {
-		top: 14%;
-		width: 200px;
+		order: 1;
+		width: min(78%, 240px);
 	}
 
 	.branch-stage-slot-center {
-		top: 44%;
-		width: 280px;
-		transform: translate(-50%, -50%);
+		order: 2;
+		width: min(92%, 320px);
 	}
 
 	.branch-stage-slot-right {
-		top: 78%;
-		width: 170px;
+		order: 3;
+		width: min(78%, 240px);
 	}
 
 	.branch-mascot {
@@ -521,26 +532,6 @@
 
 	.branch-session-title {
 		font-size: clamp(2.35rem, 10vw, 3rem);
-	}
-
-	.branch-stage {
-		min-height: 620px;
-	}
-
-	.branch-stage-canvas {
-		height: 620px;
-	}
-
-	.branch-stage-slot-left {
-		width: 180px;
-	}
-
-	.branch-stage-slot-center {
-		width: 260px;
-	}
-
-	.branch-stage-slot-right {
-		width: 160px;
 	}
 
 	.branch-blob-card-completed,

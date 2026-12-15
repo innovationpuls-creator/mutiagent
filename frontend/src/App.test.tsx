@@ -251,6 +251,17 @@ describe("App routing", () => {
 		});
 	});
 
+	it("sends a signed-in student on an unknown address to their home, not the login page", async () => {
+		stubStoredAuth(true);
+		window.history.replaceState({}, "", "/no-such-page");
+		renderApp();
+
+		await waitFor(() => {
+			expect(screen.getByText("Sprout Page")).toBeTruthy();
+		});
+		expect(screen.queryByText("Auth Page")).toBeNull();
+	});
+
 	it("redirects removed onboarding and canvas routes back to login", async () => {
 		stubStoredAuth(false);
 		window.history.replaceState({}, "", "/onboarding");

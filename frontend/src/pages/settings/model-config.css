@@ -77,6 +77,9 @@
 }
 .mc-section {
 	display: grid;
+	/* 不让表格、统计这类最小内容宽度把整段撑出屏幕 */
+	grid-template-columns: minmax(0, 1fr);
+	min-inline-size: 0;
 	gap: var(--space-16);
 	padding-block: var(--space-24) var(--space-48);
 }
@@ -365,8 +368,12 @@
 	text-align: start;
 	border-block-end: 1px solid var(--color-border);
 }
-.mc-table th {
+.mc-table thead th {
 	white-space: nowrap;
+}
+.mc-table :is(td, thead th:not(:first-child)) {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
 }
 .mc-sr {
 	position: absolute;
@@ -437,6 +444,23 @@
 	}
 	.mc-section-head {
 		flex-direction: column;
+	}
+}
+@media (max-width: 767px) {
+	/* 手机上统计改成两列网格，用上下分隔线代替竖线 */
+	.mc-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		row-gap: var(--space-12);
+	}
+	.mc-stats > div + div {
+		border-inline-start: 0;
+	}
+	.mc-stats > div {
+		padding-inline: var(--space-4);
+	}
+	.mc-table th,
+	.mc-table td {
+		padding-inline: var(--space-8);
 	}
 }
 @media (max-width: 640px) {

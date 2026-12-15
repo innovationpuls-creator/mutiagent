@@ -55,9 +55,9 @@ function overview(courses: BranchCourseNode[]): BranchOverview {
 	};
 }
 
-function renderPage(mode: "learn" | "quiz") {
+function renderPage(mode: "learn" | "quiz", path = "/") {
 	return render(
-		<MemoryRouter>
+		<MemoryRouter initialEntries={[path]}>
 			<StudentCoursesPage mode={mode} />
 		</MemoryRouter>,
 	);
@@ -93,6 +93,25 @@ describe("student course pages", () => {
 			.getAllByRole("button", { name: "查看章节" })
 			.map((button) => button.getAttribute("aria-pressed"));
 		expect(pressed).toEqual(["false", "true"]);
+	});
+
+	it("地址里指定了可学的课程时选中它；指定的是锁定课程则仍选当前课程", async () => {
+		const courses = [
+			course("a", "completed"),
+			course("b", "current"),
+			course("c", "locked"),
+		];
+		fetchBranchOverview.mockResolvedValue(overview(courses));
+		renderPage("quiz", "/forest?course=a");
+		const panel = await screen.findByRole("region", { name: "章节进度" });
+		await waitFor(() => expect(panel.textContent).toContain("a 第一章"));
+		cleanup();
+
+		fetchLeafCourse.mockClear();
+		renderPage("quiz", "/forest?course=c");
+		const fallback = await screen.findByRole("region", { name: "章节进度" });
+		await waitFor(() => expect(fallback.textContent).toContain("b 第一章"));
+		expect(fetchLeafCourse).not.toHaveBeenCalledWith(expect.anything(), "c");
 	});
 
 	it("课程都完成时选中第一门可学的课程", async () => {

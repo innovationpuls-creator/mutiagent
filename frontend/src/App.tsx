@@ -143,6 +143,13 @@ function RoleRoute({ allowedRoles }: { allowedRoles: AuthRole[] }) {
 	return <Outlet />;
 }
 
+/** 不存在的地址：登录了回到自己的首页，没登录去登录页。 */
+function FallbackRedirect() {
+	const { user, isAuthReady } = useAuth();
+	if (!isAuthReady) return <RouteLoadingFallback />;
+	return <Navigate replace to={user ? homeForRole(user.role) : "/login"} />;
+}
+
 function AnimatedRoutes() {
 	const location = useLocation();
 	const isAppRoute = [
@@ -206,7 +213,7 @@ function AnimatedRoutes() {
 						</Route>
 					</Route>
 
-					<Route path="*" element={<Navigate replace to="/login" />} />
+					<Route path="*" element={<FallbackRedirect />} />
 				</Routes>
 			</Suspense>
 		</PageStage>

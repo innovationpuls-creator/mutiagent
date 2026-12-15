@@ -6,7 +6,7 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ForestSubmissionError } from "../../api/forest";
 import { AuthProvider } from "../../contexts/AuthContext";
@@ -110,6 +110,11 @@ function forestSession(
 	};
 }
 
+function ForestCatalogProbe() {
+	const location = useLocation();
+	return <p data-testid="forest-catalog">{location.search}</p>;
+}
+
 function renderForest(initialPath = "/forest/year_3_course_2?chapter_id=1") {
 	stubAuth();
 	return render(
@@ -117,6 +122,7 @@ function renderForest(initialPath = "/forest/year_3_course_2?chapter_id=1") {
 			<MemoryRouter initialEntries={[initialPath]}>
 				<Routes>
 					<Route path="/forest/:courseNodeId" element={<ForestQuizPage />} />
+					<Route path="/forest" element={<ForestCatalogProbe />} />
 				</Routes>
 			</MemoryRouter>
 		</AuthProvider>,
@@ -124,10 +130,12 @@ function renderForest(initialPath = "/forest/year_3_course_2?chapter_id=1") {
 }
 
 describe("ForestQuizPage", () => {
-	it("shows empty state when chapter_id is missing", async () => {
+	it("没带章节时回到章节测验目录并选中这门课", async () => {
 		renderForest("/forest/year_3_course_2");
 
-		expect(await screen.findByText("还没有选中章节")).toBeTruthy();
+		expect((await screen.findByTestId("forest-catalog")).textContent).toBe(
+			"?course=year_3_course_2",
+		);
 		expect(fetchForestQuizSessionMock).not.toHaveBeenCalled();
 	});
 

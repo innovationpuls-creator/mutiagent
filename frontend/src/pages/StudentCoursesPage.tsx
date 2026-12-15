@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { adminProgramApi } from "../api/adminProgram";
 import { fetchBranchOverview } from "../api/branch";
 import { fetchLeafCourse } from "../api/leaf";
@@ -86,11 +86,22 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 			bringIntoView(chaptersRef.current);
 		}
 	}
-	// 测验页是“课程 | 章节”两栏：进来就选中当前在学的课程，右栏不留空。
+	// 测验页是“课程 | 章节”两栏：进来就选中地址里指定的课程（可学时），否则选当前
+	// 在学的课程，右栏不留空。
+	const [params] = useSearchParams();
+	const requested = params.get("course");
+	const requestedOpen = groupByGrade(overview)
+		.flatMap((group) => group.courses)
+		.some(
+			(course) =>
+				course.course_node_id === requested && course.status !== "locked",
+		);
 	const defaultCourseId =
-		mode === "quiz"
-			? (pickCurrentCourse(overview)?.course_node_id ?? null)
-			: null;
+		mode !== "quiz"
+			? null
+			: requestedOpen
+				? requested
+				: (pickCurrentCourse(overview)?.course_node_id ?? null);
 	useEffect(() => {
 		if (defaultCourseId) setCourseId((id) => id ?? defaultCourseId);
 	}, [defaultCourseId]);
