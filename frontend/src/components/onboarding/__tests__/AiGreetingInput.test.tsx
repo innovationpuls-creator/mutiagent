@@ -44,6 +44,14 @@ function renderWithRouter(ui: React.ReactElement) {
 
 const mockNavigate = vi.fn();
 
+// 空对话会读一次画像概览决定开场白；这里的用例按顺序排好了 fetch 回包，
+// 概览单独 mock，默认当作新同学（读不到）。
+const fetchProfileDashboardMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../api/profile", () => ({
+	// afterEach 会 reset 掉 mock 的实现：没有安排回包时一律当作读不到。
+	fetchProfileDashboard: () =>
+		fetchProfileDashboardMock() ?? Promise.reject(new Error("no dashboard")),
+}));
 vi.mock("react-router-dom", async () => {
 	const actual =
 		await vi.importActual<typeof import("react-router-dom")>(
@@ -4215,6 +4223,43 @@ it("hides the profile stepper until the chat reports profile progress", () => {
 	).toBeTruthy();
 	// 开场时不知道账号上是否已有画像：不显示“0/4”，免得已有画像的同学以为要从头填。
 	expect(screen.queryByLabelText(/画像收集进度/)).toBeNull();
+});
+
+it("已经建好画像的同学打开新对话：开场说能调整什么，不再从年级、专业问起", async () => {
+	fetchProfileDashboardMock.mockResolvedValueOnce({
+		hasCompleteProfile: true,
+		todayLearning: {
+			currentLearningCourse: { course_or_chapter_theme: "数据结构" },
+		},
+	});
+	vi.stubGlobal("scrollTo", vi.fn());
+	vi.stubGlobal("fetch", vi.fn());
+	stubLocalStorage({
+		"mutiagent-auth": JSON.stringify({
+			token: "token-1",
+			user: {
+				uid: "user-1",
+				username: "测试用户",
+				identifier: "user@example.com",
+				provider: "password",
+				is_active: true,
+				created_at: "2026-06-02T00:00:00Z",
+				last_login_at: null,
+			},
+		}),
+	});
+	renderWithRouter(<AiGreetingInput />);
+	expect(
+		await screen.findByText(/你的画像已经建好，正在学《数据结构》/),
+	).toBeTruthy();
+	expect(screen.getByLabelText("AI 调整画像与路径")).toBeTruthy();
+	expect(screen.queryByText(/告诉我你的年级、专业/)).toBeNull();
+	fireEvent.click(
+		screen.getByRole("button", { name: "这周时间比较少，节奏放慢一点" }),
+	);
+	expect(
+		(screen.getByLabelText("发送给 AI 的消息") as HTMLTextAreaElement).value,
+	).toBe("这周时间比较少，节奏放慢一点");
 });
 
 test("shows model guidance when the gateway answers MODEL_NOT_CONFIGURED (428)", async () => {

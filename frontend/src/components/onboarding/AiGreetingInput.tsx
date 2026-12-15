@@ -46,6 +46,11 @@ import { StyledWrapper } from "./AiGreetingInput.styles";
 import { AssistantMessage, SystemMessage } from "./AssistantMessage";
 import { currentProgressLabel } from "./agentSteps";
 import { ChatCard } from "./ChatCard";
+import {
+	ChatEmptyState,
+	chatTitle,
+	useReturningContext,
+} from "./ChatEmptyState";
 import { MessageBubble } from "./MessageBubble";
 import { ProfileStepper } from "./ProfileStepper";
 import { isStructuredMessage } from "./sessionTimeline";
@@ -215,6 +220,10 @@ export function AiGreetingInput() {
 			[...store.messages].reverse().find((m) => m.sessionMessage)
 				?.sessionMessage ?? undefined,
 		[store.messages],
+	);
+	const returningContext = useReturningContext(
+		token,
+		widgetState === "EXPANDED" && store.messages.length === 0,
 	);
 	const isLearningPathStage =
 		hasLearningOutput ||
@@ -539,9 +548,7 @@ export function AiGreetingInput() {
 				{widgetState === "EXPANDED" ? (
 					<section
 						className="session-panel"
-						aria-label={
-							isLearningPathStage ? "AI 学习路径对话" : "AI 基础画像对话"
-						}
+						aria-label={`AI ${chatTitle(returningContext, isLearningPathStage)}`}
 					>
 						<header className="session-header">
 							<div className="session-title-cluster">
@@ -551,7 +558,7 @@ export function AiGreetingInput() {
 								</div>
 								<div className="session-title-copy">
 									<span className="session-title">
-										{isLearningPathStage ? "学习路径对话" : "基础画像对话"}
+										{chatTitle(returningContext, isLearningPathStage)}
 									</span>
 									<span className="sr-only" aria-live="polite">
 										{currentProgressLabel(agentSteps)}
@@ -608,9 +615,13 @@ export function AiGreetingInput() {
 							<main className="chat-column" aria-label="对话内容">
 								<div className="chat-flow" ref={chatFlowRef}>
 									{store.messages.length === 0 && (
-										<div className="chat-empty-state">
-											欢迎！告诉我你的年级、专业、学习目标或当前卡点，我会先整理基础画像，再生成可迭代的学习路径。
-										</div>
+										<ChatEmptyState
+											context={returningContext}
+											onPick={(text) => {
+												setInputValue(text);
+												composerRef.current?.focus();
+											}}
+										/>
 									)}
 									{latestKnowledgeGapNotice && (
 										<div className="knowledge-notice-banner">

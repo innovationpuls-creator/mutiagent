@@ -337,7 +337,11 @@ for (const width of [375, 768, 1280])
 			).toBeVisible();
 		await page.getByRole("button", { name: "打开 AI 学习助手" }).focus();
 		await page.keyboard.press("Enter");
-		await expect(page.getByLabel("AI 基础画像对话")).toBeVisible();
+		// 画像已经建好的同学：开场说能调整什么，不再从年级、专业问起。
+		const chat = page.getByLabel("AI 调整画像与路径");
+		await expect(chat).toBeVisible();
+		await expect(chat.getByText(/你的画像已经建好/)).toBeVisible();
+		await expect(chat.getByText(/告诉我你的年级、专业/)).toHaveCount(0);
 		await page.keyboard.press("Escape");
 		await expect(
 			page.getByRole("button", { name: "打开 AI 学习助手" }),

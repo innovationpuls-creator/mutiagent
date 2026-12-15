@@ -11,6 +11,14 @@ import { AiWidgetProvider, useAiWidget } from "../../contexts/AiWidgetContext";
 import { AuthProvider, useAuth } from "../../contexts/AuthContext";
 import { GlobalAiWidget } from "./GlobalAiWidget";
 
+// 空对话会读一次画像概览决定开场白；这里的用例按顺序排好了 fetch 回包，
+// 概览单独 mock，默认当作新同学（读不到）。
+const fetchProfileDashboardMock = vi.hoisted(() => vi.fn());
+vi.mock("../../api/profile", () => ({
+	// afterEach 会 reset 掉 mock 的实现：没有安排回包时一律当作读不到。
+	fetchProfileDashboard: () =>
+		fetchProfileDashboardMock() ?? Promise.reject(new Error("no dashboard")),
+}));
 vi.mock("react-router-dom", async () => {
 	const actual =
 		await vi.importActual<typeof import("react-router-dom")>(

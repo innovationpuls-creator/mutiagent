@@ -346,6 +346,42 @@ export const StyledWrapper = styled.div`
     color: var(--color-text-secondary);
   }
 
+  .chat-empty-state p {
+    margin: 0;
+  }
+
+  /* 开场建议：点了只填进输入框，不直接发送 */
+  .chat-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    margin: var(--space-12) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .chat-suggestions button {
+    padding: var(--space-4) var(--space-12);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface-raised);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--text-body-sm);
+    line-height: 1.6;
+    cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-lazy);
+  }
+
+  .chat-suggestions button:hover {
+    border-color: var(--color-primary);
+  }
+
+  .chat-suggestions button:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
   /* 输入区是对话列底部的固定页脚，不再浮在消息上方：消息滚动区止于分割线 */
   .composer-container {
     position: relative;
