@@ -422,10 +422,14 @@
 	box-shadow: var(--shadow-pebble-float);
 }
 
+/* 状态点 | 标题；视频/动画标记放在标题下一行，标题能用满整行宽度，不再被两枚标记挤成
+   "1.1 什么是接口:先说…" */
 .leaf-markmap-card-main {
-	display: flex;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
 	align-items: center;
-	gap: var(--space-8);
+	column-gap: var(--space-8);
+	row-gap: var(--space-4);
 	min-inline-size: 0;
 }
 
@@ -500,10 +504,10 @@
 
 .leaf-markmap-badges {
 	display: inline-flex;
+	grid-column: 2;
 	align-items: center;
-	flex: 0 0 auto;
+	justify-self: start;
 	gap: var(--space-4);
-	margin-inline-start: var(--space-4);
 }
 
 .leaf-markmap-badge {
