@@ -953,3 +953,78 @@ describe("LeafPage", () => {
 		expect(openWithMessageMock).not.toHaveBeenCalled();
 	});
 });
+
+describe("LeafPage 窄屏章节导航", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		cleanup();
+	});
+
+	function stubNarrowScreen() {
+		vi.stubGlobal(
+			"matchMedia",
+			vi.fn((query: string) => ({
+				matches: query === "(max-width: 767px)",
+				media: query,
+				onchange: null,
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+				addListener: vi.fn(),
+				removeListener: vi.fn(),
+				dispatchEvent: vi.fn(),
+			})),
+		);
+	}
+
+	it("手机上章节导航默认收起成抽屉，展开后选章节会收起并切到该章节", async () => {
+		stubNarrowScreen();
+		fetchLeafCourseMock.mockResolvedValue(leafPayload());
+		renderLeaf();
+
+		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
+		expect(screen.queryByLabelText("收起章节导航")).toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: "展开章节导航" }));
+		expect(await screen.findByLabelText("收起章节导航")).toBeTruthy();
+
+		const card = screen
+			.getAllByRole("button")
+			.find((button) => button.textContent?.includes("第一章：需求拆解"));
+		if (!card) throw new Error("drawer should list the chapter");
+		fireEvent.click(card);
+		await waitFor(() =>
+			expect(screen.queryByLabelText("收起章节导航")).toBeNull(),
+		);
+		expect(await findSelectedLeafHeading("第一章：需求拆解")).toBeTruthy();
+	});
+
+	it("手机上没有大纲时也能从抽屉里发起生成大纲", async () => {
+		stubNarrowScreen();
+		const base = leafPayload();
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				course: {
+					...(base.course as Record<string, unknown>),
+					has_outline: false,
+				},
+				outline: null,
+				sections: [],
+				section_composed_markdowns: {},
+				first_generatable_chapter_id: "1",
+			}),
+		);
+		renderLeaf();
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "展开章节导航" }),
+		);
+		fireEvent.click(await screen.findByText("生成课程大纲"));
+
+		expect(openWithMessageMock).toHaveBeenCalledWith(
+			"帮我生成《AI Agent 开发》的大纲",
+		);
+		await waitFor(() =>
+			expect(screen.queryByLabelText("收起章节导航")).toBeNull(),
+		);
+	});
+});

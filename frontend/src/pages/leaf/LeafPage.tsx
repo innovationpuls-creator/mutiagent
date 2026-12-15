@@ -16,6 +16,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { type ActionState, isActive, leafUnitId } from "../../lib/ai-action";
 import { shareEqual } from "../../lib/data/shareEqual";
 import { useMotionTier, verbMotion } from "../../lib/motion";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafContent } from "./LeafContent";
 import { LeafGenerateControl } from "./LeafGenerateControl";
@@ -361,6 +362,9 @@ function MarkmapExpandButton({
 					className="leaf-markmap-expand"
 				>
 					<ChevronRight aria-hidden="true" />
+					<span className="leaf-markmap-expand-label" aria-hidden="true">
+						章节
+					</span>
 				</motion.button>
 			)}
 		</AnimatePresence>,
@@ -368,20 +372,39 @@ function MarkmapExpandButton({
 	);
 }
 
+/** 窄屏下章节导航是浮在内容上的抽屉：默认收起，选完章节自动收起，不写入偏好。 */
+const NARROW_LEAF = "(max-width: 767px)";
+
 function useMarkmapLayout() {
-	const [collapsed, setCollapsed] = useState(createInitialLeafMarkmapCollapsed);
+	const narrow = useMediaQuery(NARROW_LEAF);
+	const [wideCollapsed, setWideCollapsed] = useState(
+		createInitialLeafMarkmapCollapsed,
+	);
+	const [drawerOpen, setDrawerOpen] = useState(false);
 	const [collapsedSectionIds, setCollapsedSectionIds] = useState<Set<string>>(
 		createInitialCollapsedLeafSections,
 	);
-	const setPersisted = useCallback((next: boolean) => {
-		persistLeafMarkmapCollapsed(next);
-		setCollapsed(next);
-	}, []);
-	const collapse = useCallback(() => setPersisted(true), [setPersisted]);
+	const setCollapsed = useCallback(
+		(next: boolean) => {
+			if (narrow) {
+				setDrawerOpen(!next);
+				return;
+			}
+			persistLeafMarkmapCollapsed(next);
+			setWideCollapsed(next);
+		},
+		[narrow],
+	);
+	const collapse = useCallback(() => setCollapsed(true), [setCollapsed]);
+	/** 窄屏上抽屉盖住正文：选了章节或发起生成后收起，让学生看到结果。 */
+	const afterPick = useCallback(() => {
+		if (narrow) setDrawerOpen(false);
+	}, [narrow]);
 	return {
-		collapsed,
-		setCollapsed: setPersisted,
+		collapsed: narrow ? !drawerOpen : wideCollapsed,
+		setCollapsed,
 		collapse,
+		afterPick,
 		collapsedSectionIds,
 		setCollapsedSectionIds,
 	};
@@ -482,8 +505,14 @@ function LeafReadyPage({
 						progressSectionIds={page.ringSet}
 						onToggleMarkmapCollapsed={layout.collapse}
 						onCollapsedSectionIdsChange={layout.setCollapsedSectionIds}
-						onSelectSection={select}
-						onGenerateOutline={page.askOutline}
+						onSelectSection={(sectionId) => {
+							select(sectionId);
+							layout.afterPick();
+						}}
+						onGenerateOutline={() => {
+							page.askOutline();
+							layout.afterPick();
+						}}
 					/>
 				)}
 			</AnimatePresence>
