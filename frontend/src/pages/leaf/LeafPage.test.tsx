@@ -248,9 +248,12 @@ async function findSelectedLeafHeading(name: string) {
 	return screen.findByRole("heading", { name, level: 1 }, { timeout: 3000 });
 }
 
-/** 左侧章节导航里的"生成课程大纲"（没有大纲时正文里还有一个同名主按钮）。 */
-function sidebarOutlineButton() {
-	return document.querySelector<HTMLElement>(".leaf-outline-draft-button");
+/** 没有大纲时唯一的"生成课程大纲"按钮，在正文的空状态里（侧栏不再重复一个）。 */
+function outlineButton() {
+	const main = document.querySelector<HTMLElement>(".leaf-page-main");
+	return main
+		? within(main).queryByRole("button", { name: "生成课程大纲" })
+		: null;
 }
 
 describe("LeafPage", () => {
@@ -344,9 +347,7 @@ describe("LeafPage", () => {
 
 		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
 		expect(screen.getByText("plain block line")).toBeTruthy();
-		expect(
-			screen.getByRole("button", { name: "Copy code to clipboard" }),
-		).toBeTruthy();
+		expect(screen.getByRole("button", { name: "复制代码" })).toBeTruthy();
 		expect(
 			view.container.querySelector(".code-block pre code")?.textContent,
 		).toContain("plain block line");
@@ -531,8 +532,8 @@ describe("LeafPage", () => {
 
 		renderLeaf();
 
-		await waitFor(() => expect(sidebarOutlineButton()).toBeTruthy());
-		fireEvent.click(sidebarOutlineButton() as HTMLElement);
+		await waitFor(() => expect(outlineButton()).toBeTruthy());
+		fireEvent.click(outlineButton() as HTMLElement);
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
 			"帮我生成《AI Agent 开发》的大纲",
@@ -558,7 +559,7 @@ describe("LeafPage", () => {
 
 		renderLeaf();
 
-		await waitFor(() => expect(sidebarOutlineButton()).toBeTruthy());
+		await waitFor(() => expect(outlineButton()).toBeTruthy());
 
 		notifyLeafDataChanged("year_3_course_1");
 
@@ -1012,7 +1013,7 @@ describe("LeafPage 窄屏章节导航", () => {
 		expect(await findSelectedLeafHeading("第一章：需求拆解")).toBeTruthy();
 	});
 
-	it("手机上没有大纲时也能从抽屉里发起生成大纲", async () => {
+	it("手机上没有大纲时不用打开抽屉，正文里就能发起生成大纲", async () => {
 		stubNarrowScreen();
 		const base = leafPayload();
 		fetchLeafCourseMock.mockResolvedValue(
@@ -1029,17 +1030,13 @@ describe("LeafPage 窄屏章节导航", () => {
 		);
 		renderLeaf();
 
-		fireEvent.click(
-			await screen.findByRole("button", { name: "展开章节导航" }),
-		);
-		await waitFor(() => expect(sidebarOutlineButton()).toBeTruthy());
-		fireEvent.click(sidebarOutlineButton() as HTMLElement);
+		await waitFor(() => expect(outlineButton()).toBeTruthy());
+		fireEvent.click(outlineButton() as HTMLElement);
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
 			"帮我生成《AI Agent 开发》的大纲",
 		);
-		await waitFor(() =>
-			expect(screen.queryByLabelText("收起章节导航")).toBeNull(),
-		);
+		// 抽屉里只说明章节会列在哪里，不再放第二个同名按钮。
+		expect(document.querySelector(".leaf-outline-draft-button")).toBeNull();
 	});
 });

@@ -71,23 +71,31 @@ function getCodeBlockText(children: React.ReactNode): string {
 	return getTextContent(children).replace(/\n$/, "");
 }
 
+/** 代码块标题：纯文本写"文本"，没标语言写"代码"，其余保留语言名（python、sql…）。 */
+function codeLanguageLabel(language: string): string {
+	if (!language) return "代码";
+	if (["text", "txt", "plaintext", "plain"].includes(language.toLowerCase()))
+		return "文本";
+	return language;
+}
+
 function renderCodeBlockFrame(
 	language: string,
 	codeText: string,
 	content: React.ReactNode,
-	copyAriaLabel = "Copy code to clipboard",
+	copyAriaLabel = "复制代码",
 ) {
 	return (
 		<div className="code-block">
 			<div className="code-block-header">
-				<span className="code-block-lang">{language || "code"}</span>
+				<span className="code-block-lang">{codeLanguageLabel(language)}</span>
 				<button
 					type="button"
 					className="code-block-copy"
 					aria-label={copyAriaLabel}
 					onClick={(e) => copyToClipboard(codeText, e.currentTarget)}
 				>
-					COPY
+					复制
 				</button>
 			</div>
 			{content}

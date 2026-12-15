@@ -269,36 +269,6 @@
 	color: var(--color-primary);
 }
 
-.leaf-outline-draft-button {
-	min-block-size: calc(var(--space-40) + var(--space-8));
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-8);
-	inline-size: 100%;
-	margin-block-end: var(--space-24);
-	border: 0;
-	border-radius: var(--radius-full);
-	background: var(--color-primary-soft);
-	color: var(--color-secondary);
-	font: inherit;
-	font-size: var(--text-body-sm);
-	font-weight: var(--font-weight-medium);
-	cursor: pointer;
-	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		background-color var(--duration-lazy-hover) var(--ease-lazy);
-}
-
-.leaf-outline-draft-button:hover {
-	transform: translateY(calc(var(--space-4) * -1));
-	background: var(--color-surface-inset);
-}
-
-.leaf-outline-draft-button:active {
-	transform: translateY(0);
-}
-
 /* 章节树 */
 .leaf-markmap-journey {
 	position: relative;
@@ -934,7 +904,6 @@
 	.leaf-markmap-card,
 	.leaf-markmap-expand,
 	.leaf-floating-markmap-close,
-	.leaf-outline-draft-button,
 	.leaf-markmap-child-toggle {
 		transition: none;
 	}

@@ -511,10 +511,6 @@ function LeafReadyPage({
 							select(sectionId);
 							layout.afterPick();
 						}}
-						onGenerateOutline={() => {
-							page.askOutline();
-							layout.afterPick();
-						}}
 					/>
 				)}
 			</AnimatePresence>

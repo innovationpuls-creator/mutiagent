@@ -68,7 +68,6 @@ interface LeafMarkmapProps {
 	onToggleMarkmapCollapsed: () => void;
 	onCollapsedSectionIdsChange: (collapsedSectionIds: Set<string>) => void;
 	onSelectSection: (sectionId: string) => void;
-	onGenerateOutline: () => void;
 	progressKey: string | null;
 	progressSectionIds: ReadonlySet<string>;
 }
@@ -326,7 +325,6 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 	onToggleMarkmapCollapsed,
 	onCollapsedSectionIdsChange,
 	onSelectSection,
-	onGenerateOutline,
 	progressKey,
 	progressSectionIds,
 }: LeafMarkmapProps) {
@@ -362,26 +360,6 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 						<PanelLeftClose className="leaf-floating-markmap-close-icon" />
 					</button>
 				</div>
-
-				<AnimatePresence initial={false}>
-					{!response.course.has_outline && (
-						<motion.button
-							key="outline-draft-button"
-							type="button"
-							className="leaf-outline-draft-button"
-							initial={reveal.pose({ opacity: 0, y: -8 })}
-							animate={{ opacity: 1, y: 0, transition: reveal.enter }}
-							exit={{
-								...reveal.pose({ opacity: 0, y: -8 }),
-								transition: reveal.exit,
-							}}
-							onClick={onGenerateOutline}
-						>
-							<ListTree className="w-4 h-4" />
-							<span>生成课程大纲</span>
-						</motion.button>
-					)}
-				</AnimatePresence>
 
 				<div className="leaf-floating-markmap-scroll custom-scrollbar">
 					{topLevelSections.length > 0 ? (
@@ -430,7 +408,9 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 							)}
 						</div>
 					) : (
-						<p className="leaf-markmap-empty">课程章节还在整理中。</p>
+						<p className="leaf-markmap-empty">
+							生成课程大纲后，章节会按学习顺序列在这里。
+						</p>
 					)}
 				</div>
 			</motion.aside>
