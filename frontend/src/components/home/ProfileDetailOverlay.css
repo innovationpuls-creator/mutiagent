@@ -32,15 +32,16 @@
 	overflow: hidden;
 }
 
-.overlay-header {
+.overlay-content .overlay-header {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	justify-content: space-between;
-	padding: var(--space-32) var(--space-40);
-	z-index: 2;
+	gap: var(--space-16);
+	padding: var(--space-32) var(--space-40) var(--space-20);
+	border-block-end: 1px solid var(--color-border);
 }
 
-.overlay-title {
+.overlay-content .overlay-title {
 	font-family: var(--font-heading);
 	font-size: var(--text-h3);
 	font-weight: var(--font-weight-medium);
@@ -48,201 +49,113 @@
 	margin: 0;
 }
 
-.overlay-scroll-area {
+.overlay-content .overlay-subtitle {
+	margin: var(--space-4) 0 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+}
+
+.overlay-content .overlay-scroll-area {
 	flex: 1;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	display: flex;
-	justify-content: center; /* 居中内容区域 */
 }
 
-.overlay-body {
-	width: 100%;
-	max-width: 800px; /* 内容最大宽度 */
-	padding: var(--space-16) var(--space-40) var(--space-80);
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-64);
-}
-
-.overlay-intro {
-	display: flex;
-	align-items: center;
-	gap: var(--space-32);
-}
-
-.overlay-sphere {
-	width: 120px;
-	height: 120px;
-	border-radius: 50%;
-	background: radial-gradient(
-		circle at 35% 35%,
-		oklch(95% 0.05 75),
-		oklch(82% 0.1 60),
-		oklch(72% 0.12 50)
-	);
-	box-shadow:
-		0 0 60px oklch(82% 0.1 60 / 0.3),
-		inset -15px -15px 30px oklch(65% 0.14 45 / 0.15);
-	animation: sphere-breathe var(--duration-breathe) var(--ease-breathe) infinite
-		alternate;
-	flex-shrink: 0;
-}
-
-.intro-text h3 {
-	font-family: var(--font-heading);
-	font-size: var(--text-h2);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-primary);
-	margin: 0 0 var(--space-8) 0;
-}
-
-.intro-text p {
-	font-family: var(--font-heading);
-	font-size: var(--text-h2);
-	font-weight: var(--font-weight-light);
-	color: oklch(70% 0.13 50);
-	font-style: italic;
-	margin: 0;
-}
-
-/* 各分区块样式 */
-.overlay-section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-32);
-}
-
-.section-header {
-	display: flex;
-	align-items: center;
-	gap: var(--space-12);
-}
-
-.section-dot {
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	flex-shrink: 0;
-}
-
-.dot-lavender {
-	background-color: var(--color-accent-lavender, oklch(75% 0.07 292));
-}
-.dot-sage {
-	background-color: var(--color-accent-sage, oklch(75% 0.09 135));
-}
-.dot-peach {
-	background-color: var(--color-accent-peach, oklch(84% 0.08 58));
-}
-
-.section-title {
-	font-family: var(--font-heading);
-	font-size: var(--text-h3);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-primary);
-	margin: 0;
-	letter-spacing: 0.02em;
-}
-
-.section-grid {
+/* 三组画像排成卡片网格：宽屏三列并排，窄屏自动叠成一列 */
+.overlay-content .overlay-body {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: var(--space-32) var(--space-48);
+	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	align-items: start;
+	gap: var(--space-16);
+	padding: var(--space-24) var(--space-40) var(--space-40);
 }
 
-.field-group {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-12);
-}
-
-.field-group.full-width {
-	grid-column: 1 / -1;
-}
-
-.field-label {
-	font-size: var(--text-body-sm);
-	color: var(--color-text-secondary);
-	font-weight: var(--font-weight-regular);
-	margin: 0;
-	letter-spacing: 0.02em;
-}
-
-.field-value {
-	font-size: var(--text-body);
-	color: var(--color-text-primary);
-	margin: 0;
-	line-height: 1.7;
-	text-wrap: pretty;
-}
-
-.overlay-placeholder {
-	color: var(--color-text-muted, oklch(58% 0.025 235));
-	font-style: italic;
-}
-
-/* 响应式 */
-@media (max-width: 768px) {
-	.overlay-portal {
-		padding: 60px 16px 16px 16px;
-	}
-
-	.overlay-content {
-		max-height: 90vh;
-	}
-
-	.overlay-header {
-		padding: var(--space-24);
-	}
-
-	.overlay-body {
-		padding: var(--space-16) var(--space-24) var(--space-48);
-		gap: var(--space-48);
-	}
-
-	.section-grid {
-		grid-template-columns: 1fr;
-		gap: var(--space-24);
-	}
-
-	.overlay-intro {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-24);
-	}
-
-	.overlay-sphere {
-		width: 80px;
-		height: 80px;
-	}
-}
-
-/* 推荐依据 */
-.overlay-basis {
+.overlay-content .overlay-section {
 	display: grid;
 	gap: var(--space-12);
-	padding-block-start: var(--space-16);
-	border-block-start: 1px solid var(--color-border);
+	padding: var(--space-20);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
 }
 
-.overlay-basis-title {
+.overlay-content .section-title {
 	display: flex;
 	align-items: center;
 	gap: var(--space-8);
 	margin: 0;
-	color: var(--color-text-secondary);
-	font-size: var(--text-body-sm);
+	color: var(--color-text-primary);
+	font-family: var(--font-heading);
+	font-size: var(--text-h4);
 	font-weight: var(--font-weight-medium);
 }
 
-.overlay-basis-title .section-dot {
-	background: var(--color-primary);
+.overlay-content .section-dot {
+	inline-size: var(--space-8);
+	block-size: var(--space-8);
+	border-radius: var(--radius-full);
+	flex-shrink: 0;
+}
+.overlay-content .dot-lavender {
+	background-color: var(--color-accent-lavender);
+}
+.overlay-content .dot-sage {
+	background-color: var(--color-accent-sage);
+}
+.overlay-content .dot-peach {
+	background-color: var(--color-accent-peach);
 }
 
-.overlay-basis p {
+.overlay-content .section-fields {
+	display: grid;
+	gap: var(--space-12);
+	margin: 0;
+}
+
+.overlay-content .field-row {
+	display: grid;
+	gap: var(--space-4);
+}
+
+.overlay-content .field-row dt {
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+}
+
+.overlay-content .field-row dd {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	line-height: 1.6;
+	text-wrap: pretty;
+}
+
+.overlay-content .overlay-placeholder {
+	color: var(--color-text-muted);
+}
+
+.overlay-content .overlay-basis {
+	grid-column: 1 / -1;
 	margin: 0;
 	color: var(--color-text-muted);
 	font-size: var(--text-caption);
 	line-height: 1.7;
+}
+
+@media (max-width: 768px) {
+	.overlay-portal {
+		padding: var(--space-64) var(--space-16) var(--space-16);
+	}
+	.overlay-content {
+		max-height: 90vh;
+	}
+	.overlay-content .overlay-header {
+		padding: var(--space-20) var(--space-20) var(--space-16);
+	}
+	.overlay-content .overlay-body {
+		padding: var(--space-16) var(--space-16) var(--space-24);
+	}
+	.overlay-content .overlay-section {
+		padding: var(--space-16);
+	}
 }

@@ -265,6 +265,7 @@ export function SproutHero() {
 				isOpen={isTodayOverlayOpen}
 				onClose={() => setIsTodayOverlayOpen(false)}
 				data={data.todayLearning}
+				progress={courseProgress}
 			/>
 		</section>
 	);

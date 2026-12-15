@@ -79,6 +79,18 @@ export function summarizeCourseProgress(
 	return { chapters, next };
 }
 
+/** 下一步写成一句话：生成还没生成完的章，生成完了去做测验，都通过了就说一声。 */
+export function nextStepText(progress: CourseProgress): string {
+	const { next } = progress;
+	if (next.kind === "done") return "这门课的章节测验都通过了。";
+	const { label, sectionsReady, sectionsTotal } = next.chapter;
+	if (next.kind === "quiz")
+		return `${label}的内容都生成好了：读完就可以做章节测验。`;
+	return sectionsReady === 0
+		? `下一步：进入课程生成${label}的内容。`
+		: `下一步：继续生成${label}（已完成 ${sectionsReady} / ${sectionsTotal} 节）。`;
+}
+
 /** 首页卡片用：拉一次当前课程的叶茂数据，失败时返回 null，卡片退回只显示大纲。 */
 export function useCourseProgress(
 	token: string | null,

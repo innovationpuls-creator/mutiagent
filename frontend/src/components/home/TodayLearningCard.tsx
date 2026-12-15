@@ -12,7 +12,11 @@ import {
 } from "../learning/courseKnowledgeHelpers";
 import { Button } from "../ui/Button";
 import { StatusBadge } from "../ui/StatusBadge";
-import type { ChapterProgressRow, CourseProgress } from "./courseProgress";
+import {
+	type ChapterProgressRow,
+	type CourseProgress,
+	nextStepText,
+} from "./courseProgress";
 
 /** 今日学习详情从这张卡片升起、关闭时回到它（TodayLearningDetailOverlay）。 */
 export const TODAY_CARD_ORIGIN = "sprout-today-card";
@@ -70,7 +74,9 @@ export function TodayLearningCard({
 					{data.currentLearningCourse?.course_or_chapter_theme ?? data.title}
 				</h3>
 				<p className="today-card-desc">{description}</p>
-				{progress && <ProgressPreview progress={progress} />}
+				{progress && (
+					<ProgressPreview progress={progress} onOpenDetail={onClick} />
+				)}
 				{!progress && data.currentCourseOutline && (
 					<section
 						className="today-card-outline-preview"
@@ -195,18 +201,6 @@ function ChapterPreview({ course }: { course: CourseNode }) {
 	);
 }
 
-/** 下一步写成一句话：生成还没生成完的章，生成完了去做测验，都通过了就说一声。 */
-function nextStepText(progress: CourseProgress): string {
-	const { next } = progress;
-	if (next.kind === "done") return "这门课的章节测验都通过了。";
-	const { label, sectionsReady, sectionsTotal } = next.chapter;
-	if (next.kind === "quiz")
-		return `${label}的内容都生成好了：读完就可以做章节测验。`;
-	return sectionsReady === 0
-		? `下一步：进入课程生成${label}的内容。`
-		: `下一步：继续生成${label}（已完成 ${sectionsReady} / ${sectionsTotal} 节）。`;
-}
-
 function chapterMeta(chapter: ChapterProgressRow): string {
 	if (chapter.state === "locked") return "通过前一章测验后解锁";
 	if (chapter.state === "passed")
@@ -217,7 +211,14 @@ function chapterMeta(chapter: ChapterProgressRow): string {
 const PROGRESS_CHAPTERS = 3;
 
 /** 有进度数据时，卡片中段是这门课的章节进度和下一步，而不是大纲原文。 */
-function ProgressPreview({ progress }: { progress: CourseProgress }) {
+function ProgressPreview({
+	progress,
+	onOpenDetail,
+}: {
+	progress: CourseProgress;
+	/** 卡片底部放了测验按钮时，"查看详情"收到这里，完整大纲仍然一点就到。 */
+	onOpenDetail?: () => void;
+}) {
 	const { chapters } = progress;
 	const passed = chapters.filter(
 		(chapter) => chapter.state === "passed",
@@ -237,6 +238,18 @@ function ProgressPreview({ progress }: { progress: CourseProgress }) {
 				<strong>本课进度</strong>
 				<span>
 					已通过 {passed} / {chapters.length} 章
+					{onOpenDetail && (
+						<>
+							{" · "}
+							<button
+								type="button"
+								className="today-card-detail-link"
+								onClick={onOpenDetail}
+							>
+								完整大纲
+							</button>
+						</>
+					)}
 				</span>
 			</div>
 			<p className="today-card-next">{nextStepText(progress)}</p>

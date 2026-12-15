@@ -129,4 +129,23 @@ describe("TodayLearningCard progress", () => {
 		fireEvent.click(screen.getByRole("button", { name: "做第一章测验" }));
 		expect(onStartQuiz).toHaveBeenCalledWith("1");
 	});
+
+	it("测验按钮占了底部时，完整大纲的入口留在进度标题旁", () => {
+		const onClick = vi.fn();
+		render(
+			<TodayLearningCard
+				data={data}
+				progress={summarizeCourseProgress(
+					leaf(["1.1", "1.2"], [available("1")]),
+				)}
+				onClick={onClick}
+				onStartQuiz={vi.fn()}
+			/>,
+		);
+		expect(
+			screen.queryByRole("button", { name: "打开今日学习详情" }),
+		).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "完整大纲" }));
+		expect(onClick).toHaveBeenCalled();
+	});
 });

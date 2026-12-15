@@ -14,6 +14,7 @@ import {
 } from "../learning/courseKnowledgeHelpers";
 import { StatusBadge } from "../ui/StatusBadge";
 import { useDialogAccessibility } from "../ui/useDialogAccessibility";
+import { type CourseProgress, nextStepText } from "./courseProgress";
 import { TODAY_CARD_ORIGIN } from "./TodayLearningCard";
 import "./TodayLearningDetailOverlay.css";
 
@@ -21,6 +22,8 @@ interface TodayLearningDetailOverlayProps {
 	isOpen: boolean;
 	onClose: () => void;
 	data: TodayLearning;
+	/** 有章节进度时，下一步按真实进度写，不用路径生成时那句固定的 next_action。 */
+	progress?: CourseProgress | null;
 }
 
 function progressStateLabel(
@@ -78,6 +81,7 @@ export function TodayLearningDetailOverlay({
 	isOpen,
 	onClose,
 	data,
+	progress = null,
 }: TodayLearningDetailOverlayProps) {
 	const closeRef = useRef<HTMLButtonElement>(null);
 	const hasDetail = Boolean(
@@ -110,7 +114,12 @@ export function TodayLearningDetailOverlay({
 			onDismiss={onClose}
 		>
 			{hasDetail ? (
-				<TodayDetailBody data={data} onClose={onClose} closeRef={closeRef} />
+				<TodayDetailBody
+					data={data}
+					progress={progress}
+					onClose={onClose}
+					closeRef={closeRef}
+				/>
 			) : null}
 		</Surface>
 	);
@@ -118,10 +127,12 @@ export function TodayLearningDetailOverlay({
 
 function TodayDetailBody({
 	data,
+	progress,
 	onClose,
 	closeRef,
 }: {
 	data: TodayLearning;
+	progress: CourseProgress | null;
 	onClose: () => void;
 	closeRef: RefObject<HTMLButtonElement>;
 }) {
@@ -163,9 +174,13 @@ function TodayDetailBody({
 					{progressStateLabel(current.progress_state)}
 				</StatusBadge>
 				<h2>{current.course_or_chapter_theme}</h2>
-				<strong>{current.current_focus}</strong>
-				{current.next_action && (
-					<p className="next-action-tip">{current.next_action}</p>
+				{!current.current_focus.includes(current.course_or_chapter_theme) && (
+					<strong>{current.current_focus}</strong>
+				)}
+				{(progress || current.next_action) && (
+					<p className="next-action-tip">
+						{progress ? nextStepText(progress) : current.next_action}
+					</p>
 				)}
 			</section>
 

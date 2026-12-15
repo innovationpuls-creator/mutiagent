@@ -12,15 +12,58 @@ interface ProfileDetailOverlayProps {
 	profile: UserProfile;
 }
 
-const renderField = (
-	value: string | undefined | null,
-	fallback = "暂无限制，自由探索",
-) => {
-	if (!value || value.trim() === "" || value === "未提供") {
-		return <span className="overlay-placeholder">{fallback}</span>;
-	}
-	return value;
+type Group = {
+	title: string;
+	dot: "lavender" | "sage" | "peach";
+	fields: { label: string; value: (profile: UserProfile) => string }[];
 };
+
+/** 画像按三组排：方向、现状、节奏。字段顺序就是对话里最常聊到的顺序。 */
+const GROUPS: Group[] = [
+	{
+		title: "你的方向",
+		dot: "lavender",
+		fields: [
+			{ label: "短期目标", value: (p) => p.shortTermGoal },
+			{ label: "长期目标", value: (p) => p.longTermGoal },
+			{ label: "目标清晰度", value: (p) => p.hasClearGoal },
+		],
+	},
+	{
+		title: "你的现状",
+		dot: "sage",
+		fields: [
+			{ label: "知识储备", value: (p) => p.knowledgeFoundation },
+			{ label: "实战经验", value: (p) => p.experience },
+			{ label: "你的优势", value: (p) => p.strengths },
+			{ label: "当前瓶颈", value: (p) => p.weaknesses },
+		],
+	},
+	{
+		title: "你的节奏",
+		dot: "peach",
+		fields: [
+			{ label: "学习方式", value: (p) => p.learningMethodPreference },
+			{ label: "节奏偏好", value: (p) => p.learningPacePreference },
+			{ label: "内容形式", value: (p) => p.contentPreference.join("、") },
+			{ label: "每周时间", value: (p) => p.weeklyAvailableTime },
+			{ label: "指导需求", value: (p) => p.needGuidance },
+			{ label: "约束条件", value: (p) => p.constraints },
+		],
+	},
+];
+
+const filled = (value: string | undefined | null) =>
+	Boolean(value && value.trim() !== "" && value !== "未提供");
+
+/** 没聊到的字段如实写"还没聊到"，不替学生编一句"一帆风顺，暂无阻碍"。 */
+function FieldValue({ value }: { value: string }) {
+	return filled(value) ? (
+		<>{value}</>
+	) : (
+		<span className="overlay-placeholder">还没聊到</span>
+	);
+}
 
 export function ProfileDetailOverlay({
 	isOpen,
@@ -58,7 +101,14 @@ export function ProfileDetailOverlay({
 			onDismiss={onClose}
 		>
 			<div className="overlay-header">
-				<h2 className="overlay-title">我的完整画像</h2>
+				<div>
+					<h2 className="overlay-title">我的完整画像</h2>
+					<p className="overlay-subtitle">
+						{[profile.major, profile.currentGrade, profile.learningStage]
+							.filter(filled)
+							.join(" · ")}
+					</p>
+				</div>
 				<button
 					type="button"
 					className="ui-close-btn"
@@ -72,136 +122,35 @@ export function ProfileDetailOverlay({
 
 			<div className="overlay-scroll-area">
 				<div className="overlay-body">
-					<div className="overlay-intro">
-						<div className="overlay-sphere" aria-hidden="true" />
-						<div className="intro-text">
-							<h3>看见自己，</h3>
-							<p>才能走得更远</p>
-						</div>
-					</div>
-
-					{/* 分组 1: 你的方向 (Goals) */}
-					<section className="overlay-section">
-						<div className="section-header">
-							<span className="section-dot dot-lavender" aria-hidden="true" />
-							<h3 className="section-title">你的方向</h3>
-						</div>
-						<div className="section-grid">
-							<div className="field-group">
-								<h4 className="field-label">短期目标</h4>
-								<p className="field-value">
-									{renderField(
-										profile.shortTermGoal,
-										"暂无明确短期目标，正在摸索",
-									)}
-								</p>
-							</div>
-							<div className="field-group">
-								<h4 className="field-label">长期目标</h4>
-								<p className="field-value">
-									{renderField(
-										profile.longTermGoal,
-										"暂无明确长期目标，自由生长",
-									)}
-								</p>
-							</div>
-							<div className="field-group full-width">
-								<h4 className="field-label">目标清晰度</h4>
-								<p className="field-value">
-									{renderField(profile.hasClearGoal)}
-								</p>
-							</div>
-						</div>
-					</section>
-
-					{/* 分组 2: 你的现状 (Status) */}
-					<section className="overlay-section">
-						<div className="section-header">
-							<span className="section-dot dot-sage" aria-hidden="true" />
-							<h3 className="section-title">你的现状</h3>
-						</div>
-						<div className="section-grid">
-							<div className="field-group">
-								<h4 className="field-label">知识储备</h4>
-								<p className="field-value">
-									{renderField(profile.knowledgeFoundation, "正在构建知识体系")}
-								</p>
-							</div>
-							<div className="field-group">
-								<h4 className="field-label">实战经验</h4>
-								<p className="field-value">
-									{renderField(profile.experience, "准备开始第一次实战")}
-								</p>
-							</div>
-							<div className="field-group">
-								<h4 className="field-label">你的优势</h4>
-								<p className="field-value">
-									{renderField(profile.strengths, "等待被发掘的潜力")}
-								</p>
-							</div>
-							<div className="field-group">
-								<h4 className="field-label">当前瓶颈</h4>
-								<p className="field-value">
-									{renderField(profile.weaknesses, "一帆风顺，暂无阻碍")}
-								</p>
-							</div>
-						</div>
-					</section>
-
-					{/* 分组 3: 你的节奏 (Preferences) */}
-					<section className="overlay-section">
-						<div className="section-header">
-							<span className="section-dot dot-peach" aria-hidden="true" />
-							<h3 className="section-title">你的节奏</h3>
-						</div>
-						<div className="section-grid">
-							<div className="field-group">
-								<h4 className="field-label">学习偏好</h4>
-								<p className="field-value">
-									{renderField(profile.learningMethodPreference)}
-								</p>
-							</div>
-							<div className="field-group">
-								<h4 className="field-label">节奏偏好</h4>
-								<p className="field-value">
-									{renderField(profile.learningPacePreference)}
-								</p>
-							</div>
-							<div className="field-group">
-								<h4 className="field-label">每周可用时间</h4>
-								<p className="field-value">
-									{renderField(
-										profile.weeklyAvailableTime,
-										"按需调节，时间自由",
-									)}
-								</p>
-							</div>
-							<div className="field-group">
-								<h4 className="field-label">指导需求</h4>
-								<p className="field-value">
-									{renderField(profile.needGuidance)}
-								</p>
-							</div>
-							<div className="field-group full-width">
-								<h4 className="field-label">约束条件</h4>
-								<p className="field-value">
-									{renderField(profile.constraints, "暂无限制，自由探索")}
-								</p>
-							</div>
-						</div>
-					</section>
-
-					{/* 推荐依据 */}
-					<div className="overlay-basis">
-						<h4 className="overlay-basis-title">
-							<span className="section-dot" aria-hidden="true" />
-							推荐依据
-						</h4>
-						<p>
-							你的学习资源推荐基于以下画像维度：薄弱方向、学习方式偏好、内容形式偏好和知识基础。
-							每个章节的推荐理由会显示在资源卡片下方。
-						</p>
-					</div>
+					{GROUPS.map((group) => (
+						<section
+							className="overlay-section"
+							key={group.title}
+							aria-label={group.title}
+						>
+							<h3 className="section-title">
+								<span
+									className={`section-dot dot-${group.dot}`}
+									aria-hidden="true"
+								/>
+								{group.title}
+							</h3>
+							<dl className="section-fields">
+								{group.fields.map((field) => (
+									<div className="field-row" key={field.label}>
+										<dt>{field.label}</dt>
+										<dd>
+											<FieldValue value={field.value(profile)} />
+										</dd>
+									</div>
+								))}
+							</dl>
+						</section>
+					))}
+					<p className="overlay-basis">
+						学习路径、每节讲解的例子和节奏都按这份画像来安排。想改哪一项，直接在
+						AI 对话里告诉它。
+					</p>
 				</div>
 			</div>
 		</Surface>
