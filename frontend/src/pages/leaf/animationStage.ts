@@ -30,7 +30,8 @@ color-scheme:light;
 }
 html,body{margin:0;padding:0;background:transparent;color:var(--stage-ink);
 font:15px/1.6 "LXGW WenKai","PingFang SC","Noto Sans SC",system-ui,sans-serif;}
-.section-animation{box-sizing:border-box;max-inline-size:100%;overflow-wrap:anywhere;}
+.section-animation{box-sizing:border-box;max-inline-size:100%;overflow-wrap:anywhere;overflow-x:clip;overflow-clip-margin:8px;}
+.section-animation table{display:block;max-inline-size:100%;overflow-x:auto;}
 .section-animation svg{max-inline-size:100%;block-size:auto;}
 .section-animation [data-show]{transition:opacity .45s var(--stage-ease),transform .45s var(--stage-ease);}
 .section-animation [data-show]:not(.is-shown){opacity:0;transform:translateY(6px);pointer-events:none;}
