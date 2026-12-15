@@ -57,7 +57,7 @@ describe("CanopyPage", () => {
 			completedCount: 0,
 			activeRate: 0,
 			avgScore: 86,
-			focusedHours: 8,
+			quizAttempts: 3,
 			milestones: [
 				{
 					date: "2026.06.01",
@@ -77,11 +77,12 @@ describe("CanopyPage", () => {
 			await screen.findByRole("heading", { name: "知识雨林图谱", level: 2 }),
 		).toBeDefined();
 		expect(screen.getByText("当前阶段：种子 · 雨林点亮率 0%")).toBeDefined();
-		expect(screen.getByText("已点亮叶片数")).toBeDefined();
+		expect(screen.getByText("已通过章节")).toBeDefined();
 		expect(screen.getByText("0")).toBeDefined();
-		expect(screen.getByText("测验平均得分")).toBeDefined();
+		expect(screen.getByText("通过章节平均分")).toBeDefined();
 		expect(screen.getByText("86分")).toBeDefined();
-		expect(screen.getByText("专注学习时长")).toBeDefined();
-		expect(screen.getByText("8.0小时")).toBeDefined();
+		expect(screen.getByText("测验作答")).toBeDefined();
+		expect(screen.getByText("3次")).toBeDefined();
+		expect(screen.queryByText("专注学习时长")).toBeNull();
 	});
 });

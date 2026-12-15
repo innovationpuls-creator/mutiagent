@@ -77,8 +77,7 @@ test("成森成长报告：生成、证据、失败保留与移动端", async ({
 				completed_count: 3,
 				active_rate: 40,
 				avg_score: 85,
-				focused_hours: 14,
-				quality_scores: {},
+				quiz_attempts: 1,
 				milestones: [
 					{
 						date: "2026.09.01",

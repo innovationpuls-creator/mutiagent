@@ -17,29 +17,17 @@ from app.models import (
     UserProfile,
     UserYearLearningPath,
 )
-from app.services.resource_quality_service import get_quality_scores_for_user
 from app.services.student_lock import lock_student
 
 YEAR_ORDER = ("year_1", "year_2", "year_3", "year_4")
 YEAR_INDEX = {grade_year: index for index, grade_year in enumerate(YEAR_ORDER)}
+# 每个里程碑写的是那一步实际发生了什么；日期来自对应记录第一次出现的时间。
 MILESTONE_DEFINITIONS = {
-    1: {
-        "title": "萌芽期 - 画像建立完成",
-        "desc": "完成 AI 多轮对话评估，生成专属树苗。",
-    },
-    2: {"title": "繁枝期 - 学习路径规划完成", "desc": "成功生成完整四学年路径树分支。"},
-    3: {
-        "title": "叶茂期 - 点亮第一门课程",
-        "desc": "获取并确认首门课程大纲与详细知识树。",
-    },
-    4: {
-        "title": "成林期 - 开启首次章节测验",
-        "desc": "系统生成首套定制测验题，开启深度评估。",
-    },
-    5: {
-        "title": "成森期 - 顺利通过首门测验",
-        "desc": "成功通关首个章节测验，达成成森里程碑。",
-    },
+    1: {"title": "萌芽期 - 画像建立完成", "desc": "完成开场对话，有了自己的学习画像。"},
+    2: {"title": "繁枝期 - 学习路径规划完成", "desc": "学习路径智能体排好了课程顺序。"},
+    3: {"title": "叶茂期 - 点亮第一门课程", "desc": "第一门课程有了章节大纲。"},
+    4: {"title": "成林期 - 开启首次章节测验", "desc": "做了第一次章节测验。"},
+    5: {"title": "成森期 - 顺利通过首门测验", "desc": "第一次通过章节测验。"},
 }
 GROWTH_TREE_SEED_STAGE = 1
 GROWTH_TREE_MAX_ADVANCED_STEPS = 5
@@ -600,11 +588,9 @@ def get_canopy_overview(session: Session, user_uid: str) -> dict[str, object]:
             ChapterQuizAttempt.user_uid == user_uid
         )
     ).one()
-    focused_hours = completed_count * 3.5 + int(attempts_count or 0) * 0.5
 
     courses = _canopy_courses_from_paths(_year_learning_paths_from_rows(path_rows))
     active_rate = _canopy_active_rate(growth_stage)
-    quality_scores = get_quality_scores_for_user(session, user_uid)
 
     return {
         "courses": courses,
@@ -612,9 +598,8 @@ def get_canopy_overview(session: Session, user_uid: str) -> dict[str, object]:
         "completed_count": completed_count,
         "active_rate": active_rate,
         "avg_score": avg_score,
-        "focused_hours": focused_hours,
+        "quiz_attempts": int(attempts_count or 0),
         "milestones": milestones,
-        "quality_scores": quality_scores,
     }
 
 

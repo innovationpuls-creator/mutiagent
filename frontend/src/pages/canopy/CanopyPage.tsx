@@ -14,7 +14,7 @@ export function CanopyPage() {
 	const { token, isAuthReady, user } = useAuth();
 	const growthReport = useGrowthReport(token, user?.uid ?? null);
 	const { overview, loading, error } = useCanopyOverview(token, isAuthReady);
-	const { growthStage, activeRate, qualityScores } = overview;
+	const { growthStage, activeRate } = overview;
 	const seenStage = useSeenStage(
 		user?.uid,
 		loading || error ? null : growthStage,
@@ -67,10 +67,7 @@ export function CanopyPage() {
 								description="完成画像评估并开始学习第一门课程后，课程会在这里按年级生长出来。"
 							/>
 						) : (
-							<KnowledgeNetwork
-								courses={positionedCourses}
-								qualityScores={qualityScores}
-							/>
+							<KnowledgeNetwork courses={positionedCourses} />
 						)}
 					</div>
 				</section>
@@ -83,7 +80,7 @@ export function CanopyPage() {
 					seenStage={seenStage}
 					completedCount={overview.completedCount}
 					avgScore={overview.avgScore}
-					focusedHours={overview.focusedHours}
+					quizAttempts={overview.quizAttempts}
 				/>
 
 				<GrowthReportPanel

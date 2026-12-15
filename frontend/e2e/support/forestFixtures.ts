@@ -75,8 +75,7 @@ const canopy = (stage: number) => ({
 	completed_count: 1,
 	active_rate: 20,
 	avg_score: 75,
-	focused_hours: 4,
-	quality_scores: {},
+	quiz_attempts: 1,
 	milestones: [],
 });
 

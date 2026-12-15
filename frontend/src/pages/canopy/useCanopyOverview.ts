@@ -9,8 +9,7 @@ const EMPTY: CanopyOverview = {
 	completedCount: 0,
 	activeRate: 0,
 	avgScore: 0,
-	focusedHours: 0,
-	qualityScores: {},
+	quizAttempts: 0,
 };
 
 /** 成森总览：登录就绪后加载；未登录给出提示；失败时清空课程与里程。 */
@@ -31,8 +30,7 @@ export function useCanopyOverview(token: string | null, isAuthReady: boolean) {
 		setError(null);
 		fetchCanopyOverview(token)
 			.then((data) => {
-				if (!cancelled)
-					setOverview({ ...data, qualityScores: data.qualityScores ?? {} });
+				if (!cancelled) setOverview(data);
 			})
 			.catch((loadError) => {
 				if (cancelled) return;

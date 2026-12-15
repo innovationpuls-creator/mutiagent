@@ -67,12 +67,6 @@ export const PageWrapper = styled.section`
     box-shadow: var(--shadow-sm);
   }
 
-  .canopy-quality-tooltip {
-    border-radius: var(--radius-lg);
-    padding: var(--space-16);
-    margin-top: var(--space-12);
-  }
-
   .canopy-layout > .growth-report {
     border: none;
     border-block-start: 1px solid var(--color-border);

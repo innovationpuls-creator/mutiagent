@@ -192,11 +192,10 @@ describe("ForestQuizPage", () => {
 						canopy_overview: {
 							courses: [],
 							active_rate: 50,
-							quality_scores: {},
 							completed_count: 1,
 
 							avg_score: 72,
-							focused_hours: 10,
+							quiz_attempts: 3,
 							growth_stage: 2,
 
 							milestones: [],

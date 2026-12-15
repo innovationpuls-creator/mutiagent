@@ -100,11 +100,10 @@ const quiz = {
 const canopy = {
 	courses: [],
 	active_rate: 50,
-	quality_scores: {},
 	completed_count: 0,
 
 	avg_score: 90,
-	focused_hours: 0,
+	quiz_attempts: 1,
 	growth_stage: 2,
 
 	milestones: [],

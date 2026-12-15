@@ -170,14 +170,17 @@
 }
 .course-card-head {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-12);
+	gap: var(--space-4) var(--space-12);
 }
 .course-card-state {
 	display: inline-flex;
+	flex-shrink: 0;
 	align-items: center;
 	gap: var(--space-8);
+	white-space: nowrap;
 	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
 }
@@ -430,6 +433,12 @@
 	}
 	.quiz-chapter .button {
 		grid-column: 2;
+		justify-self: start;
+	}
+	/* 窄屏放不下"状态 + 学期 + 按钮"一行：测验选择卡的按钮挪到内容下面 */
+	.student-course-layout[data-mode="quiz"] .course-card-foot {
+		grid-column: 1;
+		grid-row: auto;
 		justify-self: start;
 	}
 }

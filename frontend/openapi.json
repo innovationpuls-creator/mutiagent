@@ -3202,9 +3202,9 @@
 						"type": "integer",
 						"title": "Avg Score"
 					},
-					"focused_hours": {
-						"type": "number",
-						"title": "Focused Hours"
+					"quiz_attempts": {
+						"type": "integer",
+						"title": "Quiz Attempts"
 					},
 					"milestones": {
 						"items": {
@@ -3212,13 +3212,6 @@
 						},
 						"type": "array",
 						"title": "Milestones"
-					},
-					"quality_scores": {
-						"additionalProperties": {
-							"$ref": "#/components/schemas/CourseQualityScore"
-						},
-						"type": "object",
-						"title": "Quality Scores"
 					}
 				},
 				"type": "object",
@@ -3227,7 +3220,7 @@
 					"completed_count",
 					"active_rate",
 					"avg_score",
-					"focused_hours"
+					"quiz_attempts"
 				],
 				"title": "CanopyOverviewResponse"
 			},
@@ -3301,58 +3294,6 @@
 				"type": "object",
 				"required": ["query"],
 				"title": "ChatStartRequest"
-			},
-			"CourseQualityScore": {
-				"properties": {
-					"accuracy": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Accuracy",
-						"default": 0
-					},
-					"difficulty_fit": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Difficulty Fit",
-						"default": 0
-					},
-					"completeness": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Completeness",
-						"default": 0
-					},
-					"overall": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Overall",
-						"default": 0
-					},
-					"suggestions": {
-						"items": {
-							"type": "string"
-						},
-						"type": "array",
-						"title": "Suggestions"
-					},
-					"scored_at": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Scored At"
-					}
-				},
-				"type": "object",
-				"title": "CourseQualityScore"
 			},
 			"CultivationProgramRead": {
 				"properties": {

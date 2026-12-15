@@ -153,15 +153,15 @@ export function ForestQuizOverlay({
 						</div>
 						<div className="stats-row" style={{ marginTop: "var(--space-12)" }}>
 							<div className="stat-item">
-								<span className="stat-label">测验均分</span>
+								<span className="stat-label">通过章节均分</span>
 								<span className="stat-value">
 									{Math.round(canopyOverview.avg_score)} 分
 								</span>
 							</div>
 							<div className="stat-item">
-								<span className="stat-label">专注时长</span>
+								<span className="stat-label">测验作答</span>
 								<span className="stat-value">
-									{canopyOverview.focused_hours} 小时
+									{canopyOverview.quiz_attempts} 次
 								</span>
 							</div>
 						</div>

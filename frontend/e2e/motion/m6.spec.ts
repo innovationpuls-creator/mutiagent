@@ -60,8 +60,7 @@ const CANOPY = {
 	completed_count: 3,
 	active_rate: 40,
 	avg_score: 85,
-	focused_hours: 14,
-	quality_scores: {},
+	quiz_attempts: 1,
 	milestones: [
 		{
 			date: "2026.09.01",

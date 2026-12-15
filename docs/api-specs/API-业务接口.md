@@ -112,7 +112,7 @@
     "completed_count": 4,
     "active_rate": 80,
     "avg_score": 88,
-    "focused_hours": 12.5,
+    "quiz_attempts": 6,
     "milestones": [
       {
         "date": "2026-06-18",
@@ -120,19 +120,14 @@
         "desc": "完成首门课程学习",
         "reached": true
       }
-    ],
-    "quality_scores": {
-      "data-structure": {
-        "accuracy": 92,
-        "difficulty_fit": 90,
-        "completeness": 94,
-        "overall": 92,
-        "suggestions": [],
-        "scored_at": "2026-06-19T10:00:00Z"
-      }
-    }
+    ]
   }
   ```
+
+  * `avg_score`：已通过章节最高分的平均值，不是全部测验的平均分。
+  * `quiz_attempts`：章节测验交卷次数（含重复作答）。系统不记录学习时长，不提供"专注时长"。
+  * 资源质量分只用于路径调整和管理端数据页，不在成森图谱上展示给学生。
+
 
 ### 2.2 GET `/branch/overview` — 获取全学年路径总览
 拉取大一到大四的完整课程拓扑路线图及当前活跃节点状态。

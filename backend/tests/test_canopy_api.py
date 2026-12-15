@@ -301,7 +301,9 @@ def test_canopy_overview_returns_calculated_tree_data(tmp_path: Path) -> None:
     assert body["completed_count"] == 2
     assert body["active_rate"] == 40
     assert body["avg_score"] == 85
-    assert body["focused_hours"] == 8.0
+    assert body["quiz_attempts"] == 2
+    assert "focused_hours" not in body
+    assert "quality_scores" not in body
 
     assert [course["id"] for course in body["courses"]] == [
         "year_1_course_1",
@@ -340,4 +342,4 @@ def test_canopy_overview_returns_calculated_tree_data(tmp_path: Path) -> None:
         True,
     ]
     assert body["milestones"][0]["title"] == "萌芽期 - 画像建立完成"
-    assert body["milestones"][4]["desc"] == "成功通关首个章节测验，达成成森里程碑。"
+    assert body["milestones"][4]["desc"] == "第一次通过章节测验。"

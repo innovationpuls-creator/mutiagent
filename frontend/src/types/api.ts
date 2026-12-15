@@ -1246,14 +1246,10 @@ export interface components {
 			active_rate: number;
 			/** Avg Score */
 			avg_score: number;
-			/** Focused Hours */
-			focused_hours: number;
+			/** Quiz Attempts */
+			quiz_attempts: number;
 			/** Milestones */
 			milestones?: components["schemas"]["CanopyMilestone"][];
-			/** Quality Scores */
-			quality_scores?: {
-				[key: string]: components["schemas"]["CourseQualityScore"];
-			};
 		};
 		/** ChatResponse */
 		ChatResponse: {
@@ -1278,33 +1274,6 @@ export interface components {
 		ChatStartRequest: {
 			/** Query */
 			query: string;
-		};
-		/** CourseQualityScore */
-		CourseQualityScore: {
-			/**
-			 * Accuracy
-			 * @default 0
-			 */
-			accuracy: number;
-			/**
-			 * Difficulty Fit
-			 * @default 0
-			 */
-			difficulty_fit: number;
-			/**
-			 * Completeness
-			 * @default 0
-			 */
-			completeness: number;
-			/**
-			 * Overall
-			 * @default 0
-			 */
-			overall: number;
-			/** Suggestions */
-			suggestions?: string[];
-			/** Scored At */
-			scored_at?: string | null;
 		};
 		/** CultivationProgramRead */
 		CultivationProgramRead: {

@@ -14,7 +14,7 @@ export function CanopyStats({
 	seenStage,
 	completedCount,
 	avgScore,
-	focusedHours,
+	quizAttempts,
 }: {
 	stageLabel: string;
 	activeRate: number;
@@ -23,7 +23,7 @@ export function CanopyStats({
 	seenStage: number | undefined;
 	completedCount: number;
 	avgScore: number;
-	focusedHours: number;
+	quizAttempts: number;
 }) {
 	return (
 		<section className="stats-section" aria-label="成森统计指标">
@@ -42,16 +42,16 @@ export function CanopyStats({
 			</div>
 			<dl className="canopy-facts">
 				<div>
-					<dt>已点亮叶片数</dt>
+					<dt>已通过章节</dt>
 					<dd>{completedCount}</dd>
 				</div>
 				<div>
-					<dt>测验平均得分</dt>
-					<dd>{avgScore}分</dd>
+					<dt>通过章节平均分</dt>
+					<dd>{quizAttempts > 0 ? `${avgScore}分` : "—"}</dd>
 				</div>
 				<div>
-					<dt>专注学习时长</dt>
-					<dd>{focusedHours.toFixed(1)}小时</dd>
+					<dt>测验作答</dt>
+					<dd>{quizAttempts}次</dd>
 				</div>
 			</dl>
 		</section>

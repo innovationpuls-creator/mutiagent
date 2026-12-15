@@ -52,11 +52,10 @@ function baseCanopy(overrides: Partial<CanopyOverview> = {}): CanopyOverview {
 			description: "",
 		})),
 		active_rate: 50,
-		quality_scores: {},
 		completed_count: 2,
 
 		avg_score: 80,
-		focused_hours: 15,
+		quiz_attempts: 3,
 		growth_stage: 3,
 
 		milestones: [],
@@ -113,7 +112,7 @@ describe("ForestQuizOverlay", () => {
 		expect(screen.getByText("2 / 5")).toBeTruthy();
 		expect(screen.getByText("2 章")).toBeTruthy();
 		expect(screen.getByText("80 分")).toBeTruthy();
-		expect(screen.getByText("15 小时")).toBeTruthy();
+		expect(screen.getByText("3 次")).toBeTruthy();
 	});
 
 	it("displays growth stage badge", () => {

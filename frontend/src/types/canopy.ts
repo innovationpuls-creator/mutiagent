@@ -17,22 +17,13 @@ export interface CanopyMilestone {
 	reached: boolean;
 }
 
-export interface CourseQualityScore {
-	accuracy: number;
-	difficulty_fit: number;
-	completeness: number;
-	overall: number;
-	suggestions: string[];
-	scored_at: string | null;
-}
-
 export interface CanopyOverview {
 	courses: CanopyCourseNode[];
 	growthStage: number;
 	completedCount: number;
 	activeRate: number;
 	avgScore: number;
-	focusedHours: number;
+	/** 章节测验交卷次数。 */
+	quizAttempts: number;
 	milestones: CanopyMilestone[];
-	qualityScores: Record<string, CourseQualityScore>;
 }
