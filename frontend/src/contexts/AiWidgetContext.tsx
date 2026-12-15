@@ -6,6 +6,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { CollapseAnimator } from "../lib/motion/useMorphRise";
 
 export type WidgetState =
 	| "HIDDEN"
@@ -27,6 +28,11 @@ interface AiWidgetContextType {
 	openWithMessage: (text: string) => void;
 	openWithDraft: (text: string) => void;
 	clearPendingMessage: () => void;
+	/**
+	 * 登记收起动画：对话框要先缩回 AI 角色，再真正切换状态（否则面板当场消失）。
+	 * 动画结束时调用 commit；返回注销函数。
+	 */
+	registerCollapse: (animate: CollapseAnimator) => () => void;
 }
 
 const AiWidgetContext = createContext<AiWidgetContextType | undefined>(
@@ -74,10 +80,49 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	const [pendingMessage, setPendingMessage] =
 		useState<PendingWidgetMessage | null>(null);
 	const pendingMessageIdRef = useRef(0);
+	const currentRef = useRef(widgetState);
+	currentRef.current = widgetState;
+	const collapseRef = useRef<CollapseAnimator | null>(null);
+	/** 正在收起时又要切到别的状态：以最后一次为准，动画播完一起生效。 */
+	const collapsingTo = useRef<WidgetState | null>(null);
 
-	const setWidgetState = useCallback((state: WidgetState) => {
+	const applyState = useCallback((state: WidgetState) => {
 		persistWidgetState(state);
+		currentRef.current = state;
 		setWidgetStateValue(state);
+	}, []);
+
+	const setWidgetState = useCallback(
+		(state: WidgetState) => {
+			const animateCollapse = collapseRef.current;
+			if (collapsingTo.current !== null) {
+				// 收起途中又来了新的状态：记下最后一次，动画播完后一起生效。
+				collapsingTo.current = state;
+				return;
+			}
+			if (
+				currentRef.current !== "EXPANDED" ||
+				state === "EXPANDED" ||
+				!animateCollapse
+			) {
+				applyState(state);
+				return;
+			}
+			collapsingTo.current = state;
+			animateCollapse(() => {
+				const next = collapsingTo.current ?? state;
+				collapsingTo.current = null;
+				applyState(next);
+			});
+		},
+		[applyState],
+	);
+
+	const registerCollapse = useCallback((animate: CollapseAnimator) => {
+		collapseRef.current = animate;
+		return () => {
+			if (collapseRef.current === animate) collapseRef.current = null;
+		};
 	}, []);
 
 	const openWithMessage = useCallback(
@@ -119,6 +164,7 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 				openWithMessage,
 				openWithDraft,
 				clearPendingMessage,
+				registerCollapse,
 			}}
 		>
 			{children}

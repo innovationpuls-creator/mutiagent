@@ -22,6 +22,8 @@ import {
 import {
 	animatedLayoutChanges,
 	layoutChanges,
+	MORPH_EXTRA_LAYERS,
+	MORPH_MAX_SCALE_STEP,
 	type MotionSample,
 	maxJump,
 	median,
@@ -144,7 +146,7 @@ test("MQ rise：结果从滑块升起，≤550ms、过冲 ≤3%、回摆 ≤1；
 	expect(shape.reversals).toBeLessThanOrEqual(1);
 	expect(layoutChanges(rise.samples)).toEqual([]);
 	expect(maxJump(rise.samples).px).toBeLessThanOrEqual(40);
-	expect(maxJump(rise.samples).scale).toBeLessThanOrEqual(0.08);
+	expect(maxJump(rise.samples).scale).toBeLessThanOrEqual(MORPH_MAX_SCALE_STEP);
 
 	// MQ-5 / MQ-7：打开期间主运动 ≤1，同时运动元素 ≤12
 	const running = await page.evaluate(
@@ -473,7 +475,7 @@ test("PF-1～PF-5：测验 → 提交 → 结果 → 翻页（5 次，降速 6 �
 	check("PF-3 frame interval p95 ms during rise (6x)", 34);
 	check("PF-3 long frames >50ms during turn (6x)", 2);
 	check("PF-3 frame interval p95 ms during turn (6x)", 34);
-	check("PF-5 extra layers during rise", 4);
+	check("PF-5 extra layers during rise", MORPH_EXTRA_LAYERS);
 	expect.soft(max("PF-4 idle rAF calls in 5s")).toBe(0);
 	expect.soft(max("PF-4 running animations offscreen")).toBe(0);
 });

@@ -1,93 +1,247 @@
-import { animate } from "framer-motion";
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-import { motionBudget } from "./budget";
-import type { MotionTier } from "./environment";
-import { flipFrom, type OriginRect, rectOf } from "./origin";
 import {
-	applyStartPose,
-	clearPose,
-	EMERGE_DELAY,
-	poseTransform,
-	REST_TRANSFORM,
-	riseTransition,
-} from "./pose";
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import { motionBudget } from "./budget";
+import {
+	type MorphParts,
+	type MorphRun,
+	morphClose,
+	morphOpen,
+	snapshotMorph,
+	supportsMorph,
+} from "./containerMorph";
+import type { MotionTier } from "./environment";
+import { type OriginRect, rectOf } from "./origin";
 import { holdStageWait } from "./stage";
 import { useMotionTier } from "./useMotionTier";
-import { MINIMAL_FADE, verbMotion } from "./verbs";
+import { verbMotion } from "./verbs";
 
-function play(el: HTMLElement, from: OriginRect, tier: MotionTier) {
-	const motion = verbMotion("rise", tier);
-	const release = motion.allowTransform
-		? motionBudget.acquireMajor("rise")
-		: null;
-	if (!release) {
-		// 减少动效或已有主角在动：只淡入，不位移（MQ-5、MQ-8）。
-		el.style.opacity = "0";
-		void animate(el, { opacity: [0, 1] }, MINIMAL_FADE).then(() =>
-			clearPose(el),
-		);
+/** 收起动画：播完后调用 commit 真正切到下一个状态；不能播时直接 commit。 */
+export type CollapseAnimator = (commit: () => void) => void;
+
+/** 收起时的样子：AI 角色的位置和一张“照片”（展开后元素已换成对话框，拍不到了）。 */
+interface Collapsed {
+	rect: OriginRect;
+	snapshot: HTMLElement;
+}
+
+export interface MorphRiseOptions {
+	/** 展开后才出现的内容（后半程淡入、收起时先淡出）。 */
+	contentSelector: string;
+	/** 副本挂在哪一层：要在对话框之上、且自身不带变换。 */
+	ghostHost: () => HTMLElement | null;
+	/** 遮罩：随进度变暗、变亮。 */
+	backdrop: () => HTMLElement | null;
+	/** 登记收起动画（AiWidgetContext.registerCollapse）。 */
+	registerCollapse: (animate: CollapseAnimator) => () => void;
+}
+
+function remember(el: HTMLElement): Collapsed {
+	const snapshot = el.cloneNode(true) as HTMLElement;
+	return { rect: rectOf(el), snapshot };
+}
+
+const FADE_MS = 120;
+
+function fadeIn(elements: (HTMLElement | null)[]) {
+	if (!supportsMorph()) return;
+	for (const el of elements)
+		el?.animate([{ opacity: 0 }, { opacity: 1 }], {
+			duration: FADE_MS,
+			easing: "linear",
+		});
+}
+
+function partsOf(
+	el: HTMLElement,
+	collapsed: Collapsed,
+	options: MorphRiseOptions,
+): MorphParts | null {
+	const host = options.ghostHost();
+	if (!host) return null;
+	return {
+		shell: el,
+		content: Array.from(
+			el.querySelectorAll<HTMLElement>(options.contentSelector),
+		),
+		source: null,
+		ghostHost: host,
+		backdrop: options.backdrop(),
+		sourceSnapshot: collapsed.snapshot,
+	};
+}
+
+/** 一个组件实例里跨渲染共享的变形状态（全部可变，不触发渲染）。 */
+interface Shared {
+	collapsed: Collapsed | null;
+	running: MorphRun | null;
+	rest: OriginRect | null;
+	release: (() => void) | null;
+	options: MorphRiseOptions;
+	tier: MotionTier;
+}
+
+function finish(m: Shared) {
+	m.running?.stop();
+	m.running = null;
+	m.release?.();
+	m.release = null;
+}
+
+/** 展开：从记下的收起形态长出来；不能变形时对话框和遮罩只淡入（MQ-8）。 */
+function expand(m: Shared, el: HTMLElement) {
+	const from = m.collapsed;
+	const major =
+		verbMotion("rise", m.tier).allowTransform && supportsMorph()
+			? motionBudget.acquireMajor("rise")
+			: null;
+	const parts = from && partsOf(el, from, m.options);
+	m.rest = rectOf(el);
+	if (!from || !parts || !major) {
+		major?.();
+		fadeIn([el, m.options.backdrop()]);
 		return;
 	}
-	const start = flipFrom(from, rectOf(el));
-	el.style.transformOrigin = "50% 50%";
-	applyStartPose(el, start);
-	void animate(
-		el,
-		{ transform: [poseTransform(start), REST_TRANSFORM] },
-		// 先在 AI 角色处停两帧再出发：第一帧可见时就在角色处（MQ-4）。
-		{
-			...riseTransition(motion.transition, Math.hypot(start.x, start.y)),
-			delay: EMERGE_DELAY,
-		},
-	).then(() => {
-		clearPose(el);
-		release();
+	m.release = major;
+	const run = morphOpen(parts, from.rect, m.rest);
+	m.running = run;
+	void run.finished.then(() => {
+		if (m.running !== run) return;
+		m.running = null;
+		m.release?.();
+		m.release = null;
 	});
 }
 
+/** 收起：先缩回 AI 角色，播完再 commit（真正切换状态）。 */
+function collapse(m: Shared, el: HTMLElement | null, commit: () => void) {
+	const to = m.collapsed;
+	const parts = el && to && partsOf(el, to, m.options);
+	const allowed =
+		verbMotion("rise", m.tier, "exit").allowTransform && supportsMorph();
+	if (!el || !to || !parts || !allowed) {
+		finish(m);
+		commit();
+		return;
+	}
+	const now = snapshotMorph(parts);
+	m.running?.stop();
+	const run = morphClose(parts, m.rest ?? rectOf(el), to.rect, now);
+	m.running = run;
+	void run.finished.then(() => {
+		// 外壳停在 AI 角色的位置（fill: forwards）；切换状态后在布局阶段撤掉动画。
+		if (m.running === run) commit();
+	});
+}
+
+/** 作用在元素本身或它外层上、还在进行的动画。 */
+function movingAround(el: HTMLElement): Animation[] {
+	if (typeof document.getAnimations !== "function") return [];
+	return document.getAnimations().filter((a) => {
+		const target = (a.effect as KeyframeEffect | null)?.target;
+		return (
+			a.playState === "running" &&
+			target instanceof Element &&
+			target.contains(el)
+		);
+	});
+}
+
+/** 收起形态：按下 AI 角色、窗口尺寸变化时重拍一次（此时的位置最准）。 */
+function useCollapsedSnapshot(
+	ref: RefObject<HTMLElement | null>,
+	m: Shared,
+	collapsedNow: boolean,
+) {
+	// 每次渲染都重拍：AI 角色自己有入场动画，挂载那一刻的位置不是它停下的位置。
+	useLayoutEffect(() => {
+		const el = ref.current;
+		if (!el || !collapsedNow || m.running) return;
+		m.collapsed = remember(el);
+		// 它（或外层）还在动（入场、换位）：动完再拍一次，那才是停下的位置。
+		const moving = movingAround(el);
+		if (moving.length === 0) return;
+		void Promise.all(moving.map((a) => a.finished.catch(() => a))).then(() => {
+			if (ref.current === el && el.isConnected && !m.running)
+				m.collapsed = remember(el);
+		});
+	});
+	// 监听挂在文档上：元素可能晚于这个组件出现（先 HIDDEN 再显示 AI 角色），挂在元素上会漏掉。
+	useEffect(() => {
+		if (!collapsedNow) return;
+		const update = (event: Event) => {
+			if (
+				event.type === "keydown" &&
+				(event as KeyboardEvent).key !== "Enter" &&
+				(event as KeyboardEvent).key !== " "
+			)
+				return;
+			const el = ref.current;
+			if (!el) return;
+			if (event.type === "resize" || el.contains(event.target as Node))
+				m.collapsed = remember(el);
+		};
+		document.addEventListener("pointerdown", update, true);
+		document.addEventListener("keydown", update, true);
+		window.addEventListener("resize", update);
+		return () => {
+			document.removeEventListener("pointerdown", update, true);
+			document.removeEventListener("keydown", update, true);
+			window.removeEventListener("resize", update);
+		};
+	}, [ref, m, collapsedNow]);
+}
+
 /**
- * 同一个元素从它上一个形态升起（docs/ui-design/12 §11，M6：对话从 AI 角色升起）。
+ * 同一个元素在两种形态之间做容器变形（docs/ui-design/12 §11，M6：对话从 AI 角色长出来）。
  *
- * 每次 `state` 变化后记下元素矩形；变成 `riseWhen` 时，从上一个形态的矩形（例如右下角的
- * AI 角色）FLIP 到新位置，只动合成线程上的 transform。展开期间页面层进入 `wait`。
- * 首次挂载就处于 `riseWhen`（刷新后直接展开）时不播放。
+ * - 展开：对话框第一帧就是 AI 角色的位置和大小，AI 角色的副本跟着外壳长大并淡出，
+ *   对话内容在后半程淡入。
+ * - 收起：先缩回 AI 角色此刻的位置（内容先淡出、副本后半程淡入），最后一帧才真正切换
+ *   状态，AI 角色就在原处——不是“对话框消失、角色冒出来”。
+ * - 首次挂载就处于 `riseWhen`（刷新后直接展开）时不播放；减少动效或主运动预算被占用时
+ *   不位移，直接切换。
  */
 export function useMorphRise(
 	ref: RefObject<HTMLElement | null>,
 	state: string,
 	riseWhen: string,
+	options: MorphRiseOptions,
 ): void {
 	const tier = useMotionTier();
-	const last = useRef<{ state: string; rect: OriginRect } | null>(null);
-	// 先处理状态切换（用上一次记下的矩形），再记下这一帧的矩形。
-	useLayoutEffect(() => {
-		const el = ref.current;
-		const previous = last.current;
-		if (!el || state !== riseWhen || !previous || previous.state === riseWhen)
-			return;
-		play(el, previous.rect, tier);
-	}, [ref, state, riseWhen, tier]);
-	// 收起时每次渲染都重新量：AI 角色自己有入场动画，挂载那一刻的位置不是它最终停下的位置。
-	useLayoutEffect(() => {
-		const el = ref.current;
-		if (!el) return;
-		if (state !== riseWhen || last.current?.state !== state)
-			last.current = { state, rect: rectOf(el) };
-	});
-	// 用户按下 AI 角色那一刻再量一次：此时的位置最准。
-	useEffect(() => {
-		const el = ref.current;
-		if (!el || state === riseWhen) return;
-		const remember = () => {
-			last.current = { state, rect: rectOf(el) };
-		};
-		el.addEventListener("pointerdown", remember, true);
-		window.addEventListener("resize", remember);
-		return () => {
-			el.removeEventListener("pointerdown", remember, true);
-			window.removeEventListener("resize", remember);
-		};
-	}, [ref, state, riseWhen]);
+	const [m] = useState<Shared>(() => ({
+		collapsed: null,
+		running: null,
+		rest: null,
+		release: null,
+		options,
+		tier,
+	}));
+	m.options = options;
+	m.tier = tier;
+	const previous = useRef<string | null>(null);
 	const open = state === riseWhen;
+
+	// 状态切换：展开时长出来；收起完成后（此时元素已是 AI 角色）撤掉收起动画。
+	useLayoutEffect(() => {
+		const el = ref.current;
+		const was = previous.current;
+		previous.current = state;
+		if (!el || was === null || was === state) return;
+		if (open) expand(m, el);
+		else finish(m);
+	}, [ref, m, state, open]);
+	useCollapsedSnapshot(ref, m, !open);
+	useEffect(() => {
+		if (!open) return;
+		return m.options.registerCollapse((commit) =>
+			collapse(m, ref.current, commit),
+		);
+	}, [ref, m, open]);
+	useEffect(() => () => finish(m), [m]);
 	useEffect(() => (open ? holdStageWait() : undefined), [open]);
 }

@@ -25,13 +25,24 @@ export {
 	whisperTransition,
 	whisperVariants,
 } from "./presets";
-export { Surface } from "./Surface";
+export {
+	type RiseOrigin,
+	registeredOrigin,
+	Surface,
+	triggerOrigin,
+	useRiseSurface,
+} from "./Surface";
 export { holdStageWait, requestTurn, useStageWaiting } from "./stage";
-export { useMorphRise } from "./useMorphRise";
+export {
+	type CollapseAnimator,
+	type MorphRiseOptions,
+	useMorphRise,
+} from "./useMorphRise";
 export { useMotionTier } from "./useMotionTier";
 export { useVerb, type VerbHandle } from "./useVerb";
 export {
 	CONCURRENT_MOTION_LIMIT,
+	INSTANT,
 	MINIMAL_FADE,
 	SHAKE_KEYFRAMES,
 	SHAKE_TRANSITION,

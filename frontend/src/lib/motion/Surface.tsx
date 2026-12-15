@@ -1,33 +1,29 @@
-import {
-	AnimatePresence,
-	type Transition,
-	useAnimate,
-	usePresence,
-} from "framer-motion";
+import { AnimatePresence, animate, usePresence } from "framer-motion";
 import {
 	type CSSProperties,
 	type ReactNode,
 	useLayoutEffect,
 	useRef,
+	useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { motionBudget } from "./budget";
+import {
+	type MorphParts,
+	type MorphRun,
+	morphClose,
+	morphOpen,
+	showSource,
+	snapshotMorph,
+	supportsMorph,
+} from "./containerMorph";
 import type { MotionTier } from "./environment";
 import {
-	flipFrom,
 	type OriginRect,
-	peekElementRect,
+	peekOriginElement,
 	rectOf,
 	takeOrigin,
 } from "./origin";
-import {
-	applyStartPose,
-	compositorTransition,
-	EMERGE_DELAY,
-	poseTransform,
-	REST_TRANSFORM,
-	riseTransition,
-} from "./pose";
 import { holdStageWait } from "./stage";
 import { useMotionTier } from "./useMotionTier";
 import { verbMotion } from "./verbs";
@@ -50,8 +46,8 @@ interface SurfaceProps {
 }
 
 /**
- * 动词 `rise`（设计稿 §7.2、§11.1）：表面从起点控件升起，在原位落定；
- * 关闭时飞回起点控件当前的位置。中途反向从当前位置和速度继续。
+ * 动词 `rise`（设计稿 §7.2、§11.1）：起点控件自己长成表面（容器变形，见 containerMorph），
+ * 关闭时缩回起点控件此刻的位置并变回它。中途关闭从当前姿态接着缩回。
  *
  * - 渲染到 document.body：页面层在 wait 时有 transform，fixed 定位不能放在它里面。
  * - 打开期间页面层进入 wait（略缩），遮罩只改透明度，不用 filter。
@@ -68,126 +64,198 @@ export function Surface(props: SurfaceProps) {
 	);
 }
 
-type Animate = ReturnType<typeof useAnimate>[1];
+/** 减少动效、预算被占或找不到起点时：表面和遮罩只淡入淡出，不位移（MQ-5、MQ-8）。 */
+const FADE = { duration: 0.12, ease: "linear" } as const;
 
-interface RiseParts {
-	scrim: HTMLDivElement;
-	panel: HTMLDivElement;
-	animate: Animate;
-	origin: string;
-	tier: MotionTier;
+/** 表面从哪个控件长出来、关闭时缩回哪个控件。 */
+export interface RiseOrigin {
+	/** 起点控件此刻在页面上的元素（不在了返回 null）。 */
+	source: () => HTMLElement | null;
+	/** 起点控件已不在页面上时（跨页面打开），点击那一刻记下的矩形。 */
+	captured: () => OriginRect | null;
 }
 
-/** 遮罩淡入：≤120ms，减少动效档也一样（MQ-8）。 */
-const SCRIM_FADE = { duration: 0.12, ease: "linear" } as const;
-const PANEL_FADE = { duration: 0.12, ease: "linear" } as const;
+/** 用 `originProps(id)` 登记的起点控件。 */
+export const registeredOrigin = (id: string): RiseOrigin => ({
+	source: () => peekOriginElement(id),
+	captured: () => takeOrigin(id),
+});
 
-/** 打开：从起点出发落到原位。返回本次占用的主运动预算的释放函数。 */
-function riseIn(
-	{ scrim, panel, animate, origin, tier }: RiseParts,
-	rest: OriginRect,
-) {
-	const enter = verbMotion("rise", tier, "enter");
-	const major = enter.allowTransform ? motionBudget.acquireMajor("rise") : null;
-	scrim.style.opacity = "0";
-	animate(scrim, { opacity: [0, 1] }, SCRIM_FADE);
-	// 起点控件还在页面上就用它现在的位置（提交后滑块已到终点）；
-	// 不在了（跨页面）才用点击时记下的矩形。两者都取走，避免过期的矩形留到下次。
-	const captured = takeOrigin(origin);
-	const from = peekElementRect(origin) ?? captured;
-	if (!major || !from) {
-		applyStartPose(panel, { opacity: 0 });
-		animate(
-			panel,
-			{ opacity: [0, 1] },
-			verbMotion("rise", "minimal").transition,
-		);
-		return major;
-	}
-	const start = flipFrom(from, rest);
-	applyStartPose(panel, { ...start, opacity: 0 });
-	animate(
-		panel,
-		{ transform: [poseTransform(start), REST_TRANSFORM], opacity: [0, 1] },
-		// 先在起点处显出来（约两帧）再出发：第一帧可见时就在起点（MQ-4）。
-		{
-			...riseTransition(enter.transition, Math.hypot(start.x, start.y)),
-			delay: EMERGE_DELAY,
-			opacity: PANEL_FADE,
-		},
-	);
-	return major;
-}
-
-/** 落回起点后再溶解的时间（秒）：最后一帧可见时已在起点（MQ-4），退场总长仍 ≤260ms。 */
-const DISSOLVE_AFTER = 0.02;
-
-/** 退场淡出放在飞行的最后一段，落到起点后 DISSOLVE_AFTER 秒完成。 */
-function tailFade(transition: Transition) {
-	const total =
-		"duration" in transition && typeof transition.duration === "number"
-			? transition.duration
-			: PANEL_FADE.duration;
+/**
+ * 打开时拿着焦点的控件（通常就是刚点的那个按钮）。表面里的元素、页面主体不算。
+ * 必须在表面挂载、焦点移进表面之前调用。
+ */
+export function triggerOrigin(): RiseOrigin {
+	const active =
+		typeof document !== "undefined" ? document.activeElement : null;
+	const el =
+		active instanceof HTMLElement && active !== document.body ? active : null;
 	return {
-		...PANEL_FADE,
-		delay: Math.max(0, total + DISSOLVE_AFTER - PANEL_FADE.duration),
+		source: () => (el?.isConnected ? el : null),
+		captured: () => null,
 	};
 }
 
-/** 关闭：飞回起点控件当前的位置（找不到就原地淡出）。 */
-function riseOut(
-	{ scrim, panel, animate, origin, tier }: RiseParts,
-	rest: OriginRect,
-) {
-	const exit = verbMotion("rise", tier, "exit");
-	const to = exit.allowTransform ? peekElementRect(origin) : null;
-	const panelDone = to
-		? animate(
-				panel,
-				// 不给起始值：从当前（可能正在升起的半途）姿态直接反向。
-				{ transform: poseTransform(flipFrom(to, rest)), opacity: 0 },
-				// 飞行的最后一段才淡出：看得见它回到了起点（MQ-4 关闭的最后一帧）。
-				{
-					...compositorTransition(exit.transition),
-					opacity: tailFade(exit.transition),
-				},
-			)
-		: animate(panel, { opacity: 0 }, verbMotion("rise", "minimal").transition);
-	// 遮罩是表面的父层：也放到最后一段淡出，否则表面跟着它提前看不见。
-	const scrimDone = animate(
-		scrim,
-		{ opacity: 0 },
-		to ? tailFade(exit.transition) : PANEL_FADE,
-	);
-	return Promise.all([panelDone, scrimDone]);
+interface RiseParts {
+	scrim: HTMLElement;
+	backdrop: HTMLElement;
+	panel: HTMLElement;
+	origin: RiseOrigin;
+	tier: MotionTier;
 }
 
-function useRise(origin: string) {
+const contentOf = (panel: HTMLElement) =>
+	Array.from(panel.children).filter(
+		(el): el is HTMLElement => el instanceof HTMLElement,
+	);
+
+/**
+ * 遮罩颜色写在调用方的 scrimClassName 上。把它挪到单独的背景层：容器本身保持不透明，
+ * 表面第一帧就能以完整的不透明度出现在起点上（容器淡入会让表面头几帧看不见）。
+ */
+function liftBackdrop(scrim: HTMLElement, backdrop: HTMLElement) {
+	const style = getComputedStyle(scrim);
+	backdrop.style.background = style.backgroundColor;
+	backdrop.style.backgroundImage = style.backgroundImage;
+	// 毛玻璃也一起挪：它要跟着遮罩一起由浅到深，不能一打开就整屏糊掉。
+	backdrop.style.backdropFilter = style.backdropFilter;
+	backdrop.style.setProperty(
+		"-webkit-backdrop-filter",
+		style.getPropertyValue("-webkit-backdrop-filter"),
+	);
+	scrim.style.background = "transparent";
+	scrim.style.backdropFilter = "none";
+	scrim.style.setProperty("-webkit-backdrop-filter", "none");
+}
+
+function fadeIn({ backdrop, panel }: RiseParts) {
+	panel.style.opacity = "0";
+	backdrop.style.opacity = "0";
+	void animate(backdrop, { opacity: [0, 1] }, FADE);
+	void animate(panel, { opacity: [0, 1] }, FADE).then(() => {
+		panel.style.opacity = "";
+	});
+}
+
+/** 打开：起点控件长成表面。返回本次占用的主运动预算的释放函数和正在进行的变形。 */
+function riseIn(p: RiseParts, rest: OriginRect) {
+	const enter = verbMotion("rise", p.tier, "enter");
+	// 起点控件还在页面上就用它现在的位置；不在了（跨页面）才用点击时记下的矩形。
+	const captured = p.origin.captured();
+	const source = p.origin.source();
+	const from = (source && rectOf(source)) ?? captured;
+	const major =
+		enter.allowTransform && from && supportsMorph()
+			? motionBudget.acquireMajor("rise")
+			: null;
+	if (!major || !from) {
+		fadeIn(p);
+		return { release: major, run: null };
+	}
+	const run = morphOpen(
+		{
+			shell: p.panel,
+			content: contentOf(p.panel),
+			source,
+			ghostHost: p.scrim,
+			backdrop: p.backdrop,
+		},
+		from,
+		rest,
+	);
+	let released = false;
+	const release = () => {
+		if (released) return;
+		released = true;
+		major();
+	};
+	void run.finished.then(release);
+	return { release, run };
+}
+
+/** 关闭：缩回起点控件此刻的位置，最后一帧它重新出现；找不到起点就原地淡出。 */
+function riseOut(p: RiseParts, rest: OriginRect, running: MorphRun | null) {
+	const parts: MorphParts = {
+		shell: p.panel,
+		content: contentOf(p.panel),
+		source: p.origin.source(),
+		ghostHost: p.scrim,
+		backdrop: p.backdrop,
+	};
+	// 先记下此刻的样子，再停掉打开的动画：停掉会让元素跳回起始样式。
+	const now = snapshotMorph(parts);
+	running?.stop();
+	const exit = verbMotion("rise", p.tier, "exit");
+	const { source } = parts;
+	if (!exit.allowTransform || !source || !supportsMorph()) {
+		if (source) showSource(source);
+		return Promise.all([
+			animate(p.panel, { opacity: [now.shellOpacity, 0] }, FADE),
+			animate(p.backdrop, { opacity: [now.backdropOpacity, 0] }, FADE),
+		]);
+	}
+	return morphClose(parts, rest, rectOf(source), now).finished;
+}
+
+/** 打开表面并返回卸下时的清理。 */
+function openSurface(
+	p: RiseParts | null,
+	restRect: { current: OriginRect | null },
+	running: { current: MorphRun | null },
+) {
+	const release = holdStageWait();
+	if (!p) return release;
+	liftBackdrop(p.scrim, p.backdrop);
+	// 量落定矩形之前清掉上一次（StrictMode 重挂载）留下的姿态。
+	p.panel.style.transform = "";
+	restRect.current = rectOf(p.panel);
+	const opened = riseIn(p, restRect.current);
+	running.current = opened.run;
+	return () => {
+		release();
+		// 卸下（含开发环境 StrictMode 的“挂载—卸载—再挂载”）时停掉变形、交还预算，
+		// 不把副本留在屏幕上，也不把起点控件留在隐藏状态。
+		opened.run?.stop();
+		opened.release?.();
+		p.panel.style.transform = "";
+		p.panel.style.opacity = "";
+		if (running.current === opened.run) running.current = null;
+		const source = p.origin.source();
+		if (source) showSource(source);
+	};
+}
+
+/**
+ * 表面的容器变形（打开长成、关闭缩回）。三个 ref 分别挂在：全屏容器（遮罩所在层）、
+ * 容器内一个铺满的空层（遮罩色会挪到这里）、表面本身。须在 AnimatePresence 的直接子组件里用。
+ */
+export function useRiseSurface<
+	S extends HTMLElement = HTMLDivElement,
+	P extends HTMLElement = HTMLDivElement,
+>(origin: RiseOrigin) {
 	const tier = useMotionTier();
-	const [scope, animate] = useAnimate<HTMLDivElement>();
-	const panelRef = useRef<HTMLDivElement>(null);
+	const scope = useRef<S>(null);
+	const backdropRef = useRef<HTMLDivElement>(null);
+	const panelRef = useRef<P>(null);
 	const [isPresent, safeToRemove] = usePresence();
 	/** 表面落定后的矩形（不含 transform）；中途关闭也按它计算回程。 */
 	const restRect = useRef<OriginRect | null>(null);
+	const running = useRef<MorphRun | null>(null);
 	const parts = (): RiseParts | null =>
-		scope.current && panelRef.current
-			? { scrim: scope.current, panel: panelRef.current, animate, origin, tier }
+		scope.current && backdropRef.current && panelRef.current
+			? {
+					scrim: scope.current,
+					backdrop: backdropRef.current,
+					panel: panelRef.current,
+					origin,
+					tier,
+				}
 			: null;
 	const partsRef = useRef(parts);
 	partsRef.current = parts;
 
-	// 打开：在首帧绘制前把表面放到起点，再落到原位；打开期间页面层 wait。
-	useLayoutEffect(() => {
-		const release = holdStageWait();
-		const p = partsRef.current();
-		if (!p) return release;
-		restRect.current = rectOf(p.panel);
-		const major = riseIn(p, restRect.current);
-		return () => {
-			release();
-			major?.();
-		};
-	}, []);
+	// 打开：在首帧绘制前把表面放到起点控件上，再长到原位；打开期间页面层 wait。
+	useLayoutEffect(() => openSurface(partsRef.current(), restRect, running), []);
 
 	useLayoutEffect(() => {
 		if (isPresent) return;
@@ -196,12 +264,14 @@ function useRise(origin: string) {
 			safeToRemove?.();
 			return;
 		}
-		void riseOut(p, restRect.current ?? rectOf(p.panel)).then(() =>
+		const run = running.current;
+		running.current = null;
+		void riseOut(p, restRect.current ?? rectOf(p.panel), run).then(() =>
 			safeToRemove?.(),
 		);
 	}, [isPresent, safeToRemove]);
 
-	return { scope, panelRef };
+	return { scope, backdropRef, panelRef };
 }
 
 function SurfaceBody({
@@ -213,7 +283,9 @@ function SurfaceBody({
 	style,
 	onDismiss,
 }: SurfaceProps) {
-	const { scope, panelRef } = useRise(origin);
+	// 起点只在挂载时解析一次：id 不变，关闭时仍从同一个控件找。
+	const [rise] = useState(() => registeredOrigin(origin));
+	const { scope, backdropRef, panelRef } = useRiseSurface(rise);
 	return (
 		// 键盘关闭（Esc）由调用方的对话框逻辑负责；这里只补上点遮罩关闭。
 		// biome-ignore lint/a11y/useKeyWithClickEvents: Esc 由 useDialogAccessibility 处理
@@ -232,6 +304,13 @@ function SurfaceBody({
 					: undefined
 			}
 		>
+			{/* 遮罩色从容器挪到这一层（见 liftBackdrop），跟着变形进度变暗。 */}
+			<div
+				ref={backdropRef}
+				data-surface-backdrop=""
+				aria-hidden="true"
+				style={{ position: "absolute", inset: 0, zIndex: -1 }}
+			/>
 			<div ref={panelRef} className={className} style={style}>
 				{children}
 			</div>

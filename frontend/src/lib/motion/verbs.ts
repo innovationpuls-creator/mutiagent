@@ -99,7 +99,8 @@ export const SHAKE_TRANSITION: Transition = { duration: 0.28, ease: "easeOut" };
 
 /** 最少档（减少动效）：只保留 120ms 以内的透明度变化。 */
 export const MINIMAL_FADE: Transition = { duration: 0.12, ease: "linear" };
-const INSTANT: Transition = { duration: 0 };
+/** 立即到位：状态由别处的动画负责时，framer 这一层不再自己补间。 */
+export const INSTANT: Transition = { duration: 0 };
 
 export interface VerbMotion {
 	transition: Transition;

@@ -8,7 +8,7 @@ import {
 	reportFrameDuration,
 	resetMotionEnvironmentForTest,
 } from "./environment";
-import { compositorTransition, riseTransition } from "./pose";
+import { compositorTransition } from "./pose";
 import {
 	SHAKE_KEYFRAMES,
 	SHAKE_TRANSITION,
@@ -229,43 +229,5 @@ describe("motion budget", () => {
 		now = 10_000;
 		expect(budget.allowLean()).toBe(true);
 		warn.mockRestore();
-	});
-});
-
-describe("riseTransition：飞得远时按距离加长，单帧位移不超过上限（MQ-2）", () => {
-	type Tween = { duration: number; ease: (t: number) => number };
-	const maxStepPx = (t: Tween, distance: number) => {
-		const frames = Math.ceil((t.duration * 1000) / (1000 / 60));
-		let peak = 0;
-		for (let i = 1; i <= frames; i += 1) {
-			const a = t.ease(Math.min(1, (i - 1) / frames));
-			const b = t.ease(Math.min(1, i / frames));
-			peak = Math.max(peak, (b - a) * distance);
-		}
-		return peak;
-	};
-
-	it("近距离（≤ 弹簧安全范围）保持原来的弹簧曲线", () => {
-		const base = compositorTransition(springTokens.land) as Tween;
-		const short = riseTransition(springTokens.land, 120) as Tween;
-		expect(short.duration).toBe(base.duration);
-		expect(short.ease).toBe(base.ease);
-	});
-
-	it.each([
-		400, 650, 750,
-	])("%ipx：单帧 ≤40px、≤500ms、两端速度为 0（不过冲）", (d) => {
-		const t = riseTransition(springTokens.land, d) as Tween;
-		expect(maxStepPx(t, d)).toBeLessThanOrEqual(40);
-		expect(t.duration).toBeLessThanOrEqual(0.5);
-		expect(t.ease(0.001)).toBeLessThan(0.0001);
-		expect(Math.max(...[0.25, 0.5, 0.75, 1].map(t.ease))).toBeLessThanOrEqual(
-			1,
-		);
-	});
-
-	it("补间原样返回", () => {
-		const tween = { duration: 0.2, ease: "linear" } as const;
-		expect(riseTransition(tween, 900)).toBe(tween);
 	});
 });

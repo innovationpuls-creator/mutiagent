@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
 import styled from "styled-components";
 import type { SessionAgentEvent } from "../../api/orchestration";
+import { useVerb } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import {
 	type AgentStepStatus,
@@ -17,6 +18,24 @@ interface AgentDetailsPanelProps {
 	isPending: boolean;
 }
 
+/**
+ * “执行详情”的开合。`present` 在滑出途中仍为真：这期间保留右侧那一栏，
+ * 面板不会在退场时被挤到对话下面去。
+ */
+export function useDetailsPanel() {
+	const [open, setOpen] = useState(false);
+	const [present, setPresent] = useState(false);
+	return {
+		open,
+		present: open || present,
+		toggle: () => {
+			if (!open) setPresent(true);
+			setOpen(!open);
+		},
+		onExitComplete: () => setPresent(false),
+	};
+}
+
 /** “执行详情”：本轮每个智能体的状态与原始事件。默认收起，由对话头部的按钮打开。 */
 export function AgentDetailsPanel({
 	id,
@@ -25,11 +44,16 @@ export function AgentDetailsPanel({
 	isPending,
 }: AgentDetailsPanelProps) {
 	const [showEventLog, setShowEventLog] = useState(false);
+	const reveal = useVerb("reveal");
 	return (
 		<PanelShell
 			id={id}
 			className="codex-agent-panel"
 			aria-label="多智能体调用状态"
+			// 从右侧（“执行详情”按钮所在的一侧）滑入，关闭时沿原路滑回去。
+			initial={reveal.pose({ opacity: 0, x: 24 })}
+			animate={{ opacity: 1, x: 0, transition: reveal.enter }}
+			exit={{ ...reveal.pose({ opacity: 0, x: 24 }), transition: reveal.exit }}
 		>
 			<section className="agent-panel-section agent-panel-progress">
 				{agentEvents.length > 0 ? (
@@ -139,7 +163,7 @@ export function AgentDetailsPanel({
 	);
 }
 
-const PanelShell = styled.aside`
+const PanelShell = styled(motion.aside)`
   & {
     align-self: stretch;
     max-block-size: 100%;

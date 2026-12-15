@@ -1,12 +1,35 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { motionBudget } from "./budget";
 import { resetMotionEnvironmentForTest } from "./environment";
 import { captureOrigin, resetOriginsForTest } from "./origin";
 import { Surface } from "./Surface";
 import { resetStageForTest, useStageWaiting } from "./stage";
+import { installFakeWebAnimations } from "./testing/fakeWebAnimations";
+
+let waapi: ReturnType<typeof installFakeWebAnimations>;
+const realRect = Element.prototype.getBoundingClientRect;
+
+beforeEach(() => {
+	waapi = installFakeWebAnimations();
+	// 表面落定在屏幕中间 600×400。
+	Element.prototype.getBoundingClientRect = function rect(this: Element) {
+		return this.classList.contains("panel")
+			? ({
+					x: 340,
+					y: 200,
+					left: 340,
+					top: 200,
+					width: 600,
+					height: 400,
+				} as DOMRect)
+			: realRect.call(this);
+	};
+});
 
 afterEach(() => {
+	waapi.restore();
+	Element.prototype.getBoundingClientRect = realRect;
 	resetMotionEnvironmentForTest();
 	resetStageForTest();
 	resetOriginsForTest();
@@ -26,6 +49,8 @@ function originButton() {
 	el.dataset.motionOrigin = "submit";
 	el.getBoundingClientRect = () =>
 		({
+			x: 600,
+			y: 500,
 			left: 600,
 			top: 500,
 			width: 120,
@@ -53,24 +78,46 @@ function Harness({ open }: { open: boolean }) {
 }
 
 describe("Surface（rise）", () => {
-	it("从起点出发：第一帧带位移与缩放；打开期间页面层等待，占用主运动预算", async () => {
-		captureOrigin("submit", originButton());
+	it("起点控件长成表面：第一帧与起点重合（不等比缩放），起点隐藏；页面层等待，占用主运动预算", async () => {
+		const button = originButton();
+		captureOrigin("submit", button);
 		render(<Harness open />);
 		const dialog = screen.getByRole("dialog", { name: "测验结果" });
 		expect(dialog.parentElement).toBe(document.body);
-		await frames(1);
 		const panel = dialog.querySelector(".panel") as HTMLElement;
-		expect(panel.style.transform).toMatch(/translate|scale/);
+		const [shell] = waapi.transformsOf(panel);
+		// 按钮中心 (660, 520)、120×40；表面中心 (640, 400)、600×400。
+		expect(shell.keyframes[0].transform).toBe(
+			"translate(20px, 120px) scale(0.2, 0.1)",
+		);
+		expect(button.style.opacity).toBe("0");
+		await frames(1);
 		expect(screen.getByTestId("wait").textContent).toBe("true");
 		expect(motionBudget.activeMajorCount()).toBe(1);
 	});
 
-	it("关闭后卸载、释放等待和预算", async () => {
-		originButton();
+	it("关闭时缩回起点控件，播完卸载，起点重新出现，释放等待和预算", async () => {
+		const button = originButton();
+		captureOrigin("submit", button);
 		const { rerender } = render(<Harness open />);
+		await act(async () => {
+			waapi.finishAll();
+			await Promise.resolve();
+		});
 		rerender(<Harness open={false} />);
-		await frames(40);
+		const panel = document.querySelector(".panel") as HTMLElement;
+		const close = waapi.transformsOf(panel).at(-1);
+		expect(close?.keyframes.at(-1)?.transform).toBe(
+			"translate(20px, 120px) scale(0.2, 0.1)",
+		);
+		expect(screen.queryByRole("dialog")).not.toBeNull();
+		await act(async () => {
+			waapi.finishAll();
+			await Promise.resolve();
+		});
+		await frames(3);
 		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(button.style.opacity).toBe("");
 		expect(screen.getByTestId("wait").textContent).toBe("false");
 		expect(motionBudget.activeMajorCount()).toBe(0);
 	});

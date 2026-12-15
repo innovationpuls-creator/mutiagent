@@ -936,3 +936,19 @@ fieldset.ui-tabs {
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+
+/*
+ * 容器变形里起点控件的“照片”（lib/motion/containerMorph）：只是一张静止的图，
+ * 里面的呼吸、眨眼等循环动画一律停掉，不额外占合成层。
+ */
+[data-morph-ghost],
+[data-morph-ghost] * {
+	animation: none !important;
+	transition: none !important;
+	will-change: auto !important;
+}
+
+/* 照片里的倾斜（3D 变换）也去掉：否则每个子元素各升一个合成层。 */
+[data-morph-ghost] * {
+	transform: none !important;
+}

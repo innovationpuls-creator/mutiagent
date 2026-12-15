@@ -33,12 +33,6 @@ export function poseTransform(pose: {
 export const REST_TRANSFORM = poseTransform({});
 
 /**
- * 升起前先在起点停留的时间（秒，约两帧）：第一帧可见时就在起点（MQ-4）。
- * M5 实测不停留时第一帧已离开起点 33px。
- */
-export const EMERGE_DELAY = 0.034;
-
-/**
  * 动画结束后清掉内联的 transform / opacity：恒等 transform 也会让元素成为
  * position: fixed 后代的包含块，里面的浮层会跟着错位。
  */
@@ -88,49 +82,4 @@ export function compositorTransition<T extends Transition>(
 		...rest
 	} = transition as Record<string, unknown>;
 	return { ...rest, duration: hit.duration, ease: hit.ease } as Transition;
-}
-
-/** 一帧（60fps）的毫秒数。 */
-const FRAME_MS = 1000 / 60;
-/**
- * 相邻两帧的目标最大位移。MQ-2 上限 40px，留 25% 余量给帧间隔抖动
- * （M6 实测按 34px 设计时，生产构建里最大一帧 41px）。
- */
-const MAX_STEP_PX = 30;
-/** 长距离升起的时长上限（秒）：加上 EMERGE_DELAY 仍在 550ms 落定之内。 */
-const MAX_FLIGHT_S = 0.5;
-/** smoothstep：两端速度为 0（第一帧仍在起点、落地不过冲），最大斜率 1.5。 */
-const glide = (t: number) => (t >= 1 ? 1 : t * t * (3 - 2 * t));
-const GLIDE_PEAK_SLOPE = 1.5;
-
-/** 这条曲线在 60fps 下相邻两帧的最大进度差。 */
-function peakStep(ease: (t: number) => number, durationS: number) {
-	const dt = FRAME_MS / (durationS * 1000);
-	let peak = 0;
-	for (let t = 0; t < 1; t += dt / 4)
-		peak = Math.max(peak, ease(Math.min(1, t + dt)) - ease(t));
-	return peak;
-}
-
-/**
- * 升起的过渡：弹簧时长固定，飞得越远单帧位移越大。预计单帧位移超过上限时，
- * 改用 smoothstep 滑行，时长按距离加长（不超过 MAX_FLIGHT_S）。
- * M6 实测：AI 角色（右下角）升到屏幕中央约 650px，弹簧单帧位移 63px。
- */
-export function riseTransition<T extends Transition>(
-	transition: T,
-	distancePx: number,
-): T | Transition {
-	const base = compositorTransition(transition);
-	const { duration, ease } = base as { duration?: unknown; ease?: unknown };
-	if (typeof duration !== "number" || typeof ease !== "function") return base;
-	const step = distancePx * peakStep(ease as (t: number) => number, duration);
-	if (step <= MAX_STEP_PX) return base;
-	const needed =
-		(distancePx * GLIDE_PEAK_SLOPE * FRAME_MS) / MAX_STEP_PX / 1000;
-	return {
-		...base,
-		duration: Math.min(MAX_FLIGHT_S, Math.max(duration, needed)),
-		ease: glide,
-	} as Transition;
 }

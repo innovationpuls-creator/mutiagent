@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import {
-	MINIMAL_FADE,
+	INSTANT,
 	useMorphRise,
 	useMotionTier,
 	useVerb,
@@ -12,6 +12,8 @@ import { AiGreetingInput } from "./AiGreetingInput";
 
 const CENTER_INPUT_OFFSET =
 	"min(25vh, calc(var(--space-120) + var(--space-96)))";
+const SHELL = '[data-testid="global-ai-widget-shell"]';
+const OVERLAY = '[data-testid="global-ai-widget-overlay"]';
 type ExpandedLayout = "centered" | "docked";
 
 function getExpandedLayout(): ExpandedLayout {
@@ -30,13 +32,20 @@ function getCurrentUrl(): URL | null {
 }
 
 export function GlobalAiWidget() {
-	const { widgetState, setWidgetState, clearPendingMessage } = useAiWidget();
+	const { widgetState, setWidgetState, clearPendingMessage, registerCollapse } =
+		useAiWidget();
 	const { token } = useAuth();
 	const tier = useMotionTier();
 	const reveal = useVerb("reveal");
-	// 对话从 AI 角色升起：展开时从右下角 AI 角色的位置升到对话框的位置（M6）。
+	// 对话由 AI 角色长成、收起时缩回 AI 角色（容器变形，M6）。
 	const morphRef = useRef<HTMLDivElement>(null);
-	useMorphRise(morphRef, widgetState, "EXPANDED");
+	useMorphRise(morphRef, widgetState, "EXPANDED", {
+		contentSelector: ".session-panel",
+		// 两层都是 AnimatePresence 的直接子元素，不能挂 ref（framer 会读 props.ref 报警告），按标识找。
+		ghostHost: () => document.querySelector(SHELL),
+		backdrop: () => document.querySelector(OVERLAY),
+		registerCollapse,
+	});
 	const expandedLayout = getExpandedLayout();
 	const isDockedExpanded =
 		widgetState === "EXPANDED" && expandedLayout === "docked";
@@ -79,10 +88,11 @@ export function GlobalAiWidget() {
 				{widgetState === "EXPANDED" && (
 					<motion.div
 						data-testid="global-ai-widget-overlay"
-						initial={{ opacity: 0 }}
+						// 明暗由 useMorphRise 跟着变形进度控制（收起时已经暗到 0），这里不再自己淡入淡出，
+						// 否则两套动画抢同一个不透明度，开头会闪一下、收起后又亮回来再淡掉。
+						initial={false}
 						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
-						transition={MINIMAL_FADE}
+						exit={{ opacity: 0, transition: INSTANT }}
 						// 遮罩只改透明度，不用 filter（页面层同时略缩，§7.4 wait）。
 						style={{
 							position: "fixed",

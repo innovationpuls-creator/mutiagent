@@ -20,6 +20,8 @@ import {
 } from "../support/motion";
 import {
 	layoutChanges,
+	MORPH_EXTRA_LAYERS,
+	MORPH_MAX_SCALE_STEP,
 	type MotionSample,
 	maxJump,
 	median,
@@ -193,9 +195,9 @@ const centerOf = async (page: Page, selector: string) =>
 			return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width };
 		});
 
-/** 升起只看“已经是对话框”的帧：之前的帧是 AI 角色本身（内容替换，不是运动）。 */
-const dialogFrames = (samples: MotionSample[], widgetWidth: number) =>
-	samples.filter((s) => s.present && s.w > widgetWidth * 2);
+/** 变形中的帧：元素尺寸离开 AI 角色（宽度大于角色）的那些帧。 */
+const growingFrames = (samples: MotionSample[], widgetWidth: number) =>
+	samples.filter((s) => s.present && s.w > widgetWidth + 0.5);
 
 function scaleOvershoot(samples: MotionSample[]) {
 	const list = samples.filter((s) => s.present);
@@ -207,7 +209,7 @@ function scaleOvershoot(samples: MotionSample[]) {
 const firstPresent = (samples: MotionSample[]) =>
 	samples.find((s) => s.present)?.t ?? 0;
 
-test("MQ rise：对话从 AI 角色升起，第一帧在角色处，≤550ms、过冲 ≤3%；MQ-1/2/7", async ({
+test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大小），收起缩回角色；≤550ms、过冲 ≤3%；MQ-1/2/7", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -217,10 +219,12 @@ test("MQ rise：对话从 AI 角色升起，第一帧在角色处，≤550ms、�
 		durationMs: 900,
 		during: () => page.getByRole("button", OPEN_CHAT).click(),
 	});
-	const dialog = dialogFrames(rise.samples, widget.w);
+	const dialog = growingFrames(rise.samples, widget.w);
 	const first = dialog[0];
 	if (!first) throw new Error("对话框没有出现");
+	// 物理上的起点：开始长大的那一帧，位置和大小都还是 AI 角色。
 	const fromOrigin = Math.hypot(first.cx - widget.x, first.cy - widget.y);
+	const startSize = first.w / widget.w;
 	const final = dialog.at(-1);
 	const axis =
 		Math.abs((final?.cy ?? 0) - first.cy) >=
@@ -229,6 +233,7 @@ test("MQ rise：对话从 AI 角色升起，第一帧在角色处，≤550ms、�
 			: "x";
 	const shape = overshoot(dialog, axis);
 	record("MQ-4 chat rise first frame px from AI", fromOrigin);
+	record("MQ-4 chat rise first frame size × AI", startSize);
 	record("MQ chat rise settle ms", settleTime(dialog, first.t));
 	record("MQ chat rise overshoot %", shape.ratio * 100);
 	record("MQ chat rise reversals", shape.reversals);
@@ -236,12 +241,13 @@ test("MQ rise：对话从 AI 角色升起，第一帧在角色处，≤550ms、�
 	record("MQ-2 chat rise max jump px", maxJump(dialog).px);
 	record("MQ-2 chat rise max scale jump", maxJump(dialog).scale);
 	expect(fromOrigin).toBeLessThanOrEqual(8);
+	expect(startSize).toBeLessThanOrEqual(1.2);
 	expect(settleTime(dialog, first.t)).toBeLessThanOrEqual(550);
 	expect(shape.ratio).toBeLessThanOrEqual(0.03);
 	expect(shape.reversals).toBeLessThanOrEqual(1);
 	expect(layoutChanges(dialog)).toEqual([]);
 	expect(maxJump(dialog).px).toBeLessThanOrEqual(40);
-	expect(maxJump(dialog).scale).toBeLessThanOrEqual(0.08);
+	expect(maxJump(dialog).scale).toBeLessThanOrEqual(MORPH_MAX_SCALE_STEP);
 
 	const running = await page.evaluate(
 		() =>
@@ -255,7 +261,28 @@ test("MQ rise：对话从 AI 角色升起，第一帧在角色处，≤550ms、�
 			.locator('[data-page-stage="/sprout"]')
 			.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
 	await expect.poll(stageScale).toBeLessThan(1);
-	await page.getByRole("button", { name: "收起 AI 对话" }).click();
+
+	// 收起：一路缩回 AI 角色，最后一帧就在角色处、和角色一样大，中间对话框一直在（不消失）。
+	const fall = await recordMotion(page, MORPH, {
+		durationMs: 900,
+		during: () => page.getByRole("button", { name: "收起 AI 对话" }).click(),
+	});
+	const shrinking = growingFrames(fall.samples, widget.w);
+	const last = shrinking.at(-1);
+	if (!last) throw new Error("对话框没有缩回 AI 角色");
+	const toOrigin = Math.hypot(last.cx - widget.x, last.cy - widget.y);
+	const endSize = last.w / widget.w;
+	const gaps = fall.samples
+		.slice(0, fall.samples.indexOf(last) + 1)
+		.filter((s) => !s.present).length;
+	record("MQ-4 chat collapse last frame px from AI", toOrigin);
+	record("MQ-4 chat collapse last frame size × AI", endSize);
+	record("MQ-2 chat collapse max jump px", maxJump(shrinking).px);
+	expect(toOrigin).toBeLessThanOrEqual(8);
+	expect(endSize).toBeLessThanOrEqual(1.2);
+	expect(gaps).toBe(0);
+	expect(maxJump(shrinking).px).toBeLessThanOrEqual(40);
+	expect(maxJump(shrinking).scale).toBeLessThanOrEqual(MORPH_MAX_SCALE_STEP);
 	await expect(page.getByRole("button", OPEN_CHAT)).toBeVisible();
 	await expect.poll(stageScale).toBe(1);
 	expect(await scrolls(page)).toBe(0);
@@ -269,7 +296,7 @@ test("MQ-8 减少动效：对话只淡入，不位移，≤120ms", async ({ page
 		durationMs: 600,
 		during: () => page.getByRole("button", OPEN_CHAT).click(),
 	});
-	const dialog = dialogFrames(rise.samples, widget.w);
+	const dialog = growingFrames(rise.samples, widget.w);
 	const moved = Math.max(
 		0,
 		...dialog.map((s) => Math.hypot(s.cx - dialog[0].cx, s.cy - dialog[0].cy)),
@@ -306,7 +333,15 @@ test("画像：对话里保存画像后，画像卡在原位长出，不滚动�
 	await openSprout(page);
 	await sendProfileTurn(page);
 	await page.getByRole("button", { name: "收起 AI 对话" }).click();
-	await page.waitForTimeout(500);
+	// 收起要先缩回 AI 角色、页面层再从 wait 恢复：等页面层回到原大小再量画像卡的位置。
+	await expect(page.getByRole("button", OPEN_CHAT)).toBeVisible();
+	await expect
+		.poll(() =>
+			page
+				.locator('[data-page-stage="/sprout"]')
+				.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a),
+		)
+		.toBe(1);
 	const slot = await centerOf(page, ".hero-profile-slot");
 	const grow = await recordMotion(page, ".hero-profile-grow", {
 		durationMs: 1200,
@@ -548,7 +583,7 @@ test("PF-2～PF-5：打开对话、生成报告（5 次，降速 6 倍）", asyn
 	check("PF-3 frame interval p95 ms during chat rise (6x)", 34);
 	check("PF-3 long frames >50ms during report (6x)", 2);
 	check("PF-3 frame interval p95 ms during report (6x)", 34);
-	check("PF-5 extra layers during chat rise", 4);
+	check("PF-5 extra layers during chat rise", MORPH_EXTRA_LAYERS);
 	expect.soft(max("PF-5 layers not reclaimed after chat close")).toBe(0);
 	expect.soft(max("PF-4 idle rAF calls in 5s (sprout)")).toBe(0);
 	expect.soft(max("PF-4 idle rAF calls in 5s (canopy)")).toBe(0);

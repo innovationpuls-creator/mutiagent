@@ -104,30 +104,27 @@ describe("admin overlays", () => {
 		fireEvent.keyDown(document, { key: "Escape" });
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
-	fireEvent.keyDown(document, { key: "Escape" });
-	expect(onClose).toHaveBeenCalledTimes(1);
-});
 
-it("makes the course drawer semantic, focusable, and dismissible with Escape", async () => {
-	const onClose = vi.fn();
-	render(
-		<ProgramDetailDrawer
-			course={course}
-			onClose={onClose}
-			onUpdateCourse={vi.fn()}
-		/>,
-	);
-
-	const dialog = screen.getByRole("dialog", { name: "编辑课程大纲" });
-	expect(dialog.getAttribute("aria-modal")).toBe("true");
-
-	await waitFor(() => {
-		expect(document.activeElement).toBe(
-			screen.getByRole("heading", { name: "编辑课程大纲" }),
+	it("makes the course drawer semantic, focusable, and dismissible with Escape", async () => {
+		const onClose = vi.fn();
+		render(
+			<ProgramDetailDrawer
+				course={course}
+				onClose={onClose}
+				onUpdateCourse={vi.fn()}
+			/>,
 		);
-	});
 
-	fireEvent.keyDown(document, { key: "Escape" });
-	expect(onClose).toHaveBeenCalledTimes(1);
+		const dialog = screen.getByRole("dialog", { name: "编辑课程大纲" });
+		expect(dialog.getAttribute("aria-modal")).toBe("true");
+
+		await waitFor(() => {
+			expect(document.activeElement).toBe(
+				screen.getByRole("heading", { name: "编辑课程大纲" }),
+			);
+		});
+
+		fireEvent.keyDown(document, { key: "Escape" });
+		expect(onClose).toHaveBeenCalledTimes(1);
+	});
 });
-})

@@ -48,10 +48,16 @@ const navItemVariants: Variants = {
 	},
 };
 
+/**
+ * 菜单从头像处展开（transform-origin 在右上角，贴着头像）：由小到大、由透明到实，
+ * 收起时沿原路缩回头像，而不是当场消失。
+ */
 const dropdownContainerVariants: Variants = {
-	hidden: { opacity: 0 },
+	hidden: { opacity: 0, scale: 0.92, y: -6 },
 	visible: {
 		opacity: 1,
+		scale: 1,
+		y: 0,
 		transition: {
 			duration: DURATION_ROUTE_STUDENT,
 			ease: motionTokens.lazy.ease,
@@ -61,7 +67,9 @@ const dropdownContainerVariants: Variants = {
 	},
 	exit: {
 		opacity: 0,
-		transition: motionTokens.instant,
+		scale: 0.92,
+		y: -6,
+		transition: motionTokens.fast,
 	},
 };
 

@@ -76,6 +76,7 @@ vi.mock("framer-motion", async () => {
 			div: MotionDiv,
 			button: actual.motion.button,
 			span: actual.motion.span,
+			aside: actual.motion.aside,
 		},
 		useReducedMotion: () => false,
 	};

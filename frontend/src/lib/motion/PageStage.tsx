@@ -180,9 +180,20 @@ function useWaitReaction(
 			return;
 		}
 		shrunk.current = waiting ? el : null;
+		// 起点写明：不写时 framer 从“none”或进入动画留下的 perspective 矩阵插值，
+		// 会先塌到很小再弹回来（整页像重新飞进来一次）。按此刻的实际比例出发，
+		// 中途反向也从当前大小接着走。
+		const current = el.offsetWidth
+			? el.getBoundingClientRect().width / el.offsetWidth
+			: 1;
 		const controls = animate(
 			el,
-			{ transform: waiting ? `scale(${STAGE_WAIT_SCALE})` : "scale(1)" },
+			{
+				transform: [
+					`scale(${current})`,
+					waiting ? `scale(${STAGE_WAIT_SCALE})` : "scale(1)",
+				],
+			},
 			compositorTransition(waiting ? springTokens.settle : springTokens.leave),
 		);
 		if (!waiting) void controls.then(() => clearPose(el));

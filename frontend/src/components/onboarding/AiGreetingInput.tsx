@@ -1,4 +1,10 @@
-import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
+import {
+	AnimatePresence,
+	motion,
+	useMotionValue,
+	useSpring,
+	useTransform,
+} from "framer-motion";
 import { ListTree, PenTool, X } from "lucide-react";
 import type React from "react";
 import {
@@ -39,7 +45,7 @@ import { ModelGuidanceCard } from "../models/ModelGuidanceCard";
 import { ModelQuickSwitcher } from "../models/ModelQuickSwitcher";
 import { Button } from "../ui/Button";
 import { HandwritingCanvas } from "../ui/HandwritingCanvas";
-import { AgentDetailsPanel } from "./AgentDetailsPanel";
+import { AgentDetailsPanel, useDetailsPanel } from "./AgentDetailsPanel";
 import { AgentRunTimeline } from "./AgentRunTimeline";
 import { AiEyes } from "./AiEyes";
 import { StyledWrapper } from "./AiGreetingInput.styles";
@@ -137,7 +143,7 @@ export function AiGreetingInput() {
 	}, [lastMessageSignature]);
 	const [globalError, setGlobalError] = useState<string | null>(null);
 	const [showCanvas, setShowCanvas] = useState(false);
-	const [showDetails, setShowDetails] = useState(false);
+	const details = useDetailsPanel();
 	const [imageAttachment, setImageAttachment] = useState<string | null>(null);
 	const [hiddenPathActionsMessageId, setHiddenPathActionsMessageId] = useState<
 		string | null
@@ -573,12 +579,12 @@ export function AiGreetingInput() {
 							<button
 								type="button"
 								className="session-icon-button"
-								aria-expanded={showDetails}
+								aria-expanded={details.open}
 								aria-controls={DETAILS_PANEL_ID}
 								aria-label="执行详情"
 								title="执行详情"
-								data-active={showDetails || undefined}
-								onClick={() => setShowDetails((open) => !open)}
+								data-active={details.open || undefined}
+								onClick={details.toggle}
 							>
 								<ListTree size={18} aria-hidden="true" />
 							</button>
@@ -610,7 +616,7 @@ export function AiGreetingInput() {
 
 						<div
 							className="session-workbench"
-							data-details={showDetails || undefined}
+							data-details={details.present || undefined}
 						>
 							<main className="chat-column" aria-label="对话内容">
 								<div className="chat-flow" ref={chatFlowRef}>
@@ -755,14 +761,17 @@ export function AiGreetingInput() {
 								</div>
 							</main>
 
-							{showDetails && (
-								<AgentDetailsPanel
-									id={DETAILS_PANEL_ID}
-									agentSteps={agentSteps}
-									agentEvents={agentEvents}
-									isPending={isPending}
-								/>
-							)}
+							<AnimatePresence onExitComplete={details.onExitComplete}>
+								{details.open && (
+									<AgentDetailsPanel
+										key="details"
+										id={DETAILS_PANEL_ID}
+										agentSteps={agentSteps}
+										agentEvents={agentEvents}
+										isPending={isPending}
+									/>
+								)}
+							</AnimatePresence>
 						</div>
 					</section>
 				) : (
