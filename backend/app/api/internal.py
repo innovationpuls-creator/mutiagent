@@ -109,6 +109,9 @@ class PromptPayload(BaseModel):
 
 class ValidateMarkdownPayload(BaseModel):
     raw_output: str
+    # 模型和文档一起提交的视频 / 动画规划；为 None 表示调用方没有提交（旧路径）。
+    video_briefs: list[dict] | None = None
+    animation_briefs: list[dict] | None = None
 
 
 class ValidateAnimationPayload(BaseModel):
@@ -494,7 +497,13 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
         return _resource_call(
             user_uid,
             lambda s: resource_service.validate_markdown(
-                s, user_uid, course_id, section_id, payload.raw_output
+                s,
+                user_uid,
+                course_id,
+                section_id,
+                payload.raw_output,
+                video_briefs=payload.video_briefs,
+                animation_briefs=payload.animation_briefs,
             ),
         )
 

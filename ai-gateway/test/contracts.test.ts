@@ -11,7 +11,7 @@ import { createApp } from "../src/app.js";
 import { modelOAuthExpired } from "../src/errors.js";
 import { errorPayload } from "../src/leaf/routes.js";
 import { CHAT_USER, parseSse, type SseFrame, setupChatHarness } from "./chatHarness.js";
-import { signToken, testConfig } from "./helpers.js";
+import { SECTION_BRIEFS, signToken, testConfig } from "./helpers.js";
 
 const h = setupChatHarness();
 const DIR = new URL("../../contracts/sse/", import.meta.url);
@@ -41,9 +41,9 @@ function scriptModel(opts: ScriptOptions = {}) {
 			const sid = /小节 ([\d.]+)/.exec(sent)?.[1] ?? "?";
 			if ((bad[sid] ?? 0) > 0) {
 				bad[sid] = (bad[sid] ?? 0) - 1;
-				return { tool: "submit_section_markdown", args: { markdown: "只有一句话" } };
+				return { tool: "submit_section_markdown", args: { markdown: "只有一句话", ...SECTION_BRIEFS } };
 			}
-			return { tool: "submit_section_markdown", args: { markdown: DOC } };
+			return { tool: "submit_section_markdown", args: { markdown: DOC, ...SECTION_BRIEFS } };
 		}
 		if (names.includes("submit_section_animations")) {
 			return { tool: "submit_section_animations", args: { animations: [{ animation_id: "anim_1", title: "演示", html: HTML }] } };

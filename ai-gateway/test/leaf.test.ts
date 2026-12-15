@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { CHAT_USER, parseSse, setupChatHarness } from "./chatHarness.js";
-import { signToken, testConfig } from "./helpers.js";
+import { SECTION_BRIEFS, signToken, testConfig } from "./helpers.js";
 
 const h = setupChatHarness();
 beforeEach(() => {
@@ -19,7 +19,7 @@ const URL_PATH = "/api/leaf/courses/course-os/chapters/1/generate";
 function scriptModel() {
 	h.primary.respond = (body) => {
 		const names = (body.tools ?? []).map((t: any) => t.function.name as string);
-		if (names.includes("submit_section_markdown")) return { tool: "submit_section_markdown", args: { markdown: DOC } };
+		if (names.includes("submit_section_markdown")) return { tool: "submit_section_markdown", args: { markdown: DOC, ...SECTION_BRIEFS } };
 		if (names.includes("submit_section_animations")) {
 			return { tool: "submit_section_animations", args: { animations: [{ animation_id: "anim_1", title: "演示", html: HTML }] } };
 		}

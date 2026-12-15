@@ -1,3 +1,4 @@
+import { SECTION_BRIEFS } from "./helpers.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEASE_LOST_TEXT, LEASE_RENEW_INTERVAL_MS } from "../src/chat/chapterLease.js";
 import { parseLeafResourceRequest } from "../src/chat/resourceAgent.js";
@@ -21,10 +22,10 @@ function scriptModel(opts: { badMarkdownFirst?: number; markdown?: (sid: string)
 		if (names.includes("submit_section_markdown")) {
 			if (bad > 0) {
 				bad -= 1;
-				return { tool: "submit_section_markdown", args: { markdown: "只有一句话" } };
+				return { tool: "submit_section_markdown", args: { markdown: "只有一句话", ...SECTION_BRIEFS } };
 			}
 			const sid = /小节 ([\d.]+)/.exec(JSON.stringify(body.messages))?.[1] ?? "?";
-			return { tool: "submit_section_markdown", args: { markdown: opts.markdown?.(sid) ?? DOC } };
+			return { tool: "submit_section_markdown", args: { markdown: opts.markdown?.(sid) ?? DOC, ...SECTION_BRIEFS } };
 		}
 		if (names.includes("submit_section_animations")) {
 			return { tool: "submit_section_animations", args: { animations: [{ animation_id: "anim_1", title: "演示", html: HTML }] } };
@@ -360,7 +361,7 @@ describe("video agent (the model searches; the backend verifies)", () => {
 					h.backend.resource.videoComposeIssue = null;
 					return { tool: "submit_videos", args: { videos: [{ brief_id: "v1", url: "https://www.bilibili.com/video/BV1xx411c7mD" }] } };
 				}
-				if (names.includes("submit_section_markdown")) return { tool: "submit_section_markdown", args: { markdown: DOC } };
+				if (names.includes("submit_section_markdown")) return { tool: "submit_section_markdown", args: { markdown: DOC, ...SECTION_BRIEFS } };
 				if (names.includes("submit_section_animations")) return { tool: "submit_section_animations", args: { animations: [{ animation_id: "anim_1", title: "演示", html: HTML }] } };
 				return { text: "ok" };
 			};

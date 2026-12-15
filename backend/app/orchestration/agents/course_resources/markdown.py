@@ -503,6 +503,73 @@ def _scaffolded_markdown_section_body(section: dict, heading: str, body: str) ->
     return "\n".join(lines)
 
 
+def _submitted_video_brief_issue(brief: dict) -> str:
+    missing = [
+        key
+        for key in (
+            "video_id",
+            "title",
+            "target_markdown_heading",
+            "target_paragraph_summary",
+            "purpose",
+        )
+        if not _clean_text(brief.get(key))
+    ]
+    if len(_text_items(brief.get("search_terms"))) < 3:
+        missing.append("search_terms（至少 3 个中文检索词）")
+    return f"video_briefs 缺少 {'、'.join(missing)}" if missing else ""
+
+
+def _submitted_animation_brief_issue(brief: dict) -> str:
+    missing = [
+        key
+        for key in (
+            "animation_id",
+            "title",
+            "concept",
+            "target_markdown_heading",
+            "target_paragraph_summary",
+            "simulation_type",
+            "layout",
+            "interaction",
+        )
+        if not _clean_text(brief.get(key))
+    ]
+    model = brief.get("visual_model")
+    entities = model.get("entities") if isinstance(model, dict) else None
+    relations = model.get("relations") if isinstance(model, dict) else None
+    if not isinstance(entities, list) or len(entities) < 2:
+        missing.append("visual_model.entities（至少 2 个本节真实出现的对象）")
+    if not isinstance(relations, list) or not relations:
+        missing.append("visual_model.relations")
+    timeline = brief.get("timeline")
+    if not isinstance(timeline, list) or len(timeline) < 2:
+        missing.append("timeline（至少 2 步状态变化）")
+    if not _text_items(brief.get("success_check")):
+        missing.append("success_check")
+    return f"animation_briefs 缺少 {'、'.join(missing)}" if missing else ""
+
+
+def _submitted_brief_issues(video_briefs: list, animation_briefs: list) -> list[str]:
+    """模型提交的视频 / 动画规划是否可用；不可用时由模型修正，而不是换成模板。"""
+    issues: list[str] = []
+    videos = [brief for brief in video_briefs if isinstance(brief, dict)]
+    animations = [brief for brief in animation_briefs if isinstance(brief, dict)]
+    if not videos:
+        issues.append("缺少 video_briefs：请规划 1 个讲解视频（含中文检索词）")
+    if not animations:
+        issues.append("缺少 animation_briefs：请规划 1 个展示本节结构或状态变化的动画")
+    issues += [
+        issue for brief in videos if (issue := _submitted_video_brief_issue(brief))
+    ]
+    issues += [
+        issue
+        for brief in animations
+        if (issue := _submitted_animation_brief_issue(brief))
+    ]
+    return issues
+
+
 def _normalize_markdown_video_briefs(section: dict, video_briefs: object) -> list[dict]:
     normalized: list[dict] = []
     if isinstance(video_briefs, list):

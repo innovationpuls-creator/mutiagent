@@ -86,6 +86,13 @@ export interface OutlineSourceContext {
 	courses: OutlineSourceCourse[];
 }
 
+/** A section document as the markdown agent submits it, with its own video and animation plan. */
+export interface MarkdownSubmission {
+	markdown: string;
+	videoBriefs: unknown[];
+	animationBriefs: unknown[];
+}
+
 export type ResourcePhase = "markdown" | "video" | "animation" | "compose";
 
 export interface ResourceSectionInfo {
@@ -258,7 +265,7 @@ export interface BackendClient {
 		userUid: string,
 		courseId: string,
 		sectionId: string,
-		rawOutput: string,
+		submission: MarkdownSubmission,
 	): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; issue: string }>;
 	/** Section + video briefs; the video agent decides how to search. */
 	getVideoContext(userUid: string, courseId: string, sectionId: string): Promise<Record<string, unknown>>;
@@ -526,10 +533,14 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 				method: "POST",
 				body: { regeneration_focus: regenerationFocus },
 			}),
-		validateMarkdown: (userUid, courseId, sectionId, rawOutput) =>
+		validateMarkdown: (userUid, courseId, sectionId, submission) =>
 			request(`${sectionBase(userUid, courseId, sectionId)}/markdown/validate`, {
 				method: "POST",
-				body: { raw_output: rawOutput },
+				body: {
+					raw_output: submission.markdown,
+					video_briefs: submission.videoBriefs,
+					animation_briefs: submission.animationBriefs,
+				},
 				timeoutMs: 30_000,
 			}),
 		getVideoContext: (userUid, courseId, sectionId) =>

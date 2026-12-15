@@ -218,7 +218,8 @@ export function fakeBackend(): FakeBackend {
 			await new Promise((r) => setTimeout(r, backend.resource.markdownDelayMs[_sectionId] ?? 0));
 			return { system_prompt: "你是小节教学文档智能体。", query: `请为小节 ${_sectionId} 生成文档。` };
 		},
-		async validateMarkdown(_uid, _course, sectionId, raw) {
+		async validateMarkdown(_uid, _course, sectionId, submission) {
+			const raw = submission.markdown;
 			backend.resource.validations.push({ sectionId, markdown: raw });
 			if (!raw.includes("## 学习目标")) return { ok: false, issue: "缺少“学习目标”标题。" };
 			return { ok: true, value: { section_id: sectionId, markdown: raw } };
@@ -463,3 +464,41 @@ export async function signToken(
 	jwt.setExpirationTime(options.expiresIn ?? "2h");
 	return jwt.sign(new TextEncoder().encode(options.secret ?? JWT_SECRET));
 }
+
+/** The video and animation plan a real markdown agent submits with its document. */
+export const SECTION_BRIEFS = {
+	video_briefs: [
+		{
+			video_id: "video_1",
+			title: "栈和队列讲解",
+			target_markdown_heading: "核心概念",
+			target_paragraph_summary: "解释栈后进先出、队列先进先出",
+			purpose: "看懂两种接口的区别",
+			search_terms: ["栈和队列的区别", "后进先出", "先进先出"],
+		},
+	],
+	animation_briefs: [
+		{
+			animation_id: "anim_1",
+			title: "入栈与出栈",
+			concept: "栈只在顶部进出",
+			target_markdown_heading: "步骤讲解",
+			target_paragraph_summary: "依次压入 3、5、7 再弹出",
+			simulation_type: "data_structure_stack",
+			visual_model: {
+				entities: [
+					{ id: "top", kind: "pointer", label: "栈顶" },
+					{ id: "n3", kind: "value", label: "3" },
+				],
+				relations: [{ from: "top", to: "n3", kind: "points_to" }],
+			},
+			timeline: [
+				{ step: 1, action: "push", target: "n3", caption: "压入 3" },
+				{ step: 2, action: "pop", target: "n3", caption: "弹出 3" },
+			],
+			layout: "竖直的栈",
+			interaction: "点击单步",
+			success_check: ["DOM 中包含 栈顶"],
+		},
+	],
+};

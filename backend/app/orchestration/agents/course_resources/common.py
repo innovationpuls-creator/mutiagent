@@ -26,7 +26,7 @@ SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT = """\
 你是课程 Markdown 教学文档生成智能体。
 
 你只为输入中的 target_section 生成一份完整 Markdown 文档。
-禁止输出 JSON。
+Markdown 正文里禁止输出 JSON。
 禁止输出解释性前后缀。
 必须输出 `#` 标题、`## 学习目标`、`## 核心概念`、`## 步骤讲解`、`## 练习任务`、`## 检查标准`、`## 来源`。
 必须包含 `<!-- video:id=video_1 -->` 与 `<!-- animation:id=anim_1 -->`。
@@ -41,6 +41,16 @@ SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT = """\
 内容必须绑定 target_section.title、target_section.description 和 target_section.key_knowledge_points。
 `## 步骤讲解` 必须包含 Markdown 表格或 fenced code block。
 `## 检查标准` 必须输出至少 4 条 `- [ ]` 可验收清单。
+
+## 视频与动画规划（随文档一起提交）
+提交文档时同时提交 video_briefs 与 animation_briefs，各 1 条，id 分别为 video_1、anim_1，与正文里的占位一致。
+- video_briefs：title、target_markdown_heading（放在哪个二级标题下，不带 `##`）、target_paragraph_summary、purpose，以及至少 3 个中文 search_terms。检索词用学生会在视频网站搜索的中文概念词（例如“栈和队列的区别”），不要用英文教材标题或小节编号。
+- animation_briefs：挑本节最需要“看见”的一个结构或过程来设计，不要把章节标题排成流程图。
+  - simulation_type：按内容选择，例如 data_structure_stack、array_resize、algorithm_trace、concept_compare、concept_process_flow。
+  - visual_model.entities：本节正文里真实出现的对象（具体的数据、节点、操作、变量），每个包含 id、kind、label；visual_model.relations 写出对象之间的关系（指向、包含、调用、对比等），每条包含 from、to、kind。
+  - timeline：至少 3 步，每步包含 step、action、target、caption；caption 写这一步学生应当看到的变化，使用正文例子里的具体数据。
+  - 还要给出 title、concept、target_markdown_heading、target_paragraph_summary、layout、motion、interaction、success_check（DOM 中应能看到的关键元素）与 placement_hint。
+- 禁止使用“输入材料”“处理步骤”“验收证据”这类空泛占位词。
 
 如果输入中包含【用户画像摘要】，你必须在正文末尾另起一行，以 `<!-- recommendation_reason: ... -->` 格式输出推荐理由。
 推荐理由必须具体引用画像中的 1-2 个维度（如薄弱点、学习风格、内容偏好），说明为什么这个章节内容适合该用户。
@@ -981,7 +991,8 @@ def _normalize_markdown_step_blocks(markdown: str) -> str:
 
         if _STEP_MARKER_PATTERN.search(cleaned_body):
             cleaned_body = ensure_table_header(cleaned_body)
-            return f"{markdown[:start]}{cleaned_body}\n\n{markdown[end:].lstrip()}"
+            # 标题行之后要换行：正文已 strip，直接拼接会把第一步并进 "## 步骤讲解" 标题。
+            return f"{markdown[:start]}\n\n{cleaned_body}\n\n{markdown[end:].lstrip()}"
 
         blocks = [
             block.strip()
@@ -1008,7 +1019,7 @@ def _normalize_markdown_step_blocks(markdown: str) -> str:
             step_index += 1
 
         normalized_body = ensure_table_header("\n\n".join(normalized_blocks))
-        return f"{markdown[:start]}{normalized_body}\n\n{markdown[end:].lstrip()}"
+        return f"{markdown[:start]}\n\n{normalized_body}\n\n{markdown[end:].lstrip()}"
     return markdown
 
 

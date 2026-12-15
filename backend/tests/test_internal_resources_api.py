@@ -226,6 +226,76 @@ def test_markdown_validation_accepts_a_good_document_and_explains_bad_ones(
     assert "<!-- video:id=" in value["markdown"]
 
 
+_VIDEO_BRIEF = {
+    "video_id": "video_1",
+    "title": "栈和队列讲解",
+    "target_markdown_heading": "核心概念",
+    "target_paragraph_summary": "解释后进先出与先进先出",
+    "purpose": "看懂两种接口的区别",
+    "search_terms": ["栈和队列的区别", "后进先出", "先进先出"],
+}
+_ANIMATION_BRIEF = {
+    "animation_id": "anim_1",
+    "title": "入栈与出栈",
+    "concept": "栈只在顶部进出",
+    "target_markdown_heading": "步骤讲解",
+    "target_paragraph_summary": "依次压入 3、5 再弹出",
+    "simulation_type": "data_structure_stack",
+    "visual_model": {
+        "entities": [
+            {"id": "top", "kind": "pointer", "label": "栈顶"},
+            {"id": "n3", "kind": "value", "label": "3"},
+        ],
+        "relations": [{"from": "top", "to": "n3", "kind": "points_to"}],
+    },
+    "timeline": [
+        {"step": 1, "action": "push", "target": "n3", "caption": "压入 3"},
+        {"step": 2, "action": "pop", "target": "n3", "caption": "弹出 3"},
+    ],
+    "layout": "竖直的栈",
+    "interaction": "点击单步",
+    "success_check": ["DOM 中包含 栈顶"],
+}
+
+
+def test_markdown_validation_keeps_the_models_own_video_and_animation_plan(
+    outlined,
+) -> None:
+    client, course_id, leaves = outlined
+    url = _section_url(course_id, leaves[0], "markdown/validate")
+    body = {
+        "raw_output": GOOD_MARKDOWN,
+        "video_briefs": [_VIDEO_BRIEF],
+        "animation_briefs": [_ANIMATION_BRIEF],
+    }
+    good = client.post(url, headers=INTERNAL, json=body).json()
+    assert good["ok"] is True, good
+    [animation] = good["value"]["animation_briefs"]
+    assert animation["simulation_type"] == "data_structure_stack"
+    assert "输入材料" not in str(animation)
+    assert good["value"]["video_briefs"][0]["search_terms"][0] == "栈和队列的区别"
+
+
+def test_markdown_validation_sends_an_incomplete_plan_back_instead_of_a_template(
+    outlined,
+) -> None:
+    client, course_id, leaves = outlined
+    url = _section_url(course_id, leaves[0], "markdown/validate")
+    thin = {**_ANIMATION_BRIEF, "timeline": [], "visual_model": {"entities": []}}
+    bad = client.post(
+        url,
+        headers=INTERNAL,
+        json={
+            "raw_output": GOOD_MARKDOWN,
+            "video_briefs": [],
+            "animation_briefs": [thin],
+        },
+    ).json()
+    assert bad["ok"] is False
+    assert "video_briefs" in bad["issue"]
+    assert "timeline" in bad["issue"] and "visual_model.entities" in bad["issue"]
+
+
 def _save(client, course_id, section_id, phase, value=None, failure=""):
     return client.put(
         _section_url(course_id, section_id, "resources"),

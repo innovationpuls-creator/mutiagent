@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { arr, obj, str } from "@earendil-works/pi-schema";
+import { arr, num, obj, opt, str } from "@earendil-works/pi-schema";
 import type { BackendClient, ResourcePhase, ResourceSectionInfo } from "../backendClient.js";
 import { BackendBusinessError, GatewayError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
@@ -17,7 +17,43 @@ export const MAX_ANIMATION_CORRECTIONS = 1;
 export const NEEDS_FOCUS_TEXT = "重新生成本章前，请告诉我下一版需要侧重哪里。";
 export const CHAPTER_DONE_TEXT = "本章教学内容已生成。";
 
-const MARKDOWN_SCHEMA = obj({ markdown: str() });
+/**
+ * The document plus the model's own plan for the section's video and animation. Without the
+ * plan the backend falls back to briefs stitched from the section titles, and every animation
+ * and video search turns generic.
+ */
+const VIDEO_BRIEF = obj({
+	video_id: str(),
+	title: str(),
+	target_markdown_heading: str(),
+	target_paragraph_summary: str(),
+	purpose: str(),
+	search_terms: arr(str()),
+});
+const ANIMATION_BRIEF = obj({
+	animation_id: str(),
+	title: str(),
+	concept: str(),
+	target_markdown_heading: str(),
+	target_paragraph_summary: str(),
+	simulation_type: str(),
+	visual_elements: opt(arr(str())),
+	visual_model: obj({
+		entities: arr(obj({ id: str(), kind: str(), label: str() })),
+		relations: arr(obj({ from: str(), to: str(), kind: str() })),
+	}),
+	timeline: arr(obj({ step: num(), action: str(), target: str(), caption: opt(str()) })),
+	layout: str(),
+	motion: opt(str()),
+	interaction: str(),
+	success_check: arr(str()),
+	placement_hint: opt(str()),
+});
+const MARKDOWN_SCHEMA = obj({
+	markdown: str(),
+	video_briefs: arr(VIDEO_BRIEF),
+	animation_briefs: arr(ANIMATION_BRIEF),
+});
 const ANIMATION_SCHEMA = obj({
 	animations: arr(obj({ animation_id: str(), title: str(), html: str() })),
 });
@@ -182,10 +218,15 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 		const submit: AgentTool<any> = {
 			name: "submit_section_markdown",
 			label: "提交小节教学文档",
-			description: "提交本小节完整的 Markdown 教学文档；系统会做质量校验并给出需要修正的问题。",
+			description:
+				"提交本小节完整的 Markdown 教学文档，以及本节的视频规划 video_briefs 与动画规划 animation_briefs；系统会做质量校验并给出需要修正的问题。",
 			parameters: MARKDOWN_SCHEMA,
 			async execute(_id, params: any) {
-				const result = await backend.validateMarkdown(userUid, courseId, section.section_id, String(params?.markdown ?? ""));
+				const result = await backend.validateMarkdown(userUid, courseId, section.section_id, {
+					markdown: String(params?.markdown ?? ""),
+					videoBriefs: Array.isArray(params?.video_briefs) ? params.video_briefs : [],
+					animationBriefs: Array.isArray(params?.animation_briefs) ? params.animation_briefs : [],
+				});
 				if (result.ok) {
 					value = result.value;
 					return text("文档已通过校验。", { terminate: true });
@@ -198,7 +239,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 		};
 		await runAgent({
 			handle: input.handle,
-			systemPrompt: `${prompt.system_prompt}\n\n写完后必须调用 submit_section_markdown 提交完整 Markdown 文档；工具返回问题时修正后重新提交。`,
+			systemPrompt: `${prompt.system_prompt}\n\n写完后必须调用 submit_section_markdown，一并提交完整 Markdown 文档、video_briefs 与 animation_briefs；工具返回问题时修正后重新提交。`,
 			tools: [submit],
 			history: [],
 			userText: prompt.query,

@@ -201,6 +201,9 @@ def validate_markdown(
     course_id: str,
     section_id: str,
     raw_output: str,
+    *,
+    video_briefs: list[dict] | None = None,
+    animation_briefs: list[dict] | None = None,
 ) -> dict:
     outline = _load(session, user_uid, course_id)
     section = _section(outline, section_id)
@@ -219,6 +222,10 @@ def validate_markdown(
         }
 
     data = markdown_mod._markdown_data_from_full_document(raw_output, section)
+    submitted_briefs = video_briefs is not None or animation_briefs is not None
+    if submitted_briefs:
+        data["video_briefs"] = video_briefs or []
+        data["animation_briefs"] = animation_briefs or []
     data = markdown_mod._normalize_markdown_resources(data, section)
     # The legacy pipeline scaffolds missing parts, which would hide a bad draft from
     # the model: judge what the model actually wrote first so it can repair itself.
@@ -232,6 +239,12 @@ def validate_markdown(
             )
         )
     ]
+    if submitted_briefs:
+        # 规划不完整时，归一化会悄悄换成按标题拼的模板规划，动画和视频检索都会变成
+        # 空话：在那之前把问题交还给模型修正。
+        raw_issues += markdown_mod._submitted_brief_issues(
+            video_briefs or [], animation_briefs or []
+        )
     if raw_issues:
         return {"ok": False, "issue": "；".join(raw_issues)}
     data = markdown_mod._compose_llm_section_markdown(data, section, bodies_of(data))
