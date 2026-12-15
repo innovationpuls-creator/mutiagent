@@ -1,0 +1,179 @@
+import { ArrowRight, Check, Lock } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import type { BranchCourseNode } from "../../types/branch";
+import {
+	COURSE_STATE_LABEL,
+	courseSchedule,
+	courseState,
+	type GradeGroup,
+	lockReason,
+} from "./catalogData";
+
+/** 页头下的一行进度：完成了几门、正在学哪门。 */
+export function CatalogSummary({
+	groups,
+	current,
+}: {
+	groups: GradeGroup[];
+	current: BranchCourseNode | null;
+}) {
+	const total = groups.reduce((sum, group) => sum + group.courses.length, 0);
+	const done = groups.reduce((sum, group) => sum + group.completed, 0);
+	return (
+		<p className="catalog-summary">
+			<span>
+				已完成 <strong>{done}</strong> / {total} 门
+			</span>
+			{current && (
+				<span>
+					正在学 <strong>{current.course_or_chapter_theme}</strong>
+				</span>
+			)}
+		</p>
+	);
+}
+
+/** 课程学习页顶部：正在学的这门课，给出唯一的主行动。 */
+export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
+	const points = (course.key_points ?? []).slice(0, 3);
+	const schedule = courseSchedule(course);
+	const done = course.status === "completed";
+	return (
+		<section className="current-course" aria-label="正在学习的课程">
+			<div className="current-course-body">
+				<p className="current-course-overline">
+					{done ? "已学完，可以回顾" : "正在学习"}
+					{schedule && <span> · {schedule}</span>}
+				</p>
+				<h2>{course.course_or_chapter_theme}</h2>
+				<p className="current-course-goal">{course.course_goal}</p>
+				{points.length > 0 && (
+					<ul className="current-course-points" aria-label="本课重点">
+						{points.map((point) => (
+							<li key={point}>{point}</li>
+						))}
+					</ul>
+				)}
+			</div>
+			<Link
+				className="button button-primary current-course-cta"
+				to={`/leaf/${encodeURIComponent(course.course_node_id)}`}
+			>
+				{done ? "回顾课程" : "继续学习"}
+				<ArrowRight aria-hidden="true" />
+			</Link>
+		</section>
+	);
+}
+
+function StateMark({ course }: { course: BranchCourseNode }) {
+	const state = courseState(course);
+	return (
+		<span className="course-card-state" data-state={state}>
+			<span className="course-card-mark" aria-hidden="true">
+				{state === "completed" ? (
+					<Check />
+				) : state === "locked" ? (
+					<Lock />
+				) : null}
+			</span>
+			{COURSE_STATE_LABEL[state]}
+		</span>
+	);
+}
+
+function CourseCard({
+	course,
+	all,
+	selected,
+	action,
+}: {
+	course: BranchCourseNode;
+	all: BranchCourseNode[];
+	selected: boolean;
+	action: ReactNode;
+}) {
+	const state = courseState(course);
+	const schedule = courseSchedule(course);
+	return (
+		<li
+			className="course-card"
+			data-state={state}
+			data-selected={selected || undefined}
+		>
+			<div className="course-card-head">
+				<StateMark course={course} />
+				{schedule && <span className="course-card-schedule">{schedule}</span>}
+			</div>
+			<h3>{course.course_or_chapter_theme}</h3>
+			<p className="course-card-goal">{course.course_goal}</p>
+			<div className="course-card-foot">
+				{state === "locked" ? (
+					<p className="course-card-lock">{lockReason(course, all)}</p>
+				) : (
+					action
+				)}
+			</div>
+		</li>
+	);
+}
+
+/** 一个年级的课程：标题行写明进度，课程排成卡片网格。 */
+export function GradeSection({
+	group,
+	all,
+	selectedId = null,
+	collapseLocked = false,
+	renderAction,
+}: {
+	group: GradeGroup;
+	all: BranchCourseNode[];
+	selectedId?: string | null;
+	/** 选择列表里锁定课程点不了：收进一行"还有 N 门未解锁"，不占地方。 */
+	collapseLocked?: boolean;
+	renderAction: (course: BranchCourseNode) => ReactNode;
+}) {
+	const headingId = `grade-${group.gradeId}`;
+	const locked = collapseLocked
+		? group.courses.filter((course) => course.status === "locked")
+		: [];
+	const shown = group.courses.filter((course) => !locked.includes(course));
+	return (
+		<section className="grade-section" aria-labelledby={headingId}>
+			<header className="grade-section-head">
+				<h2 id={headingId}>{group.gradeName}</h2>
+				<span>
+					{group.completed} / {group.courses.length} 门已完成
+				</span>
+			</header>
+			<ul className="course-grid">
+				{shown.map((course) => (
+					<CourseCard
+						key={course.course_node_id}
+						course={course}
+						all={all}
+						selected={selectedId === course.course_node_id}
+						action={renderAction(course)}
+					/>
+				))}
+			</ul>
+			{locked.length > 0 && (
+				<details className="locked-courses">
+					<summary>
+						<Lock aria-hidden="true" />
+						还有 {locked.length} 门课程尚未解锁
+					</summary>
+					<ul>
+						{locked.map((course) => (
+							<li key={course.course_node_id}>
+								<span>{course.course_or_chapter_theme}</span>
+								<span>{lockReason(course, all)}</span>
+							</li>
+						))}
+					</ul>
+				</details>
+			)}
+		</section>
+	);
+}

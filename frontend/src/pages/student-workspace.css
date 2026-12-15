@@ -6,72 +6,19 @@
 	padding: var(--space-120) var(--space-32) var(--ai-widget-safe-area);
 	color: var(--color-text-primary);
 }
-.student-workspace h1 {
-	font-size: var(--text-h1);
-	margin-block: 0 var(--space-16);
-}
-.student-workspace header {
-	margin-block-end: var(--space-40);
-}
-.student-workspace :where(header, .student-course-list, .student-chapters) p {
-	color: var(--color-text-secondary);
-	line-height: 1.7;
-}
-.student-course-list,
-.student-chapters ol {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-.student-course-list li,
-.student-chapters li {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-24);
-	padding-block: var(--space-24);
-	border-bottom: 1px solid var(--color-border);
-}
-.student-course-list h2,
-.student-chapters h3 {
-	font-size: var(--text-h3);
-	line-height: 1.4;
-	margin: 0 0 var(--space-8);
-}
-.student-chapters h3 {
-	font-size: var(--text-body-relaxed);
-}
-.student-workspace :where(.student-course-list, .student-chapters) p {
-	margin: 0 0 var(--space-8);
-}
 .student-workspace .button {
 	flex-shrink: 0;
-}
-.student-workspace .button[aria-pressed="true"] {
-	background: var(--color-primary-soft);
-	border-color: var(--color-primary);
-}
-/* 课程学习：课程排成两列，铺满内容宽度。 */
-.student-course-layout[data-mode="learn"] .student-course-list {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-	column-gap: var(--space-48);
 }
 /* 章节测验：左栏选课程，右栏看章节；右栏随页面滚动时停在视口内。 */
 .student-course-layout[data-mode="quiz"] {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	gap: var(--space-48);
+	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+	gap: var(--space-40);
 	align-items: start;
 }
 .student-course-layout[data-mode="quiz"] .student-chapters {
 	position: sticky;
 	inset-block-start: var(--space-96);
-}
-.student-chapters > h2 {
-	font-size: var(--text-h3);
-	line-height: 1.4;
-	margin: var(--space-24) 0 var(--space-16);
 }
 @media (max-width: 1023px) {
 	.student-workspace {
@@ -86,11 +33,6 @@
 		position: static;
 		order: -1;
 		scroll-margin-block-start: var(--space-16);
-	}
-	.student-course-list li,
-	.student-chapters li {
-		align-items: flex-start;
-		flex-direction: column;
 	}
 }
 

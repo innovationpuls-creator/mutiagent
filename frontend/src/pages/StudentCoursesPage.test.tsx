@@ -145,4 +145,24 @@ describe("student course pages", () => {
 		expect(screen.queryByRole("region", { name: "章节进度" })).toBeNull();
 		expect(fetchLeafCourse).not.toHaveBeenCalled();
 	});
+
+	it("学习页按年级分组：正在学的课程单独放在最上面，锁定课程收起并写明前置课程", async () => {
+		const locked = { ...course("c", "locked"), prerequisite_ids: ["b"] };
+		fetchBranchOverview.mockResolvedValue(
+			overview([course("a", "completed"), course("b", "current"), locked]),
+		);
+		renderPage("learn");
+
+		const spotlight = await screen.findByRole("region", {
+			name: "正在学习的课程",
+		});
+		expect(spotlight.textContent).toContain("课程 b");
+		expect(
+			screen.getByRole("link", { name: /继续学习/ }).getAttribute("href"),
+		).toBe("/leaf/b");
+		const grade = screen.getByRole("region", { name: "大一" });
+		expect(grade.textContent).toContain("1 / 3 门已完成");
+		expect(screen.getByText("还有 1 门课程尚未解锁")).toBeTruthy();
+		expect(screen.getByText("学完「课程 b」后解锁")).toBeTruthy();
+	});
 });
