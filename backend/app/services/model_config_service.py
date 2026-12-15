@@ -73,8 +73,12 @@ def _decrypt_headers(row: UserModelProvider, cipher: SecretCipher) -> dict[str, 
 
 
 def _oauth_status(row: UserModelProvider) -> str | None:
+    """访问令牌只有几小时有效期，网关调用时会用刷新令牌自动续上；
+    只有令牌过期且没有刷新令牌时，才需要学生重新登录。"""
     if row.auth_type != "oauth" or not row.secret_encrypted:
         return None
+    if row.oauth_refresh_encrypted:
+        return "authorized"
     if row.oauth_expires_at and row.oauth_expires_at <= _now():
         return "expired"
     return "authorized"

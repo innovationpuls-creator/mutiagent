@@ -42,12 +42,9 @@ export function providerStatus(provider: ProviderView | undefined): {
 	if (provider.auth_type === "oauth") {
 		if (provider.oauth_status === "expired")
 			return { tone: "warn", label: "授权已过期" };
-		if (provider.oauth_status === "authorized") {
-			const until = provider.oauth_expires_at
-				? `，${new Date(provider.oauth_expires_at).toLocaleDateString("zh-CN")} 前有效`
-				: "";
-			return { tone: "ok", label: `OAuth 已授权${until}` };
-		}
+		// 不显示到期时间：那是几小时就换一次的访问令牌，调用时会自动续上。
+		if (provider.oauth_status === "authorized")
+			return { tone: "ok", label: "OAuth 已授权" };
 		return { tone: "none", label: "未授权" };
 	}
 	if (provider.has_secret) return { tone: "ok", label: "API Key 已启用" };

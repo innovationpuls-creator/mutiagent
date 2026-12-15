@@ -81,8 +81,8 @@ describe("modelOptions", () => {
 				auth_type: "oauth",
 				oauth_status: "authorized",
 				oauth_expires_at: "2026-12-01T00:00:00",
-			}).tone,
-		).toBe("ok");
+			}),
+		).toEqual({ tone: "ok", label: "OAuth 已授权" });
 		expect(
 			providerUsable({ ...base, auth_type: "oauth", oauth_status: "expired" }),
 		).toBe(false);
