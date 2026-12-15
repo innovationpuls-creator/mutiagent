@@ -19,27 +19,11 @@ export interface CourseConnection {
 	target: PositionedCourse;
 }
 
-const PREDEFINED_SLOTS: SlotPoint[] = [
-	{ x: 180, y: 150 },
-	{ x: 130, y: 260 },
-	{ x: 260, y: 230 },
-	{ x: 370, y: 320 },
-	{ x: 470, y: 210 },
-	{ x: 340, y: 450 },
-	{ x: 600, y: 180 },
-	{ x: 530, y: 410 },
-	{ x: 650, y: 320 },
-	{ x: 780, y: 230 },
-	{ x: 740, y: 440 },
-	{ x: 820, y: 350 },
-];
-
-const GRADE_TO_SLOT_OFFSET: Record<string, number> = {
-	year_1: 0,
-	year_2: 3,
-	year_3: 6,
-	year_4: 9,
-};
+/** 图谱画布（与 KnowledgeNetwork 的 viewBox 一致）和节点可用的区域。 */
+export const NETWORK_VIEWBOX = { width: 900, height: 600 } as const;
+/** 左右各留出半个课程名（12 个字）的宽度，边上的标签不会被裁掉。 */
+const AREA = { left: 110, right: 790, top: 90, bottom: 530 } as const;
+const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4"];
 
 const GRADE_LABELS: Record<string, string> = {
 	year_1: "大一",
@@ -72,34 +56,59 @@ export function truncateLabel(title: string): string {
 	return title.length > 12 ? `${title.slice(0, 12)}...` : title;
 }
 
+/**
+ * 按年级从左到右排列。列数按画布宽高比和课程总数定（课程多就多开几列），
+ * 每个年级按课程数分到若干列；相邻列上下错开半格，连线不会叠成一条水平线。
+ * 课程再多也不会重叠或被丢掉。
+ */
 export function mapCoursesToSlots(
 	courses: CanopyCourseNode[],
 ): PositionedCourse[] {
-	const countsByGrade: Record<string, number> = {};
-	const positioned: PositionedCourse[] = [];
-
-	courses.forEach((course) => {
-		const offset = GRADE_TO_SLOT_OFFSET[course.grade];
-		if (offset === undefined) {
-			return;
-		}
-
-		const indexInGrade = countsByGrade[course.grade] ?? 0;
-		countsByGrade[course.grade] = indexInGrade + 1;
-		const slot = PREDEFINED_SLOTS[offset + indexInGrade];
-		if (!slot) {
-			return;
-		}
-
-		positioned.push({
+	const columns = layoutColumns(courses);
+	const rows = Math.max(1, ...columns.map((column) => column.length));
+	const columnGap =
+		columns.length > 1 ? (AREA.right - AREA.left) / (columns.length - 1) : 0;
+	const rowGap = (AREA.bottom - AREA.top) / rows;
+	return columns.flatMap((column, columnIndex) => {
+		const x =
+			columns.length > 1
+				? AREA.left + columnGap * columnIndex
+				: (AREA.left + AREA.right) / 2;
+		const stagger = columnIndex % 2 === 0 ? 0 : rowGap / 2;
+		const top =
+			(AREA.top + AREA.bottom - rowGap * (column.length - 1) - stagger) / 2;
+		return column.map((course, rowIndex) => ({
 			...course,
-			x: slot.x,
-			y: slot.y,
+			x: Math.round(x),
+			y: Math.round(top + stagger + rowGap * rowIndex),
 			gradeLabel: GRADE_LABELS[course.grade] ?? course.grade,
-		});
+		}));
 	});
+}
 
-	return positioned;
+function layoutColumns(courses: CanopyCourseNode[]): CanopyCourseNode[][] {
+	const grades = GRADE_ORDER.map((grade) =>
+		courses.filter((course) => course.grade === grade),
+	).filter((group) => group.length > 0);
+	const total = grades.reduce((sum, group) => sum + group.length, 0);
+	if (total === 0) return [];
+	const aspect = NETWORK_VIEWBOX.width / NETWORK_VIEWBOX.height;
+	const target = Math.max(
+		grades.length,
+		Math.min(total, Math.ceil(Math.sqrt(total * aspect))),
+	);
+	return grades.flatMap((group) => {
+		const count = Math.max(1, Math.round((group.length / total) * target));
+		return chunk(group, Math.ceil(group.length / count));
+	});
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+	const result: T[][] = [];
+	for (let index = 0; index < items.length; index += size) {
+		result.push(items.slice(index, index + size));
+	}
+	return result;
 }
 
 export function mapConnections(

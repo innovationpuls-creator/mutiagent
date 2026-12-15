@@ -246,6 +246,10 @@
 	text-underline-offset: var(--space-4);
 }
 @media (max-width: 767px) {
+	/* 窄屏只留一列：否则阶段说明挤进第二列，把标题压成一字一行。 */
+	.graph-section .section-header {
+		grid-template-columns: minmax(0, 1fr);
+	}
 	.graph-section .section-header > .canopy-report-link {
 		grid-column: 1;
 		grid-row: auto;

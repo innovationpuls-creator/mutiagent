@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChapterNode } from "../../types/chat";
 import type { TodayLearning } from "../../types/profile";
 import { TodayLearningCard } from "./TodayLearningCard";
 
@@ -116,7 +117,53 @@ const todayLearning: TodayLearning = {
 	followingCourses: [],
 };
 
+function chapter(id: string, theme: string, keyPoints: string[]): ChapterNode {
+	return {
+		chapter_node_id: id,
+		chapter_theme: theme,
+		knowledge_hierarchy: [],
+		core_knowledge_point_ids: [],
+		key_points: keyPoints,
+		difficult_points: [],
+		prerequisite_node_ids: [],
+		learning_sequence: [],
+		knowledge_relations: [],
+		downstream_resource_direction_ids: [],
+	};
+}
+
 describe("TodayLearningCard", () => {
+	it("还没有课程大纲时列出本课前三章，要点和章节名重复时不再重复显示", () => {
+		const detail = todayLearning.currentCourseDetail;
+		if (!detail) throw new Error("fixture needs a course");
+		render(
+			<TodayLearningCard
+				data={{
+					...todayLearning,
+					currentCourseOutline: null,
+					currentCourseDetail: {
+						...detail,
+						chapter_nodes: [
+							chapter("c1", "需求拆解", ["需求拆解", "功能边界"]),
+							chapter("c2", "接口接入", ["鉴权与限流"]),
+							chapter("c3", "联调演示", []),
+							chapter("c4", "部署上线", ["容器化"]),
+						],
+					},
+				}}
+			/>,
+		);
+
+		const preview = screen.getByRole("region", { name: "本课章节" });
+		expect(preview.textContent).toContain("共 4 章");
+		expect(screen.getAllByRole("listitem")).toHaveLength(3);
+		expect(screen.getByText("功能边界")).toBeTruthy();
+		expect(screen.getAllByText("需求拆解")).toHaveLength(1);
+		expect(screen.queryByText("部署上线")).toBeNull();
+		expect(preview.textContent).toContain("还有 1 章");
+		expect(screen.queryByText("课程大纲主线")).toBeNull();
+	});
+
 	it("renders current learning course theme and focus", () => {
 		render(<TodayLearningCard data={todayLearning} />);
 

@@ -1,5 +1,6 @@
 import { Play } from "lucide-react";
 import { originProps } from "../../lib/motion";
+import type { ChapterNode, CourseNode } from "../../types/chat";
 import type { TodayLearning } from "../../types/profile";
 import {
 	getOutlineHours,
@@ -90,6 +91,9 @@ export function TodayLearningCard({
 						</div>
 					</section>
 				)}
+				{!data.currentCourseOutline && data.currentCourseDetail && (
+					<ChapterPreview course={data.currentCourseDetail} />
+				)}
 			</div>
 
 			<div className="today-card-footer">
@@ -118,11 +122,59 @@ export function TodayLearningCard({
 						</Button>
 					)}
 				</div>
-				<span className="today-source-label">{data.source}</span>
+				<span className="today-source-label">
+					<span className="today-card-glow" aria-hidden="true" />
+					{data.source}
+				</span>
 			</div>
-
-			{/* 装饰光点 — 对应 Headspace 深色卡上的微妙视觉锚 */}
-			<span className="today-card-glow" aria-hidden="true" />
 		</div>
+	);
+}
+
+const PREVIEW_CHAPTERS = 3;
+
+/** 章节下的第一条要点；和章节名重复时不再显示一遍。 */
+function chapterHint(chapter: ChapterNode) {
+	return (
+		chapter.key_points.find(
+			(point) => !chapter.chapter_theme.includes(point.trim()),
+		) ?? null
+	);
+}
+
+/** 还没生成课程大纲时，用路径里这门课的章节填充卡片，不留一大块空白。 */
+function ChapterPreview({ course }: { course: CourseNode }) {
+	const chapters = course.chapter_nodes.slice(0, PREVIEW_CHAPTERS);
+	if (chapters.length === 0) return null;
+	const rest = course.chapter_nodes.length - chapters.length;
+	return (
+		<section className="today-card-outline-preview" aria-label="本课章节">
+			<div className="today-card-outline-preview-head">
+				<strong>本课章节</strong>
+				<span>共 {course.chapter_nodes.length} 章</span>
+			</div>
+			<ol className="today-card-outline-list">
+				{chapters.map((chapter, index) => {
+					const point = chapterHint(chapter);
+					return (
+						<li
+							className="today-card-outline-item"
+							key={chapter.chapter_node_id}
+						>
+							<span>{String(index + 1).padStart(2, "0")}</span>
+							<div>
+								<strong>{chapter.chapter_theme}</strong>
+								{point && <p>{point}</p>}
+							</div>
+						</li>
+					);
+				})}
+			</ol>
+			{rest > 0 && (
+				<p className="today-card-outline-more">
+					还有 {rest} 章，进入课程后逐章展开。
+				</p>
+			)}
+		</section>
 	);
 }

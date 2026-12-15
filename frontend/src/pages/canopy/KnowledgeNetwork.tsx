@@ -4,6 +4,7 @@ import type { CourseQualityScore } from "../../types/canopy";
 import {
 	type CourseConnection,
 	mapConnections,
+	NETWORK_VIEWBOX,
 	type PositionedCourse,
 	statusLabel,
 	truncateLabel,
@@ -223,7 +224,10 @@ export function KnowledgeNetwork({
 	const hoveredScore = hoveredNode ? qualityScores[hoveredNode] : undefined;
 	return (
 		<>
-			<svg viewBox="0 0 900 600" className="network-svg">
+			<svg
+				viewBox={`0 0 ${NETWORK_VIEWBOX.width} ${NETWORK_VIEWBOX.height}`}
+				className="network-svg"
+			>
 				<title>课程知识关系图</title>
 				<GlowDefs />
 				<NetworkLinks connections={connections} hoveredNode={hoveredNode} />

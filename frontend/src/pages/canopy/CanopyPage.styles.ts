@@ -447,6 +447,24 @@ export const PageWrapper = styled.section`
     .timeline-card {
       padding: var(--space-24);
     }
+
+    /* 手机上整张图谱缩到屏宽，课程名只剩五六个像素高；保持可读的尺寸，横向滑动查看。 */
+    .graph-section {
+      min-inline-size: 0;
+    }
+
+    .network-container {
+      aspect-ratio: auto;
+      overflow-x: auto;
+      overscroll-behavior-inline: contain;
+    }
+
+    .network-svg {
+      display: block;
+      min-inline-size: calc(var(--space-120) * 6);
+      block-size: auto;
+      aspect-ratio: 3 / 2;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
