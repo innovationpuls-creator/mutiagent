@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { BranchCourseNode } from "../../types/branch";
 import {
 	COURSE_STATE_LABEL,
+	completedCount,
 	courseSchedule,
 	courseState,
 	type GradeGroup,
@@ -18,13 +19,21 @@ export function CatalogSummary({
 	groups: GradeGroup[];
 	current: BranchCourseNode | null;
 }) {
-	const total = groups.reduce((sum, group) => sum + group.courses.length, 0);
-	const done = groups.reduce((sum, group) => sum + group.completed, 0);
+	const path = groups.flatMap((group) => group.path);
+	const program = groups.flatMap((group) => group.program);
 	return (
 		<p className="catalog-summary">
-			<span>
-				已完成 <strong>{done}</strong> / {total} 门
-			</span>
+			{path.length > 0 && (
+				<span>
+					路径已完成 <strong>{completedCount(path)}</strong> / {path.length} 门
+				</span>
+			)}
+			{program.length > 0 && (
+				<span>
+					培养方案已完成 <strong>{completedCount(program)}</strong> /{" "}
+					{program.length} 门
+				</span>
+			)}
 			{current && (
 				<span>
 					正在学 <strong>{current.course_or_chapter_theme}</strong>
@@ -136,28 +145,40 @@ export function GradeSection({
 }) {
 	const headingId = `grade-${group.gradeId}`;
 	const locked = collapseLocked
-		? group.courses.filter((course) => course.status === "locked")
+		? group.path.filter((course) => course.status === "locked")
 		: [];
-	const shown = group.courses.filter((course) => !locked.includes(course));
+	const shownPath = group.path.filter((course) => !locked.includes(course));
+	const grid = (courses: BranchCourseNode[], label: string) => (
+		<ul className="course-grid" aria-label={label}>
+			{courses.map((course) => (
+				<CourseCard
+					key={course.course_node_id}
+					course={course}
+					all={all}
+					selected={selectedId === course.course_node_id}
+					action={renderAction(course)}
+				/>
+			))}
+		</ul>
+	);
 	return (
 		<section className="grade-section" aria-labelledby={headingId}>
 			<header className="grade-section-head">
 				<h2 id={headingId}>{group.gradeName}</h2>
 				<span>
-					{group.completed} / {group.courses.length} 门已完成
+					{[
+						group.path.length > 0 &&
+							`路径 ${completedCount(group.path)} / ${group.path.length}`,
+						group.program.length > 0 &&
+							`培养方案 ${completedCount(group.program)} / ${group.program.length}`,
+					]
+						.filter(Boolean)
+						.join(" · ")}{" "}
+					门已完成
 				</span>
 			</header>
-			<ul className="course-grid">
-				{shown.map((course) => (
-					<CourseCard
-						key={course.course_node_id}
-						course={course}
-						all={all}
-						selected={selectedId === course.course_node_id}
-						action={renderAction(course)}
-					/>
-				))}
-			</ul>
+			{shownPath.length > 0 &&
+				grid(shownPath, `${group.gradeName}为你规划的课程`)}
 			{locked.length > 0 && (
 				<details className="locked-courses">
 					<summary>
@@ -173,6 +194,12 @@ export function GradeSection({
 						))}
 					</ul>
 				</details>
+			)}
+			{group.program.length > 0 && (
+				<div className="grade-program">
+					<p className="grade-program-label">班级培养方案</p>
+					{grid(group.program, `${group.gradeName}班级培养方案课程`)}
+				</div>
 			)}
 		</section>
 	);

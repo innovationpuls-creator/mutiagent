@@ -9,9 +9,16 @@ const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4"];
 export interface GradeGroup {
 	gradeId: string;
 	gradeName: string;
+	/** 这个年级的全部课程：为你规划的在前，班级培养方案的在后。 */
 	courses: BranchCourseNode[];
-	completed: number;
+	/** 学习路径规划的课程，按顺序解锁。 */
+	path: BranchCourseNode[];
+	/** 班级培养方案的课程：不参与顺序解锁，单独计数，免得和首页"已学完 x / n 门"对不上。 */
+	program: BranchCourseNode[];
 }
+
+export const completedCount = (courses: BranchCourseNode[]) =>
+	courses.filter((course) => course.status === "completed").length;
 
 /** 按年级顺序分组；没有课程的年级不出现。 */
 export function groupByGrade(overview: BranchOverview | null): GradeGroup[] {
@@ -21,13 +28,19 @@ export function groupByGrade(overview: BranchOverview | null): GradeGroup[] {
 	);
 	return years
 		.filter(([, year]) => year.courses.length > 0)
-		.map(([gradeId, year]: [string, BranchYear]) => ({
-			gradeId,
-			gradeName: year.grade_name,
-			courses: year.courses,
-			completed: year.courses.filter((course) => course.status === "completed")
-				.length,
-		}));
+		.map(([gradeId, year]: [string, BranchYear]) => {
+			const path = year.courses.filter((course) => course.is_custom !== true);
+			const program = year.courses.filter(
+				(course) => course.is_custom === true,
+			);
+			return {
+				gradeId,
+				gradeName: year.grade_name,
+				courses: [...path, ...program],
+				path,
+				program,
+			};
+		});
 }
 
 function gradeRank(gradeId: string) {

@@ -4,6 +4,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -183,5 +184,27 @@ describe("student course pages", () => {
 		expect(grade.textContent).toContain("1 / 3 门已完成");
 		expect(screen.getByText("还有 1 门课程尚未解锁")).toBeTruthy();
 		expect(screen.getByText("学完「课程 b」后解锁")).toBeTruthy();
+	});
+
+	it("班级培养方案的课程单列一组、单独计数，路径进度和首页一致", async () => {
+		const program = { ...course("p", "current"), is_custom: true };
+		fetchBranchOverview.mockResolvedValue(
+			overview([course("a", "completed"), course("b", "current"), program]),
+		);
+		renderPage("learn");
+
+		const grade = await screen.findByRole("region", { name: "大一" });
+		expect(grade.textContent).toContain("路径 1 / 2 · 培养方案 0 / 1 门已完成");
+		expect(document.querySelector(".catalog-summary")?.textContent).toBe(
+			"路径已完成 1 / 2 门培养方案已完成 0 / 1 门正在学 课程 b",
+		);
+		const programList = within(grade).getByRole("list", {
+			name: "大一班级培养方案课程",
+		});
+		expect(within(programList).getByText("课程 p")).toBeTruthy();
+		const pathList = within(grade).getByRole("list", {
+			name: "大一为你规划的课程",
+		});
+		expect(within(pathList).queryByText("课程 p")).toBeNull();
 	});
 });

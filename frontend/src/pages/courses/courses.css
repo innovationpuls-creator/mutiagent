@@ -442,3 +442,15 @@
 		transform: none;
 	}
 }
+
+/* 班级培养方案的课程不参与顺序解锁：在年级里单列一组 */
+.grade-program {
+	display: grid;
+	gap: var(--space-12);
+	margin-block-start: var(--space-16);
+}
+.grade-program-label {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
