@@ -21,7 +21,7 @@ export interface CourseConnection {
 
 /** 图谱画布（与 KnowledgeNetwork 的 viewBox 一致）和节点可用的区域。 */
 export const NETWORK_VIEWBOX = { width: 900, height: 600 } as const;
-/** 左右各留出半个课程名（12 个字）的宽度，边上的标签不会被裁掉。 */
+/** 左右各留出半个课程名（10 个字）的宽度，边上的标签不会被裁掉。 */
 const AREA = { left: 110, right: 790, top: 90, bottom: 530 } as const;
 const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4"];
 
@@ -52,8 +52,9 @@ export function statusLabel(status: CanopyCourseStatus): string {
 	}
 }
 
+/** 课程名最多 10 个字：放大字号后，相邻两列的标签之间仍留有空隙。 */
 export function truncateLabel(title: string): string {
-	return title.length > 12 ? `${title.slice(0, 12)}...` : title;
+	return title.length > 10 ? `${title.slice(0, 10)}…` : title;
 }
 
 /**
@@ -68,7 +69,9 @@ export function mapCoursesToSlots(
 	const rows = Math.max(1, ...columns.map((column) => column.length));
 	const columnGap =
 		columns.length > 1 ? (AREA.right - AREA.left) / (columns.length - 1) : 0;
-	const rowGap = (AREA.bottom - AREA.top) / rows;
+	// 行距按"最长一列 + 错开的半格"铺满可用高度，节点不会挤在画布中间一条带里。
+	const span = rows - 1 + (columns.length > 1 ? 0.5 : 0);
+	const rowGap = span > 0 ? (AREA.bottom - AREA.top) / span : 0;
 	return columns.flatMap((column, columnIndex) => {
 		const x =
 			columns.length > 1

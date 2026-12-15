@@ -118,7 +118,8 @@ export const PageWrapper = styled.section`
     flex: 1;
     position: relative;
     width: 100%;
-    min-block-size: calc(var(--space-120) * 4.5);
+    /* 与 SVG viewBox 同比例，图谱铺满容器，不留上下空带 */
+    aspect-ratio: 3 / 2;
     border-block-start: 1px solid var(--color-border);
     overflow: hidden;
   }
@@ -222,16 +223,17 @@ export const PageWrapper = styled.section`
     transition: opacity var(--duration-lazy-hover) var(--ease-lazy);
   }
 
+  /* SVG 里的字号是 viewBox 单位：图谱约按 0.75 倍缩放显示，这里放大到
+     显示出来约 14px / 11px，课程名能读清。 */
   .node-text {
-    font-size: var(--text-body-sm);
+    font-size: 19px;
     font-weight: var(--font-weight-medium);
-    opacity: 0.78;
+    opacity: 0.92;
   }
 
   .node-meta {
-    font-size: var(--text-caption);
+    font-size: 15px;
     fill: var(--color-text-muted);
-    opacity: 0.7;
   }
 
   .course-node.is-hovered .node-text,
