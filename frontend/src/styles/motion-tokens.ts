@@ -202,8 +202,9 @@ export const storyMotion = {
 	/** 首屏叙事：主标题、强调词、品牌、沙盘依次出现 */
 	preludeIn: { duration: 1.2, delay: 0.3, ease: "easeOut" },
 	accentIn: { duration: 1.5, delay: 0.9, ease: "easeOut" },
-	brandIn: { duration: 1.5, delay: 2.5, ease: "easeOut" },
-	sandtableIn: { duration: 1, delay: 2.6 },
+	brandIn: { duration: 1.2, delay: 1.1, ease: "easeOut" },
+	/** 紧接强调词出现，左半屏不留 2 秒以上的空白 */
+	sandtableIn: { duration: 1, delay: 1.2 },
 	/** 阶段标题切换 */
 	stageSwap: { duration: 0.8, ease: "easeOut" },
 } as const satisfies Record<string, Transition>;

@@ -1,4 +1,4 @@
-import { ArrowLeft, PenTool } from "lucide-react";
+import { ArrowLeft, ListTree, PenTool } from "lucide-react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
@@ -14,6 +14,8 @@ interface LeafTopBarProps {
 	selectedSection: LeafSection | null;
 	/** 生成控件（只在本章可生成时传入） */
 	children?: ReactNode;
+	/** 窄屏：打开章节导航抽屉 */
+	onOpenChapters?: () => void;
 }
 
 function courseStatusLabel(status: LeafCourse["status"]): string {
@@ -55,6 +57,7 @@ export function LeafTopBar({
 	course,
 	selectedSection,
 	children,
+	onOpenChapters,
 }: LeafTopBarProps) {
 	const navigate = useNavigate();
 	const chapterId =
@@ -76,6 +79,21 @@ export function LeafTopBar({
 				</span>
 				<h1 className="leaf-topbar-title">{course.course_or_chapter_theme}</h1>
 			</div>
+
+			{onOpenChapters ? (
+				<button
+					type="button"
+					className="leaf-topbar-chapters"
+					onClick={onOpenChapters}
+					aria-label="展开章节导航"
+				>
+					<ListTree aria-hidden="true" />
+					<span className="leaf-topbar-chapters-label">章节</span>
+					<span className="leaf-topbar-chapters-current">
+						{selectedSection?.title ?? "选择小节"}
+					</span>
+				</button>
+			) : null}
 
 			<div className="leaf-topbar-actions">
 				<StatusBadge

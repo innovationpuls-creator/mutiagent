@@ -225,7 +225,17 @@ export function useSandtableTimeline({
 		const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 		const timeline: Timeline = { run, wait, setStageIndex };
 		void (async () => {
-			await wait(2600);
+			// 不留空拍：先摆出完整的沙盘，停一会儿再淡出进入第一轮演示。
+			showFinal(run);
+			// 沙盘 1.2s 起淡入：让完整画面停留约 2 秒再开始演示。
+			await wait(4200);
+			if (!alive) return;
+			run(
+				".hide-on-reset",
+				{ opacity: 0 },
+				{ ...storyMotion.fadeAll, delay: stagger(0.02) },
+			);
+			await wait(350);
 			while (alive && (await playOnce(timeline, () => alive))) {}
 		})();
 		return () => {

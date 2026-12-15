@@ -804,6 +804,51 @@
 	margin-block-end: var(--space-24);
 }
 
+/* 窄屏的章节入口：顶栏里一整行，写明当前小节，点开章节抽屉 */
+.leaf-topbar-chapters {
+	order: 3;
+	flex: 1 1 100%;
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+	min-inline-size: 0;
+	min-block-size: var(--space-44);
+	padding: var(--space-8) var(--space-16);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.leaf-topbar-chapters svg {
+	flex: none;
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+	color: var(--color-primary-text);
+}
+
+.leaf-topbar-chapters-label {
+	flex: none;
+	color: var(--color-primary-text);
+	font-weight: var(--font-weight-medium);
+}
+
+.leaf-topbar-chapters-current {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.leaf-topbar-chapters:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
 .leaf-topbar-left {
 	display: flex;
 	align-items: center;

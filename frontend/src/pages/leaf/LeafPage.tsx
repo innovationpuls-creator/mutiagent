@@ -402,6 +402,7 @@ function useMarkmapLayout() {
 		if (narrow) setDrawerOpen(false);
 	}, [narrow]);
 	return {
+		narrow,
 		collapsed: narrow ? !drawerOpen : wideCollapsed,
 		setCollapsed,
 		collapse,
@@ -488,7 +489,7 @@ function LeafReadyPage({
 			<div className="leaf-ambient-sun" aria-hidden="true" />
 			<div className="leaf-paper-canvas" aria-hidden="true" />
 			<MarkmapExpandButton
-				visible={layout.collapsed}
+				visible={layout.collapsed && !layout.narrow}
 				onExpand={() => layout.setCollapsed(false)}
 			/>
 			<p className="sr-only" aria-live="polite" data-testid="leaf-announcer">
@@ -526,6 +527,9 @@ function LeafReadyPage({
 				generation={generation}
 				onStart={page.start}
 				onGenerateOutline={page.askOutline}
+				onOpenChapters={
+					layout.narrow ? () => layout.setCollapsed(false) : undefined
+				}
 			/>
 		</section>
 	);
@@ -534,6 +538,8 @@ function LeafReadyPage({
 interface LeafMainProps {
 	response: LeafCourseResponse;
 	collapsed: boolean;
+	/** 窄屏：章节导航入口放在顶栏里（不再浮在正文上） */
+	onOpenChapters?: () => void;
 	selectedSection: LeafSection | null;
 	selectedSectionId: string | null;
 	canGenerate: boolean;
@@ -568,6 +574,7 @@ function LeafMain({
 	generation,
 	onStart,
 	onGenerateOutline,
+	onOpenChapters,
 }: LeafMainProps) {
 	const needsOutline =
 		response.sections.length === 0 && !response.locked_reason;
@@ -585,7 +592,11 @@ function LeafMain({
 			className={`leaf-page-main ${collapsed ? "leaf-page-main-collapsed" : "leaf-page-main-with-map"}`}
 		>
 			<div className="leaf-page-main-inner">
-				<LeafTopBar course={response.course} selectedSection={selectedSection}>
+				<LeafTopBar
+					course={response.course}
+					selectedSection={selectedSection}
+					onOpenChapters={onOpenChapters}
+				>
 					{canGenerate && !needsOutline ? (
 						<LeafGenerateControl
 							state={generation.state}

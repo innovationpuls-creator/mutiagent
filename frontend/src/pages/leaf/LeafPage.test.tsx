@@ -992,7 +992,13 @@ describe("LeafPage 窄屏章节导航", () => {
 		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
 		expect(screen.queryByLabelText("收起章节导航")).toBeNull();
 
-		fireEvent.click(screen.getByRole("button", { name: "展开章节导航" }));
+		// 入口在顶栏里占一行，写明当前小节；不再浮在正文上挡内容。
+		const entry = screen.getByRole("button", { name: "展开章节导航" });
+		expect(entry.closest(".leaf-topbar")).not.toBeNull();
+		expect(entry.textContent).toContain("学习目标");
+		expect(document.querySelector(".leaf-markmap-expand")).toBeNull();
+
+		fireEvent.click(entry);
 		expect(await screen.findByLabelText("收起章节导航")).toBeTruthy();
 
 		const card = screen

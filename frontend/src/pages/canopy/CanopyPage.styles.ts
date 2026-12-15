@@ -7,6 +7,12 @@ export const PageWrapper = styled.section`
   padding-block: calc(var(--space-80) + var(--space-48)) var(--ai-widget-safe-area);
   padding-inline: var(--space-64);
   color: var(--color-text-primary);
+
+  /* 桌面端右下角的 AI 浮球宽 80px、离边 40px：两侧留出同样的边距，
+     右栏统计数字滚动经过浮球时不被盖住，版面仍左右对称。 */
+  @media (min-width: 1024px) {
+    padding-inline: var(--ai-widget-safe-area);
+  }
   background-color: oklch(96% 0.02 75);
   background-image:
     radial-gradient(circle at 85% 95%, oklch(80% 0.05 320 / 0.8) 0%, transparent 55%),

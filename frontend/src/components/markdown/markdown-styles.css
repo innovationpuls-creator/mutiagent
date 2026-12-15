@@ -155,6 +155,13 @@
 	color: var(--color-primary);
 }
 
+/* 序号要能读：浅桃色在米色底上对比度不够，编号改用主色的文字色阶 */
+.markdown-renderer ol > li::marker {
+	color: var(--color-primary-text);
+	font-weight: var(--font-weight-medium);
+	font-variant-numeric: tabular-nums;
+}
+
 .markdown-renderer li > ul,
 .markdown-renderer li > ol {
 	margin-top: var(--space-8);
