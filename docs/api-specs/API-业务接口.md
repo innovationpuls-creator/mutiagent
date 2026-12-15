@@ -492,16 +492,7 @@
         "course_node_id": "data-structure",
         "course_or_chapter_theme": "数据结构"
       }
-    },
-    "recommendations": [
-      {
-        "id": "rec-profile-goal",
-        "title": "学习目标拆解",
-        "duration": "每周15小时",
-        "description": "围绕近期目标拆解学习任务",
-        "accent": "sage"
-      }
-    ]
+    }
   }
   ```
 

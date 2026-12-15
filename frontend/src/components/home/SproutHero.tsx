@@ -16,9 +16,9 @@ import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
 import { ProfileCard } from "./ProfileCard";
 import { ProfileDetailOverlay } from "./ProfileDetailOverlay";
-import { RecommendationCard } from "./RecommendationCard";
 import { TodayLearningCard } from "./TodayLearningCard";
 import { TodayLearningDetailOverlay } from "./TodayLearningDetailOverlay";
+import { YearPathStrip } from "./YearPathStrip";
 import "./SproutHero.css";
 
 /**
@@ -198,9 +198,6 @@ export function SproutHero() {
 							查看学习路径
 						</Button>
 					)}
-					<Button variant="secondary" onClick={() => setIsOverlayOpen(true)}>
-						查看学习画像
-					</Button>
 				</div>
 			)}
 			{/* ── 双卡区 ── */}
@@ -236,19 +233,8 @@ export function SproutHero() {
 				/>
 			</div>
 
-			{data.hasCompleteProfile && canStartCurrentLearning && (
-				<div className="hero-primary-actions">
-					<Button variant="secondary" onClick={() => setIsOverlayOpen(true)}>
-						查看学习画像
-					</Button>
-				</div>
-			)}
-			{/* ── 底部推荐行 ── */}
-			<div className="hero-recs-row">
-				{data.recommendations.map((rec) => (
-					<RecommendationCard key={rec.id} data={rec} />
-				))}
-			</div>
+			{/* ── 这一学年的路径：真实进度，不再是三张复述画像的推荐卡 ── */}
+			<YearPathStrip data={data.todayLearning} />
 
 			{/* 两个详情都从各自的卡片升起；常驻挂载，关闭时才能飞回卡片。 */}
 			<ProfileDetailOverlay

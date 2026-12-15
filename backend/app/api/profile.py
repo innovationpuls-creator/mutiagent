@@ -212,7 +212,6 @@ def _dashboard_from_profile(
                 "gradeCourses": [],
                 "followingCourses": [],
             },
-            "recommendations": [],
         }
 
     profile_data = stored.profile_data if isinstance(stored.profile_data, dict) else {}
@@ -245,7 +244,6 @@ def _dashboard_from_profile(
                 "gradeCourses": [],
                 "followingCourses": [],
             },
-            "recommendations": [],
         }
     if not has_supported_grade:
         return {
@@ -269,14 +267,10 @@ def _dashboard_from_profile(
                 "gradeCourses": [],
                 "followingCourses": [],
             },
-            "recommendations": [],
         }
 
     short_goal = _compact(profile.get("shortTermGoal"), "围绕近期目标拆解学习任务")
     weakness = _compact(profile.get("weaknesses"), "根据画像补齐能力短板")
-    content_preference = _compact(
-        profile.get("contentPreference"), "根据偏好推荐学习资源"
-    )
     return {
         "hasCompleteProfile": is_complete_profile_data(stored.profile_data)
         if stored
@@ -297,29 +291,6 @@ def _dashboard_from_profile(
             "gradeCourses": [],
             "followingCourses": [],
         },
-        "recommendations": [
-            {
-                "id": "rec-profile-goal",
-                "title": "学习目标拆解",
-                "duration": _compact(profile.get("weeklyAvailableTime"), "待定", 16),
-                "description": short_goal,
-                "accent": "sage",
-            },
-            {
-                "id": "rec-profile-weakness",
-                "title": "薄弱点强化",
-                "duration": "个性化",
-                "description": weakness,
-                "accent": "lavender",
-            },
-            {
-                "id": "rec-profile-content",
-                "title": "内容形式匹配",
-                "duration": "自适应",
-                "description": content_preference,
-                "accent": "peach",
-            },
-        ],
     }
 
 

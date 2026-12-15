@@ -146,7 +146,6 @@ describe("SproutHero", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		renderSproutHero();
@@ -226,7 +225,6 @@ describe("SproutHero", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		renderSproutHero();

@@ -2218,10 +2218,6 @@ export interface components {
 			todayLearning: {
 				[key: string]: unknown;
 			};
-			/** Recommendations */
-			recommendations: {
-				[key: string]: unknown;
-			}[];
 		};
 		/** ProviderUpsert */
 		ProviderUpsert: {

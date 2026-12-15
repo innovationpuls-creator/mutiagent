@@ -56,7 +56,6 @@ describe("fetchProfileDashboard", () => {
 						gradeCourses: [],
 						followingCourses: [],
 					},
-					recommendations: [],
 				}),
 			}),
 		);

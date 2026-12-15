@@ -832,4 +832,3 @@ class ProfileDashboardReadResponse(BaseModel):
     profileCompleteness: int
     profileSummaryText: str
     todayLearning: dict
-    recommendations: list[dict]

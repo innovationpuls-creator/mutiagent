@@ -5331,14 +5331,6 @@
 						"additionalProperties": true,
 						"type": "object",
 						"title": "Todaylearning"
-					},
-					"recommendations": {
-						"items": {
-							"additionalProperties": true,
-							"type": "object"
-						},
-						"type": "array",
-						"title": "Recommendations"
 					}
 				},
 				"type": "object",
@@ -5347,8 +5339,7 @@
 					"profile",
 					"profileCompleteness",
 					"profileSummaryText",
-					"todayLearning",
-					"recommendations"
+					"todayLearning"
 				],
 				"title": "ProfileDashboardReadResponse"
 			},

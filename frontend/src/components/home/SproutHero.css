@@ -70,7 +70,7 @@
 	gap: var(--space-16);
 	margin-block-start: var(--space-16);
 	font-size: var(--text-caption);
-	color: var(--color-text-whisper);
+	color: var(--color-text-secondary);
 	letter-spacing: 0.03em;
 }
 
@@ -84,7 +84,8 @@
 }
 
 .hero-meta-highlight {
-	color: var(--color-intent-active);
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
 }
 
 /* ── 双卡区域 ── */
@@ -537,87 +538,6 @@
 	font-size: var(--text-caption);
 }
 
-/* ── 底部推荐行 ── */
-.hero-recs-row {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: var(--space-24);
-	inline-size: 100%;
-	max-inline-size: var(--container-wide, 1120px);
-}
-
-/* ── 推荐卡片 ── */
-.rec-card {
-	border-radius: var(--radius-md);
-	padding: var(--space-24);
-	position: relative;
-	cursor: pointer;
-	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy);
-	box-shadow: none;
-}
-
-.rec-card:hover {
-	transform: translateY(-4px) scale(1.01);
-	box-shadow: var(--shadow-sm);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.rec-card:hover {
-		transform: none;
-	}
-}
-
-.rec-card:focus-visible {
-	outline: 2px solid var(--color-focus-ring);
-	outline-offset: 3px;
-}
-
-/* 柔色背景 */
-.rec-card--lavender {
-	background-color: oklch(92% 0.035 285 / 0.5);
-}
-.rec-card--sage {
-	background-color: oklch(93% 0.035 140 / 0.5);
-}
-.rec-card--peach {
-	background-color: oklch(94% 0.035 60 / 0.5);
-}
-
-.rec-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	margin-block-end: var(--space-12);
-}
-
-.rec-dot--lavender {
-	background-color: oklch(72% 0.06 285);
-}
-.rec-dot--sage {
-	background-color: oklch(72% 0.06 140);
-}
-.rec-dot--peach {
-	background-color: oklch(72% 0.08 60);
-}
-
-.rec-title {
-	font-family: var(--font-heading);
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-primary);
-	margin: 0;
-	margin-block-end: var(--space-4);
-}
-
-.rec-meta {
-	font-size: var(--text-caption);
-	color: var(--color-text-whisper);
-	margin: 0;
-	line-height: 1.5;
-}
-
 /* ── 响应式 ── */
 @media (max-width: 768px) {
 	.sprout-hero {
@@ -666,10 +586,6 @@
 		flex: 1;
 	}
 
-	.hero-recs-row {
-		grid-template-columns: 1fr;
-	}
-
 	.hero-meta-strip {
 		flex-wrap: wrap;
 		gap: var(--space-8);
@@ -699,12 +615,8 @@
 .hero-cards-row {
 	grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
 }
-.rec-card {
-	cursor: default;
-}
 @media (max-width: 1023px) {
-	.hero-cards-row,
-	.hero-recs-row {
+	.hero-cards-row {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }

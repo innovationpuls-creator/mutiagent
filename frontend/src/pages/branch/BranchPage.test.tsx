@@ -168,7 +168,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -270,7 +269,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -364,7 +362,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -466,7 +463,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -568,7 +564,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -678,7 +673,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -808,7 +802,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 		fetchBranchOverviewMock.mockResolvedValue({
 			years: {
@@ -1005,7 +998,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1145,7 +1137,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1290,7 +1281,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock
@@ -1464,7 +1454,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1631,7 +1620,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1799,7 +1787,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
