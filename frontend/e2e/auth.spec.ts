@@ -23,10 +23,13 @@ for (const viewport of viewports) {
 			}),
 		).toBeVisible();
 		await expect(page.getByText("one-tree")).toBeVisible();
-		await expect(page.getByRole("button", { name: "进入系统" })).toBeVisible();
+		// 表单在第一屏里：手机上不用先滑过整屏标语才找到登录。
 		await expect(
-			page.getByRole("button", { name: "学习通登录" }),
-		).toBeVisible();
+			page.getByRole("button", { name: "进入系统" }),
+		).toBeInViewport();
+		await expect(
+			page.getByRole("button", { name: /学习通登录|QQ 登录/ }),
+		).toHaveCount(0);
 		await page.screenshot({
 			path: `test-results/auth-${viewport.name}.png`,
 			fullPage: true,
@@ -34,17 +37,6 @@ for (const viewport of viewports) {
 		expect(consoleIssues).toEqual([]);
 	});
 }
-
-test("oauth button shows QR panel without automatic success", async ({
-	page,
-}) => {
-	await page.goto("/");
-	await page.getByRole("button", { name: /学习通登录/ }).click();
-	await expect(page.getByRole("dialog", { name: "扫码登录" })).toBeVisible();
-	await expect(page.getByLabel("学习通 登录二维码")).toBeVisible();
-	await expect(page.getByAltText("学习通 登录二维码")).toBeVisible();
-	await expect(page.getByText("思绪已对齐")).toBeHidden();
-});
 
 test("reduced motion disables active animations", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });

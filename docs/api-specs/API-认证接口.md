@@ -98,43 +98,7 @@ uv run uvicorn app.main:app --port 8000 --reload
 
 ---
 
-## 3. POST /oauth/mock — OAuth 模拟登录
-
-开发与测试环境用的模拟 OAuth 登录（仅 `APP_ENV != "production"` 时挂载，生产环境不开放），接受 QQ/学习通 provider。
-
-**请求体** `application/json`
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `provider` | string | 是 | `"qq"` 或 `"xuexitong"` |
-| `authorization_code` | string | 是 | 模拟授权码，4-64 字符 |
-
-**响应** `200 OK`
-
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIs...",
-  "token_type": "bearer",
-  "auth_type": "oauth",
-  "user": {
-    "uid": "user-uuid-123",
-    "username": "学习伙伴",
-    "identifier": "xuexitong-learner@mock.local",
-    "role": "student",
-    "school": "学习通试点学校",
-    "major": "人工智能",
-    "class_name": "AI班",
-    "provider": "xuexitong",
-    "is_active": true,
-    "created_at": "2026-05-30T16:30:10.302710",
-    "last_login_at": null
-  }
-}
-```
-
----
-
-## 4. GET /me — 获取当前用户
+## 3. GET /me — 获取当前用户
 
 验证 JWT token 有效性，返回当前登录用户信息。**需要鉴权**。
 

@@ -172,7 +172,8 @@ def test_login_rejects_wrong_password(tmp_path: Path) -> None:
     assert response.json()["detail"] == "账号或密码不正确"
 
 
-def test_mock_oauth_creates_provider_user(tmp_path: Path) -> None:
+def test_mock_oauth_endpoint_is_gone(tmp_path: Path) -> None:
+    """登录页没有第三方登录：开发环境也不再有会凭空建出"QQ 同学"账号的模拟接口。"""
     client = make_client(tmp_path)
 
     response = client.post(
@@ -180,12 +181,7 @@ def test_mock_oauth_creates_provider_user(tmp_path: Path) -> None:
         json={"provider": "xuexitong", "authorization_code": "mock-code"},
     )
 
-    assert response.status_code == 200
-    body = response.json()
-    assert body["auth_type"] == "oauth"
-    assert body["user"]["provider"] == "xuexitong"
-    assert body["user"]["identifier"].endswith("@mock.local")
-    assert body["user"]["role"] == "student"
+    assert response.status_code == 404
 
 
 def test_me_returns_current_user_with_valid_token(tmp_path: Path) -> None:

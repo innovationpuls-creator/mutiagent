@@ -12,7 +12,6 @@ from app.schemas import (
     AuthResponse,
     AuthType,
     LoginRequest,
-    OAuthRequest,
     RegisterRequest,
     UserRead,
 )
@@ -85,29 +84,3 @@ def login_user(session: Session, payload: LoginRequest) -> AuthResponse:
     session.commit()
     session.refresh(user)
     return create_auth_response(user, "password")
-
-
-def login_with_oauth(session: Session, payload: OAuthRequest) -> AuthResponse:
-    identifier = f"{payload.provider}-learner@mock.local"
-    user = find_user(session, identifier)
-    if user:
-        user.last_login_at = datetime.now(timezone.utc)
-        session.add(user)
-        session.commit()
-        session.refresh(user)
-        return create_auth_response(user, "oauth")
-
-    user = User(
-        uid=str(uuid4()),
-        username="学习伙伴" if payload.provider == "xuexitong" else "QQ 同学",
-        identifier=identifier,
-        role="student",
-        school="",
-        major="",
-        class_name="",
-        provider=payload.provider,
-    )
-    session.add(user)
-    session.commit()
-    session.refresh(user)
-    return create_auth_response(user, "oauth")

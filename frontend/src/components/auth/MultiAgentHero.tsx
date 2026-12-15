@@ -6,9 +6,17 @@ import { storyMotion } from "../../styles/motion-tokens";
 import { AgentSandtable } from "./AgentSandtable";
 
 const STAGES = [
-	{ title: "意图解析", subtitle: "规划智能体读懂你的学习目标", icon: "〇" },
-	{ title: "知识寻源", subtitle: "检索智能体查找并整理资料", icon: "✦" },
-	{ title: "路径规划", subtitle: "路径智能体排出学习顺序", icon: "⎔" },
+	{
+		title: "读懂你",
+		subtitle: "画像智能体从对话里整理你的目标和基础",
+		icon: "〇",
+	},
+	{
+		title: "对照教材",
+		subtitle: "检索智能体在培养方案和教材里找依据",
+		icon: "✦",
+	},
+	{ title: "排出路径", subtitle: "路径智能体按学期排好课程顺序", icon: "⎔" },
 ];
 
 export function MultiAgentHero() {
@@ -29,8 +37,6 @@ export function MultiAgentHero() {
 					transition={storyMotion.sunBreath}
 				/>
 			)}
-
-			{/* 几何化符号点缀 (Removed * symbol as requested) */}
 
 			<div
 				className="canvas-hero"
@@ -116,15 +122,9 @@ export function MultiAgentHero() {
 				</div>
 
 				{/* Bottom Area: Dynamic Choreography for Multi-Agent Features */}
+				{/* 窄屏隐藏：手机上第一屏留给登录表单，演示动画只在宽屏放。 */}
 				<motion.div
-					style={{
-						paddingTop: "var(--hero-sandtable-gap, var(--space-24))",
-						flex: 1,
-						minHeight: 0,
-						display: "flex",
-						flexDirection: "column",
-						gap: "var(--hero-stage-gap, var(--space-24))",
-					}}
+					className="hero-story"
 					initial={reduceMotion ? false : { opacity: 0 }}
 					animate={reduceMotion ? undefined : { opacity: 1 }}
 					transition={storyMotion.sandtableIn}

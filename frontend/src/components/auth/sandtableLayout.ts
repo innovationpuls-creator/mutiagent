@@ -15,20 +15,26 @@ export const NODES = {
 
 // Sub-agent 弹射 (从 Researcher 中心出发的像素偏移)
 export const SUBS = [
-	{ id: "sub-0", label: "Google", dx: -48, dy: -60, floatClass: "sub-float-1" },
-	{ id: "sub-1", label: "arXiv", dx: 0, dy: -75, floatClass: "sub-float-2" },
-	{ id: "sub-2", label: "GitHub", dx: 48, dy: -60, floatClass: "sub-float-3" },
+	{
+		id: "sub-0",
+		label: "培养方案",
+		dx: -48,
+		dy: -60,
+		floatClass: "sub-float-1",
+	},
+	{ id: "sub-1", label: "教材", dx: 0, dy: -75, floatClass: "sub-float-2" },
+	{ id: "sub-2", label: "知识点", dx: 48, dy: -60, floatClass: "sub-float-3" },
 ] as const;
 
 // Tree topology 分支 (从 Path Engine 中心出发的像素偏移)
 export const BRANCHES = [
-	{ id: "leaf-0", label: "单元一", dx: 55, dy: -50 },
-	{ id: "leaf-1", label: "单元二", dx: 70, dy: 0 },
-	{ id: "leaf-2", label: "单元三", dx: 55, dy: 50 },
+	{ id: "leaf-0", label: "大一上", dx: 55, dy: -50 },
+	{ id: "leaf-1", label: "大一下", dx: 70, dy: 0 },
+	{ id: "leaf-2", label: "大二上", dx: 55, dy: 50 },
 ] as const;
 
-// Planner 任务拆解项
-export const TASKS = ["拆解用户意图", "识别知识边界", "分配执行序列"];
+// 画像智能体整理的三项
+export const TASKS = ["整理学习目标", "标出薄弱环节", "确定学习节奏"];
 
 /* ═══ 共享样式 ═══ */
 export const nodeBase: React.CSSProperties = {

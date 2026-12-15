@@ -41,7 +41,7 @@ describe("AuthPage", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("shows login, register, QQ, and xuexitong access in one auth surface", () => {
+	it("登录页只放真实可用的登录方式：账号密码登录和注册，没有假的第三方登录", () => {
 		render(
 			<MemoryRouter
 				future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -51,7 +51,6 @@ describe("AuthPage", () => {
 						authApi={{
 							login: vi.fn(),
 							register: vi.fn(),
-							oauth: vi.fn(),
 						}}
 					/>
 				</AuthProvider>
@@ -63,9 +62,11 @@ describe("AuthPage", () => {
 		expect(screen.getByRole("tab", { name: "学生" })).toBeTruthy();
 		expect(screen.getByRole("tab", { name: "管理员" })).toBeTruthy();
 		expect(screen.queryByRole("tab", { name: "教师" })).toBeNull();
-		expect(screen.getByRole("button", { name: /QQ 登录/ })).toBeTruthy();
-		expect(screen.getByRole("button", { name: /学习通登录/ })).toBeTruthy();
-		expect(screen.getByText("规划智能体读懂你的学习目标")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: /QQ 登录/ })).toBeNull();
+		expect(screen.queryByRole("button", { name: /学习通登录/ })).toBeNull();
+		expect(
+			screen.getByText("画像智能体从对话里整理你的目标和基础"),
+		).toBeTruthy();
 		expect(screen.getByText("多智能体协同学习系统")).toBeTruthy();
 	});
 
@@ -97,7 +98,6 @@ describe("AuthPage", () => {
 										authApi={{
 											login,
 											register: vi.fn(),
-											oauth: vi.fn(),
 										}}
 									/>
 									<LocationText />
@@ -147,7 +147,6 @@ describe("AuthPage", () => {
 						authApi={{
 							login,
 							register: vi.fn(),
-							oauth: vi.fn(),
 						}}
 					/>
 				</AuthProvider>
@@ -169,37 +168,6 @@ describe("AuthPage", () => {
 			});
 		});
 		expect(await screen.findByText("思绪已对齐")).toBeTruthy();
-	});
-
-	it("shows scan QR code without calling OAuth login", async () => {
-		const oauth = vi.fn().mockResolvedValue(makeAuthResponse("oauth"));
-
-		render(
-			<MemoryRouter
-				future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-			>
-				<AuthProvider>
-					<AuthPage
-						authApi={{
-							login: vi.fn(),
-							register: vi.fn(),
-							oauth,
-						}}
-					/>
-				</AuthProvider>
-			</MemoryRouter>,
-		);
-
-		fireEvent.click(screen.getByRole("button", { name: /学习通登录/ }));
-
-		expect(
-			screen.getByRole("dialog", { name: "使用学习通扫码登录" }),
-		).toBeTruthy();
-		expect(screen.getByText("使用学习通扫码登录")).toBeTruthy();
-		expect(screen.getByLabelText("学习通 登录二维码")).toBeTruthy();
-		expect(await screen.findByAltText("学习通 登录二维码")).toBeTruthy();
-		expect(oauth).not.toHaveBeenCalled();
-		expect(screen.queryByText("思绪已对齐")).toBeNull();
 	});
 });
 

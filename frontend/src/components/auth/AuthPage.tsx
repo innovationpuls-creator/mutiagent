@@ -9,13 +9,10 @@ import type {
 	AuthEntry,
 	AuthMode,
 	AuthResponse,
-	OAuthProvider,
 	RegisterPayload,
 } from "../../types/auth";
 import { AuthPanel } from "./AuthPanel";
 import { MultiAgentHero } from "./MultiAgentHero";
-import { OAuthStatusDialog } from "./OAuthStatusDialog";
-import { QQIcon, XuexitongIcon } from "./ProviderIcons";
 
 export interface AuthPageProps {
 	authApi?: AuthApi;
@@ -35,9 +32,6 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 	const [busy, setBusy] = useState(false);
 	const [result, setResult] = useState<AuthResponse | null>(null);
 	const [error, setError] = useState<string | null>(null);
-	const [oauthProvider, setOAuthProvider] = useState<OAuthProvider | null>(
-		null,
-	);
 
 	const runAuth = async (action: () => Promise<AuthResponse>) => {
 		setBusy(true);
@@ -57,12 +51,7 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 			setError(authError instanceof Error ? authError.message : "登录失败");
 		} finally {
 			setBusy(false);
-			setOAuthProvider(null);
 		}
-	};
-
-	const handleOAuth = (provider: OAuthProvider) => {
-		setOAuthProvider(provider);
 	};
 
 	return (
@@ -92,41 +81,8 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 							runAuth(() => authApi.register(payload))
 						}
 					/>
-
-					{!result && (
-						<div className="auth-pills-row">
-							<button
-								type="button"
-								className="provider-pill qq"
-								aria-label="QQ 登录"
-								onClick={() => handleOAuth("qq")}
-							>
-								<span className="pill-icon" aria-hidden="true">
-									<QQIcon className="pill-icon-svg" />
-								</span>
-								<span className="pill-text">QQ 登录</span>
-							</button>
-							<button
-								type="button"
-								className="provider-pill xuexitong"
-								aria-label="学习通登录"
-								onClick={() => handleOAuth("xuexitong")}
-							>
-								<span className="pill-icon" aria-hidden="true">
-									<XuexitongIcon className="pill-icon-svg" />
-								</span>
-								<span className="pill-text">学习通登录</span>
-							</button>
-						</div>
-					)}
 				</motion.div>
 			</section>
-
-			<OAuthStatusDialog
-				open={Boolean(oauthProvider)}
-				provider={oauthProvider}
-				onClose={() => setOAuthProvider(null)}
-			/>
 		</main>
 	);
 }

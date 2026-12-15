@@ -9,7 +9,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-OAuthProvider = Literal["qq", "xuexitong"]
 AuthType = Literal["password", "oauth"]
 UserRole = Literal["student", "admin"]
 AdminBatchAction = Literal["activate", "deactivate", "delete", "set_role"]
@@ -123,11 +122,6 @@ class RegisterRequest(BaseModel):
     def class_name_must_not_equal_identifier(self) -> "RegisterRequest":
         _validate_class_name_is_not_identifier(self.identifier, self.class_name)
         return self
-
-
-class OAuthRequest(BaseModel):
-    provider: OAuthProvider
-    authorization_code: str = Field(min_length=4, max_length=64)
 
 
 class UserRead(BaseModel):

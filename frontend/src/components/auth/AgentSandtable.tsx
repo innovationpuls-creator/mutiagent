@@ -230,7 +230,7 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 									letterSpacing: "0.3px",
 								}}
 							>
-								〇 规划
+								〇 画像
 							</span>
 						</div>
 						{/* 任务拆解清单 */}
@@ -532,17 +532,29 @@ export function AgentSandtable({ setStageIndex }: AgentSandtableProps) {
 					<div className="agent-sandtable__terminal-logs">
 						<TermLine
 							id="term-1"
-							prefix="规划 · "
-							text="读取学习目标：前端架构"
+							prefix="画像 · "
+							text="读到目标：以后做后端开发"
 						/>
-						<TermLine id="term-2" prefix="规划 · " text="拆成 3 个学习任务 ✓" />
+						<TermLine
+							id="term-2"
+							prefix="画像 · "
+							text="整理出目标、基础和节奏 ✓"
+						/>
 						<TermLine
 							id="term-3"
 							prefix="检索 · "
-							text="3 个智能体同时查找资料"
+							text="对照培养方案的课程要求"
 						/>
-						<TermLine id="term-4" prefix="检索 · " text="整理 1204 个知识点" />
-						<TermLine id="term-5" prefix="路径 · " text="学习路径已生成 ✓" />
+						<TermLine
+							id="term-4"
+							prefix="检索 · "
+							text="在教材里找到对应章节"
+						/>
+						<TermLine
+							id="term-5"
+							prefix="路径 · "
+							text="按学期排好课程顺序 ✓"
+						/>
 					</div>
 					<div
 						className="terminal-cursor hide-on-reset"

@@ -6,7 +6,6 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OAuthStatusDialog } from "../../../components/auth/OAuthStatusDialog";
 import type { AuthUser } from "../../../types/auth";
 import type { BranchCourseNode } from "../../../types/branch";
 import { DeleteConfirmModal } from "./DeleteConfirmModal";
@@ -105,44 +104,30 @@ describe("admin overlays", () => {
 		fireEvent.keyDown(document, { key: "Escape" });
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
-
-	it("makes QR dialog dismissible with Escape and labels it by its title", async () => {
-		const onClose = vi.fn();
-		render(<OAuthStatusDialog onClose={onClose} open provider="qq" />);
-
-		const dialog = screen.getByRole("dialog", { name: "使用QQ扫码登录" });
-		expect(dialog.getAttribute("aria-modal")).toBe("true");
-
-		await waitFor(() => {
-			expect(document.activeElement).toBe(
-				screen.getByRole("button", { name: "返回登录" }),
-			);
-		});
-
-		fireEvent.keyDown(document, { key: "Escape" });
-		expect(onClose).toHaveBeenCalledTimes(1);
-	});
-
-	it("makes the course drawer semantic, focusable, and dismissible with Escape", async () => {
-		const onClose = vi.fn();
-		render(
-			<ProgramDetailDrawer
-				course={course}
-				onClose={onClose}
-				onUpdateCourse={vi.fn()}
-			/>,
-		);
-
-		const dialog = screen.getByRole("dialog", { name: "编辑课程大纲" });
-		expect(dialog.getAttribute("aria-modal")).toBe("true");
-
-		await waitFor(() => {
-			expect(document.activeElement).toBe(
-				screen.getByRole("heading", { name: "编辑课程大纲" }),
-			);
-		});
-
-		fireEvent.keyDown(document, { key: "Escape" });
-		expect(onClose).toHaveBeenCalledTimes(1);
-	});
+	fireEvent.keyDown(document, { key: "Escape" });
+	expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+it("makes the course drawer semantic, focusable, and dismissible with Escape", async () => {
+	const onClose = vi.fn();
+	render(
+		<ProgramDetailDrawer
+			course={course}
+			onClose={onClose}
+			onUpdateCourse={vi.fn()}
+		/>,
+	);
+
+	const dialog = screen.getByRole("dialog", { name: "编辑课程大纲" });
+	expect(dialog.getAttribute("aria-modal")).toBe("true");
+
+	await waitFor(() => {
+		expect(document.activeElement).toBe(
+			screen.getByRole("heading", { name: "编辑课程大纲" }),
+		);
+	});
+
+	fireEvent.keyDown(document, { key: "Escape" });
+	expect(onClose).toHaveBeenCalledTimes(1);
+});
+})

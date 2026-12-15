@@ -113,7 +113,6 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 ### 1. 认证端点 (`/api/auth`)
 * `POST /register` — 注册新用户（固定注册为 `student`）
 * `POST /login` — 密码登录
-* `POST /oauth/mock` — Mock OAuth 登录（仅非生产环境启用）
 * `GET /me` — 获取当前用户信息
 
 ### 2. Chat 端点 (`/api/chat`)

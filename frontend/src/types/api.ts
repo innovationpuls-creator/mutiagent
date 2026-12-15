@@ -38,23 +38,6 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	"/api/auth/oauth/mock": {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		get?: never;
-		put?: never;
-		/** Oauth */
-		post: operations["oauth_api_auth_oauth_mock_post"];
-		delete?: never;
-		options?: never;
-		head?: never;
-		patch?: never;
-		trace?: never;
-	};
 	"/api/auth/me": {
 		parameters: {
 			query?: never;
@@ -2103,16 +2086,6 @@ export interface components {
 			/** Model Id */
 			model_id: string;
 		};
-		/** OAuthRequest */
-		OAuthRequest: {
-			/**
-			 * Provider
-			 * @enum {string}
-			 */
-			provider: "qq" | "xuexitong";
-			/** Authorization Code */
-			authorization_code: string;
-		};
 		/** PreferencesPayload */
 		PreferencesPayload: {
 			/**
@@ -2856,39 +2829,6 @@ export interface operations {
 		requestBody: {
 			content: {
 				"application/json": components["schemas"]["LoginRequest"];
-			};
-		};
-		responses: {
-			/** @description Successful Response */
-			200: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["AuthResponse"];
-				};
-			};
-			/** @description Validation Error */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					"application/json": components["schemas"]["HTTPValidationError"];
-				};
-			};
-		};
-	};
-	oauth_api_auth_oauth_mock_post: {
-		parameters: {
-			query?: never;
-			header?: never;
-			path?: never;
-			cookie?: never;
-		};
-		requestBody: {
-			content: {
-				"application/json": components["schemas"]["OAuthRequest"];
 			};
 		};
 		responses: {

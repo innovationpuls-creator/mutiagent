@@ -83,45 +83,6 @@
 				}
 			}
 		},
-		"/api/auth/oauth/mock": {
-			"post": {
-				"tags": ["auth"],
-				"summary": "Oauth",
-				"operationId": "oauth_api_auth_oauth_mock_post",
-				"requestBody": {
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/OAuthRequest"
-							}
-						}
-					},
-					"required": true
-				},
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/AuthResponse"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/api/auth/me": {
 			"get": {
 				"tags": ["auth"],
@@ -5100,24 +5061,6 @@
 				"type": "object",
 				"required": ["provider_id", "model_id"],
 				"title": "ModelRef"
-			},
-			"OAuthRequest": {
-				"properties": {
-					"provider": {
-						"type": "string",
-						"enum": ["qq", "xuexitong"],
-						"title": "Provider"
-					},
-					"authorization_code": {
-						"type": "string",
-						"maxLength": 64,
-						"minLength": 4,
-						"title": "Authorization Code"
-					}
-				},
-				"type": "object",
-				"required": ["provider", "authorization_code"],
-				"title": "OAuthRequest"
 			},
 			"PreferencesPayload": {
 				"properties": {
