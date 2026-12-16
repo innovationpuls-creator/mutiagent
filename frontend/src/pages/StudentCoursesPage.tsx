@@ -113,7 +113,7 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 			data-mode={mode}
 			aria-label={mode === "learn" ? "课程学习" : "章节测验"}
 		>
-			<header className="student-workspace-head">
+			<header className="student-workspace-head" data-travel-part="">
 				<h1>{mode === "learn" ? "课程学习" : "章节测验"}</h1>
 				<p>
 					{mode === "learn"
@@ -154,7 +154,11 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 					}
 				/>
 			) : (
-				<div className="student-course-layout" data-mode={mode}>
+				<div
+					className="student-course-layout"
+					data-mode={mode}
+					data-travel-part=""
+				>
 					<div className="student-course-catalog">
 						{mode === "learn" && current && (
 							<CurrentCourseCard course={current} />

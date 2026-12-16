@@ -143,7 +143,7 @@ export function BranchPage() {
 			<div className="home-paper-canvas" aria-hidden="true" />
 
 			<div className="home-content branch-content">
-				<nav className="branch-nav">
+				<nav className="branch-nav" data-travel-part="">
 					<Tabs
 						items={yearTabs}
 						value={activeYear}
@@ -153,7 +153,7 @@ export function BranchPage() {
 					/>
 				</nav>
 
-				<div className="branch-view-container">
+				<div className="branch-view-container" data-travel-part="">
 					{loading ? (
 						<FeedbackState
 							variant="loading"

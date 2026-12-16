@@ -64,7 +64,9 @@ export function QuizChapterPanel({
 	return (
 		<>
 			<header className="quiz-panel-head">
-				<h2>{detail.course.course_or_chapter_theme}</h2>
+				<h2 data-travel-key={`course:${detail.course.course_node_id}`}>
+					{detail.course.course_or_chapter_theme}
+				</h2>
 				{chapters.length > 0 && (
 					<span>
 						已通过 {passed.length} / {chapters.length} 章

@@ -69,6 +69,7 @@ export function LeafTopBar({
 					variant="ghost"
 					size="sm"
 					icon={<ArrowLeft aria-hidden="true" />}
+					data-travel-kind="back"
 					onClick={() => navigate("/branch")}
 				>
 					返回路径
@@ -76,7 +77,12 @@ export function LeafTopBar({
 				<span className="leaf-topbar-sep" aria-hidden="true">
 					/
 				</span>
-				<h1 className="leaf-topbar-title">{course.course_or_chapter_theme}</h1>
+				<h1
+					className="leaf-topbar-title"
+					data-travel-key={`course:${course.course_node_id}`}
+				>
+					{course.course_or_chapter_theme}
+				</h1>
 			</div>
 
 			{onOpenChapters ? (

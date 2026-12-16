@@ -63,6 +63,7 @@ export function SideCourseCard({
 			<GrowIn grown={grown}>
 				<motion.button
 					className={cardClass(course)}
+					data-travel-card={`course:${course.course_node_id}`}
 					type="button"
 					aria-label={label}
 					aria-pressed={focused}
@@ -74,7 +75,10 @@ export function SideCourseCard({
 					<CardIcon course={course} />
 					<div className="branch-blob-text">
 						<CourseSourceBadge course={course} />
-						<h2 className="branch-blob-title">
+						<h2
+							className="branch-blob-title"
+							data-travel-key={`course:${course.course_node_id}`}
+						>
 							{course.course_or_chapter_theme}
 						</h2>
 						<p
@@ -122,7 +126,10 @@ function CenterCardBody({ course }: { course: BranchCourseNode }) {
 						{focusLabel(course.status)}
 					</span>
 					<CourseSourceBadge course={course} />
-					<h2 className="branch-blob-title branch-blob-title-current">
+					<h2
+						className="branch-blob-title branch-blob-title-current"
+						data-travel-key={`course:${course.course_node_id}`}
+					>
 						{course.course_or_chapter_theme}
 					</h2>
 				</div>
@@ -167,6 +174,7 @@ export function CenterCourseCard({
 					)}
 					<motion.button
 						className={cardClass(course)}
+						data-travel-card={`course:${course.course_node_id}`}
 						type="button"
 						aria-label={label}
 						aria-pressed={focused}

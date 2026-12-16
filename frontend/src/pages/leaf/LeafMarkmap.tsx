@@ -338,6 +338,7 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 	return (
 		<LeafProgressContext.Provider value={progress}>
 			<motion.aside
+				data-travel-part=""
 				initial={reveal.pose({ opacity: 0, x: -40 })}
 				animate={{ opacity: 1, x: 0, transition: reveal.enter }}
 				exit={{

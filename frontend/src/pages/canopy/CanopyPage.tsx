@@ -32,7 +32,11 @@ export function CanopyPage() {
 
 			{/* 整页进入由页面层负责（普通进入或翻页），这里不再自己动。 */}
 			<div className="canopy-layout">
-				<section className="graph-section" aria-label="知识雨林图谱">
+				<section
+					className="graph-section"
+					data-travel-part=""
+					aria-label="知识雨林图谱"
+				>
 					<header className="section-header">
 						<h2>知识雨林图谱</h2>
 						<p>

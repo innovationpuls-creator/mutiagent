@@ -66,7 +66,11 @@ export function MilestoneTimeline({
 }) {
 	const reveal = useVerb("reveal");
 	return (
-		<section className="timeline-card" aria-label="成长里程">
+		<section
+			className="timeline-card"
+			data-travel-part=""
+			aria-label="成长里程"
+		>
 			<header className="card-header">
 				<h3>成长里程</h3>
 			</header>

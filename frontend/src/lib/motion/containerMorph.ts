@@ -127,6 +127,17 @@ export function makeGhost(
 	const ghost = source.cloneNode(true) as HTMLElement;
 	ghost.removeAttribute("id");
 	ghost.removeAttribute("data-motion-origin");
+	// 照片不能和原件同名参加视图过渡（同名会让整次过渡作废）。
+	ghost.removeAttribute("data-travel-chrome");
+	for (const attr of [
+		"data-travel-key",
+		"data-travel-card",
+		"data-travel-part",
+	]) {
+		ghost.removeAttribute(attr);
+		for (const node of ghost.querySelectorAll(`[${attr}]`))
+			node.removeAttribute(attr);
+	}
 	delete ghost.dataset.morphHidden;
 	// 照片不能被当成原件找到：去掉 id 和测试标识。
 	for (const node of [

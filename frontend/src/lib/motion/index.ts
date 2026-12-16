@@ -19,11 +19,6 @@ export {
 } from "./origin";
 export { PageStage, STAGE_WAIT_SCALE } from "./PageStage";
 export {
-	NAV_PRESS_TTL_MS,
-	rememberNavPress,
-	takeNavPress,
-} from "./pageTravel";
-export {
 	actionHintVariants,
 	breathingGlowClassName,
 	whisperTransition,
@@ -55,3 +50,8 @@ export {
 	type VerbMotion,
 	verbMotion,
 } from "./verbs";
+export {
+	installViewTravel,
+	isTravelling,
+	READY_TIMEOUT_MS,
+} from "./viewTravel";

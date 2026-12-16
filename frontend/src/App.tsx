@@ -13,7 +13,7 @@ import {
 import { IcpFilingLink } from "./components/layout/IcpFilingLink";
 import { AiWidgetProvider } from "./contexts/AiWidgetContext";
 import { useAuth } from "./contexts/AuthContext";
-import { PageStage } from "./lib/motion";
+import { installViewTravel, PageStage } from "./lib/motion";
 import type { AuthRole } from "./types/auth";
 
 const AuthPage = lazy(() =>
@@ -259,9 +259,12 @@ function AppContent() {
 	);
 }
 export function createAppRouter() {
-	return createBrowserRouter([{ path: "*", element: <AppContent /> }], {
+	const router = createBrowserRouter([{ path: "*", element: <AppContent /> }], {
 		future: { v7_relativeSplatPath: true },
 	});
+	// 换页编排：所有跳转走视图过渡（导航、AI 角色不动，内容按方向过渡，共有元素飞过去）。
+	installViewTravel(router);
+	return router;
 }
 let browserRouter: ReturnType<typeof createAppRouter> | null = null;
 export function App({

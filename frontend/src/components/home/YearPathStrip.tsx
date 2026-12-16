@@ -26,7 +26,12 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 				: "next";
 	const done = courses.filter((_, index) => stepOf(index) === "done").length;
 	return (
-		<section className="year-path" aria-labelledby="year-path-title">
+		<section
+			className="year-path"
+			data-travel-part=""
+			data-travel-card=""
+			aria-labelledby="year-path-title"
+		>
 			<header className="year-path-head">
 				<div>
 					<h2 id="year-path-title">这一学年的路径</h2>
@@ -65,6 +70,7 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 							key={course.course_node_id}
 							className="year-path-step"
 							data-step={step}
+							data-travel-key={`course:${course.course_node_id}`}
 							aria-current={step === "current" ? "step" : undefined}
 						>
 							{step === "current" ? (

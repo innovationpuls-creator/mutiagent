@@ -162,6 +162,7 @@ export function Navbar() {
 	return (
 		<>
 			<header
+				data-travel-chrome="nav"
 				className={`${styles.navbarWrapper} ${isScrolled ? styles.scrolled : ""}`}
 			>
 				<motion.nav
@@ -186,6 +187,7 @@ export function Navbar() {
 
 					<motion.div
 						className={styles.tabBar}
+						data-travel-chrome="tabs"
 						role="navigation"
 						aria-label="学习阶段"
 						variants={reduceMotion ? undefined : navItemVariants}

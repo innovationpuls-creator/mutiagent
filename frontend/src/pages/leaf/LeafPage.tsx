@@ -587,7 +587,7 @@ function LeafMain({
 		<div
 			className={`leaf-page-main ${collapsed ? "leaf-page-main-collapsed" : "leaf-page-main-with-map"}`}
 		>
-			<div className="leaf-page-main-inner">
+			<div className="leaf-page-main-inner" data-travel-part="">
 				<LeafTopBar
 					course={response.course}
 					selectedSection={selectedSection}

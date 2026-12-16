@@ -57,7 +57,16 @@ export function TodayLearningCard({
 		progress?.next.kind === "quiz" ? progress.next.chapter : null;
 
 	return (
-		<div className="today-card" {...originProps(TODAY_CARD_ORIGIN)}>
+		<div
+			className="today-card"
+			data-travel-part=""
+			data-travel-card={
+				data.currentLearningCourse
+					? `course:${data.currentLearningCourse.course_node_id}`
+					: ""
+			}
+			{...originProps(TODAY_CARD_ORIGIN)}
+		>
 			<div>
 				<div className="today-card-whisper-row">
 					<span className="today-card-whisper">今日推荐</span>
@@ -70,7 +79,14 @@ export function TodayLearningCard({
 			</div>
 
 			<div>
-				<h3 className="today-card-title">
+				<h3
+					className="today-card-title"
+					data-travel-key={
+						data.currentLearningCourse
+							? `course:${data.currentLearningCourse.course_node_id}`
+							: undefined
+					}
+				>
 					{data.currentLearningCourse?.course_or_chapter_theme ?? data.title}
 				</h3>
 				<p className="today-card-desc">{description}</p>

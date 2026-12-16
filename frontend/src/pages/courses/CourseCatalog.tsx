@@ -49,13 +49,19 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 	const schedule = courseSchedule(course);
 	const done = course.status === "completed";
 	return (
-		<section className="current-course" aria-label="正在学习的课程">
+		<section
+			className="current-course"
+			data-travel-card={`course:${course.course_node_id}`}
+			aria-label="正在学习的课程"
+		>
 			<div className="current-course-body">
 				<p className="current-course-overline">
 					{done ? "已学完，可以回顾" : "正在学习"}
 					{schedule && <span> · {schedule}</span>}
 				</p>
-				<h2>{course.course_or_chapter_theme}</h2>
+				<h2 data-travel-key={`course:${course.course_node_id}`}>
+					{course.course_or_chapter_theme}
+				</h2>
 				<p className="current-course-goal">{course.course_goal}</p>
 				{points.length > 0 && (
 					<ul className="current-course-points" aria-label="本课重点">
@@ -108,6 +114,7 @@ function CourseCard({
 	return (
 		<li
 			className="course-card"
+			data-travel-card={`course:${course.course_node_id}`}
 			data-state={state}
 			data-selected={selected || undefined}
 		>
@@ -115,7 +122,9 @@ function CourseCard({
 				<StateMark course={course} />
 				{schedule && <span className="course-card-schedule">{schedule}</span>}
 			</div>
-			<h3>{course.course_or_chapter_theme}</h3>
+			<h3 data-travel-key={`course:${course.course_node_id}`}>
+				{course.course_or_chapter_theme}
+			</h3>
 			<p className="course-card-goal">{course.course_goal}</p>
 			<div className="course-card-foot">
 				{state === "locked" ? (

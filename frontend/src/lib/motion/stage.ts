@@ -30,6 +30,11 @@ export function requestTurn(
 	return true;
 }
 
+/** 只看不取：有登记的翻页时，换页交给翻页，不再走视图过渡。 */
+export function hasPendingTurn(now: number = performance.now()): boolean {
+	return pendingTurn !== null && now - pendingTurn.at <= TURN_TTL_MS;
+}
+
 /** 页面层换页时调用：有效期内返回里程碑并清除。 */
 export function takeTurn(
 	now: number = performance.now(),

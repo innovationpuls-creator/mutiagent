@@ -1,0 +1,351 @@
+/*
+ * 换页编排的样式（lib/motion/viewTravel.ts，docs/ui-design/12 §7.4）。
+ * 只动快照的 transform 与 opacity。导航、AI 角色单独成层、不动；内容（root）按方向过渡；
+ * 两页共有的元素（.travel-hero）从旧位置飞到新位置。
+ */
+
+/* 常驻的外框：导航、AI 角色。新快照是活的（导航高亮块照常滑动），旧快照不画，避免两层玻璃叠在一起。 */
+[data-travel-chrome="nav"] {
+	view-transition-name: app-nav;
+}
+[data-travel-chrome="ai"] {
+	view-transition-name: app-ai;
+}
+/* 导航标签栏单独一层：手机上它固定在屏幕底部，不在顶栏的矩形里，跟着顶栏拍会被丢掉。 */
+[data-travel-chrome="tabs"] {
+	view-transition-name: app-tabs;
+}
+::view-transition-group(app-nav),
+::view-transition-group(app-tabs),
+::view-transition-group(app-ai) {
+	z-index: 3;
+	animation: none;
+}
+::view-transition-old(app-nav),
+::view-transition-old(app-tabs),
+::view-transition-old(app-ai) {
+	display: none;
+}
+::view-transition-new(app-nav),
+::view-transition-new(app-tabs),
+::view-transition-new(app-ai) {
+	animation: none;
+}
+
+/*
+ * 参与过渡的元素拍照时不带毛玻璃：backdrop-filter 会把身后的背景一起拍进去，变成一块
+ * 方形的底，跟着卡片长大、缩小。这些卡片本身接近不透明，去掉模糊看不出差别。
+ */
+html [data-travel-named] {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+/* 背景里的太阳和纸纹：每页都有、位置相同，单独成层就原地不动，不跟内容一起滑。 */
+.home-ambient-sun,
+.leaf-ambient-sun,
+.forest-ambient-sun {
+	view-transition-name: app-sun;
+}
+.home-paper-canvas,
+.leaf-paper-canvas,
+.forest-paper-canvas {
+	view-transition-name: app-paper;
+}
+::view-transition-group(app-sun),
+::view-transition-group(app-paper) {
+	animation-duration: var(--travel-long);
+	animation-timing-function: var(--travel-ease);
+}
+
+/*
+ * 节奏（比单个控件的动作长一档：换页是整片空间在变）：
+ * - 旧内容先走、走得快（--travel-leave，加速离开）；新内容在它快走完时才进来，减速停稳
+ *   （--travel-enter）。两页几乎不同时看得清——同时半透明的两页叠在一起是最乱的一帧。
+ * - 新页面的几块依次落位，每块晚 --travel-step。
+ * - 卡片长成页面、标题飞过去用 --travel-long，强调型减速：起步快、落地很轻。
+ */
+:root {
+	--travel-leave: 200ms;
+	--travel-enter: 520ms;
+	--travel-gap: 150ms;
+	--travel-step: 70ms;
+	--travel-long: 680ms;
+	--travel-ease: cubic-bezier(0.2, 0, 0, 1);
+	--travel-ease-long: cubic-bezier(0.3, 0, 0, 1);
+	--travel-ease-out: cubic-bezier(0.4, 0, 1, 1);
+}
+::view-transition-group(*.travel-part) {
+	animation: none;
+}
+::view-transition-new(*.travel-part) {
+	animation-delay: calc(var(--travel-gap) + var(--i, 0) * var(--travel-step));
+}
+::view-transition-new(travel-part-1) {
+	--i: 1;
+}
+::view-transition-new(travel-part-2) {
+	--i: 2;
+}
+::view-transition-new(travel-part-3) {
+	--i: 3;
+}
+::view-transition-new(travel-part-4) {
+	--i: 4;
+}
+::view-transition-new(travel-part-5) {
+	--i: 5;
+}
+
+/* 同级：沿标签方向横移。旧内容向反方向退，新页面的几块从标签那一侧依次进来。 */
+html[data-travel="tab"]::view-transition-old(root) {
+	animation: travel-leave-side var(--travel-leave) var(--travel-ease-out) both;
+}
+html[data-travel="tab"]::view-transition-new(root),
+html[data-travel="tab"]::view-transition-new(*.travel-part) {
+	animation-name: travel-enter-side;
+	animation-duration: var(--travel-enter);
+	animation-timing-function: var(--travel-ease);
+	animation-fill-mode: both;
+}
+html[data-travel="tab"]::view-transition-new(root) {
+	animation-delay: var(--travel-gap);
+}
+@keyframes travel-leave-side {
+	to {
+		opacity: 0;
+		transform: translateX(calc(var(--travel-dir) * -32px));
+	}
+}
+@keyframes travel-enter-side {
+	from {
+		opacity: 0;
+		transform: translateX(calc(var(--travel-dir) * 56px));
+	}
+}
+
+/* 往里走（没有卡片可长）：旧内容从身边经过，新页面的几块从下方迎面升起。 */
+html[data-travel="forward"]::view-transition-old(root),
+html[data-travel="back"]::view-transition-old(root),
+html[data-travel="shrink"]::view-transition-new(root),
+html[data-travel="grow"]::view-transition-old(root) {
+	transform-origin: var(--travel-ox) var(--travel-oy);
+}
+html[data-travel="forward"]::view-transition-old(root) {
+	animation: travel-leave-past var(--travel-leave) var(--travel-ease-out) both;
+}
+html[data-travel="forward"]::view-transition-new(root),
+html[data-travel="forward"]::view-transition-new(*.travel-part) {
+	animation-name: travel-enter-near;
+	animation-duration: var(--travel-enter);
+	animation-timing-function: var(--travel-ease);
+	animation-fill-mode: both;
+}
+html[data-travel="forward"]::view-transition-new(root) {
+	animation-delay: var(--travel-gap);
+}
+/* 往回走（没有卡片可缩回）：旧内容退远，新页面的几块从身后回到原处。 */
+html[data-travel="back"]::view-transition-old(root),
+html[data-travel="back"]::view-transition-old(travel-stage):only-child {
+	animation: travel-leave-far var(--travel-leave) var(--travel-ease-out) both;
+}
+html[data-travel="back"]::view-transition-group(travel-stage) {
+	animation: none;
+}
+html[data-travel="back"]::view-transition-new(root),
+html[data-travel="back"]::view-transition-new(*.travel-part) {
+	animation-name: travel-enter-back;
+	animation-duration: var(--travel-enter);
+	animation-timing-function: var(--travel-ease);
+	animation-fill-mode: both;
+}
+html[data-travel="back"]::view-transition-new(root) {
+	animation-delay: var(--travel-gap);
+}
+@keyframes travel-leave-past {
+	to {
+		opacity: 0;
+		transform: scale(1.04);
+	}
+}
+@keyframes travel-enter-near {
+	from {
+		opacity: 0;
+		transform: translateY(24px) scale(0.97);
+	}
+}
+@keyframes travel-leave-far {
+	to {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+@keyframes travel-enter-back {
+	from {
+		opacity: 0;
+		transform: scale(1.03);
+	}
+}
+
+/*
+ * 卡片长成新页面（grow）：容器从卡片的矩形长到页面的矩形；卡片的样子在前 30% 淡去，
+ * 真的新页面在 22%–55% 里显出来、跟着容器一起长到原位。身后的旧页面略微退远、先一步淡出。
+ */
+html[data-travel="grow"]::view-transition-old(root) {
+	animation: travel-leave-far 160ms linear both;
+}
+html[data-travel="grow"]::view-transition-new(root) {
+	animation: travel-fade-in 300ms linear 200ms both;
+}
+html[data-travel="grow"]::view-transition-group(travel-stage),
+html[data-travel="shrink"]::view-transition-group(travel-stage) {
+	z-index: 1;
+	animation-duration: var(--travel-long);
+	animation-timing-function: var(--travel-ease-long);
+}
+/*
+ * 容器是一扇窗：页面的画面铺满窗、从顶上对齐，超出的部分由 object-fit 裁掉，不会露出整页的
+ * 缩略图。不在外层裁剪：卡片的柔和阴影会被切出一圈硬边。两张画面各自按时间淡入淡出，
+ * 不用默认的“相加”混合。
+ */
+html[data-travel="grow"]::view-transition-image-pair(travel-stage),
+html[data-travel="shrink"]::view-transition-image-pair(travel-stage) {
+	isolation: auto;
+}
+html[data-travel="grow"]::view-transition-old(travel-stage),
+html[data-travel="grow"]::view-transition-new(travel-stage),
+html[data-travel="shrink"]::view-transition-old(travel-stage),
+html[data-travel="shrink"]::view-transition-new(travel-stage) {
+	mix-blend-mode: normal;
+}
+html[data-travel="grow"]::view-transition-new(travel-stage),
+html[data-travel="shrink"]::view-transition-old(travel-stage) {
+	block-size: 100%;
+	object-fit: cover;
+	object-position: top;
+}
+/* 卡片保持自己的形状（有机的圆角）等比长大、缩小，不被裁成方块。 */
+html[data-travel="grow"]::view-transition-old(travel-stage),
+html[data-travel="shrink"]::view-transition-new(travel-stage) {
+	block-size: 100%;
+	object-fit: contain;
+	object-position: top;
+}
+html[data-travel="grow"]::view-transition-old(travel-stage) {
+	animation: travel-card-out var(--travel-long) linear both;
+}
+html[data-travel="grow"]::view-transition-new(travel-stage) {
+	animation: travel-page-in var(--travel-long) linear both;
+}
+@keyframes travel-card-out {
+	30%,
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes travel-page-in {
+	0%,
+	22% {
+		opacity: 0;
+	}
+	55%,
+	100% {
+		opacity: 1;
+	}
+}
+
+/*
+ * 页面缩回卡片（shrink）：反过来。旧页面跟着容器缩，在 8%–42% 里淡去；卡片在 35%–75%
+ * 里显出来；身后的列表等页面快淡完（240ms）才从身后回到原处，两页不叠着。
+ */
+html[data-travel="shrink"]::view-transition-old(root) {
+	animation: travel-fade-out 160ms linear both;
+}
+html[data-travel="shrink"]::view-transition-new(root) {
+	animation: travel-enter-back var(--travel-enter) var(--travel-ease) 240ms both;
+}
+html[data-travel="shrink"]::view-transition-old(travel-stage) {
+	animation: travel-page-out var(--travel-long) linear both;
+}
+html[data-travel="shrink"]::view-transition-new(travel-stage) {
+	animation: travel-card-in var(--travel-long) linear both;
+}
+@keyframes travel-page-out {
+	0%,
+	8% {
+		opacity: 1;
+	}
+	42%,
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes travel-card-in {
+	0%,
+	35% {
+		opacity: 0;
+	}
+	75%,
+	100% {
+		opacity: 1;
+	}
+}
+@keyframes travel-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes travel-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+/*
+ * 同一门课的标题：从旧位置、旧大小飞到新的，和容器同一条曲线、同样长。
+ * 旧字样在前 35% 里淡出、新字样在 30%–70% 里淡入：两种排版的字不会叠在一起。
+ */
+::view-transition-group(*.travel-hero) {
+	z-index: 2;
+	animation-duration: var(--travel-long);
+	animation-timing-function: var(--travel-ease-long);
+}
+::view-transition-image-pair(*.travel-hero) {
+	isolation: auto;
+}
+::view-transition-old(*.travel-hero) {
+	animation: travel-hero-out var(--travel-long) linear both;
+	mix-blend-mode: normal;
+}
+::view-transition-new(*.travel-hero) {
+	animation: travel-hero-in var(--travel-long) linear both;
+	mix-blend-mode: normal;
+}
+@keyframes travel-hero-out {
+	35%,
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes travel-hero-in {
+	0%,
+	30% {
+		opacity: 0;
+	}
+	70%,
+	100% {
+		opacity: 1;
+	}
+}
+/* 新页面上没有对应的：留在原处，跟内容一起淡出。 */
+::view-transition-old(*.travel-hero):only-child {
+	animation: travel-fade-out var(--travel-leave) var(--travel-ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}

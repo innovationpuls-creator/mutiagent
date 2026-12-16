@@ -145,7 +145,7 @@ export function SproutHero() {
 	if (!data) {
 		return (
 			<section className="sprout-hero" aria-busy="true">
-				<div className="hero-greeting-zone">
+				<div className="hero-greeting-zone" data-travel-part="">
 					<div className="hero-skeleton-line" aria-hidden="true" />
 				</div>
 			</section>
@@ -210,6 +210,7 @@ export function SproutHero() {
 			<div className="hero-cards-row">
 				<div
 					className="hero-profile-slot"
+					data-travel-part=""
 					{...anchorProps(SPROUT_PROFILE_ANCHOR)}
 				>
 					<ProfileSlot grown={grown}>
