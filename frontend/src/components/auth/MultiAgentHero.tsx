@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 
-import { useMotionTier } from "../../lib/motion";
+import { INSTANT, useMotionTier } from "../../lib/motion";
 import { storyMotion } from "../../styles/motion-tokens";
 import { AgentSandtable } from "./AgentSandtable";
 
@@ -21,6 +21,8 @@ const STAGES = [
 
 export function MultiAgentHero() {
 	// 登录页叙事是装饰：只在 full 档播放，其他档位直接呈现终态（只改透明度和位移，不动 filter）。
+	// 档位会在页面显示途中下降（连续长帧）：animate 始终保留终态，档位只决定挂载时从哪起、
+	// 过渡是否瞬间完成。若降档时把 animate 撤掉，framer 会把透明度退回 initial 的 0，叙事就消失了。
 	const reduceMotion = useMotionTier() !== "full";
 	const [stageIndex, setStageIndex] = useState(0);
 
@@ -65,8 +67,8 @@ export function MultiAgentHero() {
 					<motion.div
 						className="hero-brand-header"
 						initial={reduceMotion ? false : { opacity: 0 }}
-						animate={reduceMotion ? undefined : { opacity: 1 }}
-						transition={storyMotion.brandIn}
+						animate={{ opacity: 1 }}
+						transition={reduceMotion ? INSTANT : storyMotion.brandIn}
 						style={{
 							display: "flex",
 							alignItems: "center",
@@ -104,15 +106,15 @@ export function MultiAgentHero() {
 					<motion.h2
 						className="hero-prelude"
 						initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-						animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-						transition={storyMotion.preludeIn}
+						animate={{ opacity: 1, y: 0 }}
+						transition={reduceMotion ? INSTANT : storyMotion.preludeIn}
 						style={{ fontFamily: "var(--font-heading)" }}
 					>
 						从一句轻声的提问，到一张
 						<motion.span
 							initial={reduceMotion ? false : { opacity: 0 }}
-							animate={reduceMotion ? undefined : { opacity: 1 }}
-							transition={storyMotion.accentIn}
+							animate={{ opacity: 1 }}
+							transition={reduceMotion ? INSTANT : storyMotion.accentIn}
 							style={{ color: "oklch(70% 0.08 60)" }}
 						>
 							自然舒展
@@ -126,8 +128,8 @@ export function MultiAgentHero() {
 				<motion.div
 					className="hero-story"
 					initial={reduceMotion ? false : { opacity: 0 }}
-					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={storyMotion.sandtableIn}
+					animate={{ opacity: 1 }}
+					transition={reduceMotion ? INSTANT : storyMotion.sandtableIn}
 				>
 					<div
 						style={{
@@ -141,9 +143,9 @@ export function MultiAgentHero() {
 							<motion.div
 								key={stageIndex}
 								initial={reduceMotion ? false : { opacity: 0, y: 15 }}
-								animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-								exit={reduceMotion ? undefined : { opacity: 0, y: -15 }}
-								transition={storyMotion.stageSwap}
+								animate={{ opacity: 1, y: 0 }}
+								exit={{ opacity: 0, y: -15 }}
+								transition={reduceMotion ? INSTANT : storyMotion.stageSwap}
 								style={{
 									display: "flex",
 									alignItems: "center",

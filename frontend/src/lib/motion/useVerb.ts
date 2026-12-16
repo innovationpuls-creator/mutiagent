@@ -10,7 +10,11 @@ export interface VerbHandle {
 	exit: Transition;
 	/** false 时（减少动效、精简档的大动作）只能用透明度 */
 	allowTransform: boolean;
-	/** 按档位裁掉 transform：减少动效时只保留透明度 */
+	/**
+	 * 进场的起始姿态（只用于 initial / exit，不要用于 animate）：按档位裁掉 transform，
+	 * 减少动效时只保留透明度；换页过渡进行中 `reveal` 返回空姿态，元素直接就位。
+	 * 若把它用在 animate 上而 initial 写死成透明，过渡中挂载的元素会一直停在透明。
+	 */
 	pose(pose: MotionPose): MotionPose;
 }
 

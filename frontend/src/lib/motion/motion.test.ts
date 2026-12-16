@@ -4,6 +4,7 @@ import { springTokens } from "../../styles/motion-tokens";
 import { createMotionBudget } from "./budget";
 import {
 	degradeTier,
+	expectLongFrames,
 	getMotionTier,
 	reportFrameDuration,
 	resetMotionEnvironmentForTest,
@@ -186,6 +187,20 @@ describe("motion environment", () => {
 		expect(getMotionTier()).toBe("full");
 		reportFrameDuration(80);
 		reportFrameDuration(80);
+		expect(getMotionTier()).toBe("lite");
+	});
+
+	it("long frames caused by our own view transition (plus a short tail) do not degrade", () => {
+		resetMotionEnvironmentForTest();
+		const t0 = performance.now();
+		const end = expectLongFrames(t0);
+		for (let i = 0; i < 5; i++) reportFrameDuration(120, t0 + i * 120);
+		end();
+		reportFrameDuration(90, performance.now() + 100); // still inside the tail
+		expect(getMotionTier()).toBe("full");
+		// Long frames well after the transition still count.
+		const later = performance.now() + 5_000;
+		for (let i = 0; i < 3; i++) reportFrameDuration(80, later + i * 80);
 		expect(getMotionTier()).toBe("lite");
 	});
 

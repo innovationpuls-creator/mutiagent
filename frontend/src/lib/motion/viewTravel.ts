@@ -15,7 +15,7 @@
  * 不启用，交给页面层的普通进入。
  */
 import "./viewTravel.css";
-import { getMotionTier } from "./environment";
+import { expectLongFrames, getMotionTier } from "./environment";
 import { hasPendingTurn } from "./stage";
 
 export type TravelKind = "tab" | "forward" | "back" | "grow" | "shrink";
@@ -54,7 +54,8 @@ export interface TravelPlan {
 
 let lastPress: TravelPress | null = null;
 let popAt = Number.NEGATIVE_INFINITY;
-let active = 0;
+/** 正在进行的那次过渡的收尾：同一时刻只有一次，新的一开始就先替旧的收尾。 */
+let settleCurrent: (() => void) | null = null;
 
 function originOf(pressed: HTMLElement): HTMLElement {
 	const from = pressed.dataset.navFrom;
@@ -194,7 +195,7 @@ export function whenPageReady(timeout = READY_TIMEOUT_MS): Promise<void> {
 }
 
 /** 有视图过渡正在进行：页面层不再自己播放进入动画。 */
-export const isTravelling = () => active > 0;
+export const isTravelling = () => settleCurrent !== null;
 
 function stamp(plan: TravelPlan) {
 	const root = document.documentElement;
@@ -292,31 +293,50 @@ function nameNew(
 
 type Update = (() => unknown) | undefined;
 
+/**
+ * 一次过渡最长多久必须收尾：等新页面就绪 + 最长的一段动画 + 余量。
+ * 被下一次换页顶掉的过渡，路由不再完成它的更新，它的 finished 永远不来；不能靠它收尾。
+ */
+export const TRAVEL_CEILING_MS = 2500;
+
 /** 包住一次视图过渡：定走法、给共有元素起名、等新页面就绪，结束后全部撤掉。 */
 function travelWith(
 	native: (update: () => Promise<void>) => ViewTransition,
 	update: Update,
 ): ViewTransition {
+	settleCurrent?.();
 	const now = performance.now();
 	const press = takePress(now);
 	const plan = planTravel(press, now - popAt <= POP_WINDOW_MS);
 	const names = new Names();
 	const key = nameOld(plan, press, names);
 	stamp(plan);
-	active += 1;
-	const transition = native(async () => {
+	// 截图和渲染新页面的长帧是这次过渡自己造成的：不算设备慢，不降档。
+	const endExpected = expectLongFrames();
+	let transition: ViewTransition | null = null;
+	const settle = () => {
+		if (settleCurrent !== settle) return;
+		settleCurrent = null;
+		endExpected();
+		window.clearTimeout(ceiling);
+		names.clear();
+		unstamp();
+	};
+	settleCurrent = settle;
+	const ceiling = window.setTimeout(() => {
+		transition?.skipTransition();
+		settle();
+	}, TRAVEL_CEILING_MS);
+	transition = native(async () => {
 		names.clear();
 		await update?.();
 		await whenPageReady();
-		document.documentElement.dataset.travel = nameNew(plan, key, names);
+		if (settleCurrent === settle)
+			document.documentElement.dataset.travel = nameNew(plan, key, names);
 	});
-	void transition.finished
-		.catch(() => undefined)
-		.finally(() => {
-			active -= 1;
-			names.clear();
-			if (active === 0) unstamp();
-		});
+	// 被顶掉的过渡，浏览器会以“已跳过”拒绝 ready：这是预期的，不算错误。
+	void transition.ready.catch(() => undefined);
+	void transition.finished.catch(() => undefined).finally(settle);
 	return transition;
 }
 
@@ -372,14 +392,15 @@ export function installViewTravel(router: NavigatingRouter): () => void {
 
 /** 测试用：模拟一次进行中的视图过渡，返回结束函数。 */
 export function beginTravelForTest(): () => void {
-	active += 1;
-	return () => {
-		active -= 1;
+	const settle = () => {
+		if (settleCurrent === settle) settleCurrent = null;
 	};
+	settleCurrent = settle;
+	return settle;
 }
 
 export function resetViewTravelForTest() {
 	lastPress = null;
 	popAt = Number.NEGATIVE_INFINITY;
-	active = 0;
+	settleCurrent = null;
 }

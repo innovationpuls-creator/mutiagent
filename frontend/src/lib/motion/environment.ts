@@ -22,6 +22,29 @@ let state: EnvironmentState = { reducedMotion: false, runtimeTier: "full" };
 let started = false;
 let longFrameStreak = 0;
 
+/**
+ * 自己造成的长帧：换页视图过渡要截图、渲染整张新页面，帧本来就长，不说明设备慢。
+ * 落在这些时段（以及结束后一小段余量）里的长帧不计入降档。
+ */
+const EXPECTED_TAIL_MS = 300;
+const expected: { from: number; to: number }[] = [];
+
+/** 开始一段“预期会有长帧”的时段，返回结束函数。 */
+export function expectLongFrames(now = performance.now()): () => void {
+	const span = { from: now, to: Number.POSITIVE_INFINITY };
+	expected.push(span);
+	return () => {
+		span.to = performance.now() + EXPECTED_TAIL_MS;
+	};
+}
+
+function isExpected(start: number, duration: number) {
+	const cutoff = performance.now() - 10_000;
+	for (let i = expected.length - 1; i >= 0; i--)
+		if (expected[i].to < cutoff) expected.splice(i, 1);
+	return expected.some((s) => start < s.to && start + duration > s.from);
+}
+
 /** 档位写到 <html data-motion-tier>：CSS 里的循环动画据此收敛，测试也从这里读。 */
 function reflect() {
 	if (typeof document === "undefined") return;
@@ -57,8 +80,17 @@ export function degradeTier(tier: MotionTier) {
 	}
 }
 
-/** 运行时长帧监测：连续 3 个超过 50ms 的长帧即降到精简档。 */
-export function reportFrameDuration(ms: number) {
+/**
+ * 运行时长帧监测：连续 3 个超过 50ms 的长帧即降到精简档。
+ * 给出帧的开始时间时，落在预期长帧时段里的帧不算（既不累计也不清零）。
+ */
+export function reportFrameDuration(ms: number, startTime?: number) {
+	if (
+		startTime !== undefined &&
+		ms > LONG_FRAME_MS &&
+		isExpected(startTime, ms)
+	)
+		return;
 	if (ms > LONG_FRAME_MS) {
 		longFrameStreak += 1;
 		if (longFrameStreak >= LONG_FRAME_STREAK) degradeTier("lite");
@@ -77,7 +109,8 @@ function observeLongFrames() {
 			: null;
 	if (!type) return;
 	const observer = new PerformanceObserver((list) => {
-		for (const entry of list.getEntries()) reportFrameDuration(entry.duration);
+		for (const entry of list.getEntries())
+			reportFrameDuration(entry.duration, entry.startTime);
 	});
 	observer.observe({ type, buffered: false });
 }
@@ -114,6 +147,7 @@ export function resetMotionEnvironmentForTest(
 ) {
 	state = { reducedMotion: false, runtimeTier: "full", ...next };
 	longFrameStreak = 0;
+	expected.length = 0;
 	started = true;
 	emit();
 }

@@ -105,7 +105,7 @@ export function MilestoneTimeline({
 							key={milestone.title}
 							className={`milestone-item milestone-${state}`}
 							initial={reveal.pose({ opacity: 0, y: 8 })}
-							animate={reveal.pose({ opacity: 1, y: 0 })}
+							animate={{ opacity: 1, y: 0 }}
 							transition={{
 								...reveal.enter,
 								delay: getStaggerDelay(index, 0.045, 0.22),

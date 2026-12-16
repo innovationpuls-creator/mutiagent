@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	heroSource,
+	installViewTravel,
+	isTravelling,
 	planTravel,
 	rememberPress,
 	resetViewTravelForTest,
+	TRAVEL_CEILING_MS,
 	type TravelPress,
 	whenPageReady,
 } from "./viewTravel";
@@ -129,5 +132,72 @@ describe("新页面就绪", () => {
 		const started = performance.now();
 		await whenPageReady(30);
 		expect(performance.now() - started).toBeGreaterThanOrEqual(25);
+	});
+});
+
+describe("过渡收尾", () => {
+	/** 假的原生视图过渡：更新回调照常调用，finished 由测试决定何时到来（或永远不来）。 */
+	function fakeNative() {
+		const made: { finish: () => void; skip: ReturnType<typeof vi.fn> }[] = [];
+		const native = (update?: () => Promise<void>) => {
+			let finish = () => undefined as void;
+			const finished = new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+			const skip = vi.fn();
+			made.push({ finish, skip });
+			void update?.();
+			return {
+				finished,
+				ready: Promise.resolve(),
+				updateCallbackDone: Promise.resolve(),
+				skipTransition: skip,
+			} as unknown as ViewTransition;
+		};
+		return { native, made };
+	}
+
+	function install(native: unknown) {
+		Object.defineProperty(document, "startViewTransition", {
+			configurable: true,
+			writable: true,
+			value: native,
+		});
+		return installViewTravel({ navigate: async () => undefined });
+	}
+
+	afterEach(() => {
+		vi.useRealTimers();
+		delete (document as { startViewTransition?: unknown }).startViewTransition;
+	});
+
+	it("被下一次换页顶掉的过渡不会让状态一直挂着（退出登录：先退出、再被重定向）", async () => {
+		const { native, made } = fakeNative();
+		const uninstall = install(native);
+		// 第一次的更新永远完成不了：路由顶掉它以后不再渲染它的那一版。
+		document.startViewTransition(() => new Promise<void>(() => undefined));
+		expect(isTravelling()).toBe(true);
+		document.startViewTransition(async () => undefined);
+		made[1].finish();
+		await vi.waitFor(() => expect(isTravelling()).toBe(false));
+		expect(document.documentElement.dataset.travel).toBeUndefined();
+		// 旧的那次很晚才结束，也不会把状态改回去。
+		made[0].finish();
+		await Promise.resolve();
+		expect(isTravelling()).toBe(false);
+		uninstall();
+	});
+
+	it("finished 一直不来时，到时限就跳过动画并收尾", async () => {
+		vi.useFakeTimers();
+		const { native, made } = fakeNative();
+		const uninstall = install(native);
+		document.startViewTransition(async () => undefined);
+		expect(isTravelling()).toBe(true);
+		await vi.advanceTimersByTimeAsync(TRAVEL_CEILING_MS + 10);
+		expect(made[0].skip).toHaveBeenCalled();
+		expect(isTravelling()).toBe(false);
+		expect(document.documentElement.dataset.travel).toBeUndefined();
+		uninstall();
 	});
 });

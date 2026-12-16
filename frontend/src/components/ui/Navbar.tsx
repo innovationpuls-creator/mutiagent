@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
-import { useMotionTier } from "../../lib/motion";
+import { INSTANT, useMotionTier } from "../../lib/motion";
 import {
 	DURATION_INSTANT,
 	DURATION_ROUTE_STUDENT,
@@ -337,14 +337,14 @@ function LogoutOverlay() {
 		<motion.div
 			className={styles.logoutOverlay}
 			initial={reduceMotion ? false : { opacity: 0 }}
-			animate={reduceMotion ? undefined : { opacity: 1 }}
-			transition={reduceMotion ? undefined : motionTokens.routeStudent}
+			animate={{ opacity: 1 }}
+			transition={reduceMotion ? INSTANT : motionTokens.routeStudent}
 		>
 			<motion.div
 				className={styles.logoutCard}
 				initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
-				animate={reduceMotion ? undefined : { opacity: 1, scale: 1 }}
-				transition={reduceMotion ? undefined : motionTokens.routeStudent}
+				animate={{ opacity: 1, scale: 1 }}
+				transition={reduceMotion ? INSTANT : motionTokens.routeStudent}
 			>
 				<LogOut aria-hidden="true" className={styles.logoutIcon} />
 				<h2>期待再见</h2>

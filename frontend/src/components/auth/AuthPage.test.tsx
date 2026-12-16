@@ -8,6 +8,10 @@ import {
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../contexts/AuthContext";
+import {
+	beginTravelForTest,
+	resetViewTravelForTest,
+} from "../../lib/motion/viewTravel";
 import type { AuthResponse } from "../../types/auth";
 import { AuthPage } from "./AuthPage";
 
@@ -39,6 +43,31 @@ describe("AuthPage", () => {
 		cleanup();
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
+	});
+
+	it("换页过渡进行中打开登录页（退出登录后被带到这里），登录面板仍然可见", async () => {
+		const end = beginTravelForTest();
+		try {
+			const { container } = render(
+				<MemoryRouter
+					future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+				>
+					<AuthProvider>
+						<AuthPage authApi={{ login: vi.fn(), register: vi.fn() }} />
+					</AuthProvider>
+				</MemoryRouter>,
+			);
+			const wrapper = container.querySelector<HTMLElement>(
+				".auth-panel-wrapper",
+			);
+			end();
+			// 过渡结束后也不会停在透明：没有一个“永远到不了”的目标。
+			await waitFor(() => expect(wrapper?.style.opacity ?? "").not.toBe("0"));
+			await new Promise((resolve) => setTimeout(resolve, 600));
+			expect(wrapper?.style.opacity ?? "").not.toBe("0");
+		} finally {
+			resetViewTravelForTest();
+		}
 	});
 
 	it("登录页只放真实可用的登录方式：账号密码登录和注册，没有假的第三方登录", () => {

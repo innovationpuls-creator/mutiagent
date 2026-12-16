@@ -61,9 +61,11 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 			<section className="auth-right-surface">
 				<motion.div
 					className="auth-panel-wrapper"
-					// 首屏进入：减少动效时直接就位（连淡入也不做）。
-					initial={reveal.allowTransform ? { opacity: 0, y: 20 } : false}
-					animate={reveal.pose({ opacity: 1, y: 0 })}
+					// 首屏进入：减少动效时直接就位（连淡入也不做）；换页过渡中挂载时也直接就位。
+					initial={
+						reveal.allowTransform ? reveal.pose({ opacity: 0, y: 20 }) : false
+					}
+					animate={{ opacity: 1, y: 0 }}
 					transition={reveal.enter}
 				>
 					<AuthPanel
