@@ -285,6 +285,12 @@ const OPEN_GHOST: Stops = [
 	[0.35, 0],
 	[1, 0],
 ];
+/** 内容在后 55% 淡入：尺寸接近终态才出现，不显示被拉伸的文字。 */
+const OPEN_CONTENT: Stops = [
+	[0, 0],
+	[0.45, 0],
+	[1, 1],
+];
 /** 关闭时：副本后半程淡入，最后 10% 外壳淡出、副本接住。 */
 const CLOSE_GHOST: Stops = [
 	[0, 0],
@@ -352,11 +358,16 @@ function runOf(
 	};
 }
 
-/** 打开：外壳从起点矩形 `from` 长到 `rest`（外壳落定时的矩形，不含 transform）。 */
+/**
+ * 打开：外壳从起点矩形 `from` 长到 `rest`（外壳落定时的矩形，不含 transform）。
+ * `shellStops`、`contentStops` 改写外壳和内容的不透明度（换页时内容不在外壳里，要等外壳
+ * 几乎长满才出现；外壳最后化开，留下新页面本身）。
+ */
 export function morphOpen(
 	parts: MorphParts,
 	from: OriginRect,
 	rest: OriginRect,
+	options: { shellStops?: Stops; contentStops?: Stops } = {},
 ): MorphRun {
 	const duration = morphDuration(from, rest);
 	const morph = playMorph(parts, {
@@ -364,7 +375,9 @@ export function morphOpen(
 		to: REST_POSE,
 		rest,
 		ghostAt: from,
-		shellStops: parts.sourceSnapshot || parts.source ? OPEN_SHELL : steady(1),
+		shellStops:
+			options.shellStops ??
+			(parts.sourceSnapshot || parts.source ? OPEN_SHELL : steady(1)),
 		ghostStops: OPEN_GHOST,
 		duration,
 	});
@@ -374,11 +387,10 @@ export function morphOpen(
 		...parts.content.map((el) =>
 			fadeTrack(
 				el,
-				[
-					{ opacity: 0, offset: 0 },
-					{ opacity: 0, offset: 0.45 },
-					{ opacity: 1, offset: 1 },
-				],
+				(options.contentStops ?? OPEN_CONTENT).map(([offset, opacity]) => ({
+					offset,
+					opacity,
+				})),
 				duration,
 			),
 		),

@@ -51,7 +51,10 @@ export function BranchYearRail({
 									index + 1
 								)}
 							</span>
-							<span className="year-path-name">
+							<span
+								className="year-path-name"
+								title={course.course_or_chapter_theme}
+							>
 								{course.course_or_chapter_theme}
 							</span>
 						</button>

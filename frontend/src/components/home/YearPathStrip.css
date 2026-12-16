@@ -63,7 +63,9 @@
 .year-path-step + .year-path-step::before {
 	content: "";
 	position: absolute;
-	inset-block-start: calc(var(--space-16) - 1px);
+	/* 画在高亮块之上（连线两端留了空隙，不会压到圆点） */
+	z-index: 1;
+	inset-block-start: calc(var(--space-8) + var(--space-16) - 1px);
 	/* 从上一步圆点右缘到这一步圆点左缘，两端各留一点空隙 */
 	inset-inline: calc(-50% + var(--space-12)) calc(50% + var(--space-20));
 	block-size: 2px;
@@ -78,7 +80,8 @@
 	display: grid;
 	justify-items: center;
 	gap: var(--space-8);
-	padding: 0 var(--space-4) var(--space-4);
+	/* 上方留出圆点外圈（当前课的 4px 描边）的位置，高亮块不会切到它 */
+	padding: var(--space-8) var(--space-4);
 	border-radius: var(--radius-md);
 	color: var(--color-text-secondary);
 	text-align: center;
@@ -105,8 +108,8 @@
 	font-size: var(--text-caption);
 	line-height: 1.5;
 	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
 }
 .year-path-step[data-step="done"] .year-path-dot {
 	background: var(--color-success-bg);

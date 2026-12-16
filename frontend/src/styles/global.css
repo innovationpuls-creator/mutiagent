@@ -952,3 +952,17 @@ fieldset.ui-tabs {
 [data-morph-ghost] * {
 	transform: none !important;
 }
+
+/* 换页：起点控件长成新页面时的外壳（lib/motion/pageTravel.ts）。在新页面之下、导航之下。 */
+.page-travel-shell {
+	position: fixed;
+	z-index: 0;
+	box-sizing: border-box;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface);
+	box-shadow: var(--shadow-md);
+	transform-origin: 50% 50%;
+	pointer-events: none;
+	opacity: 0;
+}

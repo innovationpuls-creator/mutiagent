@@ -1,0 +1,12 @@
+{
+	"MQ-4 page morph first frame px from card": 0,
+	"MQ-4 page morph first frame width × card": 1,
+	"MQ-4 page morph last frame width × viewport": 1,
+	"MQ-2 page morph max jump px": 19.5,
+	"MQ-2 page morph max scale jump": 0.01,
+	"MQ page morph settle ms": 451.5,
+	"MQ-11 nav indicator vertical drift px": 0,
+	"MQ-8 reduced travel movement px": 0,
+	"MQ-11 tab slide first offset px": 70.29,
+	"MQ-11 tab slide reversals": 0
+}

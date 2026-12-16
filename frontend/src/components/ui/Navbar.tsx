@@ -12,6 +12,7 @@ import {
 	motionTokens,
 } from "../../styles/motion-tokens";
 import styles from "./Navbar.module.css";
+import { NavTabIndicator } from "./NavTabIndicator";
 
 const NAVBAR_BLUR_SCROLL_Y = 100;
 
@@ -189,31 +190,22 @@ export function Navbar() {
 						aria-label="学习阶段"
 						variants={reduceMotion ? undefined : navItemVariants}
 					>
+						<NavTabIndicator
+							className={styles.tabIndicator}
+							animated={!reduceMotion}
+						/>
 						{NAV_TABS.map((tab) => (
 							<NavLink
 								key={tab.path}
 								to={tab.path}
+								data-nav-tab=""
 								className={({ isActive }) =>
 									`${styles.tabItem} ${isActive ? styles.tabActive : ""}`
 								}
 								title={tab.hint}
 							>
-								{({ isActive }) => (
-									<>
-										{isActive &&
-											(reduceMotion ? (
-												<span className={styles.tabIndicator} />
-											) : (
-												<motion.span
-													className={styles.tabIndicator}
-													layoutId="navbar-tab-indicator"
-													transition={motionTokens.lazy}
-												/>
-											))}
-										<span className={styles.tabLabel}>{tab.label}</span>
-										<span className={styles.tabHint}>{tab.hint}</span>
-									</>
-								)}
+								<span className={styles.tabLabel}>{tab.label}</span>
+								<span className={styles.tabHint}>{tab.hint}</span>
 							</NavLink>
 						))}
 					</motion.div>

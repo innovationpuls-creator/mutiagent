@@ -12,8 +12,15 @@ import {
 } from "react";
 import { motionPresets, springTokens } from "../../styles/motion-tokens";
 import { motionBudget } from "./budget";
+import type { MorphRun } from "./containerMorph";
 import type { MotionTier } from "./environment";
-import { flipFrom, type OriginRect, takeOrigin } from "./origin";
+import {
+	installNavPressCapture,
+	type NavPress,
+	playPageMorph,
+	playTabSlide,
+	takeNavPress,
+} from "./pageTravel";
 import {
 	applyStartPose,
 	clearPose,
@@ -50,12 +57,6 @@ export const TURN_FROM_DEG = 24;
 const TURN_PERSPECTIVE = 1400;
 
 type Animate = ReturnType<typeof useAnimate>[1];
-
-/**
- * 换页的起点：点了带 `originProps(PAGE_ORIGIN)` 的控件再跳转，新页面从它升起
- * （例如叶茂「章节测验」→ 测验页）。
- */
-export const PAGE_ORIGIN = "page";
 
 function playRest(
 	el: HTMLElement,
@@ -122,45 +123,32 @@ function playTurn(el: HTMLElement, animate: Animate, tier: MotionTier) {
 	});
 }
 
-/** 页面可见部分（页面可能比视口高）：升起时对准它的中心。 */
-function visiblePart(el: HTMLElement): { rect: OriginRect; originY: number } {
-	const r = el.getBoundingClientRect();
-	const top = Math.max(r.top, 0);
-	const bottom = Math.max(top, Math.min(r.bottom, window.innerHeight));
-	return {
-		rect: { x: r.left, y: top, width: r.width, height: bottom - top },
-		originY: (top + bottom) / 2 - r.top,
-	};
-}
-
-/** 从起点控件升起；预算不允许时返回 false，交给普通进入。 */
-function playRise(
+/**
+ * 按下的控件把人带到新页面（pageTravel）：标签从侧面滑入，页面里的控件长成新页面。
+ * 不能播放（减少动效、预算被占、浏览器不支持）时返回 null，交给普通进入。
+ */
+function playTravel(
 	el: HTMLElement,
-	animate: Animate,
 	tier: MotionTier,
-	from: OriginRect,
-): boolean {
-	const motion = verbMotion("rise", tier);
-	if (!motion.allowTransform) return false;
+	press: NavPress,
+): MorphRun | null {
+	if (!verbMotion("rise", tier).allowTransform) return null;
+	if (press.tabDirection !== null) return playTabSlide(el, press.tabDirection);
 	const release = motionBudget.acquireMajor("rise");
-	if (!release) return false;
-	const { rect, originY } = visiblePart(el);
-	const start = flipFrom(from, rect);
-	el.style.transformOrigin = `50% ${originY}px`;
-	applyStartPose(el, { ...start, opacity: 0 });
-	const controls = animate(
-		el,
-		{ transform: [poseTransform(start), REST_TRANSFORM], opacity: [0, 1] },
-		{
-			...compositorTransition(motion.transition),
-			opacity: { duration: 0.12, ease: "linear" },
-		},
-	);
-	void controls.then(() => {
-		clearPose(el);
+	if (!release) return null;
+	const run = playPageMorph(el, press);
+	if (!run) {
 		release();
-	});
-	return true;
+		return null;
+	}
+	void run.finished.then(release);
+	return {
+		finished: run.finished,
+		stop: () => {
+			run.stop();
+			release();
+		},
+	};
 }
 
 function useWaitReaction(
@@ -205,7 +193,7 @@ function useWaitReaction(
  *
  * - 只做进入，不保留旧页面：旧页面在换页的同一次提交里卸载。以前用
  *   `AnimatePresence mode="wait"`，按需加载的页面挂起时会停在中间那一页。
- * - 进入方式在提交后的 layout effect 里决定（翻页 > 从起点升起 > 普通进入），被丢弃的渲染
+ * - 进入方式在提交后的 layout effect 里决定（翻页 > 按下的控件带过去 > 普通进入），被丢弃的渲染
  *   不会取走待执行的翻页。首屏不做进入动画。
  * - `wait`：有表面打开时最内层的页面层略缩。
  */
@@ -223,20 +211,26 @@ export function PageStage({
 	const firstKey = useRef(routeKey);
 	const latest = useRef({ onEnter, tier, variant });
 	latest.current = { onEnter, tier, variant };
+	const travel = useRef<MorphRun | null>(null);
+
+	useEffect(() => installNavPressCapture(), []);
+	useEffect(() => () => travel.current?.stop(), []);
 
 	useLayoutEffect(() => {
 		if (routeKey === firstKey.current) return;
 		const { onEnter: enter, tier: t, variant: v } = latest.current;
 		enter?.();
+		travel.current?.stop();
+		travel.current = null;
 		const el = scope.current;
+		const press = takeNavPress();
 		if (!el) return;
 		if (takeTurn()) {
 			playTurn(el, animate, t);
 			return;
 		}
-		const from = takeOrigin(PAGE_ORIGIN);
-		if (from && playRise(el, animate, t, from)) return;
-		playRest(el, animate, t, v);
+		travel.current = press && playTravel(el, t, press);
+		if (!travel.current) playRest(el, animate, t, v);
 	}, [routeKey, animate, scope]);
 
 	useWaitReaction(scope, animate, tier, reactsToWait);

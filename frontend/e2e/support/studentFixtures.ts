@@ -16,7 +16,7 @@ export const authState = {
 	},
 };
 
-const profileDashboard = {
+export const profileDashboard = {
 	hasCompleteProfile: true,
 	profile: {
 		currentGrade: "大三",

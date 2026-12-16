@@ -11,14 +11,18 @@ export {
 export { Grow } from "./Grow";
 export {
 	captureOrigin,
-	flipFrom,
 	type OriginRect,
 	originProps,
 	peekElementRect,
 	peekOriginElement,
 	takeOrigin,
 } from "./origin";
-export { PAGE_ORIGIN, PageStage, STAGE_WAIT_SCALE } from "./PageStage";
+export { PageStage, STAGE_WAIT_SCALE } from "./PageStage";
+export {
+	NAV_PRESS_TTL_MS,
+	rememberNavPress,
+	takeNavPress,
+} from "./pageTravel";
 export {
 	actionHintVariants,
 	breathingGlowClassName,

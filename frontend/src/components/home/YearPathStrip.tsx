@@ -35,7 +35,11 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 						{!allDone && `，正在学第 ${currentIndex + 1} 门`}
 					</p>
 				</div>
-				<Link className="year-path-more" to="/branch">
+				<Link
+					className="year-path-more"
+					to="/branch"
+					data-nav-from=".year-path"
+				>
 					查看完整路径
 					<ArrowRight aria-hidden="true" />
 				</Link>
@@ -48,7 +52,10 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 							<span className="year-path-dot" aria-hidden="true">
 								{step === "done" ? <Check /> : index + 1}
 							</span>
-							<span className="year-path-name">
+							<span
+								className="year-path-name"
+								title={course.course_or_chapter_theme}
+							>
 								{course.course_or_chapter_theme}
 							</span>
 						</>

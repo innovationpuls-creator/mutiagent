@@ -4,11 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { motionBudget } from "./budget";
 import {
 	captureOrigin,
-	flipFrom,
 	ORIGIN_TTL_MS,
 	originProps,
 	peekElementRect,
-	RISE_MIN_SCALE,
 	resetOriginsForTest,
 	takeOrigin,
 } from "./origin";
@@ -110,21 +108,5 @@ describe("起点登记", () => {
 			height: 50,
 		});
 		expect(peekElementRect("missing")).toBeNull();
-	});
-
-	it("FLIP：中心对齐，缩放按宽度比并限制在 [min, 1]", () => {
-		const target = { x: 0, y: 0, width: 800, height: 600 };
-		const from = flipFrom({ x: 700, y: 500, width: 80, height: 40 }, target);
-		expect(from.x).toBe(740 - 400);
-		expect(from.y).toBe(520 - 300);
-		// 默认下限 RISE_MIN_SCALE（0.7）：小控件也从 70% 起步（MQ-2）。
-		expect(from.scale).toBe(RISE_MIN_SCALE);
-		expect(
-			flipFrom({ x: 0, y: 0, width: 640, height: 300 }, target).scale,
-		).toBe(0.8);
-		expect(
-			flipFrom({ x: 0, y: 0, width: 400, height: 300 }, target, 0.2).scale,
-		).toBe(0.5);
-		expect(flipFrom(target, { ...target, width: 0 }).scale).toBe(1);
 	});
 });

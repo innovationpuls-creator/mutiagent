@@ -1,7 +1,6 @@
 import { Check, Lock } from "lucide-react";
 import { Link } from "react-router-dom";
 import { FeedbackState } from "../../components/ui/FeedbackState";
-import { originProps, PAGE_ORIGIN } from "../../lib/motion";
 import type { LeafChapterProgress, LeafCourseResponse } from "../../types/leaf";
 
 function chapterTitle(detail: LeafCourseResponse, chapterId: string) {
@@ -43,7 +42,6 @@ function ChapterRow({
 			{!locked && (
 				<Link
 					className={`button button-sm ${passed ? "button-secondary" : "button-primary"}`}
-					{...originProps(PAGE_ORIGIN)}
 					to={`/forest/${encodeURIComponent(courseId)}?chapter_id=${encodeURIComponent(chapter.chapter_id)}`}
 				>
 					{passed ? "再次测验" : "开始测验"}

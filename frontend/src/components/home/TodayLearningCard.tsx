@@ -117,6 +117,7 @@ export function TodayLearningCard({
 							variant="secondary"
 							icon={<Play size={14} fill="currentColor" />}
 							aria-label="继续学习"
+							data-nav-from=".today-card"
 							onClick={() => {
 								onStartLearning();
 							}}
@@ -127,6 +128,7 @@ export function TodayLearningCard({
 					{quizChapter && onStartQuiz && (
 						<Button
 							variant="dark"
+							data-nav-from=".today-card"
 							onClick={() => onStartQuiz(quizChapter.chapterId)}
 						>
 							做{quizChapter.label}测验

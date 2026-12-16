@@ -57,33 +57,6 @@ export function peekElementRect(id: string): OriginRect | null {
 	return el ? rectOf(el) : null;
 }
 
-/**
- * 表面、整页从小控件升起时的最小缩放。再小，起步几帧的相对尺寸变化会超过 8%/帧（MQ-2；
- * M5 实测从 0.2 起步时相邻两帧宽度变了 29%）。“从控件出来”由中心对准起点和飞行路线表达。
- */
-export const RISE_MIN_SCALE = 0.7;
-
-/**
- * 从起点到目标的 FLIP 初始姿态：平移让两者中心重合，缩放按宽度比（限制在 [min, 1]）。
- * 只产生 transform，不改布局。
- */
-export function flipFrom(
-	origin: OriginRect,
-	target: OriginRect,
-	minScale = RISE_MIN_SCALE,
-): { x: number; y: number; scale: number } {
-	const ox = origin.x + origin.width / 2;
-	const oy = origin.y + origin.height / 2;
-	const tx = target.x + target.width / 2;
-	const ty = target.y + target.height / 2;
-	const raw = target.width > 0 ? origin.width / target.width : 1;
-	return {
-		x: ox - tx,
-		y: oy - ty,
-		scale: Math.min(1, Math.max(minScale, raw)),
-	};
-}
-
 /** 起点控件的属性：`{...originProps("forest-submit")}`，点击时自动记下矩形。 */
 export function originProps(id: string) {
 	return {

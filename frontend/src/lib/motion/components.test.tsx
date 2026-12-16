@@ -6,15 +6,18 @@ import { motionBudget } from "./budget";
 import { resetMotionEnvironmentForTest } from "./environment";
 import { Grow } from "./Grow";
 import { MINIMAL_FADE } from "./index";
-import { captureOrigin, resetOriginsForTest } from "./origin";
-import { PAGE_ORIGIN, PageStage } from "./PageStage";
+import { resetOriginsForTest } from "./origin";
+import { PageStage } from "./PageStage";
+import { forgetNavPress, rememberNavPress } from "./pageTravel";
 import { holdStageWait, requestTurn, resetStageForTest } from "./stage";
+import { installFakeWebAnimations } from "./testing/fakeWebAnimations";
 import { useVerb } from "./useVerb";
 
 afterEach(() => {
 	resetMotionEnvironmentForTest();
 	resetOriginsForTest();
 	resetStageForTest();
+	forgetNavPress();
 	motionBudget.reset();
 });
 
@@ -150,35 +153,91 @@ describe("PageStage", () => {
 		).not.toContain("rotateY");
 	});
 
-	it("点了起点控件再换页：新页面从控件升起（平移 + 缩放），只用一次", async () => {
-		const { container, rerender } = render(
-			<PageStage routeKey="/leaf">
-				<p>叶茂</p>
-			</PageStage>,
-		);
-		const button = document.createElement("button");
-		button.getBoundingClientRect = () =>
-			({ left: 900, top: 40, width: 96, height: 32 }) as DOMRect;
-		captureOrigin(PAGE_ORIGIN, button);
-		rerender(
-			<PageStage routeKey="/forest/quiz">
-				<p>测验</p>
-			</PageStage>,
-		);
-		await nextFrames();
-		const el = container.firstElementChild as HTMLElement;
-		// jsdom 没有布局：页面宽 0 时缩放为 1，只能验证平移到了控件处。
-		expect(el.style.transform).toMatch(/translateX\((?!0px)/);
-		expect(motionBudget.activeMajorCount()).toBe(1);
-		rerender(
-			<PageStage routeKey="/canopy">
-				<p>成森</p>
-			</PageStage>,
-		);
-		await nextFrames();
-		expect(
-			(container.firstElementChild as HTMLElement).style.transform,
-		).not.toMatch(/translateX\((?!0px)/);
+	it("点了页面里的控件再换页：外壳从控件的矩形长成新页面，照片跟着走，只用一次", async () => {
+		const waapi = installFakeWebAnimations();
+		try {
+			const { container, rerender } = render(
+				<PageStage routeKey="/sprout">
+					<p>萌芽</p>
+				</PageStage>,
+			);
+			const card = document.createElement("section");
+			card.className = "year-path";
+			const link = document.createElement("a");
+			link.href = "/branch";
+			link.dataset.navFrom = ".year-path";
+			link.textContent = "查看完整路径";
+			card.appendChild(link);
+			document.body.appendChild(card);
+			card.getBoundingClientRect = () =>
+				({ left: 100, top: 500, width: 400, height: 200 }) as DOMRect;
+			rememberNavPress(link);
+			card.remove();
+			rerender(
+				<PageStage routeKey="/branch">
+					<p>繁枝</p>
+				</PageStage>,
+			);
+			const shell = container.querySelector(".page-travel-shell");
+			expect(shell).not.toBeNull();
+			const ghost = container.querySelector("[data-morph-ghost]");
+			// 照片是整张路径卡片（data-nav-from），不是那个小链接。
+			expect(ghost?.tagName).toBe("SECTION");
+			expect(ghost?.textContent).toBe("查看完整路径");
+			const [first] = waapi.transformsOf(shell as Element);
+			// jsdom 里页面可见区域是左上角 0×1 的一条：第一帧中心对准卡片中心（300, 600）。
+			expect(first.keyframes[0].transform).toMatch(
+				/^translate\(300px, 599\.5px\)/,
+			);
+			const stage = container.querySelector("[data-page-stage='/branch']");
+			const fade = waapi.calls.find((c) => c.target === stage);
+			expect(fade?.keyframes.map((k) => k.opacity)).toEqual([0, 0, 1]);
+			waapi.finishAll();
+			await nextFrames();
+			expect(container.querySelector("[data-page-travel]")).toBeNull();
+			rerender(
+				<PageStage routeKey="/canopy">
+					<p>成森</p>
+				</PageStage>,
+			);
+			expect(container.querySelector(".page-travel-shell")).toBeNull();
+		} finally {
+			waapi.restore();
+		}
+	});
+
+	it("点了导航标签再换页：新页面从标签所在的方向滑进来", () => {
+		const waapi = installFakeWebAnimations();
+		try {
+			const { container, rerender } = render(
+				<PageStage routeKey="/sprout">
+					<p>萌芽</p>
+				</PageStage>,
+			);
+			const bar = document.createElement("div");
+			for (const path of ["/sprout", "/branch", "/leaf"]) {
+				const tab = document.createElement("a");
+				tab.href = path;
+				tab.dataset.navTab = "";
+				if (path === "/sprout") tab.setAttribute("aria-current", "page");
+				bar.appendChild(tab);
+			}
+			document.body.appendChild(bar);
+			rememberNavPress(bar.children[2]);
+			bar.remove();
+			rerender(
+				<PageStage routeKey="/leaf">
+					<p>叶茂</p>
+				</PageStage>,
+			);
+			const stage = container.querySelector("[data-page-stage='/leaf']");
+			const [slide] = waapi.transformsOf(stage as Element);
+			expect(slide.keyframes[0].transform).toBe("translateX(72px)");
+			expect(slide.keyframes.at(-1)?.transform).toBe("translateX(0px)");
+			expect(container.querySelector(".page-travel-shell")).toBeNull();
+		} finally {
+			waapi.restore();
+		}
 	});
 
 	it("有表面打开时最内层页面层略缩，关闭后复原；外层不响应", async () => {
