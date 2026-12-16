@@ -1,3 +1,5 @@
+import "./primitives.css";
+
 export { bringIntoView } from "./bringIntoView";
 export { createMotionBudget, motionBudget, type TurnMilestone } from "./budget";
 export {
@@ -24,6 +26,7 @@ export {
 	whisperTransition,
 	whisperVariants,
 } from "./presets";
+export { Reveal } from "./Reveal";
 export {
 	type RiseOrigin,
 	registeredOrigin,
@@ -32,6 +35,8 @@ export {
 	useRiseSurface,
 } from "./Surface";
 export { holdStageWait, requestTurn, useStageWaiting } from "./stage";
+export { Unfold } from "./Unfold";
+export { COUNT_UP_MS, useCountUp } from "./useCountUp";
 export {
 	type CollapseAnimator,
 	type MorphRiseOptions,

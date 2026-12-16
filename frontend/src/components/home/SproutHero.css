@@ -358,8 +358,6 @@
 	height: 100%;
 	border-radius: var(--radius-full);
 	background: linear-gradient(90deg, oklch(82% 0.1 60), oklch(76% 0.12 55));
-	transform-origin: left center;
-	transition: transform var(--duration-reveal) var(--ease-editorial);
 }
 
 /* ── 副卡片（右侧深色：今日学习建议） ── */

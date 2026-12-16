@@ -15,7 +15,7 @@
 	"MQ-11 both pages legible ms": 0,
 	"MQ-11 nav indicator vertical drift px": 0,
 	"MQ-8 reduced view transitions": 0,
-	"PF travel 4x frame p95 ms": 33.5,
-	"PF travel 4x frame max ms": 35.1,
+	"PF travel 4x frame p95 ms": 34.1,
+	"PF travel 4x frame max ms": 50,
 	"PF travel 4x longest task ms": 0
 }

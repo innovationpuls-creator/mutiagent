@@ -6,7 +6,7 @@ import { fetchLeafCourse } from "../api/leaf";
 import { Button } from "../components/ui/Button";
 import { FeedbackState } from "../components/ui/FeedbackState";
 import { useAuth } from "../contexts/AuthContext";
-import { bringIntoView } from "../lib/motion";
+import { bringIntoView, Reveal } from "../lib/motion";
 import {
 	mergeProgramCourses,
 	normalizeProgramCourses,
@@ -199,7 +199,9 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 							aria-label="章节进度"
 						>
 							{detail ? (
-								<QuizChapterPanel courseId={courseId} detail={detail} />
+								<Reveal key={courseId}>
+									<QuizChapterPanel courseId={courseId} detail={detail} />
+								</Reveal>
 							) : (
 								!error && (
 									<FeedbackState variant="loading" title="正在加载章节…" />

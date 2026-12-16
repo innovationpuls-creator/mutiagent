@@ -77,12 +77,19 @@ describe("CanopyPage", () => {
 			await screen.findByRole("heading", { name: "知识雨林图谱", level: 2 }),
 		).toBeDefined();
 		expect(screen.getByText("当前阶段：种子 · 雨林点亮率 0%")).toBeDefined();
-		expect(screen.getByText("已通过章节")).toBeDefined();
-		expect(screen.getByText("0")).toBeDefined();
-		expect(screen.getByText("通过章节平均分")).toBeDefined();
-		expect(screen.getByText("86分")).toBeDefined();
-		expect(screen.getByText("测验作答")).toBeDefined();
-		expect(screen.getByText("3次")).toBeDefined();
+		// 数字会从 0 数上去：读屏读到的（.sr-only）一开始就是最终值。
+		const fact = (term: string) => {
+			const dd = screen.getByText(term).nextElementSibling as HTMLElement;
+			const exact = dd.querySelector(".sr-only")?.textContent ?? "";
+			const unit = [...dd.childNodes]
+				.filter((n) => n.nodeType === Node.TEXT_NODE)
+				.map((n) => n.textContent)
+				.join("");
+			return exact + unit;
+		};
+		expect(fact("已通过章节")).toBe("0");
+		expect(fact("通过章节平均分")).toBe("86分");
+		expect(fact("测验作答")).toBe("3次");
 		expect(screen.queryByText("专注学习时长")).toBeNull();
 	});
 });

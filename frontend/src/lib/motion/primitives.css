@@ -1,0 +1,90 @@
+/*
+ * 常见交互的动效原语（docs/ui-design/12 §7.6）。只动 transform 与 opacity，减少动效时直接就位。
+ */
+
+/*
+ * 进度条：`.motion-fill` + 行内 `--fill: 0..1`。第一次出现时从空长到当前值（@starting-style），
+ * 之后数值变化时平滑过去。不改宽度，不引起重排。
+ */
+.motion-fill {
+	transform: scaleX(var(--fill, 0));
+	transform-origin: left center;
+	transition: transform var(--duration-reveal) var(--ease-editorial);
+}
+@starting-style {
+	.motion-fill {
+		transform: scaleX(0);
+	}
+}
+
+/* 数字在涨的时候每一位等宽，整行不左右抖。 */
+.motion-count {
+	font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 展开收起（原生 <details>）：内容从摘要下方 4px 处淡入落位，收起时反向淡出再隐藏。
+ * 下方内容的让位是一次重排，不做补间（只动 transform 与 opacity）。
+ */
+details::details-content {
+	opacity: 0;
+	transform: translateY(calc(-1 * var(--space-4)));
+	transition:
+		opacity var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy),
+		content-visibility var(--duration-fast) allow-discrete;
+}
+details[open]::details-content {
+	opacity: 1;
+	transform: none;
+	transition-duration: var(--duration-route-student);
+}
+/*
+ * 摘要统一用一个会转的小箭头：原生三角在展开时是硬切换方向，有的摘要（flex 布局）连三角都没有。
+ * 收起朝右，展开转到朝下。
+ */
+details > summary {
+	list-style: none;
+}
+details > summary::-webkit-details-marker {
+	display: none;
+}
+details > summary::after {
+	content: "";
+	display: inline-block;
+	inline-size: 0.42em;
+	block-size: 0.42em;
+	margin-inline-start: var(--space-8);
+	border-inline-end: 1.5px solid currentColor;
+	border-block-end: 1.5px solid currentColor;
+	opacity: 0.6;
+	transform: translateY(-15%) rotate(-45deg);
+	transition: transform var(--duration-fast) var(--ease-lazy);
+}
+details[open] > summary::after {
+	transform: translateY(-35%) rotate(45deg);
+}
+
+/*
+ * 加载提示晚一点出现：240ms 内就回来的数据不闪一下转圈，慢的才淡入告诉你在加载。
+ */
+.ui-feedback[data-variant="loading"] {
+	animation: motion-late-in var(--duration-route-student) var(--ease-lazy) 240ms
+		both;
+}
+@keyframes motion-late-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.motion-fill,
+	details::details-content,
+	details > summary::after {
+		transition: none;
+	}
+	.ui-feedback[data-variant="loading"] {
+		animation: none;
+	}
+}

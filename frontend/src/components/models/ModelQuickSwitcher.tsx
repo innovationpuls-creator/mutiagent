@@ -1,3 +1,4 @@
+import { AnimatePresence } from "framer-motion";
 import { Brain, ChevronDown, Cpu, Eye, Wrench } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -8,6 +9,7 @@ import {
 } from "../../api/modelConfig";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
+import { Unfold } from "../../lib/motion";
 import { refKey } from "./modelOptions";
 import { modelSettingsPath } from "./modelPaths";
 import "./model-config-shared.css";
@@ -82,80 +84,85 @@ export function ModelQuickSwitcher({ className = "" }: { className?: string }) {
 				<span className="mqs-level">{thinkingLabel(level)}思考</span>
 				<ChevronDown aria-hidden="true" size={14} />
 			</button>
-			{isOpen && (
-				<div
-					className="mqs-popover"
-					id={popoverId}
-					role="dialog"
-					aria-label="切换模型与思考深度"
-				>
-					<div className="mqs-section">
-						<p className="mqs-heading">模型</p>
-						{options.length === 0 ? (
-							<p className="mqs-empty">还没有可用模型，请先到模型配置添加。</p>
-						) : (
-							<ul className="mqs-list">
-								{options.map((option) => (
-									<li key={option.key}>
-										<button
-											type="button"
-											className="mqs-option"
-											aria-pressed={option.key === currentKey}
-											disabled={pending}
-											onClick={() => void apply({ model_ref: option.ref })}
-										>
-											<span className="mqs-option-name">{option.label}</span>
-											<span className="mqs-option-meta">
-												{option.providerLabel}
-											</span>
-											<span className="mqs-icons" aria-hidden="true">
-												{option.vision && <Eye size={12} />}
-												{option.reasoning && <Brain size={12} />}
-												{option.tools && <Wrench size={12} />}
-											</span>
-										</button>
-									</li>
-								))}
-							</ul>
-						)}
-					</div>
-					<div className="mqs-section">
-						<p className="mqs-heading" id={`${popoverId}-level`}>
-							思考深度
-						</p>
-						<div
-							className="mqs-levels"
-							role="toolbar"
-							aria-labelledby={`${popoverId}-level`}
-						>
-							{THINKING_LEVELS.map((item) => (
-								<button
-									key={item.value}
-									type="button"
-									aria-pressed={item.value === level}
-									className="mqs-level-btn"
-									disabled={pending}
-									onClick={() => void apply({ thinking_level: item.value })}
-								>
-									{item.label}
-								</button>
-							))}
-						</div>
-					</div>
-					{error && (
-						<p className="mqs-error" role="alert">
-							{error}
-						</p>
-					)}
-					<Link
-						className="mqs-manage"
-						to={settingsPath}
-						onClick={() => setIsOpen(false)}
+			<AnimatePresence>
+				{isOpen && (
+					<Unfold
+						className="mqs-popover"
+						id={popoverId}
+						role="dialog"
+						aria-label="切换模型与思考深度"
+						from="bottom left"
 					>
-						管理更多模型 →
-					</Link>
-				</div>
-			)}
+						<div className="mqs-section">
+							<p className="mqs-heading">模型</p>
+							{options.length === 0 ? (
+								<p className="mqs-empty">
+									还没有可用模型，请先到模型配置添加。
+								</p>
+							) : (
+								<ul className="mqs-list">
+									{options.map((option) => (
+										<li key={option.key}>
+											<button
+												type="button"
+												className="mqs-option"
+												aria-pressed={option.key === currentKey}
+												disabled={pending}
+												onClick={() => void apply({ model_ref: option.ref })}
+											>
+												<span className="mqs-option-name">{option.label}</span>
+												<span className="mqs-option-meta">
+													{option.providerLabel}
+												</span>
+												<span className="mqs-icons" aria-hidden="true">
+													{option.vision && <Eye size={12} />}
+													{option.reasoning && <Brain size={12} />}
+													{option.tools && <Wrench size={12} />}
+												</span>
+											</button>
+										</li>
+									))}
+								</ul>
+							)}
+						</div>
+						<div className="mqs-section">
+							<p className="mqs-heading" id={`${popoverId}-level`}>
+								思考深度
+							</p>
+							<div
+								className="mqs-levels"
+								role="toolbar"
+								aria-labelledby={`${popoverId}-level`}
+							>
+								{THINKING_LEVELS.map((item) => (
+									<button
+										key={item.value}
+										type="button"
+										aria-pressed={item.value === level}
+										className="mqs-level-btn"
+										disabled={pending}
+										onClick={() => void apply({ thinking_level: item.value })}
+									>
+										{item.label}
+									</button>
+								))}
+							</div>
+						</div>
+						{error && (
+							<p className="mqs-error" role="alert">
+								{error}
+							</p>
+						)}
+						<Link
+							className="mqs-manage"
+							to={settingsPath}
+							onClick={() => setIsOpen(false)}
+						>
+							管理更多模型 →
+						</Link>
+					</Unfold>
+				)}
+			</AnimatePresence>
 		</div>
 	);
 }

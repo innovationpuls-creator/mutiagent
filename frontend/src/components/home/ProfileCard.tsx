@@ -1,4 +1,5 @@
 import type React from "react";
+import type { CSSProperties } from "react";
 import { originProps } from "../../lib/motion";
 import type { UserProfile } from "../../types/profile";
 import { StatusBadge } from "../ui/StatusBadge";
@@ -112,8 +113,8 @@ export function ProfileCard({
 					aria-valuemax={100}
 				>
 					<div
-						className="breathe-fill"
-						style={{ transform: `scaleX(${completeness / 100})` }}
+						className="breathe-fill motion-fill"
+						style={{ "--fill": completeness / 100 } as CSSProperties}
 					/>
 				</div>
 			</div>

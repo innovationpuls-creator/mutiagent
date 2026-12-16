@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
-import { useVerb } from "../../lib/motion";
+import { useCountUp, useVerb } from "../../lib/motion";
 import { getStaggerDelay } from "../../styles/motion-tokens";
 import type { CanopyMilestone } from "../../types/canopy";
 import { milestoneState } from "./canopyLayout";
@@ -30,7 +30,7 @@ export function CanopyStats({
 			<header className="card-header">
 				<h3>成长树</h3>
 				<p>
-					{stageLabel} · 点亮率 {activeRate}%
+					{stageLabel} · 点亮率 <Count value={activeRate} />%
 				</p>
 			</header>
 			<div className="growth-tree-panel">
@@ -43,18 +43,41 @@ export function CanopyStats({
 			<dl className="canopy-facts">
 				<div>
 					<dt>已通过章节</dt>
-					<dd>{completedCount}</dd>
+					<dd>
+						<Count value={completedCount} />
+					</dd>
 				</div>
 				<div>
 					<dt>通过章节平均分</dt>
-					<dd>{quizAttempts > 0 ? `${avgScore}分` : "—"}</dd>
+					<dd>
+						{quizAttempts > 0 ? (
+							<>
+								<Count value={avgScore} />分
+							</>
+						) : (
+							"—"
+						)}
+					</dd>
 				</div>
 				<div>
 					<dt>测验作答</dt>
-					<dd>{quizAttempts}次</dd>
+					<dd>
+						<Count value={quizAttempts} />次
+					</dd>
 				</div>
 			</dl>
 		</section>
+	);
+}
+
+/** 统计数字从 0 数到当前值；读屏读的是最终值，不跟着逐个数。 */
+function Count({ value }: { value: number }) {
+	const shown = useCountUp(value);
+	return (
+		<span className="motion-count">
+			<span className="sr-only">{value}</span>
+			<span aria-hidden="true">{shown}</span>
+		</span>
 	);
 }
 

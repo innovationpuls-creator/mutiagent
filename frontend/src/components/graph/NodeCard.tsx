@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
+import type { CSSProperties } from "react";
 import {
 	actionHintVariants,
 	breathingGlowClassName,
@@ -96,8 +97,8 @@ export function NodeCard({
 						</span>
 						<span className="node-progress-track" aria-hidden="true">
 							<span
-								className={`node-progress-fill ${status === "in-progress" ? "active" : ""}`}
-								style={{ width: `${progressRatio}%` }}
+								className={`node-progress-fill motion-fill ${status === "in-progress" ? "active" : ""}`}
+								style={{ "--fill": progressRatio / 100 } as CSSProperties}
 							/>
 						</span>
 					</>
