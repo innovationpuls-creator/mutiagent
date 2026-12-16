@@ -15,6 +15,8 @@ for (const viewport of viewports) {
 	test(`auth page renders cleanly at ${viewport.name}`, async ({ page }) => {
 		const consoleIssues: string[] = [];
 		page.on("console", (message) => {
+			// 无头浏览器用软件 GL 时，驱动会报性能提示（GPU stall），与页面无关
+			if (message.text().includes("GL Driver Message")) return;
 			if (message.type() === "error" || message.type() === "warning") {
 				consoleIssues.push(message.text());
 			}
@@ -24,7 +26,7 @@ for (const viewport of viewports) {
 		await page.goto("/");
 		await expect(
 			page.getByRole("heading", {
-				name: "从一句轻声的提问，到一张自然舒展的学习地图。",
+				name: "一句提问，长成一片森林。",
 			}),
 		).toBeVisible();
 		await expect(page.getByText("one-tree")).toBeVisible();
@@ -59,27 +61,59 @@ test("reduced motion disables active animations", async ({ page }) => {
 		.locator(".auth-page")
 		.evaluate((element) => element.getAnimations({ subtree: true }).length);
 	expect(animationCount).toBe(0);
-	// 示例直接是全部做完的终态
-	await expect(page.locator('.login-step[data-state="done"]')).toHaveCount(3);
+	// 树林直接是长成后的静止画面，五个阶段全部点亮
+	await expect(page.locator(".login-grove-canvas.is-ready")).toBeVisible();
+	await expect(
+		page.locator('.login-stages li[data-state="pending"]'),
+	).toHaveCount(0);
 });
 
-test("登录页示例一次只有一步在做，按顺序走完", async ({ page }) => {
+test("登录页树林按五个阶段依次长成，阶段名一次只亮一个", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto("/");
-	await expect(page.locator(".login-demo")).toBeVisible();
+	await expect(page.locator(".login-grove-canvas.is-ready")).toBeVisible();
 	const seen = await page.evaluate(async () => {
 		const out: string[] = [];
 		const t0 = performance.now();
-		while (performance.now() - t0 < 8000) {
-			const steps = [...document.querySelectorAll<HTMLElement>(".login-step")];
-			const active = steps.filter((s) => s.dataset.state === "active");
-			if (active.length > 1) return ["MULTIPLE"];
-			const state = steps.map((s) => s.dataset.state?.[0]).join("");
+		while (performance.now() - t0 < 10000) {
+			const items = [
+				...document.querySelectorAll<HTMLElement>(".login-stages li"),
+			];
+			if (items.filter((s) => s.dataset.state === "active").length > 1) {
+				return ["MULTIPLE"];
+			}
+			const state = items.map((s) => s.dataset.state?.[0]).join("");
 			if (out.at(-1) !== state) out.push(state);
-			await new Promise((r) => setTimeout(r, 100));
+			await new Promise((r) => setTimeout(r, 80));
 		}
 		return out;
 	});
-	// a = 正在做，d = 做完，p = 还没轮到
-	expect(seen.slice(0, 4)).toEqual(["app", "dap", "dda", "ddd"]);
+	// a = 正在长，d = 长过了，p = 还没到
+	expect(seen.filter((s) => s !== "ppppp")).toEqual([
+		"apppp",
+		"dappp",
+		"ddapp",
+		"dddap",
+		"dddda",
+	]);
+	// 树林真的画出来了：画布不是空白
+	// WebGL 每帧画完就清空缓冲：在同一帧里、渲染之后读
+	const painted = await page.locator(".login-grove-canvas canvas").evaluate(
+		(canvas: HTMLCanvasElement) =>
+			new Promise<number>((resolve) =>
+				requestAnimationFrame(() => {
+					const probe = document.createElement("canvas");
+					probe.width = 64;
+					probe.height = 64;
+					const ctx = probe.getContext("2d");
+					if (!ctx) return resolve(0);
+					ctx.drawImage(canvas, 0, 0, 64, 64);
+					const data = ctx.getImageData(0, 0, 64, 64).data;
+					let opaque = 0;
+					for (let i = 3; i < data.length; i += 4) if (data[i] > 200) opaque++;
+					resolve(opaque);
+				}),
+			),
+	);
+	expect(painted).toBeGreaterThan(40);
 });

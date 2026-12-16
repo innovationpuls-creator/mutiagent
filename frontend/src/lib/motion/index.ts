@@ -4,6 +4,7 @@ export { bringIntoView } from "./bringIntoView";
 export { createMotionBudget, motionBudget, type TurnMilestone } from "./budget";
 export {
 	degradeTier,
+	expectLongFrames,
 	getMotionTier,
 	type MotionTier,
 	reportFrameDuration,

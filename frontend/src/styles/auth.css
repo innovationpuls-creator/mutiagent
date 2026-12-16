@@ -1,33 +1,47 @@
 /*
- * 登录页：和学生端同一块暖色画布（.home-page、太阳、纸纹），左侧说明、右侧深色登录卡。
- * 深色卡与萌芽“今日推荐”同一材质（--gradient-night、--dark-*）。
- * 动效只动 transform 与 opacity，减少动效时全部直接就位。
+ * 登录页（docs/ui-design/14）：暖桃画布、晨光、纸纹；左侧品牌 Hero 与一片按五个阶段长大的树林，右侧深色登录卡。
+ * 深色卡与控件用 08 的深色 token。DOM 动画只动 transform 与 opacity，减少动效时全部直接就位。
  */
 
 .auth-page {
 	min-block-size: 100dvh;
+	background: var(--gradient-paper);
+	/* 树林的颜色：画布从这里读，不在脚本里写颜色 */
+	--grove-bark: oklch(44% 0.05 50);
+	--grove-bark-far: oklch(66% 0.035 60);
+	--grove-leaf: oklch(93% 0.05 110);
+	--grove-leaf-far: oklch(95% 0.03 90);
+	--grove-blossom-1: oklch(84% 0.1 48);
+	--grove-blossom-2: oklch(76% 0.13 30);
+	--grove-mote: oklch(93% 0.09 80);
+	--grove-ground: oklch(80% 0.07 62);
+	--grove-ground-glow: oklch(94% 0.06 75 / 0.85);
+	--grove-ground-fade: oklch(94% 0.06 75 / 0);
+	--grove-fog: oklch(93% 0.035 70);
+	--grove-sky: oklch(97% 0.03 85);
+	--grove-sun: oklch(93% 0.08 70);
 }
 
 .auth-layout {
 	position: relative;
 	z-index: 2;
 	display: grid;
-	grid-template-columns: minmax(0, 1.12fr) minmax(22rem, 27rem);
-	align-items: center;
-	gap: clamp(var(--space-40), 6vw, var(--space-96));
-	inline-size: min(100%, 76rem);
+	grid-template-columns: minmax(0, 1fr) minmax(22rem, 27rem);
+	align-items: stretch;
+	gap: clamp(var(--space-40), 5vw, var(--space-96));
+	inline-size: min(100%, 84rem);
 	min-block-size: 100dvh;
 	margin-inline: auto;
 	padding: clamp(var(--space-24), 5vh, var(--space-48))
 		clamp(var(--space-24), 5vw, var(--space-64));
 }
 
-/* ── 左侧 ─────────────────────────────────────────── */
+/* ── 左侧 Hero ─────────────────────────────────────── */
 
 .login-hero {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-20);
+	gap: var(--space-24);
 	min-inline-size: 0;
 }
 
@@ -40,327 +54,159 @@
 .login-logo {
 	display: grid;
 	place-items: center;
-	inline-size: var(--space-44);
-	block-size: var(--space-44);
-	border-radius: var(--radius-md);
-	background: var(--color-pebble-matte);
+	inline-size: var(--space-48);
+	block-size: var(--space-48);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
 	box-shadow: var(--shadow-sm);
 }
 
 .login-logo img {
-	inline-size: var(--space-24);
-	block-size: var(--space-24);
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
 }
 
 .login-brand-text {
 	display: grid;
 	gap: 2px;
-	line-height: 1.2;
 }
 
 .login-brand-text strong {
 	font-family: var(--font-brand);
 	font-size: var(--text-h3);
 	font-weight: 600;
-	color: oklch(64% 0.13 45);
+	color: oklch(58% 0.12 45);
 	letter-spacing: 0.02em;
 }
 
 .login-brand-text span {
 	font-size: var(--text-caption);
 	color: var(--color-text-secondary);
-	letter-spacing: 0.04em;
+	letter-spacing: 0.08em;
 }
 
 .login-headline {
-	margin: var(--space-8) 0 0;
+	margin: var(--space-16) 0 0;
 	font-family: var(--font-heading);
-	font-size: clamp(1.875rem, 2.55vw, 2.5rem);
-	font-weight: var(--font-weight-regular);
-	line-height: 1.32;
+	font-size: clamp(3rem, 5.4vw, var(--text-display));
+	font-weight: var(--font-weight-medium);
+	line-height: 1.1;
 	letter-spacing: 0.01em;
 	color: var(--color-text-primary);
 }
 
-/* 按意群断成两行，不让“到一 / 张”这样拆开 */
 .login-headline > span {
 	display: block;
-}
-
-@media (min-width: 768px) {
-	.login-headline > span {
-		white-space: nowrap;
-	}
+	white-space: nowrap;
 }
 
 .login-headline em {
 	font-style: normal;
-	color: oklch(58% 0.1 55);
+	color: oklch(56% 0.12 48);
 }
 
 .login-lead {
-	max-inline-size: 34em;
-	/* 中文只在标点处断行，不把“培养方案”拆成两行 */
+	max-inline-size: 30em;
+	margin: 0;
 	word-break: keep-all;
 	text-wrap: balance;
-	margin: 0;
-	font-size: var(--text-body);
-	line-height: 1.75;
+	font-size: var(--text-body-lg, var(--text-body));
+	line-height: 1.8;
 	color: var(--color-text-secondary);
 }
 
-/* 示例卡：和萌芽画像卡同一材质 */
-.login-demo-slot {
-	margin-block-start: var(--space-8);
-}
-
-.login-demo {
-	margin: 0;
-	padding: var(--space-20) var(--space-24);
-	border-radius: var(--radius-lg);
-	background: oklch(98% 0.015 75 / 0.78);
-	border: 1px solid oklch(100% 0 0 / 0.6);
-	box-shadow: var(--shadow-md);
-}
-
-.login-demo-head {
+/* 树林：占满左栏剩下的高度，五个阶段落在“地面”上 */
+.login-grove {
+	position: relative;
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
-	letter-spacing: 0.04em;
+	flex-direction: column;
+	flex: 1;
+	min-block-size: 16rem;
 }
 
-.login-demo-tag {
-	padding: 2px var(--space-8);
-	border-radius: var(--radius-full);
-	background: var(--color-primary-soft);
-	color: oklch(48% 0.1 45);
-}
-
-.login-demo-ask {
+.login-grove-canvas {
 	position: relative;
-	margin: var(--space-12) 0 var(--space-16);
-	padding: var(--space-12) var(--space-16);
-	border-radius: var(--radius-md) var(--radius-md) var(--radius-md)
-		var(--space-4);
-	background: oklch(93% 0.035 70);
-	font-size: var(--text-body-sm);
-	line-height: 1.6;
-	color: var(--color-text-primary);
+	flex: 1;
+	min-block-size: 0;
+	opacity: 0;
+	transition: opacity var(--duration-reveal) var(--ease-editorial);
 }
 
-.login-steps {
-	display: grid;
-	gap: var(--space-4);
-	margin: 0;
-	padding: 0;
-	list-style: none;
+/* 三维场景载入后才显出来，不闪空白画布 */
+.login-grove-canvas.is-ready {
+	opacity: 1;
 }
 
-.login-step {
-	position: relative;
-	display: grid;
-	grid-template-columns: var(--space-28) minmax(0, 1fr);
-	gap: var(--space-12);
-	padding: var(--space-8) 0;
-	transition: opacity var(--duration-route-student) var(--ease-lazy);
+/* 画布上下边缘淡出，树林像长在纸面上，不留硬边 */
+.login-grove-canvas {
+	mask-image: linear-gradient(
+		to bottom,
+		transparent,
+		black 4%,
+		black 90%,
+		transparent
+	);
 }
 
-/* 竖线把三步连起来 */
-.login-step:not(:last-child)::before {
-	content: "";
-	position: absolute;
-	inset-block: calc(var(--space-8) + var(--space-28) + var(--space-4))
-		calc(-1 * var(--space-4));
-	inset-inline-start: calc(var(--space-28) / 2 - 0.5px);
-	inline-size: 1px;
-	background: var(--color-border);
-}
-
-.login-step[data-state="pending"] {
-	opacity: 0.42;
-}
-
-.login-step-mark {
-	display: grid;
-	place-items: center;
-	inline-size: var(--space-28);
-	block-size: var(--space-28);
-	border-radius: var(--radius-full);
-	border: 1px solid var(--color-border);
-	background: var(--color-surface-raised);
-	font-family: var(--font-mono);
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
-	transition:
-		background-color var(--duration-route-student) var(--ease-lazy),
-		color var(--duration-route-student) var(--ease-lazy);
-}
-
-.login-step-mark svg {
-	inline-size: var(--space-16);
-	block-size: var(--space-16);
-}
-
-.login-step[data-state="active"] .login-step-mark {
-	border-color: transparent;
-	background: var(--gradient-coral);
-	color: var(--color-on-primary);
-}
-
-.login-step[data-state="done"] .login-step-mark {
-	border-color: transparent;
-	background: var(--color-success-bg);
-	color: var(--color-success);
-}
-
-.login-step-body {
-	position: relative;
-	min-inline-size: 0;
-}
-
-.login-step-title {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0 var(--space-8);
-	margin: 0;
-	padding-block-start: 3px;
-	font-size: var(--text-body-sm);
-	line-height: 1.5;
-}
-
-.login-step-title strong {
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-primary);
-}
-
-.login-step-title span {
-	color: var(--color-text-secondary);
-}
-
-/* 产出：做完这一步才依次出现；位置一直留着，整卡不跳 */
-.login-step-results {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-8);
-	margin: var(--space-8) 0 0;
-	padding: 0;
-	list-style: none;
-}
-
-/* 还没做完：虚线占位，位置一直留着，整卡不跳；做完：产出依次落进占位 */
-.login-step-results li {
-	position: relative;
-	border-radius: var(--radius-full);
-	font-size: var(--text-caption);
-	line-height: 1.5;
-}
-
-.login-step-results li::before {
-	content: "";
+.login-grove-canvas canvas {
 	position: absolute;
 	inset: 0;
-	border-radius: inherit;
-	border: 1px dashed var(--color-border);
-	transition: opacity var(--duration-route-student) var(--ease-lazy);
+	inline-size: 100%;
+	block-size: 100%;
 }
 
-.login-step-results li > span {
-	display: block;
-	padding: var(--space-4) var(--space-12);
-	border-radius: inherit;
-	background: var(--color-surface-raised);
-	border: 1px solid var(--color-border-subtle);
-	color: var(--color-text-primary);
-	opacity: 0;
-	transform: translateY(var(--space-4));
-	transition:
-		opacity var(--duration-route-student) var(--ease-editorial),
-		transform var(--duration-route-student) var(--ease-editorial);
-}
-
-.login-step[data-state="done"] .login-step-results li::before {
-	opacity: 0;
-}
-
-.login-step[data-state="done"] .login-step-results li > span {
-	opacity: 1;
-	transform: none;
-	transition-delay: calc(var(--i, 0) * 90ms);
-}
-
-/* 路径一步的产出是按学期排好的课 */
-.login-step-results.is-path li > span {
-	background: oklch(95% 0.04 60);
-	border-color: oklch(85% 0.06 55 / 0.6);
-}
-
-/* 正在做的一步：一条细进度在这一步的时长里走完 */
-.login-step-progress {
-	position: absolute;
-	inset-inline: 0;
-	inset-block-start: calc(1.5em + var(--space-4));
-	block-size: 2px;
-	border-radius: var(--radius-full);
-	background: var(--gradient-coral);
-	transform-origin: left center;
-	animation: login-step-progress var(--step-ms, 2400ms) linear both;
-}
-
-@keyframes login-step-progress {
-	from {
-		transform: scaleX(0);
-	}
-	to {
-		transform: scaleX(1);
-	}
-}
-
-/* 五个阶段 */
-.login-stages p {
-	margin: 0 0 var(--space-8);
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
-	letter-spacing: 0.04em;
-}
-
-.login-stages ol {
+.login-stages {
 	display: grid;
 	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: var(--space-8);
 	margin: 0;
-	padding: 0;
+	padding: var(--space-12) 0 0;
 	list-style: none;
-	border-block-start: 1px solid var(--color-border);
+	border-block-start: 1px solid oklch(70% 0.06 60 / 0.35);
 }
 
 .login-stages li {
-	position: relative;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0 var(--space-8);
-	padding-block-start: var(--space-12);
+	display: grid;
+	gap: 2px;
+	justify-items: center;
+	text-align: center;
+	transition: opacity var(--duration-reveal) var(--ease-editorial);
 }
 
-.login-stages li::before {
-	content: "";
-	position: absolute;
-	inset-block-start: -4px;
-	inset-inline-start: 0;
-	inline-size: 7px;
-	block-size: 7px;
-	border-radius: var(--radius-full);
-	background: oklch(72% 0.1 55);
+.login-stages li[data-state="pending"] {
+	opacity: 0.38;
 }
 
 .login-stages strong {
+	position: relative;
 	font-family: var(--font-heading);
-	font-size: var(--text-body-sm);
+	font-size: var(--text-body);
 	font-weight: var(--font-weight-medium);
 	color: var(--color-text-primary);
+}
+
+/* 正在长的阶段：名字上方一颗发光的芽点 */
+.login-stages strong::before {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--space-12) * -1 - 4px);
+	inset-inline-start: 50%;
+	inline-size: var(--space-8);
+	block-size: var(--space-8);
+	margin-inline-start: calc(var(--space-4) * -1);
+	border-radius: var(--radius-full);
+	background: var(--gradient-coral);
+	box-shadow: 0 0 0 4px oklch(80% 0.1 55 / 0.25);
+	opacity: 0;
+	transform: scale(0.4);
+	transition:
+		opacity var(--duration-lazy-hover) var(--ease-editorial),
+		transform var(--duration-lazy-hover) var(--ease-editorial);
+}
+
+.login-stages li[data-state="active"] strong::before {
+	opacity: 1;
+	transform: none;
 }
 
 .login-stages span {
@@ -369,9 +215,14 @@
 }
 
 /* 进场：依次升起 */
-.login-rise {
-	animation: login-rise 720ms var(--ease-editorial) both;
-	animation-delay: calc(80ms + var(--i, 0) * 90ms);
+.login-rise,
+.auth-right-surface {
+	animation: login-rise 900ms var(--ease-editorial) both;
+	animation-delay: calc(80ms + var(--i, 0) * 110ms);
+}
+
+.auth-right-surface {
+	--i: 2;
 }
 
 .login-hero.is-still .login-rise {
@@ -381,7 +232,7 @@
 @keyframes login-rise {
 	from {
 		opacity: 0;
-		transform: translateY(var(--space-12));
+		transform: translateY(var(--space-24));
 	}
 }
 
@@ -397,14 +248,69 @@
 }
 
 .auth-panel-wrapper {
+	position: relative;
 	inline-size: 100%;
 }
 
+/* 卡背后一团随晨光呼吸的蜜桃光：独立层，只动 transform 与 opacity */
+.auth-panel-wrapper::before {
+	content: "";
+	position: absolute;
+	inset: calc(var(--space-64) * -1);
+	z-index: -1;
+	border-radius: var(--radius-full);
+	background: var(--effect-peach-glow);
+	filter: var(--effect-blur-soft);
+	opacity: 0.7;
+	pointer-events: none;
+	animation: login-card-glow var(--duration-breathe) var(--ease-breathe)
+		infinite alternate;
+}
+
+@keyframes login-card-glow {
+	from {
+		opacity: 0.55;
+		transform: scale(0.96);
+	}
+	to {
+		opacity: 0.85;
+		transform: scale(1.04);
+	}
+}
+
+/* “进入系统”悬停：一道光从左扫到右 */
+.auth-form-glass > .button {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+}
+
+.auth-form-glass > .button::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: linear-gradient(
+		100deg,
+		transparent 30%,
+		oklch(98% 0.03 80 / 0.5) 50%,
+		transparent 70%
+	);
+	transform: translateX(-110%);
+	pointer-events: none;
+}
+
+.auth-form-glass > .button:hover::after {
+	transform: translateX(110%);
+	transition: transform var(--duration-flip) var(--ease-lazy);
+}
+
 .auth-glass-panel {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-24);
-	padding: var(--space-32) var(--space-32) var(--space-40);
+	padding: var(--space-40);
 	border-radius: var(--radius-xl);
 	background: var(--gradient-night);
 	box-shadow: var(--shadow-lg);
@@ -540,14 +446,14 @@
 }
 
 .auth-form-glass .field-control {
-	border-color: oklch(92% 0.02 75 / 0.16);
-	background: oklch(100% 0 0 / 0.05);
+	border-color: var(--dark-border);
+	background: var(--dark-surface-inset);
 	color: var(--dark-text-primary);
-	box-shadow: none;
+	box-shadow: var(--shadow-inset);
 }
 
 .auth-form-glass .field-control:hover {
-	border-color: oklch(92% 0.02 75 / 0.26);
+	border-color: oklch(92% 0.02 75 / 0.24);
 }
 
 .auth-form-glass .field-control:focus-visible {
@@ -561,7 +467,7 @@
 .auth-form-glass .field-control:-webkit-autofill:focus {
 	-webkit-text-fill-color: var(--dark-text-primary);
 	caret-color: var(--dark-text-primary);
-	-webkit-box-shadow: 0 0 0 100px oklch(25% 0.035 235) inset;
+	-webkit-box-shadow: 0 0 0 100px var(--dark-surface-inset) inset;
 	transition: background-color 9999s;
 }
 
@@ -604,28 +510,34 @@
 
 /* ── 响应式 ───────────────────────────────────────── */
 
-/* 矮屏：五个阶段先让位，示例卡留着 */
+@media (min-width: 1100px) {
+	.auth-right-surface {
+		align-self: center;
+	}
+}
+
+/* 矮屏桌面：标语收一点，树林让出高度 */
 @media (max-height: 760px) and (min-width: 1100px) {
-	.login-stages {
-		display: none;
+	.login-headline {
+		font-size: clamp(2.75rem, 4.6vw, 4rem);
+		margin-block-start: var(--space-8);
 	}
 	.login-hero {
 		gap: var(--space-16);
 	}
 }
 
-/* 平板：上下排，登录卡紧跟标语，示例和阶段在下面 */
+/* 平板与窄屏：品牌、标语在上，登录卡紧随其后；说明与树林在卡下面 */
 @media (max-width: 1099px) {
 	.auth-layout {
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: minmax(0, 36rem);
+		justify-content: center;
 		align-content: start;
-		inline-size: min(100%, 40rem);
-		gap: var(--space-32);
+		gap: var(--space-24);
 	}
 	.login-hero {
 		display: contents;
 	}
-	/* 第一屏：品牌、标语、登录卡；说明、示例和阶段在下面 */
 	.login-brand,
 	.login-headline {
 		order: 0;
@@ -634,42 +546,33 @@
 		order: 1;
 	}
 	.login-lead,
-	.login-demo-slot,
-	.login-stages {
+	.login-grove {
 		order: 2;
 	}
-	.login-headline {
-		margin-block-start: 0;
+	.login-grove {
+		min-block-size: 22rem;
 	}
 }
 
-/* 手机：第一屏只留品牌、标语和登录卡 */
 @media (max-width: 767px) {
-	.auth-layout {
-		gap: var(--space-20);
-		padding: var(--space-24) var(--space-16) var(--space-32);
-	}
 	.login-headline {
-		font-size: clamp(1.25rem, 6.4vw, 1.875rem);
-		letter-spacing: 0;
-	}
-	.auth-card-head h2 {
-		font-size: var(--text-h2-mobile);
-	}
-	.login-lead,
-	.login-demo-slot,
-	.login-stages {
-		display: none;
+		margin-block-start: 0;
+		font-size: clamp(2.25rem, 11vw, var(--text-display));
 	}
 	.auth-glass-panel {
-		gap: var(--space-20);
-		padding: var(--space-24) var(--space-20) var(--space-32);
+		padding: var(--space-24);
 	}
 	.auth-form-glass {
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.auth-form-glass > .auth-field-half {
 		grid-column: 1 / -1;
+	}
+	.login-grove {
+		min-block-size: 18rem;
+	}
+	.login-stages strong {
+		font-size: var(--text-body-sm);
 	}
 }
 
@@ -689,13 +592,14 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.login-rise,
-	.login-step-progress {
+	.auth-right-surface,
+	.auth-panel-wrapper::before {
 		animation: none;
 	}
-	.login-step,
-	.login-step-mark,
-	.login-step-results li::before,
-	.login-step-results li > span {
+	.login-stages li,
+	.login-stages strong::before,
+	.login-grove-canvas,
+	.auth-form-glass > .button::after {
 		transition: none;
 	}
 }
