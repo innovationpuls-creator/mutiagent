@@ -152,7 +152,7 @@ describe("AuthPage", () => {
 			password: "learn-agent-123",
 		});
 
-		expect(await screen.findByText("思绪已对齐")).toBeTruthy();
+		expect(await screen.findByText("登录成功")).toBeTruthy();
 
 		await waitFor(
 			() => {
@@ -196,7 +196,7 @@ describe("AuthPage", () => {
 				password: "learn-agent-123",
 			});
 		});
-		expect(await screen.findByText("思绪已对齐")).toBeTruthy();
+		expect(await screen.findByText("登录成功")).toBeTruthy();
 	});
 });
 

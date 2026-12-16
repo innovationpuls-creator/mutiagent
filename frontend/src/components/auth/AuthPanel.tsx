@@ -68,37 +68,6 @@ export function AuthPanel(props: AuthPanelProps) {
 
 	return (
 		<section className="auth-glass-panel" aria-label="登录注册">
-			<h2>{isLogin ? <em>欢迎回来</em> : <em>创建账号</em>}</h2>
-			<div className="auth-copy-stack">
-				<p>
-					{isLogin
-						? "登录后继续你的学习路径。"
-						: "注册后先完成画像评估，系统会据此生成你的学习路径。"}
-				</p>
-			</div>
-
-			<div className="auth-entry-tabs" role="tablist" aria-label="登录身份">
-				{entries.map((entry) => (
-					<button
-						key={entry.value}
-						className="auth-entry-tab"
-						type="button"
-						role="tab"
-						aria-selected={props.entry === entry.value}
-						onClick={() => props.onEntryChange(entry.value)}
-					>
-						{props.entry === entry.value ? (
-							<motion.span
-								className="auth-entry-active"
-								layoutId="auth-entry-active"
-								transition={pillTransition}
-							/>
-						) : null}
-						<span className="auth-entry-label">{entry.label}</span>
-					</button>
-				))}
-			</div>
-
 			<div className="auth-pill-tabs" role="tablist" aria-label="账号入口">
 				{tabs.map((tab) => (
 					<button
@@ -109,6 +78,7 @@ export function AuthPanel(props: AuthPanelProps) {
 						aria-selected={props.mode === tab.value}
 						onClick={() => props.onModeChange(tab.value)}
 					>
+						<span className="auth-pill-label">{tab.label}</span>
 						{props.mode === tab.value ? (
 							<motion.span
 								className="auth-pill-active"
@@ -116,9 +86,47 @@ export function AuthPanel(props: AuthPanelProps) {
 								transition={pillTransition}
 							/>
 						) : null}
-						<span className="auth-pill-label">{tab.label}</span>
 					</button>
 				))}
+			</div>
+
+			<div className="auth-card-head">
+				<h2>{isLogin ? "欢迎回来" : "创建账号"}</h2>
+				<p>
+					{isLogin
+						? "登录后继续你的学习路径。"
+						: "注册后先和画像智能体聊几句，再生成你的学习路径。"}
+				</p>
+			</div>
+
+			<div className="auth-entry-row">
+				<span id="auth-entry-label">身份</span>
+				<div
+					className="auth-entry-tabs"
+					role="tablist"
+					aria-label="登录身份"
+					aria-describedby="auth-entry-label"
+				>
+					{entries.map((entry) => (
+						<button
+							key={entry.value}
+							className="auth-entry-tab"
+							type="button"
+							role="tab"
+							aria-selected={props.entry === entry.value}
+							onClick={() => props.onEntryChange(entry.value)}
+						>
+							{props.entry === entry.value ? (
+								<motion.span
+									className="auth-entry-active"
+									layoutId="auth-entry-active"
+									transition={pillTransition}
+								/>
+							) : null}
+							<span className="auth-entry-label">{entry.label}</span>
+						</button>
+					))}
+				</div>
 			</div>
 
 			<AuthForm {...props} />
@@ -219,7 +227,12 @@ function AuthForm({
 					) : null}
 				</motion.div>
 
-				<motion.div key="password" layout {...fieldReveal}>
+				<motion.div
+					key="password"
+					layout
+					className={mode === "register" ? "auth-field-half" : undefined}
+					{...fieldReveal}
+				>
 					<TextField
 						label={mode === "login" ? "密码" : "设置密码"}
 						name="password"
@@ -236,6 +249,25 @@ function AuthForm({
 
 				{mode === "register" ? (
 					<>
+						<motion.div
+							key="confirmPassword"
+							layout
+							className="auth-field-half"
+							{...fieldReveal}
+						>
+							<TextField
+								label="确认密码"
+								name="confirmPassword"
+								type="password"
+								autoComplete="new-password"
+								value={fields.confirmPassword}
+								onChange={(event) =>
+									setField("confirmPassword", event.target.value)
+								}
+								minLength={6}
+								required
+							/>
+						</motion.div>
 						<motion.div key="school" layout {...fieldReveal}>
 							<TextField
 								label="学校"
@@ -247,7 +279,12 @@ function AuthForm({
 								required
 							/>
 						</motion.div>
-						<motion.div key="major" layout {...fieldReveal}>
+						<motion.div
+							key="major"
+							layout
+							className="auth-field-half"
+							{...fieldReveal}
+						>
 							<TextField
 								label="专业"
 								name="major"
@@ -258,27 +295,18 @@ function AuthForm({
 								required
 							/>
 						</motion.div>
-						<motion.div key="className" layout {...fieldReveal}>
+						<motion.div
+							key="className"
+							layout
+							className="auth-field-half"
+							{...fieldReveal}
+						>
 							<TextField
 								label="班级"
 								name="className"
 								value={fields.className}
 								onChange={(event) => setField("className", event.target.value)}
 								minLength={1}
-								required
-							/>
-						</motion.div>
-						<motion.div key="confirmPassword" layout {...fieldReveal}>
-							<TextField
-								label="确认密码"
-								name="confirmPassword"
-								type="password"
-								autoComplete="new-password"
-								value={fields.confirmPassword}
-								onChange={(event) =>
-									setField("confirmPassword", event.target.value)
-								}
-								minLength={6}
 								required
 							/>
 						</motion.div>
@@ -310,8 +338,8 @@ function SuccessPanel({ result }: { result: AuthResponse }) {
 			transition={reveal.enter}
 		>
 			<CheckCircle2 aria-hidden="true" className="success-icon" />
-			<h2>思绪已对齐</h2>
-			<p>{result.user.username}，你专属的无边界学习空间已准备就绪。</p>
+			<h2>登录成功</h2>
+			<p>{result.user.username}，正在进入学习首页…</p>
 		</motion.div>
 	);
 }

@@ -12,7 +12,8 @@ import type {
 	RegisterPayload,
 } from "../../types/auth";
 import { AuthPanel } from "./AuthPanel";
-import { MultiAgentHero } from "./MultiAgentHero";
+import { LoginHero } from "./LoginHero";
+import "../home/BlankPage.css";
 
 export interface AuthPageProps {
 	authApi?: AuthApi;
@@ -55,36 +56,40 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 	};
 
 	return (
-		<main className="auth-page">
-			<MultiAgentHero />
+		<main className="home-page auth-page">
+			<div className="home-ambient-sun" aria-hidden="true" />
+			<div className="home-paper-canvas" aria-hidden="true" />
+			<div className="auth-layout">
+				<LoginHero />
 
-			<section className="auth-right-surface">
-				<motion.div
-					className="auth-panel-wrapper"
-					// 首屏进入：减少动效时直接就位（连淡入也不做）；换页过渡中挂载时也直接就位。
-					initial={
-						reveal.allowTransform ? reveal.pose({ opacity: 0, y: 20 }) : false
-					}
-					animate={{ opacity: 1, y: 0 }}
-					transition={reveal.enter}
-				>
-					<AuthPanel
-						busy={busy}
-						entry={entry}
-						error={error}
-						mode={mode}
-						result={result}
-						onEntryChange={setEntry}
-						onModeChange={setMode}
-						onLogin={(account, password) =>
-							runAuth(() => authApi.login({ account, password }))
+				<section className="auth-right-surface">
+					<motion.div
+						className="auth-panel-wrapper"
+						// 首屏进入：减少动效时直接就位（连淡入也不做）；换页过渡中挂载时也直接就位。
+						initial={
+							reveal.allowTransform ? reveal.pose({ opacity: 0, y: 20 }) : false
 						}
-						onRegister={(payload: RegisterPayload) =>
-							runAuth(() => authApi.register(payload))
-						}
-					/>
-				</motion.div>
-			</section>
+						animate={{ opacity: 1, y: 0 }}
+						transition={reveal.enter}
+					>
+						<AuthPanel
+							busy={busy}
+							entry={entry}
+							error={error}
+							mode={mode}
+							result={result}
+							onEntryChange={setEntry}
+							onModeChange={setMode}
+							onLogin={(account, password) =>
+								runAuth(() => authApi.login({ account, password }))
+							}
+							onRegister={(payload: RegisterPayload) =>
+								runAuth(() => authApi.register(payload))
+							}
+						/>
+					</motion.div>
+				</section>
+			</div>
 		</main>
 	);
 }

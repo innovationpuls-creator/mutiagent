@@ -1,584 +1,701 @@
+/*
+ * 登录页：和学生端同一块暖色画布（.home-page、太阳、纸纹），左侧说明、右侧深色登录卡。
+ * 深色卡与萌芽“今日推荐”同一材质（--gradient-night、--dark-*）。
+ * 动效只动 transform 与 opacity，减少动效时全部直接就位。
+ */
+
 .auth-page {
-	display: grid;
-	grid-template-columns: 55fr 45fr;
-	height: 100vh;
-	overflow: hidden;
-	background: var(--color-background);
+	min-block-size: 100dvh;
 }
 
-/* --- Left Area: Breathing Canvas --- */
-.auth-art-canvas {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	justify-content: flex-start;
-	padding: var(--space-32) var(--space-80) var(--space-64);
-	--hero-brand-gap: var(--space-24);
-	--hero-sandtable-gap: var(--space-24);
-	--hero-stage-gap: var(--space-12);
-	--hero-stage-header-height: var(--space-64);
-	background: var(--color-background-warm);
-	overflow: hidden;
-	color: var(--color-text-primary);
-}
-
-/* 纸感纹理背景 */
-.auth-art-canvas::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	background:
-		radial-gradient(
-			circle at 20% 10%,
-			oklch(99% 0.02 80 / 0.42),
-			transparent 32%
-		),
-		radial-gradient(
-			circle at 82% 8%,
-			oklch(84% 0.12 63 / 0.24),
-			transparent 34%
-		);
-	z-index: 0;
-}
-
-/* 晨光弥散 */
-.ambient-sun {
-	position: absolute;
-	top: -10%;
-	left: -10%;
-	width: 120%;
-	aspect-ratio: 1;
-	border-radius: var(--radius-full);
-	background: radial-gradient(
-		circle,
-		oklch(84% 0.12 63 / 0.72),
-		oklch(84% 0.12 63 / 0) 68%
-	);
-	filter: blur(120px);
-	pointer-events: none;
-	z-index: 1;
-}
-
-/* 核心标题区 */
-.canvas-hero {
+.auth-layout {
 	position: relative;
 	z-index: 2;
-	max-width: 100%;
-}
-
-/* =========================================================
-   Right Area: Deep-Teal Contrast Panel (login-scoped tokens)
-   All --auth-* tokens below are scoped to .auth-right-surface
-   so the left Hero is never affected.
-   ========================================================= */
-.auth-right-surface {
-	/* OKLCH tokens sourced from docs/, scoped to the right side */
-	--auth-coral: oklch(76% 0.12 55);
-	--auth-coral-soft: oklch(91% 0.05 55);
-	--auth-text-inverse: oklch(96% 0.025 75);
-
-	--auth-sage: oklch(82% 0.09 135);
-
-	--auth-dark-inset: oklch(24% 0.018 248);
-	--auth-dark-field: oklch(31% 0.02 248);
-	--auth-dark-field-focus: oklch(34% 0.022 248);
-	--auth-dark-border: oklch(92% 0.02 75 / 0.24);
-	--auth-dark-field-border: oklch(92% 0.02 75 / 0.38);
-	--auth-dark-highlight: oklch(92% 0.02 75 / 0.1);
-	--auth-dark-text: oklch(94% 0.02 75);
-	--auth-dark-text-2: oklch(80% 0.02 75);
-	--auth-dark-text-muted: oklch(66% 0.015 245);
-
-	--auth-gradient-night: linear-gradient(
-		160deg,
-		oklch(27% 0.02 248),
-		oklch(22% 0.022 252)
-	);
-	--auth-gradient-coral: linear-gradient(
-		135deg,
-		oklch(78% 0.12 55),
-		oklch(72% 0.13 28)
-	);
-	--auth-peach-glow: radial-gradient(
-		circle,
-		oklch(80% 0.12 58 / 0.5),
-		oklch(80% 0.12 58 / 0) 70%
-	);
-
-	--auth-radius-sm: var(--radius-sm);
-	--auth-radius-md: var(--radius-md);
-
-	--auth-shadow-input:
-		inset 0 2px 4px oklch(0% 0 0 / 0.28),
-		inset 0 -1px 1px oklch(100% 0 0 / 0.04);
-	--auth-shadow-cta:
-		0 2px 8px oklch(50% 0.13 40 / 0.4), 0 16px 36px oklch(72% 0.13 40 / 0.36);
-
-	--auth-ease-lazy: cubic-bezier(0.33, 1, 0.68, 1);
-
-	position: relative;
-	display: flex;
-	flex-direction: column;
+	display: grid;
+	grid-template-columns: minmax(0, 1.12fr) minmax(22rem, 27rem);
 	align-items: center;
-	background-image:
-		linear-gradient(oklch(92% 0.02 75 / 0.07) 1px, transparent 1px),
-		linear-gradient(90deg, oklch(92% 0.02 75 / 0.07) 1px, transparent 1px),
-		var(--auth-gradient-night);
-	background-size:
-		40px 40px,
-		40px 40px,
-		auto;
-	padding: var(--space-40) var(--space-40);
-	overflow-y: auto;
-	overflow-x: hidden;
-	isolation: isolate;
+	gap: clamp(var(--space-40), 6vw, var(--space-96));
+	inline-size: min(100%, 76rem);
+	min-block-size: 100dvh;
+	margin-inline: auto;
+	padding: clamp(var(--space-24), 5vh, var(--space-48))
+		clamp(var(--space-24), 5vw, var(--space-64));
 }
 
-/* 跨缝暖光：从左侧 Hero 渗入深色面，缝合反差 */
-.auth-right-surface::before {
-	content: "";
-	position: absolute;
-	top: 50%;
-	left: 0;
-	width: 70%;
-	aspect-ratio: 1;
-	transform: translate(-46%, -50%);
-	background: var(--auth-peach-glow);
-	filter: blur(90px);
-	opacity: 0.7;
-	pointer-events: none;
-	z-index: 0;
-}
+/* ── 左侧 ─────────────────────────────────────────── */
 
-/* 深面内呼吸光晕，呼应左侧晨光 */
-.auth-right-surface::after {
-	content: "";
-	position: absolute;
-	bottom: -12%;
-	right: -8%;
-	width: 60%;
-	aspect-ratio: 1;
-	border-radius: var(--radius-full);
-	background: radial-gradient(
-		circle,
-		oklch(60% 0.1 200 / 0.32),
-		oklch(60% 0.1 200 / 0) 70%
-	);
-	filter: blur(80px);
-	pointer-events: none;
-	z-index: 0;
-	animation: auth-glow-breathe var(--duration-breathe, 4200ms)
-		var(--ease-breathe, ease-in-out) infinite alternate;
-}
-
-@keyframes auth-glow-breathe {
-	from {
-		transform: scale(0.94);
-		opacity: 0.5;
-	}
-	to {
-		transform: scale(1.06);
-		opacity: 0.8;
-	}
-}
-
-.auth-panel-wrapper {
-	position: relative;
-	z-index: 1;
-	width: 100%;
-	max-width: 400px;
-	margin: auto;
+.login-hero {
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-20);
+	min-inline-size: 0;
+}
+
+.login-brand {
+	display: flex;
+	align-items: center;
 	gap: var(--space-12);
 }
 
-/* 内容面板：深面即面板，不再叠毛玻璃卡片 */
+.login-logo {
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-44);
+	block-size: var(--space-44);
+	border-radius: var(--radius-md);
+	background: var(--color-pebble-matte);
+	box-shadow: var(--shadow-sm);
+}
+
+.login-logo img {
+	inline-size: var(--space-24);
+	block-size: var(--space-24);
+}
+
+.login-brand-text {
+	display: grid;
+	gap: 2px;
+	line-height: 1.2;
+}
+
+.login-brand-text strong {
+	font-family: var(--font-brand);
+	font-size: var(--text-h3);
+	font-weight: 600;
+	color: oklch(64% 0.13 45);
+	letter-spacing: 0.02em;
+}
+
+.login-brand-text span {
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	letter-spacing: 0.04em;
+}
+
+.login-headline {
+	margin: var(--space-8) 0 0;
+	font-family: var(--font-heading);
+	font-size: clamp(1.875rem, 2.55vw, 2.5rem);
+	font-weight: var(--font-weight-regular);
+	line-height: 1.32;
+	letter-spacing: 0.01em;
+	color: var(--color-text-primary);
+}
+
+/* 按意群断成两行，不让“到一 / 张”这样拆开 */
+.login-headline > span {
+	display: block;
+}
+
+@media (min-width: 768px) {
+	.login-headline > span {
+		white-space: nowrap;
+	}
+}
+
+.login-headline em {
+	font-style: normal;
+	color: oklch(58% 0.1 55);
+}
+
+.login-lead {
+	max-inline-size: 34em;
+	/* 中文只在标点处断行，不把“培养方案”拆成两行 */
+	word-break: keep-all;
+	text-wrap: balance;
+	margin: 0;
+	font-size: var(--text-body);
+	line-height: 1.75;
+	color: var(--color-text-secondary);
+}
+
+/* 示例卡：和萌芽画像卡同一材质 */
+.login-demo-slot {
+	margin-block-start: var(--space-8);
+}
+
+.login-demo {
+	margin: 0;
+	padding: var(--space-20) var(--space-24);
+	border-radius: var(--radius-lg);
+	background: oklch(98% 0.015 75 / 0.78);
+	border: 1px solid oklch(100% 0 0 / 0.6);
+	box-shadow: var(--shadow-md);
+}
+
+.login-demo-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	letter-spacing: 0.04em;
+}
+
+.login-demo-tag {
+	padding: 2px var(--space-8);
+	border-radius: var(--radius-full);
+	background: var(--color-primary-soft);
+	color: oklch(48% 0.1 45);
+}
+
+.login-demo-ask {
+	position: relative;
+	margin: var(--space-12) 0 var(--space-16);
+	padding: var(--space-12) var(--space-16);
+	border-radius: var(--radius-md) var(--radius-md) var(--radius-md)
+		var(--space-4);
+	background: oklch(93% 0.035 70);
+	font-size: var(--text-body-sm);
+	line-height: 1.6;
+	color: var(--color-text-primary);
+}
+
+.login-steps {
+	display: grid;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.login-step {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--space-28) minmax(0, 1fr);
+	gap: var(--space-12);
+	padding: var(--space-8) 0;
+	transition: opacity var(--duration-route-student) var(--ease-lazy);
+}
+
+/* 竖线把三步连起来 */
+.login-step:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	inset-block: calc(var(--space-8) + var(--space-28) + var(--space-4))
+		calc(-1 * var(--space-4));
+	inset-inline-start: calc(var(--space-28) / 2 - 0.5px);
+	inline-size: 1px;
+	background: var(--color-border);
+}
+
+.login-step[data-state="pending"] {
+	opacity: 0.42;
+}
+
+.login-step-mark {
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-28);
+	block-size: var(--space-28);
+	border-radius: var(--radius-full);
+	border: 1px solid var(--color-border);
+	background: var(--color-surface-raised);
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	transition:
+		background-color var(--duration-route-student) var(--ease-lazy),
+		color var(--duration-route-student) var(--ease-lazy);
+}
+
+.login-step-mark svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.login-step[data-state="active"] .login-step-mark {
+	border-color: transparent;
+	background: var(--gradient-coral);
+	color: var(--color-on-primary);
+}
+
+.login-step[data-state="done"] .login-step-mark {
+	border-color: transparent;
+	background: var(--color-success-bg);
+	color: var(--color-success);
+}
+
+.login-step-body {
+	position: relative;
+	min-inline-size: 0;
+}
+
+.login-step-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 var(--space-8);
+	margin: 0;
+	padding-block-start: 3px;
+	font-size: var(--text-body-sm);
+	line-height: 1.5;
+}
+
+.login-step-title strong {
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-primary);
+}
+
+.login-step-title span {
+	color: var(--color-text-secondary);
+}
+
+/* 产出：做完这一步才依次出现；位置一直留着，整卡不跳 */
+.login-step-results {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	margin: var(--space-8) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* 还没做完：虚线占位，位置一直留着，整卡不跳；做完：产出依次落进占位 */
+.login-step-results li {
+	position: relative;
+	border-radius: var(--radius-full);
+	font-size: var(--text-caption);
+	line-height: 1.5;
+}
+
+.login-step-results li::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	border: 1px dashed var(--color-border);
+	transition: opacity var(--duration-route-student) var(--ease-lazy);
+}
+
+.login-step-results li > span {
+	display: block;
+	padding: var(--space-4) var(--space-12);
+	border-radius: inherit;
+	background: var(--color-surface-raised);
+	border: 1px solid var(--color-border-subtle);
+	color: var(--color-text-primary);
+	opacity: 0;
+	transform: translateY(var(--space-4));
+	transition:
+		opacity var(--duration-route-student) var(--ease-editorial),
+		transform var(--duration-route-student) var(--ease-editorial);
+}
+
+.login-step[data-state="done"] .login-step-results li::before {
+	opacity: 0;
+}
+
+.login-step[data-state="done"] .login-step-results li > span {
+	opacity: 1;
+	transform: none;
+	transition-delay: calc(var(--i, 0) * 90ms);
+}
+
+/* 路径一步的产出是按学期排好的课 */
+.login-step-results.is-path li > span {
+	background: oklch(95% 0.04 60);
+	border-color: oklch(85% 0.06 55 / 0.6);
+}
+
+/* 正在做的一步：一条细进度在这一步的时长里走完 */
+.login-step-progress {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-start: calc(1.5em + var(--space-4));
+	block-size: 2px;
+	border-radius: var(--radius-full);
+	background: var(--gradient-coral);
+	transform-origin: left center;
+	animation: login-step-progress var(--step-ms, 2400ms) linear both;
+}
+
+@keyframes login-step-progress {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+/* 五个阶段 */
+.login-stages p {
+	margin: 0 0 var(--space-8);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	letter-spacing: 0.04em;
+}
+
+.login-stages ol {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-block-start: 1px solid var(--color-border);
+}
+
+.login-stages li {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 var(--space-8);
+	padding-block-start: var(--space-12);
+}
+
+.login-stages li::before {
+	content: "";
+	position: absolute;
+	inset-block-start: -4px;
+	inset-inline-start: 0;
+	inline-size: 7px;
+	block-size: 7px;
+	border-radius: var(--radius-full);
+	background: oklch(72% 0.1 55);
+}
+
+.login-stages strong {
+	font-family: var(--font-heading);
+	font-size: var(--text-body-sm);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-primary);
+}
+
+.login-stages span {
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+
+/* 进场：依次升起 */
+.login-rise {
+	animation: login-rise 720ms var(--ease-editorial) both;
+	animation-delay: calc(80ms + var(--i, 0) * 90ms);
+}
+
+.login-hero.is-still .login-rise {
+	animation: none;
+}
+
+@keyframes login-rise {
+	from {
+		opacity: 0;
+		transform: translateY(var(--space-12));
+	}
+}
+
+/* ── 右侧：深色登录卡 ─────────────────────────────── */
+
+.auth-right-surface {
+	/* 卡片材质（深色卡在任何配色下都是深色） */
+	--auth-dark-inset: var(--dark-surface-inset);
+	--auth-dark-text: var(--dark-text-primary);
+	display: flex;
+	justify-content: center;
+	min-inline-size: 0;
+}
+
+.auth-panel-wrapper {
+	inline-size: 100%;
+}
+
 .auth-glass-panel {
 	display: flex;
 	flex-direction: column;
+	gap: var(--space-24);
+	padding: var(--space-32) var(--space-32) var(--space-40);
+	border-radius: var(--radius-xl);
+	background: var(--gradient-night);
+	box-shadow: var(--shadow-lg);
 	color: var(--auth-dark-text);
 }
 
-.auth-glass-panel h2 {
-	font-family: var(--font-heading);
-	font-size: var(--text-h2, 2rem);
-	font-weight: var(--font-weight-medium);
-	color: var(--auth-dark-text);
-	margin: 0 0 var(--space-8);
-	line-height: 1.3;
-	letter-spacing: 1px;
-	text-wrap: pretty;
-}
-
-.auth-glass-panel h2 em {
-	font-style: normal;
-	color: var(--auth-coral);
-}
-
-.auth-glass-panel .auth-copy-stack {
-	font-size: var(--text-body-sm);
-	color: var(--auth-dark-text-muted);
-	margin: 0 0 var(--space-16);
-	line-height: 1.6;
-	text-wrap: pretty;
-}
-
-/* 药丸状切换 Tabs（带滑动指示器） */
+/* 登录 / 注册：卡片顶部的文字页签，下划线在两者之间滑动 */
 .auth-pill-tabs {
-	position: relative;
 	display: flex;
-	background: var(--auth-dark-inset);
+	gap: var(--space-24);
+	border-block-end: 1px solid var(--dark-border);
+}
+
+.auth-pill-tab {
+	position: relative;
+	padding: 0 0 var(--space-12);
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--text-body);
+	color: var(--dark-text-muted);
+	cursor: pointer;
+	transition: color var(--duration-fast) var(--ease-lazy);
+}
+
+.auth-pill-tab[aria-selected="true"],
+.auth-pill-tab:hover {
+	color: var(--dark-text-primary);
+}
+
+.auth-pill-active {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: -1px;
+	block-size: 2px;
 	border-radius: var(--radius-full);
-	padding: 5px;
-	margin-bottom: var(--space-12);
-	box-shadow: var(--auth-shadow-input);
+	background: var(--gradient-coral);
+}
+
+.auth-card-head h2 {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--text-h2);
+	font-weight: var(--font-weight-regular);
+	color: var(--dark-text-primary);
+}
+
+.auth-card-head p {
+	margin: var(--space-8) 0 0;
+	word-break: keep-all;
+	text-wrap: balance;
+	font-size: var(--text-body-sm);
+	line-height: 1.6;
+	color: var(--dark-text-secondary);
+}
+
+/* 身份：次要选择，做成小的分段开关 */
+.auth-entry-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-16);
+	font-size: var(--text-body-sm);
+	color: var(--dark-text-secondary);
 }
 
 .auth-entry-tabs {
-	position: relative;
-	display: flex;
-	gap: var(--space-4);
-	padding: var(--space-4);
-	margin-bottom: var(--space-12);
+	display: inline-flex;
+	padding: 3px;
 	border-radius: var(--radius-full);
-	background: oklch(92% 0.02 75 / 0.08);
-	border: 1px solid var(--auth-dark-border);
+	background: var(--dark-surface-inset);
+	border: 1px solid var(--dark-border);
 }
 
 .auth-entry-tab {
 	position: relative;
-	flex: 1;
-	min-block-size: calc(var(--space-40) + var(--space-4));
+	min-block-size: var(--space-32);
+	padding: 0 var(--space-16);
+	border: 0;
 	border-radius: var(--radius-full);
-	background: transparent;
-	color: var(--auth-dark-text-muted);
-	font-family: var(--font-heading);
+	background: none;
+	font: inherit;
 	font-size: var(--text-body-sm);
-	font-weight: var(--font-weight-medium);
+	color: var(--dark-text-muted);
 	cursor: pointer;
-	transition:
-		color var(--duration-lazy-hover, 420ms) var(--auth-ease-lazy),
-		transform var(--duration-lazy-hover, 420ms) var(--auth-ease-lazy);
-}
-
-.auth-entry-tab:hover {
-	transform: translateY(calc(var(--space-4) * -1));
-	color: var(--auth-dark-text);
+	transition: color var(--duration-fast) var(--ease-lazy);
 }
 
 .auth-entry-tab[aria-selected="true"] {
-	color: var(--color-on-primary);
-}
-
-.auth-entry-tab:focus-visible {
-	outline: 2px solid var(--color-focus-ring);
-	outline-offset: var(--space-4);
+	color: var(--dark-text-primary);
 }
 
 .auth-entry-active {
 	position: absolute;
 	inset: 0;
-	z-index: 0;
-	border-radius: var(--radius-full);
-	background: var(--auth-gradient-coral);
-	box-shadow: var(--auth-shadow-cta);
+	border-radius: inherit;
+	background: var(--dark-surface-raised);
+	box-shadow: 0 1px 2px oklch(0% 0 0 / 0.3);
 }
 
 .auth-entry-label {
 	position: relative;
-	z-index: 1;
 }
 
-.auth-pill-tab {
-	position: relative;
-	flex: 1;
-	background: transparent;
-	border: none;
-	border-radius: var(--radius-full);
-	color: var(--auth-dark-text-muted);
-	font-family: var(--font-heading);
-	font-size: var(--text-body-sm);
-	font-weight: var(--font-weight-medium);
-	padding: var(--space-8) 0;
-	cursor: pointer;
-	transition: color var(--duration-lazy-hover, 420ms) var(--auth-ease-lazy);
+.auth-pill-tab:focus-visible,
+.auth-entry-tab:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
 }
 
-.auth-pill-tab[aria-selected="true"] {
-	color: var(--auth-dark-text);
-}
-
-.auth-pill-active {
-	position: absolute;
-	inset: 0;
-	border-radius: var(--radius-full);
-	background: var(--auth-dark-highlight);
-	border: 1px solid var(--auth-dark-border);
-	box-shadow: 0 1px 3px oklch(0% 0 0 / 0.3);
-	z-index: 0;
-}
-
-.auth-pill-label {
-	position: relative;
-	z-index: 1;
-}
-
-/* 表单与输入框 */
+/* 表单：注册时两两成行 */
 .auth-form-glass {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-8);
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-16) var(--space-12);
 }
 
-.auth-form-glass .text-field {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-	width: 100%;
+.auth-form-glass > * {
+	grid-column: 1 / -1;
+	min-inline-size: 0;
+}
+
+.auth-form-glass > .auth-field-half {
+	grid-column: auto;
+}
+
+.auth-form-glass > .button {
+	margin-block-start: var(--space-8);
 }
 
 .auth-form-glass .text-field-label {
-	font-size: var(--text-caption);
-	font-weight: var(--font-weight-medium);
-	line-height: 1.3;
-	letter-spacing: 0.04em;
-	color: var(--auth-dark-text-2);
-	transition: color var(--duration-lazy-hover, 420ms) var(--auth-ease-lazy);
+	color: var(--dark-text-secondary);
 }
 
-.auth-form-glass .text-field:focus-within .text-field-label {
-	color: var(--auth-coral);
-}
-/* 凹槽质感的输入框 */
-.auth-form-glass .text-field input {
-	width: 100%;
-	line-height: 1.4;
-	background: var(--auth-dark-field);
-	border: 1px solid var(--auth-dark-field-border);
-	border-radius: var(--auth-radius-sm);
-	padding: var(--space-12) var(--space-16);
-	color: var(--auth-dark-text);
-	box-shadow: var(--auth-shadow-input);
-	transition:
-		border-color var(--duration-lazy-hover, 420ms) var(--auth-ease-lazy),
-		box-shadow var(--duration-lazy-hover, 420ms) var(--auth-ease-lazy),
-		background-color var(--duration-lazy-hover, 420ms) var(--auth-ease-lazy);
+.auth-form-glass .field-control {
+	border-color: oklch(92% 0.02 75 / 0.16);
+	background: oklch(100% 0 0 / 0.05);
+	color: var(--dark-text-primary);
+	box-shadow: none;
 }
 
-.auth-form-glass .text-field input::placeholder {
-	color: var(--auth-dark-text-muted);
+.auth-form-glass .field-control:hover {
+	border-color: oklch(92% 0.02 75 / 0.26);
 }
 
-.auth-form-glass .text-field input:focus-visible {
+.auth-form-glass .field-control:focus-visible {
 	outline: none;
-	border-color: var(--auth-coral);
-	background: var(--auth-dark-field-focus);
-	box-shadow:
-		var(--auth-shadow-input),
-		0 0 0 4px oklch(76% 0.12 55 / 0.22);
+	border-color: oklch(76% 0.12 50);
+	box-shadow: 0 0 0 3px oklch(76% 0.12 50 / 0.22);
 }
 
-/* 浏览器自动填充会强制覆盖背景与文字色，此处必须使用 !important */
-.auth-form-glass .text-field input:-webkit-autofill,
-.auth-form-glass .text-field input:-webkit-autofill:hover,
-.auth-form-glass .text-field input:-webkit-autofill:focus,
-.auth-form-glass .text-field input:-webkit-autofill:active {
-	-webkit-box-shadow: 0 0 0 1000px oklch(18% 0.018 248) inset !important;
-	-webkit-text-fill-color: var(--auth-dark-text) !important;
-	caret-color: var(--auth-dark-text);
-	transition: background-color 5000s ease-in-out 0s;
+.auth-form-glass .field-control:-webkit-autofill,
+.auth-form-glass .field-control:-webkit-autofill:hover,
+.auth-form-glass .field-control:-webkit-autofill:focus {
+	-webkit-text-fill-color: var(--dark-text-primary);
+	caret-color: var(--dark-text-primary);
+	-webkit-box-shadow: 0 0 0 100px oklch(25% 0.035 235) inset;
+	transition: background-color 9999s;
 }
 
-.auth-form-glass .text-field-helper {
-	font-size: var(--text-caption);
-	color: var(--auth-dark-text-muted);
-}
-
-.auth-field-error {
+.auth-field-error,
+.auth-error {
 	margin: var(--space-4) 0 0;
 	font-size: var(--text-caption);
-	color: oklch(88% 0.08 28);
-}
-
-.auth-form-glass .text-field input[aria-invalid="true"] {
-	border-color: oklch(72% 0.13 28 / 0.6);
-}
-
-.auth-form-glass .text-field input[aria-invalid="true"]:focus {
-	border-color: oklch(72% 0.13 28 / 0.8);
-	box-shadow: 0 0 0 2px oklch(72% 0.13 28 / 0.2);
-}
-
-.auth-form-glass .button {
-	position: relative;
-	width: 100%;
-	margin-top: var(--space-8);
-	border-color: transparent;
-	background: var(--auth-gradient-coral);
-	color: var(--color-on-primary);
-	box-shadow: var(--auth-shadow-cta);
-}
-
-.auth-form-glass .button:disabled {
-	background: var(--auth-gradient-coral);
-	color: var(--color-on-primary);
-	box-shadow: var(--auth-shadow-cta);
-	opacity: 0.6;
+	line-height: 1.5;
+	color: oklch(78% 0.12 30);
 }
 
 .auth-error {
-	margin: 0;
-	padding: var(--space-12) var(--space-16);
-	border-radius: var(--auth-radius-sm);
-	font-size: var(--text-body-sm);
-	color: oklch(88% 0.08 28);
-	background: oklch(30% 0.08 28 / 0.4);
-	border: 1px solid oklch(72% 0.13 28 / 0.4);
+	padding: var(--space-8) var(--space-12);
+	border-radius: var(--radius-sm);
+	background: oklch(60% 0.15 30 / 0.16);
 }
 
-/* 成功态 */
 .auth-success {
-	align-items: center;
-	text-align: center;
-	gap: var(--space-16);
+	align-items: flex-start;
+	gap: var(--space-12);
 }
 
 .auth-success .success-icon {
-	width: 56px;
-	height: 56px;
-	color: var(--auth-sage);
-	margin-bottom: var(--space-8);
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
+	color: oklch(80% 0.12 150);
 }
 
 .auth-success h2 {
-	margin-bottom: var(--space-4);
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--text-h2);
+	font-weight: var(--font-weight-regular);
 }
 
 .auth-success p {
-	font-size: var(--text-body-sm);
-	color: var(--auth-dark-text-2);
-	line-height: 1.8;
 	margin: 0;
+	color: var(--dark-text-secondary);
 }
 
-@media (max-width: 920px) {
-	.auth-page {
-		display: flex;
-		flex-direction: column;
-		height: auto;
-		min-height: 100dvh;
-		/* 背景光晕超出画布的部分裁掉，不撑出多余的滚动 */
-		overflow: clip;
-	}
-	/* 窄屏：品牌和一句标语压成一小段，登录表单落在第一屏里 */
-	.auth-art-canvas {
-		padding: var(--space-32) var(--space-24) var(--space-24);
-	}
-	/* 下面的编辑排版规则写在本段之后，这里多加一层 .auth-page 才能盖过它们 */
-	.auth-page .auth-art-canvas .hero-story {
+/* ── 响应式 ───────────────────────────────────────── */
+
+/* 矮屏：五个阶段先让位，示例卡留着 */
+@media (max-height: 760px) and (min-width: 1100px) {
+	.login-stages {
 		display: none;
 	}
-	.auth-page .auth-art-canvas .hero-prelude {
-		margin-block-end: 0;
-		font-size: var(--text-h3);
-		line-height: 1.4;
+	.login-hero {
+		gap: var(--space-16);
+	}
+}
+
+/* 平板：上下排，登录卡紧跟标语，示例和阶段在下面 */
+@media (max-width: 1099px) {
+	.auth-layout {
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		inline-size: min(100%, 40rem);
+		gap: var(--space-32);
+	}
+	.login-hero {
+		display: contents;
+	}
+	/* 第一屏：品牌、标语、登录卡；说明、示例和阶段在下面 */
+	.login-brand,
+	.login-headline {
+		order: 0;
 	}
 	.auth-right-surface {
-		flex: 1;
-		padding: var(--space-32) var(--space-24) var(--space-48);
-		overflow: visible;
+		order: 1;
+	}
+	.login-lead,
+	.login-demo-slot,
+	.login-stages {
+		order: 2;
+	}
+	.login-headline {
+		margin-block-start: 0;
+	}
+}
+
+/* 手机：第一屏只留品牌、标语和登录卡 */
+@media (max-width: 767px) {
+	.auth-layout {
+		gap: var(--space-20);
+		padding: var(--space-24) var(--space-16) var(--space-32);
+	}
+	.login-headline {
+		font-size: clamp(1.25rem, 6.4vw, 1.875rem);
+		letter-spacing: 0;
+	}
+	.auth-card-head h2 {
+		font-size: var(--text-h2-mobile);
+	}
+	.login-lead,
+	.login-demo-slot,
+	.login-stages {
+		display: none;
+	}
+	.auth-glass-panel {
+		gap: var(--space-20);
+		padding: var(--space-24) var(--space-20) var(--space-32);
+	}
+	.auth-form-glass {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.auth-form-glass > .auth-field-half {
+		grid-column: 1 / -1;
+	}
+}
+
+/* 矮的小手机：登录卡收紧，让“进入系统”留在第一屏 */
+@media (max-width: 767px) and (max-height: 700px) {
+	.auth-layout {
+		gap: var(--space-16);
+		padding-block-start: var(--space-16);
+	}
+	.auth-glass-panel {
+		gap: var(--space-16);
+	}
+	.auth-card-head p {
+		display: none;
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.auth-right-surface::after {
+	.login-rise,
+	.login-step-progress {
 		animation: none;
 	}
-}
-
-/* =========================================
-   Hero editorial styles
-   以 .auth-art-canvas 作用域提升优先级，不依赖 !important
-   ========================================= */
-/* 登录页下半段的多智能体协作演示 */
-.auth-art-canvas .hero-story {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	gap: var(--hero-stage-gap, var(--space-24));
-	min-height: 0;
-	padding-top: var(--hero-sandtable-gap, var(--space-24));
-}
-
-.auth-art-canvas .hero-prelude {
-	text-wrap: balance;
-	width: 100%;
-	max-width: 900px;
-	margin: 0 0 var(--space-40) -2px;
-	padding: 0;
-	font-size: 38px;
-	line-height: 1.38;
-	color: oklch(28% 0.01 60);
-}
-
-.auth-art-canvas .hero-brand-text {
-	font-family: var(--font-brand);
-	font-weight: 600;
-	font-size: 40px;
-	color: oklch(70% 0.12 45);
-	letter-spacing: 0.02em;
-	line-height: 1.2;
-	transform: translateY(2px);
-}
-
-.auth-art-canvas .logo-pebble {
-	width: var(--space-40);
-	height: var(--space-40);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: var(--glass-pebble-bg);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
-	border-radius: var(--radius-sm);
-	border: var(--glass-pebble-border);
-	box-shadow: var(--shadow-pebble-float);
-}
-
-.auth-art-canvas .hero-logo {
-	height: var(--space-24);
-	width: var(--space-24);
-	object-fit: contain;
-}
-
-@media (min-width: 921px) and (max-height: 840px) {
-	.auth-art-canvas {
-		padding: var(--space-24) var(--space-48) var(--space-32);
-		--hero-brand-gap: var(--space-16);
-		--hero-sandtable-gap: var(--space-16);
-		--hero-stage-gap: var(--space-8);
-		--hero-stage-header-height: calc(var(--space-64) - var(--space-8));
-	}
-
-	.auth-art-canvas .hero-prelude {
-		font-size: 34px;
-		line-height: 1.22;
-		max-width: 820px;
-	}
-
-	.auth-art-canvas .hero-brand-text {
-		font-size: 36px;
-	}
-
-	.auth-art-canvas .logo-pebble {
-		width: calc(var(--space-40) - var(--space-4));
-		height: calc(var(--space-40) - var(--space-4));
-	}
-
-	.auth-art-canvas .hero-logo {
-		width: var(--space-20);
-		height: var(--space-20);
+	.login-step,
+	.login-step-mark,
+	.login-step-results li::before,
+	.login-step-results li > span {
+		transition: none;
 	}
 }

@@ -162,53 +162,6 @@ export const springTokens = {
 
 export type SpringToken = keyof typeof springTokens;
 
-/**
- * 登录页沙盘叙事的节拍（装饰性循环）。只在 full 档播放；其他档位直接摆出终态
- * （docs/ui-design/12 §7.3 环境循环）。
- */
-const STORY_EASE = [0.4, 0, 0.2, 1] as const;
-export const storyMotion = {
-	/** 重置 / 静态终态：直接摆好 */
-	snap: { duration: 0 },
-	/** 终端逐字：每个字几乎瞬现，节奏靠错峰 */
-	type: { duration: 0.01 },
-	/** 节点从模糊中浮现 */
-	emerge: { duration: 0.7, ease: STORY_EASE },
-	/** 智能体节点落定 */
-	settle: { duration: 0.8, ease: STORY_EASE },
-	/** 连线描出 */
-	draw: { duration: 0.6, ease: "easeInOut" },
-	/** 任务项滑入（逐项错峰） */
-	taskIn: { duration: 0.3, ease: "easeOut" },
-	/** 打勾弹出（逐项错峰） */
-	check: { duration: 0.2, ease: "easeOut" },
-	/** 虚线连线淡入（逐条错峰） */
-	linkIn: { duration: 0.4, ease: "easeOut" },
-	/** 主干生长 */
-	trunk: { duration: 0.45, ease: "easeOut" },
-	/** 分支展开（逐根错峰） */
-	branch: { duration: 0.35, ease: "easeOut" },
-	/** 脉冲沿路径走一遍 */
-	pulse: { duration: 2.5, times: [0, 0.2, 0.8, 1], ease: "easeInOut" },
-	/** 一轮结束后整体淡出 */
-	fadeAll: { duration: 1, ease: "easeInOut" },
-	/** 背景光晕缓慢呼吸 */
-	sunBreath: {
-		duration: 6,
-		repeat: Number.POSITIVE_INFINITY,
-		repeatType: "reverse",
-		ease: "easeInOut",
-	},
-	/** 首屏叙事：主标题、强调词、品牌、沙盘依次出现 */
-	preludeIn: { duration: 1.2, delay: 0.3, ease: "easeOut" },
-	accentIn: { duration: 1.5, delay: 0.9, ease: "easeOut" },
-	brandIn: { duration: 1.2, delay: 1.1, ease: "easeOut" },
-	/** 紧接强调词出现，左半屏不留 2 秒以上的空白 */
-	sandtableIn: { duration: 1, delay: 1.2 },
-	/** 阶段标题切换 */
-	stageSwap: { duration: 0.8, ease: "easeOut" },
-} as const satisfies Record<string, Transition>;
-
 /** 管理端培养方案图：连线描出、进行中连线上的流动脉冲（环境循环，只在 full 档）。 */
 export const graphMotion = {
 	draw: { duration: 0.8, ease: "easeOut" },
