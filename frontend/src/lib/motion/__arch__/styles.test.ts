@@ -6,7 +6,13 @@ import { describe, expect, it } from "vitest";
  * 验收 VS-10：框架接入后新增的样式文件只用设计令牌。
  * 新的样式文件完成迁移后加进 FILES；旧文件随 M6 收尾逐个加入。
  */
-const FILES = ["styles/leaf-generation.css"];
+const FILES = [
+	"styles/leaf-generation.css",
+	"pages/landing/landing.css",
+	"pages/landing/landing-stage.css",
+	"pages/landing/landing-sections.css",
+	"styles/auth.css",
+];
 const SRC = resolve(process.cwd(), "src");
 
 /** 去掉注释后，按“属性: 值”拆开。 */

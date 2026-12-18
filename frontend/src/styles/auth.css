@@ -1,255 +1,102 @@
 /*
- * 登录页（docs/ui-design/14）：暖桃画布、晨光、纸纹；左侧品牌 Hero 与一片按五个阶段长大的树林，右侧深色登录卡。
+ * 登录页（docs/ui-design/14）：独立一页，和首页共用暖色极光背景（landing.css 的 Backdrop）。
+ * 顶部是品牌与“返回首页”，中间一张深色登录卡：卡背后一团呼吸的蜜桃光，边框上有一道流光绕行。
  * 深色卡与控件用 08 的深色 token。DOM 动画只动 transform 与 opacity，减少动效时全部直接就位。
  */
 
 .auth-page {
-	min-block-size: 100dvh;
-	background: var(--gradient-paper);
-	/* 树林的颜色：画布从这里读，不在脚本里写颜色 */
-	--grove-bark: oklch(44% 0.05 50);
-	--grove-bark-far: oklch(66% 0.035 60);
-	--grove-leaf: oklch(93% 0.05 110);
-	--grove-leaf-far: oklch(95% 0.03 90);
-	--grove-blossom-1: oklch(84% 0.1 48);
-	--grove-blossom-2: oklch(76% 0.13 30);
-	--grove-mote: oklch(93% 0.09 80);
-	--grove-ground: oklch(80% 0.07 62);
-	--grove-ground-glow: oklch(94% 0.06 75 / 0.85);
-	--grove-ground-fade: oklch(94% 0.06 75 / 0);
-	--grove-fog: oklch(93% 0.035 70);
-	--grove-sky: oklch(97% 0.03 85);
-	--grove-sun: oklch(93% 0.08 70);
-}
+	--auth-field-hover: oklch(92% 0.02 75 / 0.24);
+	--auth-field-focus: oklch(76% 0.12 50);
+	--auth-error-text: oklch(78% 0.12 30);
+	--auth-error-bg: oklch(60% 0.15 30 / 0.16);
+	--auth-success: oklch(80% 0.12 150);
+	--auth-ring: oklch(80% 0.12 55);
+	--auth-ring-2: oklch(90% 0.1 85);
 
-.auth-layout {
 	position: relative;
-	z-index: 2;
+	isolation: isolate;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(22rem, 27rem);
-	align-items: stretch;
-	gap: clamp(var(--space-40), 5vw, var(--space-96));
-	inline-size: min(100%, 84rem);
+	grid-template-rows: auto 1fr auto;
 	min-block-size: 100dvh;
-	margin-inline: auto;
-	padding: clamp(var(--space-24), 5vh, var(--space-48))
-		clamp(var(--space-24), 5vw, var(--space-64));
 }
 
-/* ── 左侧 Hero ─────────────────────────────────────── */
-
-.login-hero {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-24);
-	min-inline-size: 0;
-}
-
-.login-brand {
+.auth-top,
+.auth-foot {
 	display: flex;
 	align-items: center;
-	gap: var(--space-12);
+	justify-content: space-between;
+	gap: var(--space-16);
+	inline-size: min(100% - 2 * var(--space-24), 74rem);
+	margin-inline: auto;
+	padding-block: var(--space-20);
 }
 
-.login-logo {
-	display: grid;
-	place-items: center;
-	inline-size: var(--space-48);
-	block-size: var(--space-48);
+.auth-back {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	padding: var(--space-8) var(--space-16);
+	border: 1px solid var(--lp-line-strong);
 	border-radius: var(--radius-full);
-	background: var(--color-surface-raised);
-	box-shadow: var(--shadow-sm);
+	background: var(--lp-glass);
+	backdrop-filter: blur(12px);
+	font-size: var(--text-body-sm);
+	color: var(--lp-muted);
+	transition: transform var(--duration-fast) var(--ease-editorial);
 }
 
-.login-logo img {
-	inline-size: var(--space-32);
-	block-size: var(--space-32);
+.auth-back:hover {
+	color: var(--lp-ink);
+	transform: translateX(-2px);
 }
 
-.login-brand-text {
-	display: grid;
-	gap: 2px;
-}
-
-.login-brand-text strong {
-	font-family: var(--font-brand);
-	font-size: var(--text-h3);
-	font-weight: 600;
-	color: oklch(58% 0.12 45);
-	letter-spacing: 0.02em;
-}
-
-.login-brand-text span {
+.auth-foot {
+	justify-content: center;
 	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
-	letter-spacing: 0.08em;
+	color: var(--lp-muted);
 }
 
-.login-headline {
-	margin: var(--space-16) 0 0;
-	font-family: var(--font-heading);
-	font-size: clamp(3rem, 5.4vw, var(--text-display));
-	font-weight: var(--font-weight-medium);
-	line-height: 1.1;
-	letter-spacing: 0.01em;
-	color: var(--color-text-primary);
-}
-
-.login-headline > span {
-	display: block;
-	white-space: nowrap;
-}
-
-.login-headline em {
-	font-style: normal;
-	color: oklch(56% 0.12 48);
-}
-
-.login-lead {
-	max-inline-size: 30em;
-	margin: 0;
-	word-break: keep-all;
-	text-wrap: balance;
-	font-size: var(--text-body-lg, var(--text-body));
-	line-height: 1.8;
-	color: var(--color-text-secondary);
-}
-
-/* 树林：占满左栏剩下的高度，五个阶段落在“地面”上 */
-.login-grove {
-	position: relative;
+.auth-center {
 	display: flex;
 	flex-direction: column;
-	flex: 1;
-	min-block-size: 16rem;
-}
-
-.login-grove-canvas {
-	position: relative;
-	flex: 1;
-	min-block-size: 0;
-	opacity: 0;
-	transition: opacity var(--duration-reveal) var(--ease-editorial);
-}
-
-/* 三维场景载入后才显出来，不闪空白画布 */
-.login-grove-canvas.is-ready {
-	opacity: 1;
-}
-
-/* 画布上下边缘淡出，树林像长在纸面上，不留硬边 */
-.login-grove-canvas {
-	mask-image: linear-gradient(
-		to bottom,
-		transparent,
-		black 4%,
-		black 90%,
-		transparent
-	);
-}
-
-.login-grove-canvas canvas {
-	position: absolute;
-	inset: 0;
-	inline-size: 100%;
-	block-size: 100%;
-}
-
-.login-stages {
-	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	gap: var(--space-8);
-	margin: 0;
-	padding: var(--space-12) 0 0;
-	list-style: none;
-	border-block-start: 1px solid oklch(70% 0.06 60 / 0.35);
-}
-
-.login-stages li {
-	display: grid;
-	gap: 2px;
-	justify-items: center;
-	text-align: center;
-	transition: opacity var(--duration-reveal) var(--ease-editorial);
-}
-
-.login-stages li[data-state="pending"] {
-	opacity: 0.38;
-}
-
-.login-stages strong {
-	position: relative;
-	font-family: var(--font-heading);
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-primary);
-}
-
-/* 正在长的阶段：名字上方一颗发光的芽点 */
-.login-stages strong::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc(var(--space-12) * -1 - 4px);
-	inset-inline-start: 50%;
-	inline-size: var(--space-8);
-	block-size: var(--space-8);
-	margin-inline-start: calc(var(--space-4) * -1);
-	border-radius: var(--radius-full);
-	background: var(--gradient-coral);
-	box-shadow: 0 0 0 4px oklch(80% 0.1 55 / 0.25);
-	opacity: 0;
-	transform: scale(0.4);
-	transition:
-		opacity var(--duration-lazy-hover) var(--ease-editorial),
-		transform var(--duration-lazy-hover) var(--ease-editorial);
-}
-
-.login-stages li[data-state="active"] strong::before {
-	opacity: 1;
-	transform: none;
-}
-
-.login-stages span {
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
-}
-
-/* 进场：依次升起 */
-.login-rise,
-.auth-right-surface {
-	animation: login-rise 900ms var(--ease-editorial) both;
-	animation-delay: calc(80ms + var(--i, 0) * 110ms);
-}
-
-.auth-right-surface {
-	--i: 2;
-}
-
-.login-hero.is-still .login-rise {
-	animation: none;
-}
-
-@keyframes login-rise {
-	from {
-		opacity: 0;
-		transform: translateY(var(--space-24));
-	}
-}
-
-/* ── 右侧：深色登录卡 ─────────────────────────────── */
-
-.auth-right-surface {
-	/* 卡片材质（深色卡在任何配色下都是深色） */
-	--auth-dark-inset: var(--dark-surface-inset);
-	--auth-dark-text: var(--dark-text-primary);
-	display: flex;
+	align-items: center;
 	justify-content: center;
-	min-inline-size: 0;
+	gap: var(--space-24);
+	padding: var(--space-16) var(--space-24) var(--space-40);
+}
+
+.auth-intro {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-8);
+	text-align: center;
+}
+
+.auth-intro h1 {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: clamp(2rem, 4vw, 2.75rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.015em;
+}
+
+.auth-intro p {
+	margin: 0;
+	color: var(--lp-muted);
+}
+
+/* ── 登录卡 ───────────────────────────────────────── */
+
+.auth-right-surface {
+	position: relative;
+	inline-size: min(100%, 28rem);
 }
 
 .auth-panel-wrapper {
 	position: relative;
 	inline-size: 100%;
+	border-radius: var(--radius-xl);
 }
 
 /* 卡背后一团随晨光呼吸的蜜桃光：独立层，只动 transform 与 opacity */
@@ -278,6 +125,37 @@
 	}
 }
 
+/* 边框上绕行的一道流光：转动的锥形渐变，只在边框那一圈露出来 */
+.auth-card-beam {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	border: 1.5px solid transparent;
+	border-radius: inherit;
+	mask:
+		linear-gradient(black, black) padding-box exclude,
+		linear-gradient(black, black) border-box;
+	pointer-events: none;
+}
+
+.auth-card-beam::before {
+	content: "";
+	position: absolute;
+	top: -50%;
+	left: -50%;
+	inline-size: 200%;
+	block-size: 200%;
+	background: conic-gradient(
+		from 0deg,
+		transparent 0 70%,
+		var(--auth-ring) 82%,
+		var(--auth-ring-2) 88%,
+		transparent 95%
+	);
+	animation: lp-spin 9s linear infinite;
+}
+
 /* “进入系统”悬停：一道光从左扫到右 */
 .auth-form-glass > .button {
 	position: relative;
@@ -293,7 +171,7 @@
 	background: linear-gradient(
 		100deg,
 		transparent 30%,
-		oklch(98% 0.03 80 / 0.5) 50%,
+		var(--lp-shine) 50%,
 		transparent 70%
 	);
 	transform: translateX(-110%);
@@ -313,8 +191,8 @@
 	padding: var(--space-40);
 	border-radius: var(--radius-xl);
 	background: var(--gradient-night);
-	box-shadow: var(--shadow-lg);
-	color: var(--auth-dark-text);
+	box-shadow: var(--shadow-xl);
+	color: var(--dark-text-primary);
 }
 
 /* 登录 / 注册：卡片顶部的文字页签，下划线在两者之间滑动 */
@@ -379,7 +257,7 @@
 
 .auth-entry-tabs {
 	display: inline-flex;
-	padding: 3px;
+	padding: var(--space-4);
 	border-radius: var(--radius-full);
 	background: var(--dark-surface-inset);
 	border: 1px solid var(--dark-border);
@@ -408,7 +286,7 @@
 	inset: 0;
 	border-radius: inherit;
 	background: var(--dark-surface-raised);
-	box-shadow: 0 1px 2px oklch(0% 0 0 / 0.3);
+	box-shadow: var(--shadow-sm);
 }
 
 .auth-entry-label {
@@ -453,13 +331,13 @@
 }
 
 .auth-form-glass .field-control:hover {
-	border-color: oklch(92% 0.02 75 / 0.24);
+	border-color: var(--auth-field-hover);
 }
 
 .auth-form-glass .field-control:focus-visible {
 	outline: none;
-	border-color: oklch(76% 0.12 50);
-	box-shadow: 0 0 0 3px oklch(76% 0.12 50 / 0.22);
+	border-color: var(--auth-field-focus);
+	box-shadow: var(--shadow-glow-active);
 }
 
 .auth-form-glass .field-control:-webkit-autofill,
@@ -476,13 +354,13 @@
 	margin: var(--space-4) 0 0;
 	font-size: var(--text-caption);
 	line-height: 1.5;
-	color: oklch(78% 0.12 30);
+	color: var(--auth-error-text);
 }
 
 .auth-error {
 	padding: var(--space-8) var(--space-12);
 	border-radius: var(--radius-sm);
-	background: oklch(60% 0.15 30 / 0.16);
+	background: var(--auth-error-bg);
 }
 
 .auth-success {
@@ -493,7 +371,7 @@
 .auth-success .success-icon {
 	inline-size: var(--space-32);
 	block-size: var(--space-32);
-	color: oklch(80% 0.12 150);
+	color: var(--auth-success);
 }
 
 .auth-success h2 {
@@ -510,55 +388,7 @@
 
 /* ── 响应式 ───────────────────────────────────────── */
 
-@media (min-width: 1100px) {
-	.auth-right-surface {
-		align-self: center;
-	}
-}
-
-/* 矮屏桌面：标语收一点，树林让出高度 */
-@media (max-height: 760px) and (min-width: 1100px) {
-	.login-headline {
-		font-size: clamp(2.75rem, 4.6vw, 4rem);
-		margin-block-start: var(--space-8);
-	}
-	.login-hero {
-		gap: var(--space-16);
-	}
-}
-
-/* 平板与窄屏：品牌、标语在上，登录卡紧随其后；说明与树林在卡下面 */
-@media (max-width: 1099px) {
-	.auth-layout {
-		grid-template-columns: minmax(0, 36rem);
-		justify-content: center;
-		align-content: start;
-		gap: var(--space-24);
-	}
-	.login-hero {
-		display: contents;
-	}
-	.login-brand,
-	.login-headline {
-		order: 0;
-	}
-	.auth-right-surface {
-		order: 1;
-	}
-	.login-lead,
-	.login-grove {
-		order: 2;
-	}
-	.login-grove {
-		min-block-size: 22rem;
-	}
-}
-
 @media (max-width: 767px) {
-	.login-headline {
-		margin-block-start: 0;
-		font-size: clamp(2.25rem, 11vw, var(--text-display));
-	}
 	.auth-glass-panel {
 		padding: var(--space-24);
 	}
@@ -568,19 +398,22 @@
 	.auth-form-glass > .auth-field-half {
 		grid-column: 1 / -1;
 	}
-	.login-grove {
-		min-block-size: 18rem;
+	.auth-intro p {
+		display: none;
 	}
-	.login-stages strong {
-		font-size: var(--text-body-sm);
+	.auth-center {
+		justify-content: flex-start;
+		padding-block-start: var(--space-8);
 	}
 }
 
 /* 矮的小手机：登录卡收紧，让“进入系统”留在第一屏 */
 @media (max-width: 767px) and (max-height: 700px) {
-	.auth-layout {
-		gap: var(--space-16);
-		padding-block-start: var(--space-16);
+	.auth-top {
+		padding-block: var(--space-12);
+	}
+	.auth-intro {
+		display: none;
 	}
 	.auth-glass-panel {
 		gap: var(--space-16);
@@ -590,15 +423,23 @@
 	}
 }
 
+html:not([data-motion-tier="full"]) .auth-panel-wrapper::before,
+html:not([data-motion-tier="full"]) .auth-card-beam::before {
+	animation: none;
+}
+
+html:not([data-motion-tier="full"]) .auth-card-beam {
+	display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.login-rise,
-	.auth-right-surface,
 	.auth-panel-wrapper::before {
 		animation: none;
 	}
-	.login-stages li,
-	.login-stages strong::before,
-	.login-grove-canvas,
+	.auth-card-beam {
+		display: none;
+	}
+	.auth-back,
 	.auth-form-glass > .button::after {
 		transition: none;
 	}

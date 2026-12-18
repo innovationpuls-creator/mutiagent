@@ -1,0 +1,200 @@
+/* 首页（docs/ui-design/14）：第一屏的产品展示。变量定义在 landing.css 的 .lp-root。 */
+
+/* ── 产品展示：透视里的真实界面 ───────────────────── */
+
+.lp-stage {
+	position: relative;
+	inline-size: min(100%, var(--lp-max));
+	margin-block-start: clamp(var(--space-48), 8vh, var(--space-80));
+	perspective: 1800px;
+	animation: lp-rise 1.2s var(--ease-editorial) 0.7s both;
+}
+
+.lp-stage-glow {
+	position: absolute;
+	inset: 12% 8% -6%;
+	border-radius: var(--radius-full);
+	background: radial-gradient(
+		closest-side,
+		var(--lp-coral-soft),
+		var(--lp-fade)
+	);
+	filter: blur(60px);
+	opacity: 0.7;
+	animation: lp-glow 7s var(--ease-breathe) infinite alternate;
+}
+
+@keyframes lp-glow {
+	from {
+		opacity: 0.5;
+		transform: scale(0.96);
+	}
+	to {
+		opacity: 0.8;
+		transform: scale(1.04);
+	}
+}
+
+.lp-frame {
+	position: relative;
+	margin: 0;
+	border-radius: 1.4rem;
+	transform-origin: 50% 0;
+	transform-style: preserve-3d;
+}
+
+/* 流光描边：一块转动的锥形渐变，只在边框那一圈露出来 */
+.lp-frame-beam {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	overflow: hidden;
+	border: 1.5px solid transparent;
+	border-radius: inherit;
+	mask:
+		linear-gradient(black, black) padding-box exclude,
+		linear-gradient(black, black) border-box;
+	pointer-events: none;
+}
+
+.lp-frame-beam::before {
+	content: "";
+	position: absolute;
+	top: -50%;
+	left: -50%;
+	inline-size: 200%;
+	block-size: 200%;
+	background: conic-gradient(
+		from 0deg,
+		transparent 0 68%,
+		var(--lp-coral) 80%,
+		var(--lp-sun) 88%,
+		transparent 96%
+	);
+	animation: lp-spin 8s linear infinite;
+}
+
+.lp-frame-inner {
+	position: relative;
+	overflow: hidden;
+	border: 1px solid var(--lp-line-strong);
+	border-radius: inherit;
+	background: var(--lp-frame);
+	box-shadow: var(--shadow-xl);
+}
+
+.lp-frame-bar {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	block-size: 2.6rem;
+	border-block-end: 1px solid var(--lp-line);
+	background: var(--lp-glass-strong);
+}
+
+.lp-frame-dots {
+	position: absolute;
+	left: 1.1rem;
+	display: flex;
+	gap: var(--space-8);
+}
+
+.lp-frame-dots i {
+	inline-size: 0.7rem;
+	block-size: 0.7rem;
+	border-radius: var(--radius-full);
+	background: var(--lp-line-strong);
+}
+
+.lp-frame-url {
+	padding: var(--space-4) var(--space-20);
+	border-radius: var(--radius-full);
+	background: var(--lp-glass);
+	border: 1px solid var(--lp-line);
+	font-size: var(--text-caption);
+	color: var(--lp-muted);
+}
+
+.lp-frame-shot {
+	display: block;
+	inline-size: 100%;
+	block-size: auto;
+}
+
+/* 两侧悬浮的局部 */
+.lp-float {
+	position: absolute;
+	z-index: 2;
+	inline-size: clamp(15rem, 22vw, 19rem);
+}
+
+.lp-float--left {
+	top: 34%;
+	left: -4.5%;
+}
+
+.lp-float--right {
+	top: 56%;
+	right: -5%;
+}
+
+.lp-float-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	padding: var(--space-12);
+	border: 1px solid var(--lp-line-strong);
+	border-radius: 1.1rem;
+	background: var(--lp-glass-strong);
+	backdrop-filter: blur(16px);
+	box-shadow: var(--shadow-lg);
+	animation: lp-bob 7s var(--ease-breathe) infinite alternate;
+}
+
+.lp-float--right .lp-float-card {
+	animation-delay: -3.5s;
+}
+
+@keyframes lp-bob {
+	from {
+		transform: translateY(-6px);
+	}
+	to {
+		transform: translateY(6px);
+	}
+}
+
+.lp-float-label {
+	padding-inline: var(--space-4);
+	font-size: var(--text-caption);
+	color: var(--lp-muted);
+}
+
+.lp-float-crop {
+	position: relative;
+	overflow: hidden;
+	aspect-ratio: 4 / 3;
+	border-radius: 0.7rem;
+	background: var(--lp-frame);
+}
+
+.lp-float-crop img {
+	position: absolute;
+	max-inline-size: none;
+	inline-size: 300%;
+}
+
+.lp-float-crop--canopy img {
+	inline-size: 278%;
+}
+
+.lp-float-crop--leaf img {
+	top: -38%;
+	left: -100%;
+}
+
+.lp-float-crop--canopy img {
+	top: -97%;
+	left: -161%;
+}

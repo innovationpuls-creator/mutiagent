@@ -16,6 +16,11 @@ import { useAuth } from "./contexts/AuthContext";
 import { installViewTravel, PageStage } from "./lib/motion";
 import type { AuthRole } from "./types/auth";
 
+const LandingPage = lazy(() =>
+	import("./pages/landing/LandingPage").then(({ LandingPage: Component }) => ({
+		default: Component,
+	})),
+);
 const AuthPage = lazy(() =>
 	import("./components/auth/AuthPage").then(({ AuthPage: Component }) => ({
 		default: Component,
@@ -143,11 +148,11 @@ function RoleRoute({ allowedRoles }: { allowedRoles: AuthRole[] }) {
 	return <Outlet />;
 }
 
-/** 不存在的地址：登录了回到自己的首页，没登录去登录页。 */
+/** 不存在的地址：登录了回到自己的首页，没登录回产品首页。 */
 function FallbackRedirect() {
 	const { user, isAuthReady } = useAuth();
 	if (!isAuthReady) return <RouteLoadingFallback />;
-	return <Navigate replace to={user ? homeForRole(user.role) : "/login"} />;
+	return <Navigate replace to={user ? homeForRole(user.role) : "/"} />;
 }
 
 function AnimatedRoutes() {
@@ -174,6 +179,7 @@ function AnimatedRoutes() {
 		>
 			<Suspense fallback={<RouteLoadingFallback />}>
 				<Routes location={location}>
+					<Route path="/" element={<LandingPage />} />
 					<Route path="/login" element={<AuthPage />} />
 
 					<Route element={<ProtectedRoute />}>
@@ -223,6 +229,7 @@ function AnimatedRoutes() {
 function AppGlobalAiWidget() {
 	const location = useLocation();
 	const isHiddenPath =
+		location.pathname === "/" ||
 		location.pathname === "/login" ||
 		location.pathname === "/forest" ||
 		location.pathname.startsWith("/forest/") ||

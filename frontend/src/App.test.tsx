@@ -9,6 +9,9 @@ import type { AuthRole } from "./types/auth";
 vi.mock("./components/auth/AuthPage", () => ({
 	AuthPage: () => <div>Auth Page</div>,
 }));
+vi.mock("./pages/landing/LandingPage", () => ({
+	LandingPage: () => <div>Landing Page</div>,
+}));
 
 vi.mock("./pages/SproutPage", () => ({
 	SproutPage: () => <div>Sprout Page</div>,
@@ -262,13 +265,25 @@ describe("App routing", () => {
 		expect(screen.queryByText("Auth Page")).toBeNull();
 	});
 
-	it("redirects removed onboarding and canvas routes back to login", async () => {
+	it("没登录时，已删掉的旧地址回到产品首页", async () => {
 		stubStoredAuth(false);
 		window.history.replaceState({}, "", "/onboarding");
 		renderApp();
 
 		await waitFor(() => {
-			expect(screen.getByText("Auth Page")).toBeTruthy();
+			expect(screen.getByText("Landing Page")).toBeTruthy();
 		});
+		expect(window.location.pathname).toBe("/");
+	});
+
+	it("根路径是产品首页，登录在 /login 单独一页", async () => {
+		stubStoredAuth(false);
+		window.history.replaceState({}, "", "/");
+		renderApp();
+
+		await waitFor(() => {
+			expect(screen.getByText("Landing Page")).toBeTruthy();
+		});
+		expect(screen.queryByText("Auth Page")).toBeNull();
 	});
 });

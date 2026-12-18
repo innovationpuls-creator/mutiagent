@@ -15,16 +15,6 @@ import {
 import type { AuthResponse } from "../../types/auth";
 import { AuthPage } from "./AuthPage";
 
-// jsdom 没有 WebGL：登录页的三维树林换成什么也不画的替身
-vi.mock("./grove3d/groveScene", () => ({
-	createGrove: () => ({
-		render: () => {},
-		resize: () => {},
-		dispose: () => {},
-		ready: Promise.resolve(),
-	}),
-}));
-
 const mockUser = {
 	uid: "00000000-0000-0000-0000-000000000001",
 	username: "林小鹿",
@@ -104,9 +94,9 @@ describe("AuthPage", () => {
 		expect(screen.queryByRole("button", { name: /QQ 登录/ })).toBeNull();
 		expect(screen.queryByRole("button", { name: /学习通登录/ })).toBeNull();
 		expect(
-			screen.getByRole("region", { name: "登录后的五个阶段" }),
-		).toBeTruthy();
-		expect(screen.getByText("多智能体协同学习系统")).toBeTruthy();
+			screen.getByRole("link", { name: /返回首页/ }).getAttribute("href"),
+		).toBe("/");
+		expect(screen.getByText(/多智能体协同学习系统/)).toBeTruthy();
 	});
 
 	it("routes admin login to the program management page", async () => {
