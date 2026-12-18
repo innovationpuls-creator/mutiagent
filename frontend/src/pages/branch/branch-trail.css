@@ -1,0 +1,352 @@
+/*
+ * 繁枝 demo（借鉴 Brilliant 课程页）：左边固定的课程卡，右边按学期分段的之字形路径。
+ * 圆盘是课程，里面是这门课的立体图标；学完打勾、正在学发光、没解锁发灰。
+ */
+.trail {
+	--tr-step: 3.25rem;
+	--tr-disc: oklch(99% 0.012 78 / 0.8);
+	--tr-disc-border: oklch(100% 0 0 / 0.75);
+	--tr-disc-edge: oklch(80% 0.05 60 / 0.6);
+	--tr-done: oklch(70% 0.09 140);
+	--tr-done-ink: oklch(99% 0.01 140);
+	--tr-current: oklch(72% 0.14 42);
+	--tr-current-halo: oklch(72% 0.14 42 / 0.25);
+	--tr-current-glow: oklch(80% 0.13 55 / 0.4);
+	--tr-current-glow-0: oklch(80% 0.13 55 / 0);
+	--tr-locked: oklch(90% 0.01 75 / 0.7);
+	--tr-banner: oklch(99% 0.01 78 / 0.7);
+	--tr-banner-border: oklch(72% 0.14 42 / 0.35);
+	--tr-muted: oklch(50% 0.03 235);
+	--tr-card: oklch(99% 0.012 78 / 0.7);
+	inline-size: min(100%, var(--container-wide, 72rem));
+	margin-inline: auto;
+}
+
+.trail-head {
+	margin-block-end: var(--space-40);
+}
+.trail-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: clamp(2.6rem, 5vw, 4.5rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.06;
+	letter-spacing: -0.035em;
+}
+.trail-caption {
+	margin: var(--space-12) 0 0;
+	color: var(--tr-muted);
+}
+
+.trail-grid {
+	display: grid;
+	grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+	align-items: start;
+	gap: var(--space-64);
+}
+
+/* ── 左：选中的课程 ── */
+.trail-side {
+	position: sticky;
+	inset-block-start: var(--space-96);
+}
+.trail-detail {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-12);
+	padding: var(--space-32);
+	border: 1px solid var(--tr-disc-border);
+	border-radius: var(--radius-xl);
+	background: var(--tr-card);
+	box-shadow: var(--shadow-lg);
+	backdrop-filter: var(--glass-blur);
+}
+.trail-detail-kicker {
+	margin: var(--space-8) 0 0;
+	color: var(--tr-current);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+.trail-detail[data-status="completed"] .trail-detail-kicker {
+	color: var(--tr-done);
+}
+.trail-detail[data-status="locked"] .trail-detail-kicker {
+	color: var(--tr-muted);
+}
+.trail-detail-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.25;
+	letter-spacing: -0.02em;
+}
+.trail-detail-goal {
+	display: -webkit-box;
+	overflow: hidden;
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+	line-height: 1.7;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+.trail-detail-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	margin: var(--space-4) 0 var(--space-12);
+	padding: 0;
+	list-style: none;
+	color: var(--tr-muted);
+	font-size: var(--text-caption);
+}
+.trail-detail-meta li + li::before {
+	content: "·";
+	margin-inline-end: var(--space-8);
+}
+.trail-detail-locked {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	margin: 0;
+	color: var(--tr-muted);
+	font-size: var(--text-body-sm);
+}
+
+/* ── 右：之字形路径 ── */
+.trail-path {
+	display: grid;
+	gap: var(--space-40);
+	padding-block-end: var(--space-96);
+}
+.trail-banner {
+	justify-self: center;
+	margin: 0 auto var(--space-24);
+	padding: var(--space-8) var(--space-24);
+	border: 1.5px solid var(--tr-banner-border);
+	border-radius: var(--radius-full);
+	background: var(--tr-banner);
+	inline-size: fit-content;
+	font-size: var(--text-body-sm);
+	letter-spacing: 0.04em;
+}
+.trail-unit {
+	display: grid;
+}
+.trail-stops {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-24);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.trail-stop {
+	display: grid;
+	grid-template-columns: auto;
+	justify-items: center;
+	gap: var(--space-8);
+	transform: translateX(calc(var(--x) * var(--tr-step)));
+}
+
+.trail-puck {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 5.25rem;
+	block-size: 5.25rem;
+	border: 2px solid var(--tr-disc-border);
+	border-radius: var(--radius-full);
+	background: var(--tr-disc);
+	/* 圆盘下沿一道厚边，像 Brilliant 的立体关卡 */
+	border-block-end: 6px solid var(--tr-disc-edge);
+	box-shadow: var(--shadow-md);
+	cursor: pointer;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		box-shadow var(--duration-lazy-hover) var(--ease-lazy);
+}
+.trail-puck:hover {
+	transform: translateY(-2px);
+}
+.trail-puck:active {
+	transform: translateY(4px);
+}
+.trail-puck[aria-pressed="true"] {
+	outline: 3px solid var(--tr-current);
+	outline-offset: 5px;
+}
+.trail-stop[data-status="locked"] .trail-puck {
+	background: var(--tr-locked);
+}
+.trail-stop[data-status="locked"] .trail-puck .icon3d {
+	filter: grayscale(0.9);
+	opacity: 0.55;
+}
+.trail-stop[data-status="current"] .trail-puck {
+	inline-size: 6.75rem;
+	block-size: 6.75rem;
+	border-color: var(--tr-current);
+}
+.trail-stop[data-status="current"] .trail-puck::before {
+	content: "";
+	position: absolute;
+	inset: -60%;
+	z-index: -1;
+	border-radius: var(--radius-full);
+	background: radial-gradient(
+		closest-side,
+		var(--tr-current-glow),
+		var(--tr-current-glow-0)
+	);
+	pointer-events: none;
+}
+.trail-puck-badge {
+	position: absolute;
+	inset-block-start: calc(var(--space-4) * -1);
+	inset-inline-end: calc(var(--space-4) * -1);
+	display: grid;
+	place-items: center;
+	inline-size: 1.6rem;
+	block-size: 1.6rem;
+	border-radius: var(--radius-full);
+	background: var(--tr-done);
+	color: var(--tr-done-ink);
+}
+.trail-stop-name {
+	max-inline-size: 11rem;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+	line-height: 1.45;
+	text-align: center;
+}
+.trail-stop[data-status="current"] .trail-stop-name {
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+}
+.trail-stop[data-status="locked"] .trail-stop-name {
+	opacity: 0.7;
+}
+
+@media (max-width: 1023px) {
+	.trail-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-40);
+	}
+	.trail-side {
+		position: static;
+	}
+}
+
+@media (max-width: 640px) {
+	.trail {
+		--tr-step: 1.9rem;
+	}
+	.trail-detail {
+		padding: var(--space-24);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.trail-puck {
+		transition: none;
+	}
+	.trail-puck:hover,
+	.trail-puck:active {
+		transform: none;
+	}
+}
+
+/* ── 去卡片化：选中的课程不装进盒子，图标直接落在一团暖光上，文字落在背景上 ── */
+.trail {
+	--tr-halo: oklch(88% 0.1 60 / 0.55);
+	--tr-halo-0: oklch(88% 0.1 60 / 0);
+	--tr-art-shadow: oklch(30% 0.05 50 / 0.3);
+}
+.trail-detail {
+	position: relative;
+	padding: var(--space-8) 0 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	backdrop-filter: none;
+}
+.trail .trail-side .trail-detail > .icon3d {
+	position: relative;
+	z-index: 1;
+	--icon3d-size: 8rem;
+	margin-block-end: var(--space-8);
+	transform: rotate(-6deg);
+	filter: drop-shadow(0 16px 20px var(--tr-art-shadow));
+}
+.trail-detail::before {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--space-40) * -1);
+	inset-inline-start: calc(var(--space-48) * -1);
+	z-index: 0;
+	inline-size: 16rem;
+	block-size: 16rem;
+	border-radius: var(--radius-full);
+	background: radial-gradient(closest-side, var(--tr-halo), var(--tr-halo-0));
+	pointer-events: none;
+}
+.trail-detail-title {
+	font-size: clamp(1.9rem, 3vw, 2.75rem);
+}
+
+@media (max-width: 640px) {
+	.trail .trail-side .trail-detail > .icon3d {
+		--icon3d-size: 4.5rem;
+	}
+	.trail-detail::before {
+		inline-size: 9rem;
+		block-size: 9rem;
+		inset-inline-start: calc(var(--space-24) * -1);
+	}
+}
+
+/* 刚生成路径：一次性的提示气泡，指向“进入学习” */
+.trail-coachmark {
+	position: relative;
+	display: block;
+	margin-block-end: var(--space-12);
+	padding: var(--space-8) var(--space-16);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--gradient-night);
+	color: var(--color-text-inverse);
+	font: inherit;
+	font-size: var(--text-body-sm);
+	box-shadow: var(--shadow-md);
+	cursor: pointer;
+}
+.trail-coachmark::after {
+	content: "";
+	position: absolute;
+	inset-block-end: calc(var(--space-4) * -1);
+	inset-inline-start: var(--space-32);
+	inline-size: var(--space-8);
+	block-size: var(--space-8);
+	background: inherit;
+	transform: rotate(45deg);
+}
+/* 对话里刚生成新路径：课程关卡依次长出一次 */
+.trail-path[data-grown] .trail-stop {
+	animation: trail-grow var(--duration-slow, 480ms) var(--ease-out, ease-out)
+		both;
+	animation-delay: calc(var(--i, 0) * 60ms);
+}
+@keyframes trail-grow {
+	from {
+		opacity: 0;
+		transform: translateX(calc(var(--x) * var(--tr-step))) scale(0.6);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.trail-path[data-grown] .trail-stop {
+		animation: none;
+	}
+}

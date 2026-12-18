@@ -5,8 +5,6 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi as defaultAuthApi } from "../../api/auth";
 import { useAuth } from "../../contexts/AuthContext";
 import { requestTurn, useVerb } from "../../lib/motion";
-import { Mascot } from "../../pages/landing/Mascot";
-import { WarmField } from "../../pages/landing/WarmField";
 import type {
 	AuthApi,
 	AuthEntry,
@@ -14,6 +12,8 @@ import type {
 	AuthResponse,
 	RegisterPayload,
 } from "../../types/auth";
+import { Mascot } from "../brand/Mascot";
+import { WarmField } from "../brand/WarmField";
 import { AuthPanel } from "./AuthPanel";
 import { useMascotWatch } from "./useMascotWatch";
 import "../../pages/landing/landing.css";

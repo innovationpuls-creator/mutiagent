@@ -21,10 +21,10 @@ import {
 } from "../../lib/ai-action";
 import { BranchPage } from "./BranchPage";
 
-/** 课程名在舞台卡片和全年轨道上各出现一次：舞台上的断言只看舞台。 */
+/** 课程名在左侧课程卡和右侧路径上各出现一次：路径上的断言只看路径。 */
 function stageText(text: string) {
-	const stage = document.querySelector<HTMLElement>(".branch-stage");
-	if (!stage) throw new Error("branch stage not rendered");
+	const stage = document.querySelector<HTMLElement>(".trail-path");
+	if (!stage) throw new Error("branch trail not rendered");
 	return within(stage).getByText(text);
 }
 
@@ -239,7 +239,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("AI 应用开发项目课")).toBeTruthy();
+			expect(stageText("AI 应用开发项目课")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("编程基础")).toBeNull();
@@ -332,7 +332,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("编程基础")).toBeTruthy();
+			expect(stageText("编程基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("这个年级还没有课程路径")).toBeNull();
@@ -433,7 +433,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("工程化 Web 开发基础")).toBeTruthy();
+			expect(stageText("工程化 Web 开发基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("AI 应用开发项目课")).toBeNull();
@@ -534,7 +534,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("工程化 Web 开发基础")).toBeTruthy();
+			expect(stageText("工程化 Web 开发基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("AI 应用开发项目课")).toBeNull();
@@ -644,9 +644,9 @@ describe("BranchPage", () => {
 			expect(stageText("后端接口实战")).toBeTruthy();
 		});
 
-		const centerNode = container.querySelector(".branch-node-center");
+		const centerNode = container.querySelector(".trail-detail");
 		expect(centerNode?.textContent).toContain("后端接口实战");
-		expect(centerNode?.textContent).toContain("已完成");
+		expect(centerNode?.textContent).toContain("已学完");
 	});
 
 	it("uses the upper course nodes instead of rendering a lower course rail", async () => {
@@ -760,7 +760,7 @@ describe("BranchPage", () => {
 		expect(screen.queryByText("第 3 门 · AI 应用部署与监控实战")).toBeNull();
 		expect(container.querySelector(".branch-course-rail")).toBeNull();
 
-		let centerNode = container.querySelector(".branch-node-center");
+		let centerNode = container.querySelector(".trail-detail");
 		expect(centerNode?.textContent).toContain("AI 应用开发项目实战");
 
 		fireEvent.click(
@@ -770,11 +770,11 @@ describe("BranchPage", () => {
 		);
 
 		await waitFor(() => {
-			const nextCenterNode = container.querySelector(".branch-node-center");
+			const nextCenterNode = container.querySelector(".trail-detail");
 			expect(nextCenterNode?.textContent).toContain("AI 应用开发基础能力搭建");
 		});
 
-		centerNode = container.querySelector(".branch-node-center");
+		centerNode = container.querySelector(".trail-detail");
 		expect(centerNode?.textContent).toContain("AI 应用开发基础能力搭建");
 	});
 
@@ -942,7 +942,7 @@ describe("BranchPage", () => {
 		);
 		expect(screen.getByTestId("location").textContent).toBe("/branch");
 		expect(screen.getByRole("status").textContent).toBe(
-			"「锁定课程」还未开放，先完成前面的课程。",
+			"学完「当前课程」后解锁",
 		);
 
 		// 后台刷新课程（新数组、同样的课程）不能把刚给出的提示冲掉。
@@ -970,7 +970,7 @@ describe("BranchPage", () => {
 			expect(fetchBranchOverviewMock.mock.calls.length).toBeGreaterThan(calls),
 		);
 		expect(screen.getByRole("status").textContent).toBe(
-			"「锁定课程」还未开放，先完成前面的课程。",
+			"学完「当前课程」后解锁",
 		);
 	});
 
@@ -1085,13 +1085,13 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("AI 应用开发项目课")).toBeTruthy();
+			expect(stageText("AI 应用开发项目课")).toBeTruthy();
 		});
 
 		fireEvent.click(screen.getByRole("button", { name: "大四" }));
 
 		await waitFor(() => {
-			expect(screen.getByText("就业级作品集与迭代优化")).toBeTruthy();
+			expect(stageText("就业级作品集与迭代优化")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("AI 应用开发项目课")).toBeNull();
@@ -1099,7 +1099,7 @@ describe("BranchPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: "大二" }));
 
 		await waitFor(() => {
-			expect(screen.getByText("工程化 Web 开发基础")).toBeTruthy();
+			expect(stageText("工程化 Web 开发基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("就业级作品集与迭代优化")).toBeNull();
@@ -1107,7 +1107,7 @@ describe("BranchPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: "大一" }));
 
 		await waitFor(() => {
-			expect(screen.getByText("编程基础")).toBeTruthy();
+			expect(stageText("编程基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("工程化 Web 开发基础")).toBeNull();
@@ -1394,7 +1394,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("旧课程路径")).toBeTruthy();
+			expect(stageText("旧课程路径")).toBeTruthy();
 		});
 
 		await act(async () => {
@@ -1424,7 +1424,7 @@ describe("BranchPage", () => {
 
 		await waitFor(() => {
 			expect(fetchBranchOverviewMock).toHaveBeenCalledTimes(2);
-			expect(screen.getByText("AI Agent 开发基础能力搭建")).toBeTruthy();
+			expect(stageText("AI Agent 开发基础能力搭建")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("旧课程路径")).toBeNull();
@@ -1586,15 +1586,17 @@ describe("BranchPage", () => {
 		});
 
 		const customCardButton = within(
-			document.querySelector<HTMLElement>(".branch-stage") ?? document.body,
+			document.querySelector<HTMLElement>(".trail-path") ?? document.body,
 		).getByRole("button", { name: /C\+\+/ });
 		expect(customCardButton).toBeTruthy();
 
 		fireEvent.click(customCardButton);
 
+		// 选中的培养方案课程显示在左侧课程详情里，并标明来源
 		await waitFor(() => {
-			const paths = screen.getAllByTestId("branch-highlight-path");
-			expect(paths.length).toBeGreaterThan(0);
+			const detail = document.querySelector(".trail-detail");
+			expect(detail?.textContent).toContain("C++ 高级编程");
+			expect(detail?.textContent).toContain("培养方案");
 		});
 	});
 
@@ -1761,8 +1763,8 @@ describe("BranchPage", () => {
 				name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，进行中$/,
 			}),
 		).toBeTruthy();
-		expect(screen.getByText("为你规划")).toBeTruthy();
-		expect(screen.getByText("培养方案")).toBeTruthy();
+		expect(screen.getByText(/· 为你规划$/)).toBeTruthy();
+		expect(screen.getByText("班级培养方案")).toBeTruthy();
 	});
 
 	it("loads custom-program courses from the student cohort binding", async () => {

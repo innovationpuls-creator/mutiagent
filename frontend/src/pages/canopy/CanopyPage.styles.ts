@@ -8,45 +8,6 @@ export const PageWrapper = styled.section`
   padding-inline: var(--space-64);
   color: var(--color-text-primary);
 
-  /* 桌面端右下角的 AI 浮球宽 80px、离边 40px：两侧留出同样的边距，
-     右栏统计数字滚动经过浮球时不被盖住，版面仍左右对称。 */
-  @media (min-width: 1024px) {
-    padding-inline: var(--ai-widget-safe-area);
-  }
-  background-color: oklch(96% 0.02 75);
-  background-image:
-    radial-gradient(circle at 85% 95%, oklch(80% 0.05 320 / 0.8) 0%, transparent 55%),
-    radial-gradient(circle at 10% 75%, oklch(85% 0.1 55 / 0.8) 0%, transparent 65%),
-    radial-gradient(circle at 15% 15%, oklch(96% 0.04 75 / 0.6) 0%, transparent 50%),
-    linear-gradient(135deg, oklch(96% 0.03 75) 0%, oklch(93% 0.04 70) 100%);
-
-  .forest-ambient-sun {
-    position: absolute;
-    inset-block-start: calc(var(--space-120) * -1);
-    inset-inline-end: calc(var(--space-120) * -1);
-    inline-size: min(calc(var(--space-120) * 4), 72vw);
-    block-size: min(calc(var(--space-120) * 4), 72vw);
-    border-radius: var(--radius-full);
-    background: linear-gradient(135deg, oklch(98% 0.05 85), oklch(84% 0.14 55));
-    filter: blur(2px);
-    box-shadow:
-      0 0 var(--space-120) 0 oklch(88% 0.12 60 / 0.4),
-      inset calc(var(--space-24) * -1) calc(var(--space-24) * -1) var(--space-64) 0 oklch(75% 0.16 45 / 0.15);
-    z-index: 0;
-    pointer-events: none;
-    animation: forest-sun-breathe 15000ms ease-in-out infinite alternate;
-  }
-
-  .forest-paper-canvas {
-    position: absolute;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-    opacity: 0.06;
-    mix-blend-mode: multiply;
-    pointer-events: none;
-    z-index: 1;
-  }
-
   .canopy-layout {
     position: relative;
     z-index: 10;
@@ -385,15 +346,6 @@ export const PageWrapper = styled.section`
     }
   }
 
-  @keyframes forest-sun-breathe {
-    from {
-      transform: scale(0.98) translate(var(--space-4), calc(var(--space-4) * -1));
-    }
-    to {
-      transform: scale(1.02) translate(calc(var(--space-4) * -1), var(--space-4));
-    }
-  }
-
   @media (max-width: 960px) {
     .canopy-layout {
       grid-template-columns: 1fr;
@@ -470,7 +422,6 @@ export const PageWrapper = styled.section`
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .forest-ambient-sun,
     .course-node .node-glow,
     .course-node .node-shell,
     .course-node .node-core {

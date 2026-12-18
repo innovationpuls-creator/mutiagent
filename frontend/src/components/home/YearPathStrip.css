@@ -186,3 +186,225 @@
 		0 0 0 2px var(--color-surface),
 		0 0 0 4px var(--color-primary-text);
 }
+
+/*
+ * 萌芽首页的学年路径（文档 15）：不再装在一张大卡里，八门课排成一排玻璃小卡，
+ * 以整排正中为弧心轻轻拱起（首页那条弧的做法，弧度更缓）。学完的打勾，正在学的
+ * 是深色卡并抬高，后面的变淡。只有正在学的那张能点。
+ */
+.year-path--lane {
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+.year-path--lane .year-path-head {
+	margin-block-end: var(--space-32);
+}
+.year-path--lane .year-path-head h2 {
+	font-size: clamp(1.6rem, 2.6vw, 2.25rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+}
+.year-path--lane .year-path-track {
+	display: flex;
+	gap: var(--space-12);
+	/* 弧最低处的卡片往下沉，底部留出位置；当前卡抬高，顶部也留一点 */
+	padding: var(--space-24) var(--space-4) var(--space-48);
+	overflow: visible;
+}
+.year-path--lane .year-path-step {
+	flex: 1 1 0;
+	min-inline-size: 0;
+	transform: translateY(calc(var(--arch) * 0.16rem))
+		rotate(calc(var(--k) * 0.6deg));
+	transform-origin: 50% 100%;
+}
+.year-path--lane .year-path-step + .year-path-step::before {
+	content: none;
+}
+.year-path--lane .year-path-step > :is(a, span) {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-16);
+	block-size: 100%;
+	min-block-size: 9.5rem;
+	padding: var(--space-16);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	box-shadow: var(--shadow-sm);
+	text-align: start;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		box-shadow var(--duration-lazy-hover) var(--ease-lazy);
+}
+.year-path--lane .year-path-name {
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	line-height: 1.45;
+}
+.year-path--lane .year-path-step[data-step="next"] > span {
+	background: var(--color-surface-inset);
+	box-shadow: none;
+	opacity: 0.72;
+}
+.year-path--lane .year-path-step[data-step="next"] .year-path-name {
+	color: var(--color-text-secondary);
+}
+/* 正在学：深色卡，抬高一截，整排只有这一张 */
+.year-path--lane .year-path-step[data-step="current"] {
+	flex-grow: 1.35;
+	z-index: 1;
+}
+.year-path--lane .year-path-step[data-step="current"] > a {
+	min-block-size: 11rem;
+	border-color: transparent;
+	background: var(--gradient-night);
+	box-shadow: var(--shadow-lg);
+	transform: translateY(calc(var(--space-16) * -1));
+}
+.year-path--lane .year-path-step[data-step="current"] .year-path-name {
+	color: var(--color-text-inverse);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+}
+.year-path--lane .year-path-step[data-step="current"] > a:hover {
+	box-shadow: var(--shadow-xl);
+	transform: translateY(calc(var(--space-20) * -1));
+}
+.year-path--lane .year-path-step[data-step="current"] a:hover .year-path-dot {
+	transform: none;
+}
+
+@media (max-width: 1023px) {
+	/* 窄屏：横向滑动的一排，不拱 */
+	.year-path--lane .year-path-track {
+		overflow-x: auto;
+		padding-block-end: var(--space-24);
+		scroll-snap-type: x mandatory;
+	}
+	.year-path--lane .year-path-step {
+		flex: 0 0 9.5rem;
+		transform: none;
+		scroll-snap-align: start;
+	}
+	.year-path--lane .year-path-step[data-step="current"] {
+		flex-basis: 12rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.year-path--lane .year-path-step > :is(a, span) {
+		transition: none;
+	}
+}
+
+/* 每门课一个立体图标（Fluent Emoji 3D，借鉴 Brilliant 课程目录） */
+.year-path-art {
+	display: none;
+}
+.year-path--lane .year-path-art {
+	display: block;
+	margin-block: var(--space-8) auto;
+	filter: saturate(0.9);
+}
+.year-path--lane .year-path-step[data-step="next"] .year-path-art {
+	filter: grayscale(0.85);
+	opacity: 0.6;
+}
+
+/* ── 去卡片化：一排圆形课程关卡串在一条虚线上（和繁枝同一种语言），不再是一排方卡 ── */
+.year-path--lane {
+	--yp-disc: oklch(99% 0.012 78 / 0.82);
+	--yp-disc-border: oklch(100% 0 0 / 0.75);
+	--yp-disc-edge: oklch(80% 0.05 60 / 0.6);
+	--yp-line: oklch(70% 0.05 50 / 0.35);
+	--yp-current: oklch(72% 0.14 42);
+	--yp-glow: oklch(80% 0.13 55 / 0.4);
+	--yp-glow-0: oklch(80% 0.13 55 / 0);
+}
+.year-path--lane .year-path-track {
+	position: relative;
+	align-items: flex-start;
+	gap: 0;
+}
+.year-path--lane .year-path-track::before {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--space-24) + 2.6rem);
+	inset-inline: var(--space-48);
+	border-block-start: 2px dashed var(--yp-line);
+}
+.year-path--lane .year-path-step,
+.year-path--lane .year-path-step[data-step="current"] {
+	flex: 1 1 0;
+	transform: translateY(calc(var(--arch) * 0.12rem));
+}
+.year-path--lane .year-path-step > :is(a, span),
+.year-path--lane .year-path-step[data-step="next"] > span,
+.year-path--lane .year-path-step[data-step="current"] > a {
+	position: relative;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--space-12);
+	min-block-size: 0;
+	padding: 0 var(--space-4);
+	border: 0;
+	background: none;
+	box-shadow: none;
+	opacity: 1;
+	text-align: center;
+	transform: none;
+}
+.year-path--lane .year-path-step[data-step="current"] > a:hover {
+	box-shadow: none;
+	transform: translateY(calc(var(--space-4) * -1));
+}
+/* 圆盘：图标在里面，下沿一道厚边 */
+.year-path--lane .year-path-art {
+	order: -1;
+	box-sizing: content-box;
+	margin: 0;
+	padding: var(--space-12);
+	border: 2px solid var(--yp-disc-border);
+	border-block-end: 5px solid var(--yp-disc-edge);
+	border-radius: var(--radius-full);
+	background: var(--yp-disc);
+	box-shadow: var(--shadow-md);
+}
+.year-path--lane .year-path-step[data-step="current"] .year-path-art {
+	padding: var(--space-16);
+	border-color: var(--yp-current);
+	box-shadow: var(--shadow-lg);
+	outline: 6px solid var(--yp-glow);
+}
+.year-path--lane .year-path-dot {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: calc(50% - 2.4rem);
+	z-index: 1;
+}
+.year-path--lane .year-path-step[data-step="next"] .year-path-dot {
+	display: none;
+}
+.year-path--lane .year-path-name {
+	max-inline-size: 8.5rem;
+}
+.year-path--lane .year-path-step[data-step="current"] .year-path-name {
+	color: var(--color-text-primary);
+}
+
+@media (max-width: 1023px) {
+	.year-path--lane .year-path-track::before {
+		inset-inline: var(--space-24) auto;
+		inline-size: calc(9.5rem * 8);
+	}
+	.year-path--lane .year-path-step,
+	.year-path--lane .year-path-step[data-step="current"] {
+		flex: 0 0 8rem;
+		transform: none;
+	}
+}

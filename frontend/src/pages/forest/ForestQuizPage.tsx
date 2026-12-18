@@ -569,7 +569,6 @@ export function ForestQuizPage() {
 			className="forest-quiz-page"
 			aria-label={`${session.chapter.title}章节测验`}
 		>
-			<div className="forest-paper-canvas" aria-hidden="true" />
 			<DraftNavigationGuard
 				dirty={draft.dirty || imageReading}
 				save={saveBeforeLeaving}

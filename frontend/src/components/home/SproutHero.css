@@ -176,76 +176,11 @@
 	transform: translateX(0);
 }
 
-/* ── 装饰性球体 ── */
-.profile-sphere-wrap {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding-block-start: var(--space-8);
-}
-
-.profile-sphere {
-	width: 120px;
-	height: 120px;
-	border-radius: 50%;
-	background: radial-gradient(
-		circle at 35% 35%,
-		oklch(95% 0.05 75),
-		oklch(82% 0.1 60),
-		oklch(72% 0.12 50)
-	);
-	box-shadow:
-		0 0 60px oklch(82% 0.1 60 / 0.3),
-		inset -15px -15px 30px oklch(65% 0.14 45 / 0.15);
-	animation: sphere-breathe var(--duration-breathe) var(--ease-breathe) infinite
-		alternate;
-	flex-shrink: 0;
-}
-
-@keyframes sphere-breathe {
-	from {
-		transform: scale(0.97);
-		opacity: 0.88;
-	}
-	to {
-		transform: scale(1.03);
-		opacity: 1;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.profile-sphere {
-		animation: none;
-		transform: none;
-		opacity: 1;
-	}
-}
-
 /* ── 画像摘要文字区 ── */
 .profile-body {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-16);
-}
-
-.profile-summary-title {
-	font-family: var(--font-heading);
-	font-size: var(--text-h3);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-primary);
-	line-height: 1.4;
-	margin: 0;
-}
-
-.profile-summary-subtitle {
-	font-family: var(--font-heading);
-	font-size: var(--text-h3);
-	font-weight: var(--font-weight-light);
-	color: oklch(70% 0.13 50);
-	font-style: italic;
-	line-height: 1.4;
-	margin: 0;
-	margin-block-start: calc(-1 * var(--space-12));
 }
 
 .profile-summary-text {
@@ -550,15 +485,6 @@
 		padding: var(--space-24);
 	}
 
-	.profile-sphere-wrap {
-		justify-content: center;
-	}
-
-	.profile-sphere {
-		width: 80px;
-		height: 80px;
-	}
-
 	.today-card {
 		padding: var(--space-24);
 		min-height: auto;
@@ -587,11 +513,6 @@
 	.hero-cards-row {
 		grid-template-columns: 1.4fr 1fr;
 	}
-
-	.profile-sphere {
-		width: 100px;
-		height: 100px;
-	}
 }
 
 .hero-primary-actions {
@@ -612,8 +533,7 @@
 	}
 }
 
-/* 画像卡在窄栏里（今日推荐占宽栏时）：球缩小放到标题右侧，正文铺满整卡宽度，
-   不再被挤成每行几个字的窄条。宽栏时保持左球右文。 */
+/* 画像卡在窄栏里（今日推荐占宽栏时）：正文铺满整卡宽度，不被挤成每行几个字的窄条。 */
 .hero-profile-slot {
 	container-type: inline-size;
 }
@@ -622,15 +542,6 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-16);
 		padding: var(--space-32);
-	}
-	.profile-sphere-wrap {
-		position: absolute;
-		inset-block-start: calc(var(--space-32) + var(--space-40));
-		inset-inline-end: var(--space-32);
-	}
-	.profile-sphere {
-		width: 64px;
-		height: 64px;
 	}
 }
 
@@ -660,4 +571,73 @@
 .today-card-detail-link:focus-visible {
 	outline: 2px solid var(--color-focus-ring);
 	outline-offset: 2px;
+}
+
+/*
+ * 页头（文档 15）：和首页一样，一句 display 字号的短标题，左对齐；
+ * 上面一行很小的上下文，下面一行信息。整页内容与页头同宽、左对齐。
+ */
+.sprout-hero {
+	align-items: stretch;
+	inline-size: 100%;
+	max-inline-size: calc(var(--container-wide, 1120px) + var(--space-40) * 2);
+	margin-inline: auto;
+}
+.hero-greeting-zone {
+	max-inline-size: none;
+	margin-block-end: var(--space-40);
+	text-align: start;
+}
+.hero-whisper {
+	margin-block-end: var(--space-12);
+	text-transform: none;
+	letter-spacing: 0.04em;
+}
+.hero-title {
+	font-size: clamp(2.4rem, 4.6vw, 4.25rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.12;
+	letter-spacing: -0.03em;
+}
+.hero-meta-strip {
+	justify-content: flex-start;
+	margin-block-start: var(--space-20);
+}
+.hero-primary-actions {
+	justify-content: flex-start;
+}
+/* 路径与上方双卡之间多留一段，像首页的两屏之间 */
+.sprout-hero .year-path--lane {
+	margin-block-start: var(--space-64);
+	max-inline-size: none;
+}
+
+@media (max-width: 768px) {
+	.hero-title {
+		font-size: clamp(2rem, 9vw, 2.6rem);
+	}
+}
+
+/* 画像卡（文档 15）：只留一段画像（最多三行）、偏好标签和完成度，点开看完整详情 */
+.profile-card .profile-summary-text {
+	display: -webkit-box;
+	overflow: hidden;
+	font-size: var(--text-body-sm);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+.profile-card {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-20);
+}
+/* 完成度贴在卡片底部，和左边的深色卡底边对齐 */
+.profile-card .profile-breathe-strip {
+	margin-block-start: auto;
+}
+.profile-card .breathe-track {
+	flex: 1 1 auto;
+	min-inline-size: var(--space-48);
 }

@@ -11,6 +11,10 @@ const FILES = [
 	"pages/landing/landing.css",
 	"pages/landing/landing-sections.css",
 	"styles/auth.css",
+	"styles/warm-field.css",
+	"components/home/sprout-v2.css",
+	"pages/branch/branch-trail.css",
+	"styles/mascot.css",
 ];
 const SRC = resolve(process.cwd(), "src");
 

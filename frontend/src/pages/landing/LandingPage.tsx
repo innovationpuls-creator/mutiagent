@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { LessonShowcase } from "./LessonShowcase";
-import { Mascot } from "./Mascot";
+import { Mascot } from "../../components/brand/Mascot";
 import { StageArc } from "./StageArc";
-import { WarmField } from "./WarmField";
+import { WarmField } from "../../components/brand/WarmField";
 import "./landing.css";
 import "./landing-sections.css";
 

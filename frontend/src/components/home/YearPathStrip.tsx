@@ -1,9 +1,12 @@
 import { ArrowRight, Check } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { TodayLearning } from "../../types/profile";
+import { courseIconName, Icon3D } from "../brand/Icon3D";
 import "./YearPathStrip.css";
 
 type Step = "done" | "current" | "next";
+type LaneStyle = CSSProperties & Record<`--${string}`, number>;
 
 /**
  * 首页下半屏：这一学年的课程走到哪儿了。路径按顺序解锁，所以当前课程之前的
@@ -27,7 +30,7 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 	const done = courses.filter((_, index) => stepOf(index) === "done").length;
 	return (
 		<section
-			className="year-path"
+			className="year-path year-path--lane"
 			data-travel-part=""
 			data-travel-card=""
 			aria-labelledby="year-path-title"
@@ -52,11 +55,25 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 			<ol className="year-path-track">
 				{courses.map((course, index) => {
 					const step = stepOf(index);
+					// 以整排的正中为弧心：越靠两端越低、越往外倾（首页那条弧的做法，弧度更缓）
+					const k = index - (courses.length - 1) / 2;
 					const label = (
 						<>
 							<span className="year-path-dot" aria-hidden="true">
 								{step === "done" ? <Check /> : index + 1}
 							</span>
+							<span className="sr-only">
+								{step === "done"
+									? "已学完"
+									: step === "current"
+										? "正在学"
+										: "待解锁"}
+							</span>
+							<Icon3D
+								name={courseIconName(course.course_or_chapter_theme)}
+								size={step === "current" ? "3.5rem" : "2.6rem"}
+								className="year-path-art"
+							/>
 							<span
 								className="year-path-name"
 								title={course.course_or_chapter_theme}
@@ -71,6 +88,7 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 							className="year-path-step"
 							data-step={step}
 							data-travel-key={`course:${course.course_node_id}`}
+							style={{ "--k": k, "--arch": k * k } as LaneStyle}
 							aria-current={step === "current" ? "step" : undefined}
 						>
 							{step === "current" ? (

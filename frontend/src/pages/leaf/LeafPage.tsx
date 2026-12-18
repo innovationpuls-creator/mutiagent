@@ -236,8 +236,6 @@ function LeafPageStatus({
 			className="leaf-page leaf-page-centered"
 			aria-label={loading ? "叶茂课程加载中" : "叶茂课程加载失败"}
 		>
-			<div className="leaf-ambient-sun" aria-hidden="true" />
-			<div className="leaf-paper-canvas" aria-hidden="true" />
 			{loading ? (
 				<FeedbackState
 					className="relative z-10"
@@ -486,8 +484,6 @@ function LeafReadyPage({
 			className="leaf-page"
 			aria-label={`${response.course.course_or_chapter_theme}课程内容`}
 		>
-			<div className="leaf-ambient-sun" aria-hidden="true" />
-			<div className="leaf-paper-canvas" aria-hidden="true" />
 			<MarkmapExpandButton
 				visible={layout.collapsed && !layout.narrow}
 				onExpand={() => layout.setCollapsed(false)}

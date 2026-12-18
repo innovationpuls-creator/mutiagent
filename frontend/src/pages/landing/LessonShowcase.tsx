@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useMotionTier, useVerb } from "../../lib/motion";
 import { LESSON_STEPS } from "./content";
-import { Mascot } from "./Mascot";
+import { Mascot } from "../../components/brand/Mascot";
 
 /** 每一步停留的时间（毫秒），和样式里进度条的 --lesson-ms 一致。 */
 const STEP_MS = 2800;

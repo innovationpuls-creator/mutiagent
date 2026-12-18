@@ -2,6 +2,7 @@ import "../../pages/student-workspace.css";
 import { useRef } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
 import { PageStage } from "../../lib/motion";
+import { WarmField } from "../brand/WarmField";
 import { Navbar } from "../ui/Navbar";
 import { IcpFilingLink } from "./IcpFilingLink";
 
@@ -20,6 +21,8 @@ export function MainLayout() {
 			className="student-app-layout"
 			style={{ display: "flex", flexDirection: "column" }}
 		>
+			{/* 全站唯一的背景：固定铺满视口的暖色渐变（文档 15） */}
+			<WarmField variant="app" />
 			<Navbar />
 			<main
 				ref={viewportRef}

@@ -64,7 +64,6 @@
 		min-block-size: 0;
 		overflow: hidden;
 		padding-block-end: var(--student-bottom-nav-height);
-		background: var(--color-surface);
 	}
 	.student-content-viewport {
 		min-block-size: 0;

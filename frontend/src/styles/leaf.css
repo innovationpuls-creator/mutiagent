@@ -14,25 +14,6 @@
 	min-block-size: 100vh;
 	padding: var(--leaf-section-padding-y) var(--leaf-section-padding-x);
 	overflow: hidden;
-	/* 与首页 .home-page 同一套环境渐变 */
-	background-color: oklch(96% 0.02 75);
-	background-image:
-		radial-gradient(
-			circle at 85% 95%,
-			oklch(80% 0.05 320 / 0.8) 0%,
-			transparent 55%
-		),
-		radial-gradient(
-			circle at 10% 75%,
-			oklch(85% 0.1 55 / 0.8) 0%,
-			transparent 65%
-		),
-		radial-gradient(
-			circle at 15% 15%,
-			oklch(96% 0.04 75 / 0.6) 0%,
-			transparent 50%
-		),
-		linear-gradient(135deg, oklch(96% 0.03 75) 0%, oklch(93% 0.04 70) 100%);
 	color: var(--color-text-primary);
 	font-family: var(--font-body);
 }
@@ -40,42 +21,6 @@
 .leaf-page-centered {
 	align-items: center;
 	justify-content: center;
-}
-
-.leaf-ambient-sun {
-	position: absolute;
-	inset-block-start: -150px;
-	inset-inline-end: -150px;
-	z-index: 0;
-	width: 550px;
-	height: 550px;
-	border-radius: 50%;
-	background: linear-gradient(135deg, oklch(98% 0.05 85), oklch(84% 0.14 55));
-	filter: blur(2px);
-	box-shadow:
-		0 0 120px 0 oklch(88% 0.12 60 / 0.4),
-		inset -20px -20px 60px 0 oklch(75% 0.16 45 / 0.15);
-	pointer-events: none;
-	animation: leaf-sun-breathe 15000ms ease-in-out infinite alternate;
-}
-
-@keyframes leaf-sun-breathe {
-	from {
-		transform: scale(0.98) translate(5px, -5px);
-	}
-	to {
-		transform: scale(1.02) translate(-5px, 5px);
-	}
-}
-
-.leaf-paper-canvas {
-	position: absolute;
-	inset: 0;
-	z-index: 1;
-	background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
-	opacity: 0.06;
-	mix-blend-mode: multiply;
-	pointer-events: none;
 }
 
 .leaf-loading-ring {
@@ -591,7 +536,7 @@
 	align-items: center;
 	gap: var(--space-8);
 	margin: 0;
-	color: var(--color-text-muted);
+	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
 }
 
@@ -852,14 +797,6 @@
 }
 
 @media (max-width: 767px) {
-	.leaf-ambient-sun {
-		inset-block-start: -120px;
-		inset-inline-end: -120px;
-		inline-size: 240px;
-		block-size: 240px;
-		opacity: 0.6;
-	}
-
 	.leaf-topbar-title {
 		max-inline-size: calc(var(--space-120) + var(--space-80));
 	}
@@ -894,7 +831,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.leaf-ambient-sun,
 	.leaf-markmap-status-core-running {
 		animation: none;
 		transform: none;

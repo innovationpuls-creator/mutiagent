@@ -13,9 +13,7 @@ test("branch opens current courses and explains locked courses", async ({
 			name: /大三第 3 门课程（为你规划）：锁定课程，未开放/,
 		})
 		.click();
-	await expect(page.getByRole("status")).toHaveText(
-		"「锁定课程」还未开放，先完成前面的课程。",
-	);
+	await expect(page.getByRole("status")).toHaveText("学完「当前课程」后解锁");
 	await expect(page).toHaveURL(/\/branch$/);
 
 	const currentCourseButton = page.getByRole("button", {

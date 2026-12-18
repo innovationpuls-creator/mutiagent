@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LookPoint, MascotMode } from "../../pages/landing/Mascot";
+import type { LookPoint, MascotMode } from "../brand/Mascot";
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 

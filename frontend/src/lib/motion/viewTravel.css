@@ -40,20 +40,8 @@ html [data-travel-named] {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
 }
-
-/* 背景里的太阳和纸纹：每页都有、位置相同，单独成层就原地不动，不跟内容一起滑。 */
-.home-ambient-sun,
-.leaf-ambient-sun,
-.forest-ambient-sun {
-	view-transition-name: app-sun;
-}
-.home-paper-canvas,
-.leaf-paper-canvas,
-.forest-paper-canvas {
-	view-transition-name: app-paper;
-}
-::view-transition-group(app-sun),
-::view-transition-group(app-paper) {
+/* 背景渐变场（WarmField app，挂在学生端外壳上）：单独成层，换页时原地不动。 */
+::view-transition-group(app-field) {
 	animation-duration: var(--travel-long);
 	animation-timing-function: var(--travel-ease);
 }

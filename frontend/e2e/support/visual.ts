@@ -13,6 +13,8 @@ export function watchConsole(page: Page): string[] {
 		if (message.type() !== "error" && message.type() !== "warning") return;
 		const url = message.location().url;
 		if (UNMOCKED.test(url) && message.text().includes("404")) return;
+		// 全站背景是 WebGL 渐变：Chromium 的 GL 驱动性能提示（GPU stall due to ReadPixels）来自浏览器本身，不是页面问题
+		if (message.text().includes("GL Driver Message")) return;
 		errors.push(`${message.text()} ${url}`);
 	});
 	page.on("pageerror", (error) => errors.push(error.message));

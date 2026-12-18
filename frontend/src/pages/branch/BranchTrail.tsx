@@ -1,0 +1,267 @@
+import { Check, Lock } from "lucide-react";
+import { type CSSProperties, useMemo, useState } from "react";
+import { courseIconName, Icon3D } from "../../components/brand/Icon3D";
+import { Button } from "../../components/ui/Button";
+import { BRANCH_PATH_ANCHOR } from "../../lib/ai-action";
+import { anchorProps } from "../../lib/presence";
+import type { BranchCourseNode } from "../../types/branch";
+import {
+	defaultFocusCourseId,
+	railAriaLabel,
+	stageLabel,
+} from "./branchCourses";
+import "./branch-trail.css";
+
+type TrailStyle = CSSProperties & Record<`--${string}`, number>;
+
+/** 之字形：每门课相对中线的横向偏移（单位：格），8 门一个来回（借鉴 Brilliant 课程路径）。 */
+const ZIGZAG = [0, 1, 1.6, 1, 0, -1, -1.6, -1];
+
+function isOpen(course: BranchCourseNode) {
+	return course.status === "completed" || course.status === "current";
+}
+
+/** 自定义课程的前置课学完了，它就算“正在学”（与旧舞台同一条规则）。 */
+function resolveCourses(
+	courses: BranchCourseNode[],
+	allCourses: BranchCourseNode[],
+): BranchCourseNode[] {
+	return courses.map((course) => {
+		if (!course.is_custom || !course.parent_preset_id) return course;
+		const parent = allCourses.find(
+			(item) => item.course_node_id === course.parent_preset_id,
+		);
+		return parent?.status === "completed" && course.status === "locked"
+			? { ...course, status: "current" as const }
+			: course;
+	});
+}
+
+/** 学期写成“第 N 学期”；没有学期信息时不编造，按来源分段。 */
+function unitLabel(course: BranchCourseNode, gradeName: string): string {
+	if (course.is_custom) return "班级培养方案";
+	const scope = course.time_arrangement?.semester_scope?.trim();
+	if (!scope) return `${gradeName} · 为你规划`;
+	return /^\d+$/.test(scope) ? `第 ${scope} 学期` : scope;
+}
+
+/** 按学期（或来源）分段：相邻且同段的课排在一条横幅下面。 */
+function groupByUnit(courses: BranchCourseNode[], gradeName: string) {
+	const groups: { label: string; items: BranchCourseNode[] }[] = [];
+	for (const course of courses) {
+		const label = unitLabel(course, gradeName);
+		const last = groups.at(-1);
+		if (last && last.label === label) last.items.push(course);
+		else groups.push({ label, items: [course] });
+	}
+	return groups;
+}
+
+function statusText(course: BranchCourseNode) {
+	if (course.status === "completed") return "已学完";
+	if (course.status === "current") return "正在学";
+	return "待解锁";
+}
+
+function CourseDetail({
+	course,
+	index,
+	previous,
+	onOpen,
+	coachmark,
+}: {
+	course: BranchCourseNode;
+	index: number;
+	previous: BranchCourseNode | null;
+	onOpen: (course: BranchCourseNode) => void;
+	/** 刚生成路径时，在“进入学习”上方提示一次；点掉即关闭 */
+	coachmark?: (() => void) | null;
+}) {
+	const time = course.time_arrangement;
+	const points = course.key_points?.length ?? 0;
+	return (
+		<article
+			className="trail-detail"
+			data-status={course.status}
+			data-travel-card={`course:${course.course_node_id}`}
+		>
+			<Icon3D
+				name={courseIconName(course.course_or_chapter_theme)}
+				size="5.5rem"
+			/>
+			<p className="trail-detail-kicker">
+				第 {index + 1} 门 · {statusText(course)}
+				{course.is_custom ? " · 培养方案" : ""}
+			</p>
+			<h2
+				className="trail-detail-title"
+				data-travel-key={`course:${course.course_node_id}`}
+			>
+				{course.course_or_chapter_theme}
+			</h2>
+			{course.course_goal && (
+				<p className="trail-detail-goal">{course.course_goal}</p>
+			)}
+			<ul className="trail-detail-meta">
+				{time?.semester_scope && <li>{time.semester_scope}</li>}
+				{time?.duration && <li>{time.duration}</li>}
+				{points > 0 && <li>{points} 个要点</li>}
+			</ul>
+			{coachmark && isOpen(course) && (
+				<button type="button" className="trail-coachmark" onClick={coachmark}>
+					点击此处，开启第一章学习
+				</button>
+			)}
+			{isOpen(course) ? (
+				<Button
+					variant="primary"
+					data-nav-from=".trail-detail"
+					onClick={() => onOpen(course)}
+				>
+					{course.status === "completed" ? "回顾这门课" : "进入学习"}
+				</Button>
+			) : (
+				<p className="trail-detail-locked" role="status">
+					<Lock size={14} aria-hidden="true" />
+					{previous
+						? `学完「${previous.course_or_chapter_theme}」后解锁`
+						: "完成前面的课程后解锁"}
+				</p>
+			)}
+		</article>
+	);
+}
+
+/**
+ * 繁枝 demo：Brilliant 课程页的版式。
+ * 左边固定一张选中课程的卡（立体图标、课名、目标、学期与学时、进入按钮），
+ * 右边按学期分段的之字形课程路径：学完的打勾，正在学的发光，没解锁的发灰。
+ */
+export function BranchTrail({
+	gradeName,
+	courses,
+	currentCourseId,
+	allCourses = [],
+	onOpenCourse,
+	grown = 0,
+	showCoachmark = false,
+	onCloseCoachmark,
+}: {
+	grown?: number;
+	showCoachmark?: boolean;
+	onCloseCoachmark?: () => void;
+	gradeName: string;
+	courses: BranchCourseNode[];
+	currentCourseId: string | null;
+	allCourses?: BranchCourseNode[];
+	onOpenCourse: (course: BranchCourseNode) => void;
+}) {
+	const resolved = useMemo(
+		() => resolveCourses(courses, allCourses),
+		[courses, allCourses],
+	);
+	const [focusedId, setFocusedId] = useState<string | null>(null);
+	const activeId =
+		focusedId && resolved.some((c) => c.course_node_id === focusedId)
+			? focusedId
+			: defaultFocusCourseId(resolved, currentCourseId);
+	const activeIndex = resolved.findIndex((c) => c.course_node_id === activeId);
+	const active = resolved[activeIndex] ?? null;
+
+	if (resolved.length === 0) {
+		return (
+			<div className="branch-stage-empty">
+				<p className="branch-stage-empty-title">这个年级还没有课程路径</p>
+				<span className="branch-stage-empty-text">
+					生成课程后，这里会展示该年级自己的学习节奏。
+				</span>
+			</div>
+		);
+	}
+
+	let order = -1;
+	return (
+		<section className="trail" aria-label={`${gradeName}课程路径`}>
+			<header className="trail-head">
+				<h1 className="trail-title">你的路径</h1>
+				<p className="trail-caption">{stageLabel(resolved)}</p>
+			</header>
+			<div className="trail-grid">
+				<div className="trail-side">
+					{active && (
+						<CourseDetail
+							course={active}
+							index={activeIndex}
+							previous={resolved[activeIndex - 1] ?? null}
+							onOpen={onOpenCourse}
+							coachmark={
+								showCoachmark && active.status === "current"
+									? (onCloseCoachmark ?? (() => undefined))
+									: null
+							}
+						/>
+					)}
+				</div>
+				<div
+					key={grown}
+					className="trail-path"
+					data-grown={grown > 0 ? grown : undefined}
+					{...anchorProps(BRANCH_PATH_ANCHOR)}
+				>
+					{groupByUnit(resolved, gradeName).map((group) => (
+						<div className="trail-unit" key={`${group.label}-${order}`}>
+							<p className="trail-banner">{group.label}</p>
+							<ol className="trail-stops">
+								{group.items.map((course) => {
+									order += 1;
+									const index = order;
+									const selected = course.course_node_id === activeId;
+									return (
+										<li
+											key={course.course_node_id}
+											className="trail-stop"
+											data-status={course.status}
+											style={
+												{
+													"--x": ZIGZAG[index % ZIGZAG.length],
+													"--i": index,
+												} as TrailStyle
+											}
+										>
+											<button
+												type="button"
+												className="trail-puck"
+												aria-pressed={selected}
+												aria-label={railAriaLabel(gradeName, index, course)}
+												// 第一次点选中、在左侧看详情；再点一次已选中的课程直接进入学习
+												onClick={() => {
+													if (selected && isOpen(course)) onOpenCourse(course);
+													else setFocusedId(course.course_node_id);
+												}}
+											>
+												<Icon3D
+													name={courseIconName(course.course_or_chapter_theme)}
+													size={
+														course.status === "current" ? "3.4rem" : "2.6rem"
+													}
+												/>
+												{course.status === "completed" && (
+													<span className="trail-puck-badge" aria-hidden="true">
+														<Check size={12} />
+													</span>
+												)}
+											</button>
+											<span className="trail-stop-name" aria-hidden="true">
+												{course.course_or_chapter_theme}
+											</span>
+										</li>
+									);
+								})}
+							</ol>
+						</div>
+					))}
+				</div>
+			</div>
+		</section>
+	);
+}

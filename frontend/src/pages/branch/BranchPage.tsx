@@ -16,7 +16,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { branchPathKey, useActionSucceeded } from "../../lib/ai-action";
 import { useVerb } from "../../lib/motion";
 import type { BranchOverview } from "../../types/branch";
-
+import { BranchTrail } from "./BranchTrail";
 import {
 	type LoadOverviewOptions,
 	YEAR_LABELS,
@@ -24,7 +24,6 @@ import {
 	type YearId,
 	yearIdFromProfileGrade,
 } from "./branchCourses";
-import { PathSession } from "./PathSession";
 
 export function BranchPage() {
 	const reveal = useVerb("reveal");
@@ -139,9 +138,6 @@ export function BranchPage() {
 	// 整页进入由页面层负责，这里不再自己淡入。
 	return (
 		<div className="home-page">
-			<div className="home-ambient-sun" aria-hidden="true" />
-			<div className="home-paper-canvas" aria-hidden="true" />
-
 			<div className="home-content branch-content">
 				<nav className="branch-nav" data-travel-part="">
 					<Tabs
@@ -174,7 +170,10 @@ export function BranchPage() {
 							transition={reveal.enter}
 							style={{ width: "100%" }}
 						>
-							<PathSession
+							<BranchTrail
+								grown={grown}
+								showCoachmark={showCoachmark}
+								onCloseCoachmark={() => setShowCoachmark(false)}
 								gradeName={
 									activeYearData?.grade_name ?? YEAR_LABELS[activeYear]
 								}
@@ -185,8 +184,6 @@ export function BranchPage() {
 										`/leaf/${encodeURIComponent(course.course_node_id)}`,
 									);
 								}}
-								showCoachmark={showCoachmark}
-								onCloseCoachmark={() => setShowCoachmark(false)}
 								allCourses={
 									overview
 										? YEAR_ORDER.flatMap(
@@ -194,7 +191,6 @@ export function BranchPage() {
 											)
 										: []
 								}
-								grown={grown}
 							/>
 						</motion.div>
 					)}

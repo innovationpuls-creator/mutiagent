@@ -1,7 +1,8 @@
 import { motion, useMotionValue, useSpring } from "framer-motion";
 import { type RefObject, useEffect, useRef } from "react";
-import { HappyFace } from "../../components/onboarding/AiEyes";
 import { useMotionTier } from "../../lib/motion";
+import { HappyFace } from "../onboarding/AiEyes";
+import "../../styles/mascot.css";
 
 /**
  * follow：看着指针（或 lookAt 给的点）；cover：两只小爪子升上来捂住眼睛（输密码时）；

@@ -72,16 +72,8 @@ export function ProfileCard({
 				)}
 			</div>
 
-			{/* 装饰性发光球体 — 对应 Headspace 的 3D 金色球 */}
-			<div className="profile-sphere-wrap">
-				<div className="profile-sphere" aria-hidden="true" />
-			</div>
-
 			{/* 画像内容区 */}
 			<div className="profile-body">
-				<h3 className="profile-summary-title">看见自己，</h3>
-				<p className="profile-summary-subtitle">才能走得更远</p>
-
 				<p className="profile-summary-text">{summaryText}</p>
 
 				{/* 标签区 — 对应 Headspace 的教师信息 + breath badge */}

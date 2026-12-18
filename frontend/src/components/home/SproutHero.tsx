@@ -15,12 +15,14 @@ import type { ProfileDashboardData } from "../../types/profile";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
 import { useCourseProgress } from "./courseProgress";
+import { MascotGreeting } from "./MascotGreeting";
 import { ProfileCard } from "./ProfileCard";
 import { ProfileDetailOverlay } from "./ProfileDetailOverlay";
-import { TodayLearningCard } from "./TodayLearningCard";
 import { TodayLearningDetailOverlay } from "./TodayLearningDetailOverlay";
+import { TodaySteps } from "./TodaySteps";
 import { YearPathStrip } from "./YearPathStrip";
 import "./SproutHero.css";
+import "./sprout-v2.css";
 
 /**
  * 获取当前时段的中文问候语
@@ -160,90 +162,81 @@ export function SproutHero() {
 	const currentCourseId = currentLearningCourse?.course_node_id ?? "";
 
 	return (
-		<section className="sprout-hero">
-			{/* ── 问候区 ── */}
-			<div className="hero-greeting-zone">
-				{/* 整页进入由页面层负责，这里不再逐个淡入。 */}
-				<p className="hero-whisper">
-					{getWeekday()} · {getGreeting()}，{username}
-				</p>
+		<section className="sprout-hero sprout-v2">
+			<div className="sprout-v2-grid">
+				<div className="sprout-v2-main">
+					{/* ── 页头：问候 + display 大标题（文档 15） ── */}
+					<div className="hero-greeting-zone">
+						<p className="hero-whisper">
+							{getWeekday()} · {getGreeting()}，{username}
+						</p>
+						<h1 className="hero-title">
+							{canStartCurrentLearning
+								? "继续今天的学习"
+								: data.hasCompleteProfile
+									? "准备好，迈出下一步"
+									: "从了解自己开始"}
+						</h1>
+					</div>
 
-				<h1 className="hero-title">
-					{canStartCurrentLearning
-						? "继续今天的学习"
-						: data.hasCompleteProfile
-							? "准备好，迈出下一步"
-							: "从了解自己开始"}
-				</h1>
-
-				{/* 辅助信息条 — 对应 Headspace 的 streak / sunrise */}
-				<div className="hero-meta-strip">
-					<span className="hero-meta-highlight">
-						<span className="hero-whisper-dot" aria-hidden="true" />
-						画像完成度 {data.profileCompleteness}%
-					</span>
-					<span className="hero-meta-separator" aria-hidden="true" />
-					<span>{data.profile.major}</span>
-					<span className="hero-meta-separator" aria-hidden="true" />
-					<span>{data.profile.currentGrade}</span>
-				</div>
-			</div>
-
-			{(!data.hasCompleteProfile || !canStartCurrentLearning) && (
-				<div className="hero-primary-actions">
-					{!data.hasCompleteProfile && (
-						<Button
-							variant="primary"
-							onClick={() => setWidgetState("EXPANDED")}
-						>
-							完善学习画像
-						</Button>
+					{(!data.hasCompleteProfile || !canStartCurrentLearning) && (
+						<div className="hero-primary-actions">
+							{!data.hasCompleteProfile && (
+								<Button
+									variant="primary"
+									onClick={() => setWidgetState("EXPANDED")}
+								>
+									完善学习画像
+								</Button>
+							)}
+							{!canStartCurrentLearning && data.hasCompleteProfile && (
+								<Button variant="primary" onClick={() => navigate("/branch")}>
+									查看学习路径
+								</Button>
+							)}
+						</div>
 					)}
-					{!canStartCurrentLearning && data.hasCompleteProfile && (
-						<Button variant="primary" onClick={() => navigate("/branch")}>
-							查看学习路径
-						</Button>
-					)}
-				</div>
-			)}
-			{/* ── 双卡区 ── */}
-			<div className="hero-cards-row">
-				<div
-					className="hero-profile-slot"
-					data-travel-part=""
-					{...anchorProps(SPROUT_PROFILE_ANCHOR)}
-				>
-					<ProfileSlot grown={grown}>
-						<ProfileCard
-							profile={data.profile}
-							completeness={data.profileCompleteness}
-							summaryText={data.profileSummaryText}
-							onClick={() => setIsOverlayOpen(true)}
+
+					{/* ── 主任务：今天这几步（借鉴 Headspace Today） ── */}
+					{currentLearningCourse && (
+						<TodaySteps
+							course={currentLearningCourse}
+							progress={courseProgress}
+							onPath={() => navigate("/branch")}
+							onOpenDetail={() => setIsTodayOverlayOpen(true)}
+							onQuiz={(chapterId) =>
+								navigate(
+									`/forest/${encodeURIComponent(currentCourseId)}?chapter_id=${encodeURIComponent(chapterId)}`,
+								)
+							}
+							onLearn={
+								canStartCurrentLearning
+									? () =>
+											navigate(`/leaf/${encodeURIComponent(currentCourseId)}`)
+									: undefined
+							}
 						/>
-					</ProfileSlot>
+					)}
 				</div>
-				<TodayLearningCard
-					data={data.todayLearning}
-					progress={courseProgress}
-					onStartQuiz={(chapterId) =>
-						navigate(
-							`/forest/${encodeURIComponent(currentCourseId)}?chapter_id=${encodeURIComponent(chapterId)}`,
-						)
-					}
-					onClick={
-						currentLearningCourse
-							? () => setIsTodayOverlayOpen(true)
-							: undefined
-					}
-					onStartLearning={
-						canStartCurrentLearning
-							? () =>
-									navigate(
-										`/leaf/${encodeURIComponent(currentLearningCourse?.course_node_id ?? "")}`,
-									)
-							: undefined
-					}
-				/>
+
+				{/* ── 侧栏：角色的一句话 + 画像（借鉴 Duolingo 的右侧栏） ── */}
+				<aside className="sprout-v2-rail" aria-label="学习伙伴与画像">
+					<MascotGreeting progress={courseProgress} username={username} />
+					<div
+						className="hero-profile-slot"
+						data-travel-part=""
+						{...anchorProps(SPROUT_PROFILE_ANCHOR)}
+					>
+						<ProfileSlot grown={grown}>
+							<ProfileCard
+								profile={data.profile}
+								completeness={data.profileCompleteness}
+								summaryText={data.profileSummaryText}
+								onClick={() => setIsOverlayOpen(true)}
+							/>
+						</ProfileSlot>
+					</div>
+				</aside>
 			</div>
 
 			{/* ── 这一学年的路径：真实进度，不再是三张复述画像的推荐卡 ── */}

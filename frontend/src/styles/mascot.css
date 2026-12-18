@@ -1,0 +1,183 @@
+/*
+ * AI 角色（文档 14 / 15）：玻璃质感的圆角方块 + 两只眼睛，跟着指针看、会眨眼、会捂眼、会笑。
+ * 首页、登录页和学生端共用；颜色只在这里定义一次（首页 .lp-root 上的同名变量不再需要）。
+ */
+.lp-mascot {
+	--lp-mascot-hi: oklch(86% 0.12 63 / 0.55);
+	--lp-mascot-sage: oklch(78% 0.08 135 / 0.35);
+	--lp-mascot-rim: oklch(100% 0 0 / 0.7);
+	--lp-mascot-glow: oklch(88% 0.12 70 / 0.75);
+	--lp-mascot-glow-0: oklch(88% 0.12 70 / 0);
+	--lp-mascot-glass: oklch(99% 0.01 80 / 0.84);
+	--lp-mascot-ink: var(--color-text-primary);
+	--lp-paw: oklch(90% 0.06 60);
+}
+
+.lp-mascot {
+	--m: 8.5rem;
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+}
+
+.lp-mascot--md {
+	--m: 5.5rem;
+}
+
+.lp-mascot-glow {
+	position: absolute;
+	inline-size: calc(var(--m) * 2.1);
+	aspect-ratio: 1;
+	border-radius: var(--radius-full);
+	background: radial-gradient(
+		closest-side,
+		var(--lp-mascot-glow),
+		var(--lp-mascot-glow-0)
+	);
+	animation: lp-breathe 7s var(--ease-breathe) infinite alternate;
+}
+
+.lp-mascot-body {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: var(--m);
+	aspect-ratio: 1;
+	overflow: hidden;
+	border-radius: calc(var(--m) * 0.32);
+	border: 1px solid var(--lp-mascot-rim);
+	background:
+		radial-gradient(
+			circle at 24% 22%,
+			var(--lp-mascot-hi),
+			var(--lp-mascot-glow-0) 46%
+		),
+		radial-gradient(
+			circle at 80% 78%,
+			var(--lp-mascot-sage),
+			var(--lp-mascot-glow-0) 44%
+		),
+		var(--lp-mascot-glass);
+	box-shadow: var(--shadow-lg);
+	backdrop-filter: blur(14px);
+	animation: lp-bob 6s var(--ease-breathe) infinite;
+}
+
+.lp-mascot-eyes {
+	display: flex;
+	gap: calc(var(--m) * 0.2);
+}
+
+.lp-mascot-eye {
+	display: block;
+	inline-size: calc(var(--m) * 0.15);
+	block-size: calc(var(--m) * 0.3);
+	transition: transform 360ms var(--ease-editorial);
+}
+
+.lp-mascot-eye i {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: calc(var(--m) * 0.075);
+	background: var(--lp-mascot-ink);
+	animation: lp-blink 7s linear infinite;
+}
+
+/* 输密码：眼睛闭上，两只小爪子升上来捂住 */
+.lp-mascot[data-mode="cover"] .lp-mascot-eye {
+	transform: translateY(calc(var(--m) * 0.05)) scaleY(0.14);
+}
+
+.lp-mascot[data-mode="worried"] .lp-mascot-eye--l {
+	transform: scaleY(0.7) rotate(-10deg);
+}
+
+.lp-mascot[data-mode="worried"] .lp-mascot-eye--r {
+	transform: scaleY(0.7) rotate(10deg);
+}
+
+.lp-mascot-paw {
+	position: absolute;
+	bottom: -4%;
+	inline-size: calc(var(--m) * 0.3);
+	block-size: calc(var(--m) * 0.36);
+	border-radius: calc(var(--m) * 0.16) calc(var(--m) * 0.16)
+		calc(var(--m) * 0.1) calc(var(--m) * 0.1);
+	background: var(--lp-paw);
+	box-shadow: var(--shadow-sm);
+	transform: translateY(115%);
+	transition: transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.lp-mascot-paw--l {
+	left: 17%;
+}
+
+.lp-mascot-paw--r {
+	right: 17%;
+}
+
+.lp-mascot[data-mode="cover"] .lp-mascot-paw--l {
+	transform: translateY(-92%) rotate(10deg);
+}
+
+.lp-mascot[data-mode="cover"] .lp-mascot-paw--r {
+	transform: translateY(-92%) rotate(-10deg);
+	transition-delay: 60ms;
+}
+
+.lp-mascot-happy {
+	display: flex;
+	color: var(--lp-mascot-ink);
+}
+
+.lp-mascot-happy svg {
+	inline-size: calc(var(--m) * 0.36);
+}
+
+@keyframes lp-blink {
+	0%,
+	46%,
+	50%,
+	94%,
+	100% {
+		transform: scaleY(1);
+	}
+	48%,
+	96% {
+		transform: scaleY(0.12);
+	}
+}
+
+@keyframes lp-bob {
+	50% {
+		transform: translateY(-6%);
+	}
+}
+
+@keyframes lp-breathe {
+	from {
+		opacity: 0.7;
+		transform: scale(0.92);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1.06);
+	}
+}
+
+/* 循环动画只在 full 档运行；减少动效时完全静止 */
+html:not([data-motion-tier="full"]) .lp-mascot-glow,
+html:not([data-motion-tier="full"]) .lp-mascot-body,
+html:not([data-motion-tier="full"]) .lp-mascot-eye i {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lp-mascot.lp-mascot *,
+	.lp-mascot.lp-mascot {
+		animation: none;
+		transition: none;
+	}
+}
