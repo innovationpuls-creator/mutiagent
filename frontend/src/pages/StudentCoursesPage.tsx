@@ -21,6 +21,8 @@ import {
 import { groupByGrade, pickCurrentCourse } from "./courses/catalogData";
 import { QuizChapterPanel } from "./courses/QuizChapterPanel";
 import "./courses/courses.css";
+// 去卡片化的目录样式，覆盖 courses.css，所以要在它之后引入
+import "./courses/catalog-v2.css";
 import "./student-workspace.css";
 
 export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {

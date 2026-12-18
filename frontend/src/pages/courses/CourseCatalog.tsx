@@ -1,6 +1,7 @@
 import { ArrowRight, Check, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { courseIconName, Icon3D } from "../../components/brand/Icon3D";
 import type { BranchCourseNode } from "../../types/branch";
 import {
 	COURSE_STATE_LABEL,
@@ -71,6 +72,12 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 					</ul>
 				)}
 			</div>
+			<span className="current-course-art" aria-hidden="true">
+				<Icon3D
+					name={courseIconName(course.course_or_chapter_theme)}
+					size="11rem"
+				/>
+			</span>
 			<Link
 				className="button button-primary current-course-cta"
 				to={`/leaf/${encodeURIComponent(course.course_node_id)}`}
@@ -118,6 +125,12 @@ function CourseCard({
 			data-state={state}
 			data-selected={selected || undefined}
 		>
+			<span className="course-card-disc" aria-hidden="true">
+				<Icon3D
+					name={courseIconName(course.course_or_chapter_theme)}
+					size="2.4rem"
+				/>
+			</span>
 			<div className="course-card-head">
 				<StateMark course={course} />
 				{schedule && <span className="course-card-schedule">{schedule}</span>}

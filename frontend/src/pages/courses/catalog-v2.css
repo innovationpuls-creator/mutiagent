@@ -1,0 +1,370 @@
+/* 课程目录去卡片化（借鉴 Brilliant 课程目录与 Things 的列表）：
+ * 正在学的课程是一段没有盒子的大标题，立体图标越出版心；
+ * 其余课程是一行行目录条目：圆形图标 + 课名 + 一行目标 + 行动，靠细线分隔。
+ * 年级名是左侧一列大字，随滚动停住，课程列表在右侧。 */
+.student-course-layout {
+	--cv-rule: oklch(55% 0.04 55 / 0.18);
+	--cv-disc: oklch(99% 0.012 78 / 0.85);
+	--cv-disc-border: oklch(100% 0 0 / 0.8);
+	--cv-disc-edge: oklch(80% 0.05 60 / 0.55);
+	--cv-halo: oklch(88% 0.11 60 / 0.6);
+	--cv-halo-0: oklch(88% 0.11 60 / 0);
+	--cv-art-shadow: oklch(30% 0.05 50 / 0.3);
+	--cv-selected: oklch(97% 0.03 65 / 0.75);
+}
+
+/* ── 正在学：没有盒子，大标题 + 越出的立体图标 ── */
+.current-course {
+	position: relative;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	margin-block: var(--space-24) var(--space-80);
+	padding: var(--space-48) 0 var(--space-40);
+	border: 0;
+	border-block-end: 1px solid var(--cv-rule);
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+.current-course h2 {
+	max-inline-size: 14em;
+	font-size: clamp(2.2rem, 4.2vw, 3.6rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+	line-height: 1.15;
+}
+.current-course-body {
+	position: relative;
+	z-index: 1;
+	gap: var(--space-16);
+}
+.current-course-art {
+	position: absolute;
+	inset-block-start: calc(var(--space-32) * -1);
+	inset-inline-end: var(--space-48);
+	z-index: 0;
+	display: grid;
+	place-items: center;
+	inline-size: 16rem;
+	block-size: 16rem;
+	border-radius: var(--radius-full);
+	background: radial-gradient(closest-side, var(--cv-halo), var(--cv-halo-0));
+	transform: rotate(-8deg);
+	pointer-events: none;
+}
+.current-course-art .icon3d {
+	filter: drop-shadow(0 20px 26px var(--cv-art-shadow));
+}
+.current-course-cta {
+	position: relative;
+	z-index: 1;
+}
+.current-course-points li {
+	background: var(--cv-disc);
+}
+
+/* ── 年级：左侧大字一列，右侧条目 ── */
+.grade-section {
+	display: grid;
+	grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+	gap: var(--space-8) var(--space-48);
+	align-items: start;
+}
+.grade-section + .grade-section {
+	margin-block-start: var(--space-64);
+}
+.grade-section > * {
+	grid-column: 2;
+}
+.grade-section > .grade-section-head {
+	position: sticky;
+	inset-block-start: var(--space-96);
+	grid-column: 1;
+	grid-row: 1 / span 4;
+	display: grid;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.grade-section-head h2 {
+	font-size: clamp(2rem, 3vw, 2.75rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+	line-height: 1.1;
+}
+.grade-section-head span {
+	font-size: var(--text-caption);
+	line-height: 1.6;
+}
+
+/* ── 课程条目 ── */
+.course-grid,
+.student-course-layout[data-mode="quiz"] .course-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+}
+.course-card,
+.student-course-layout[data-mode="quiz"] .course-card {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-areas:
+		"disc head foot"
+		"disc title foot"
+		"disc goal foot";
+	align-items: center;
+	gap: var(--space-4) var(--space-24);
+	padding: var(--space-20) var(--space-12);
+	border: 0;
+	border-block-end: 1px solid var(--cv-rule);
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+}
+.course-card:not([data-state="locked"]):hover {
+	transform: none;
+	background: var(--cv-selected);
+}
+.course-card[data-state="locked"] {
+	border-style: solid;
+	background: none;
+}
+.course-card[data-selected] {
+	border-color: var(--cv-rule);
+	border-radius: var(--radius-lg);
+	background: var(--cv-selected);
+	box-shadow: none;
+}
+.course-card-disc {
+	grid-area: disc;
+	display: grid;
+	place-items: center;
+	padding: var(--space-12);
+	border: 2px solid var(--cv-disc-border);
+	border-block-end: 4px solid var(--cv-disc-edge);
+	border-radius: var(--radius-full);
+	background: var(--cv-disc);
+	box-shadow: var(--shadow-sm);
+	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+}
+.course-card:not([data-state="locked"]):hover .course-card-disc {
+	transform: translateY(calc(var(--space-4) * -1)) rotate(-6deg);
+}
+.course-card[data-state="locked"] .course-card-disc {
+	filter: grayscale(1);
+	opacity: 0.6;
+}
+.course-card-head,
+.student-course-layout[data-mode="quiz"] .course-card-head {
+	grid-area: head;
+	justify-content: flex-start;
+}
+.course-card h3,
+.student-course-layout[data-mode="quiz"] .course-card h3 {
+	grid-area: title;
+}
+.course-card-goal,
+.student-course-layout[data-mode="quiz"] .course-card-goal {
+	grid-area: goal;
+	-webkit-line-clamp: 1;
+	line-clamp: 1;
+}
+.course-card-foot,
+.student-course-layout[data-mode="quiz"] .course-card-foot {
+	grid-area: foot;
+	margin: 0;
+	padding: 0;
+}
+.course-card-lock {
+	max-inline-size: 12em;
+	text-align: end;
+}
+.locked-courses,
+.grade-program {
+	margin-block-start: var(--space-24);
+}
+
+@media (max-width: 767px) {
+	.current-course {
+		grid-template-columns: minmax(0, 1fr);
+		padding-block-start: var(--space-96);
+	}
+	.current-course-art {
+		inset-block-start: calc(var(--space-24) * -1);
+		inset-inline-end: 0;
+		inline-size: 9rem;
+		block-size: 9rem;
+	}
+	.current-course-art .icon3d {
+		--icon3d-size: 6.5rem;
+	}
+	.grade-section {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.grade-section > *,
+	.grade-section > .grade-section-head {
+		position: static;
+		grid-column: 1;
+		grid-row: auto;
+	}
+	.course-card,
+	.student-course-layout[data-mode="quiz"] .course-card {
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas:
+			"disc head"
+			"disc title"
+			"disc goal"
+			". foot";
+		gap: var(--space-4) var(--space-16);
+	}
+	.course-card-foot {
+		justify-content: flex-start;
+		padding-block-start: var(--space-8);
+	}
+	.course-card-lock {
+		text-align: start;
+	}
+	.course-card-disc .icon3d {
+		--icon3d-size: 1.9rem;
+	}
+}
+
+/* 行动按钮放在标题下方，左对齐；立体图标独占右侧，不和按钮重叠 */
+.current-course {
+	grid-template-columns: minmax(0, 1fr);
+	padding-inline-end: calc(var(--space-96) * 2.5);
+}
+.current-course-cta {
+	justify-self: start;
+}
+.current-course-art {
+	inset-block-start: 50%;
+	inset-inline-end: 0;
+	transform: translateY(-50%) rotate(-8deg);
+}
+.course-card:not([data-state="locked"]):hover,
+.course-card[data-selected] {
+	border-radius: var(--radius-lg);
+}
+/* 未解锁的课程收成一行文字，不再是一个虚线框 */
+.locked-courses {
+	border: 0;
+	background: none;
+	padding-inline: var(--space-12);
+}
+@media (max-width: 767px) {
+	.current-course {
+		padding-inline-end: 0;
+	}
+	.current-course-art {
+		inset-block-start: calc(var(--space-24) * -1);
+		transform: rotate(-8deg);
+	}
+}
+
+/* 测验页左栏窄：年级名回到列表上方，不再占一列 */
+.student-course-layout[data-mode="quiz"] .grade-section {
+	grid-template-columns: minmax(0, 1fr);
+}
+.student-course-layout[data-mode="quiz"] .grade-section > *,
+.student-course-layout[data-mode="quiz"] .grade-section > .grade-section-head {
+	position: static;
+	grid-column: 1;
+	grid-row: auto;
+}
+.student-course-layout[data-mode="quiz"] .grade-section > .grade-section-head {
+	margin-block-end: var(--space-12);
+}
+
+/* ── 章节测验右栏：页面上唯一的深色主任务面板，课程图标越出右上角 ── */
+.student-course-layout {
+	--cv-night-muted: oklch(85% 0.02 240 / 0.72);
+	--cv-night-rule: oklch(100% 0 0 / 0.1);
+	--cv-badge-open: oklch(72% 0.14 42);
+	--cv-badge-open-edge: oklch(58% 0.14 38);
+	--cv-badge-pass: oklch(74% 0.12 150);
+	--cv-badge-pass-edge: oklch(58% 0.11 150);
+	--cv-badge-lock: oklch(100% 0 0 / 0.14);
+}
+.student-chapters {
+	position: relative;
+	padding: var(--space-40) var(--space-32) var(--space-24);
+	border: 0;
+	background: var(--gradient-night);
+	box-shadow: var(--shadow-xl);
+	color: var(--color-text-inverse);
+}
+.quiz-panel-art {
+	position: absolute;
+	inset-block-start: calc(var(--space-40) * -1);
+	inset-inline-end: var(--space-24);
+	transform: rotate(8deg);
+	filter: drop-shadow(0 16px 20px var(--cv-art-shadow));
+	pointer-events: none;
+}
+.student-chapters .quiz-panel-head {
+	padding-inline-end: calc(var(--space-96) + var(--space-16));
+}
+.student-chapters .quiz-panel-head h2,
+.student-chapters .quiz-chapter h3 {
+	color: var(--color-text-inverse);
+}
+.student-chapters .quiz-panel-head h2 {
+	font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+	font-weight: var(--font-weight-medium);
+}
+.student-chapters
+	:is(.quiz-panel-head span, .quiz-panel-note, .quiz-chapter p) {
+	color: var(--cv-night-muted);
+}
+.student-chapters .quiz-chapter + .quiz-chapter {
+	border-color: var(--cv-night-rule);
+}
+/* 八角徽章 */
+.quiz-badge {
+	display: grid;
+	place-items: center;
+	inline-size: 3.25rem;
+	block-size: 3.25rem;
+	border-radius: 0;
+	background: linear-gradient(var(--cv-badge-open), var(--cv-badge-open-edge));
+	clip-path: polygon(
+		30% 0,
+		70% 0,
+		100% 30%,
+		100% 70%,
+		70% 100%,
+		30% 100%,
+		0 70%,
+		0 30%
+	);
+	color: var(--color-text-inverse);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	font-variant-numeric: tabular-nums;
+}
+.quiz-chapter[data-state="passed"] .quiz-badge {
+	background: linear-gradient(var(--cv-badge-pass), var(--cv-badge-pass-edge));
+	color: var(--color-text-inverse);
+}
+.quiz-chapter[data-state="locked"] .quiz-badge {
+	background: var(--cv-badge-lock);
+	color: var(--cv-night-muted);
+}
+.student-chapters .ui-feedback :is(h3, p) {
+	color: var(--color-text-inverse);
+}
+@media (max-width: 767px) {
+	.quiz-panel-art {
+		inset-block-start: calc(var(--space-16) * -1);
+		inset-inline-end: var(--space-16);
+	}
+	.quiz-panel-art .icon3d {
+		--icon3d-size: 4rem;
+	}
+	.student-chapters .quiz-panel-head {
+		padding-inline-end: var(--space-64);
+	}
+}

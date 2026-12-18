@@ -1,5 +1,6 @@
 import { Check, Lock } from "lucide-react";
 import { Link } from "react-router-dom";
+import { courseIconName, Icon3D } from "../../components/brand/Icon3D";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import type { LeafChapterProgress, LeafCourseResponse } from "../../types/leaf";
 
@@ -25,8 +26,17 @@ function ChapterRow({
 	const locked = chapter.state === "locked";
 	return (
 		<li className="quiz-chapter" data-state={chapter.state}>
-			<span className="quiz-chapter-index" aria-hidden="true">
-				{passed ? <Check /> : locked ? <Lock /> : index + 1}
+			{/* 八角徽章（借鉴 Brilliant 的 Unit Check）：通过的写最好成绩，没解锁的上锁 */}
+			<span className="quiz-chapter-index quiz-badge" aria-hidden="true">
+				{passed && chapter.best_score != null ? (
+					<strong>{chapter.best_score}</strong>
+				) : passed ? (
+					<Check />
+				) : locked ? (
+					<Lock />
+				) : (
+					index + 1
+				)}
 			</span>
 			<div className="quiz-chapter-body">
 				<h3>{title}</h3>
@@ -63,6 +73,12 @@ export function QuizChapterPanel({
 	const passed = chapters.filter((chapter) => chapter.state === "passed");
 	return (
 		<>
+			<span className="quiz-panel-art" aria-hidden="true">
+				<Icon3D
+					name={courseIconName(detail.course.course_or_chapter_theme)}
+					size="6rem"
+				/>
+			</span>
 			<header className="quiz-panel-head">
 				<h2 data-travel-key={`course:${detail.course.course_node_id}`}>
 					{detail.course.course_or_chapter_theme}

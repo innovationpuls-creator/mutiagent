@@ -14,6 +14,7 @@ const FILES = [
 	"styles/warm-field.css",
 	"components/home/sprout-v2.css",
 	"pages/branch/branch-trail.css",
+	"pages/courses/catalog-v2.css",
 	"styles/mascot.css",
 ];
 const SRC = resolve(process.cwd(), "src");
