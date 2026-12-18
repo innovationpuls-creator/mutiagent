@@ -41,6 +41,8 @@ import { useLeafAnnouncer } from "./useLeafAnnouncer";
 import { useCoalescedRefresh, useLeafGeneration } from "./useLeafGeneration";
 import "../../styles/leaf.css";
 import "../../styles/leaf-generation.css";
+// 导航去卡片化，覆盖 leaf.css，所以放在它后面
+import "../../styles/leaf-nav-v2.css";
 
 type LeafPageStatus = "idle" | "loading" | "ready" | "error";
 

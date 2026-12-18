@@ -1,0 +1,88 @@
+/* 叶茂章节导航去卡片化（借鉴 Things 3 的侧栏与 Brilliant 的课程目录）：
+ * 宽屏上导航是一列没有外框的目录，小节是一行行文字，不再是一摞小卡片；
+ * 只有正在读的那一节是深色胶囊，学完的打勾。窄屏仍是抽屉，保留底色。 */
+.leaf-page {
+	--ln-rule: oklch(55% 0.04 55 / 0.16);
+	--ln-hover: oklch(99% 0.012 78 / 0.6);
+	--ln-done: oklch(62% 0.11 150);
+	--ln-muted-inverse: oklch(85% 0.02 240 / 0.75);
+}
+
+.leaf-markmap-journey-root {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	letter-spacing: 0.04em;
+}
+.leaf-markmap-journey-connector,
+.leaf-markmap-journey-line {
+	display: none;
+}
+.leaf-markmap-journey-list {
+	margin-inline-start: 0;
+	gap: var(--space-4);
+}
+.leaf-markmap-journey-children {
+	margin-block-start: var(--space-4);
+	margin-inline-start: var(--space-12);
+	padding-inline-start: var(--space-12);
+	border-inline-start: 1px solid var(--ln-rule);
+	gap: 0;
+}
+.leaf-markmap-journey-child {
+	padding-inline-start: 0;
+}
+
+.leaf-markmap-card {
+	min-block-size: var(--space-40);
+	padding: var(--space-8) var(--space-12);
+	border: 0;
+	border-radius: var(--radius-md);
+	background: none;
+	box-shadow: none;
+}
+.leaf-markmap-card:hover {
+	transform: none;
+	background: var(--ln-hover);
+}
+.leaf-markmap-journey-node[data-depth="0"]
+	> .leaf-markmap-journey-row
+	.leaf-markmap-title {
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+}
+/* 正在读的一节：深色胶囊 */
+.leaf-markmap-card[data-status="running"] {
+	background: var(--gradient-night);
+	box-shadow: var(--shadow-md);
+}
+.leaf-page .leaf-markmap-card[data-status="running"] .leaf-markmap-title,
+.leaf-markmap-journey-node[data-depth="0"]
+	> .leaf-markmap-journey-row
+	.leaf-markmap-card[data-status="running"]
+	.leaf-markmap-title {
+	color: var(--color-text-inverse);
+}
+.leaf-page .leaf-markmap-card[data-status="running"] .leaf-markmap-badge {
+	border: 0;
+	background: none;
+	color: var(--ln-muted-inverse);
+}
+.leaf-page .leaf-markmap-status-completed {
+	background: var(--ln-done);
+	color: var(--color-text-inverse);
+}
+/* 每一节都有“视频 / 动画”两枚标记，一列下来全是同样的小图标：只在正在读的那一节显示 */
+.leaf-markmap-card:not([data-status="running"]) .leaf-markmap-badges {
+	display: none;
+}
+
+@media (min-width: 768px) {
+	.leaf-floating-markmap {
+		border: 0;
+		background: none;
+		box-shadow: none;
+		backdrop-filter: none;
+	}
+}
