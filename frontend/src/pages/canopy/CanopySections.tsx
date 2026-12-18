@@ -27,12 +27,24 @@ export function CanopyStats({
 }) {
 	return (
 		<section className="stats-section" aria-label="成森统计指标">
-			<header className="card-header">
-				<h3>成长树</h3>
+			<header className="card-header canopy-hero">
+				<p className="canopy-kicker">成森 · {stageLabel}</p>
+				<h1>你的成长</h1>
 				<p>
 					{stageLabel} · 点亮率 <Count value={activeRate} />%
 				</p>
 			</header>
+			<GrowthRings
+				rings={[
+					{ key: "stage", label: "成长阶段", value: growthStage / 5 },
+					{ key: "rate", label: "点亮率", value: activeRate / 100 },
+					{
+						key: "score",
+						label: "平均分",
+						value: quizAttempts > 0 ? avgScore / 100 : 0,
+					},
+				]}
+			/>
 			<div className="growth-tree-panel">
 				<GrowthTreeSVG
 					key={loading ? "loading" : "ready"}
@@ -47,7 +59,7 @@ export function CanopyStats({
 						<Count value={completedCount} />
 					</dd>
 				</div>
-				<div>
+				<div data-ring="score">
 					<dt>通过章节平均分</dt>
 					<dd>
 						{quizAttempts > 0 ? (
@@ -67,6 +79,47 @@ export function CanopyStats({
 				</div>
 			</dl>
 		</section>
+	);
+}
+
+/**
+ * 成长环（借鉴 Apple 健身的活动圆环）：阶段、点亮率、平均分三道同心环，
+ * 颜色和下面三项数字前的圆点一一对应。纯展示，数字本身在 dl 里给读屏。
+ */
+function GrowthRings({
+	rings,
+}: {
+	rings: { key: string; label: string; value: number }[];
+}) {
+	return (
+		<div className="growth-rings-block">
+			<svg className="growth-rings" viewBox="0 0 120 120" aria-hidden="true">
+				{rings.map((ring, index) => {
+					const r = 52 - index * 13;
+					const v = Math.max(0, Math.min(1, ring.value));
+					return (
+						<g key={ring.key} data-ring={ring.key}>
+							<circle className="growth-ring-track" cx="60" cy="60" r={r} />
+							<circle
+								className="growth-ring-fill"
+								cx="60"
+								cy="60"
+								r={r}
+								pathLength={100}
+								strokeDasharray={`${v * 100} 100`}
+							/>
+						</g>
+					);
+				})}
+			</svg>
+			<ul className="growth-rings-legend" aria-hidden="true">
+				{rings.map((ring) => (
+					<li key={ring.key} data-ring={ring.key}>
+						{ring.label}
+					</li>
+				))}
+			</ul>
+		</div>
 	);
 }
 

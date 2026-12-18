@@ -27,7 +27,6 @@ export function CanopyPage() {
 
 	return (
 		<PageWrapper aria-label="成森知识雨林页面">
-
 			{/* 整页进入由页面层负责（普通进入或翻页），这里不再自己动。 */}
 			<div className="canopy-layout">
 				<section

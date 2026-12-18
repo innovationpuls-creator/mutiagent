@@ -430,4 +430,194 @@ export const PageWrapper = styled.section`
       transform: none;
     }
   }
+  /* ── 去卡片化（借鉴 Apple 健身摘要）：不再是一整块大面板。
+   * 顶部是标题 + 成长环 + 三个大数字，直接落在背景上；图谱没有外框；
+   * 只有成长报告是深色主任务卡。 */
+  --cn-ring-stage: oklch(72% 0.14 42);
+  --cn-ring-rate: oklch(70% 0.12 150);
+  --cn-ring-score: oklch(68% 0.1 240);
+  --cn-ring-track: oklch(55% 0.04 55 / 0.12);
+  --cn-rule: oklch(55% 0.04 55 / 0.16);
+
+  .canopy-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "stats"
+      "graph"
+      "report"
+      "timeline";
+    gap: var(--space-48);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .stats-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "hero rings tree"
+      "facts facts facts";
+    align-items: center;
+    gap: var(--space-32) var(--space-48);
+    padding: 0;
+  }
+  .canopy-hero {
+    grid-area: hero;
+  }
+  .canopy-hero h1 {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: clamp(2.6rem, 5vw, 4.5rem);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+  }
+  .canopy-kicker {
+    color: var(--color-primary-text);
+    font-size: var(--text-body-sm);
+    letter-spacing: 0.04em;
+  }
+  .growth-rings-block {
+    grid-area: rings;
+    display: flex;
+    align-items: center;
+    gap: var(--space-24);
+  }
+  .growth-rings {
+    inline-size: 11rem;
+    block-size: 11rem;
+    transform: rotate(-90deg);
+  }
+  .growth-ring-track,
+  .growth-ring-fill {
+    fill: none;
+    stroke-width: 10;
+    stroke-linecap: round;
+  }
+  .growth-ring-track {
+    stroke: var(--cn-ring-track);
+  }
+  [data-ring="stage"] .growth-ring-fill {
+    stroke: var(--cn-ring-stage);
+  }
+  [data-ring="rate"] .growth-ring-fill {
+    stroke: var(--cn-ring-rate);
+  }
+  [data-ring="score"] .growth-ring-fill {
+    stroke: var(--cn-ring-score);
+  }
+  .growth-rings-legend {
+    display: grid;
+    gap: var(--space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption);
+  }
+  .growth-rings-legend li {
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .growth-rings-legend li::before {
+    content: "";
+    inline-size: var(--space-8);
+    block-size: var(--space-8);
+    border-radius: var(--radius-full);
+    background: var(--cn-ring-stage);
+  }
+  .growth-rings-legend [data-ring="rate"]::before {
+    background: var(--cn-ring-rate);
+  }
+  .growth-rings-legend [data-ring="score"]::before {
+    background: var(--cn-ring-score);
+  }
+  .growth-tree-panel {
+    grid-area: tree;
+    inline-size: 12rem;
+    margin: 0;
+  }
+  /* 图谱铺满整行时课程名被放得太大：限制宽度，居中 */
+  .graph-section .network-container {
+    inline-size: min(100%, 58rem);
+    margin-inline: auto;
+  }
+  .canopy-facts {
+    grid-area: facts;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-block: 1px solid var(--cn-rule);
+  }
+  .canopy-facts div {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: var(--space-4);
+    padding: var(--space-20) 0;
+    border: 0;
+  }
+  .canopy-facts div + div {
+    padding-inline-start: var(--space-32);
+    border-inline-start: 1px solid var(--cn-rule);
+  }
+  .canopy-facts dd {
+    color: var(--color-text-primary);
+    font-size: clamp(2rem, 3.2vw, 2.75rem);
+    line-height: 1.1;
+  }
+  .graph-section {
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+  }
+  .timeline-card {
+    padding: 0;
+    border: 0;
+  }
+  /* 成长报告是页面上唯一的一张卡片 */
+  .canopy-layout > .growth-report {
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  @media (max-width: 960px) {
+    .canopy-layout {
+      grid-template-areas:
+        "stats"
+        "graph"
+        "report"
+        "timeline";
+    }
+    .graph-section {
+      border: 0;
+    }
+    .stats-section {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "hero hero"
+        "rings tree"
+        "facts facts";
+    }
+  }
+  @media (max-width: 767px) {
+    .graph-section,
+    .stats-section,
+    .timeline-card {
+      padding: 0;
+    }
+    .growth-rings {
+      inline-size: 8rem;
+      block-size: 8rem;
+    }
+    .growth-tree-panel {
+      inline-size: 6rem;
+    }
+    .canopy-facts div + div {
+      padding-inline-start: var(--space-16);
+    }
+  }
 `;
