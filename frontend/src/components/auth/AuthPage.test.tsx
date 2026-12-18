@@ -96,7 +96,9 @@ describe("AuthPage", () => {
 		expect(
 			screen.getByRole("link", { name: /返回首页/ }).getAttribute("href"),
 		).toBe("/");
-		expect(screen.getByText(/多智能体协同学习系统/)).toBeTruthy();
+		expect(
+			screen.getByRole("heading", { level: 1, name: "one-tree 登录" }),
+		).toBeTruthy();
 	});
 
 	it("routes admin login to the program management page", async () => {

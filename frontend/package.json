@@ -17,6 +17,7 @@
 	"dependencies": {
 		"@fontsource/caveat": "^5.2.8",
 		"@fontsource/lxgw-wenkai": "^5.1.1",
+		"@paper-design/shaders-react": "^0.0.84",
 		"@tailwindcss/typography": "^0.5.19",
 		"@vitejs/plugin-react": "^5.0.0",
 		"dagre": "^0.8.5",

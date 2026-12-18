@@ -1,428 +1,343 @@
-/* 导航锚点：跳过去时留出顶部导航的高度 */
-.lp-anchor {
-	scroll-margin-block-start: var(--space-48);
-}
+/*
+ * 首页各区块（docs/ui-design/14）：第一屏（角色 + 短标题 + 按钮 + 五张界面的弧）、逐步讲解的大窗口、收尾。
+ * 颜色变量见 landing.css 顶部；间距用 --space-*，阴影用 --shadow-*；动画只动 transform 与 opacity。
+ */
 
-/* 首页（docs/ui-design/14）：五个阶段、三个智能体、收尾与响应式。变量定义在 landing.css 的 .lp-root。 */
+/* ── 第一屏 ───────────────────────────────────────── */
 
-/* ── 通用区块 ─────────────────────────────────────── */
-
-.lp-section {
+.lp-hero {
 	position: relative;
 	isolation: isolate;
-	inline-size: min(100% - 2 * var(--space-24), var(--lp-max));
-	margin-inline: auto;
-	padding-block: clamp(var(--space-80), 12vh, var(--space-120));
-}
-
-/* 区块背后一团淡淡的暖光，让第一屏以下不是一张平纸 */
-.lp-tour::before,
-.lp-agents::before {
-	content: "";
-	position: absolute;
-	z-index: -1;
-	inline-size: 60rem;
-	block-size: 40rem;
-	border-radius: var(--radius-full);
-	background: radial-gradient(closest-side, var(--lp-peach), var(--lp-fade));
-	opacity: 0.45;
-	filter: blur(40px);
-	pointer-events: none;
-}
-
-.lp-tour::before {
-	top: 30%;
-	right: -20rem;
-}
-
-.lp-agents::before {
-	top: 20%;
-	left: -24rem;
-	background: radial-gradient(closest-side, var(--lp-rose), var(--lp-fade));
-}
-
-.lp-section-head {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--space-16);
-	margin-block-end: var(--space-64);
+	min-block-size: max(100svh, 50rem);
+	padding: var(--space-120) var(--space-24) 0;
+	overflow: clip;
 	text-align: center;
 }
 
-.lp-kicker {
-	margin: 0;
-	padding: var(--space-4) var(--space-12);
-	border-radius: var(--radius-full);
-	background: var(--lp-glass);
-	border: 1px solid var(--lp-line);
-	font-size: var(--text-caption);
-	letter-spacing: 0.12em;
-	color: var(--lp-coral);
+.lp-hero-mascot {
+	margin-block-end: var(--space-32);
 }
 
-.lp-section-head h2 {
+.lp-title {
 	margin: 0;
-	font-family: var(--font-heading);
-	font-size: clamp(2rem, 4vw, 3.25rem);
+	font-size: clamp(2.3rem, 6.2vw, 6.25rem);
 	font-weight: var(--font-weight-medium);
-	line-height: 1.15;
-	letter-spacing: -0.015em;
-}
-
-.lp-section-lead {
-	max-inline-size: 36rem;
-	margin: 0;
-	line-height: 1.7;
-	color: var(--lp-muted);
-}
-
-/* ── 五个阶段 ─────────────────────────────────────── */
-
-.lp-tour-body {
-	display: grid;
-	grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
-	align-items: start;
-	gap: var(--space-48);
-}
-
-.lp-tour-list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-8);
-}
-
-.lp-tour-tab {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-8);
-	padding: var(--space-20) var(--space-24);
-	border: 1px solid transparent;
-	border-radius: 1.1rem;
-	background: transparent;
-	color: inherit;
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
-	overflow: hidden;
-}
-
-.lp-tour-tab::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	z-index: -1;
-	border-radius: inherit;
-	background: var(--lp-glass-strong);
-	box-shadow: var(--shadow-md);
-	opacity: 0;
-	transform: scale(0.98);
-	transition:
-		opacity var(--duration-fast) var(--ease-editorial),
-		transform var(--duration-fast) var(--ease-editorial);
-}
-
-.lp-tour-tab {
-	isolation: isolate;
-}
-
-.lp-tour-tab:hover::before {
-	opacity: 0.5;
-	transform: none;
-}
-
-.lp-tour-tab[data-active] {
-	border-color: var(--lp-line-strong);
-}
-
-.lp-tour-tab[data-active]::before {
-	opacity: 1;
-	transform: none;
-}
-
-.lp-tour-tab:focus-visible {
-	outline: 2px solid var(--color-focus-ring);
-	outline-offset: 2px;
-}
-
-.lp-tour-tab-head {
-	display: flex;
-	align-items: baseline;
-	gap: var(--space-12);
-}
-
-.lp-tour-step {
-	font-family: var(--font-mono);
-	font-size: var(--text-caption);
-	color: var(--lp-coral);
-}
-
-.lp-tour-tab-head strong {
-	font-family: var(--font-heading);
-	font-size: var(--text-h4);
-	font-weight: var(--font-weight-medium);
-}
-
-.lp-tour-role {
-	font-size: var(--text-body-sm);
-	color: var(--lp-muted);
-}
-
-.lp-tour-summary {
-	color: var(--lp-muted);
-}
-
-.lp-tour-tab[data-active] .lp-tour-summary {
+	line-height: 1.06;
+	letter-spacing: -0.035em;
 	color: var(--lp-ink);
 }
 
-.lp-tour-points {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-	padding-block-start: var(--space-4);
-	font-size: var(--text-body-sm);
-	color: var(--lp-muted);
-	animation: lp-rise 0.5s var(--ease-editorial) both;
-}
-
-.lp-tour-points > span {
-	display: flex;
-	gap: var(--space-8);
-}
-
-.lp-tour-points > span::before {
-	content: "";
-	flex: none;
-	inline-size: 0.35rem;
-	block-size: 0.35rem;
-	margin-block-start: var(--space-8);
-	border-radius: var(--radius-full);
-	background: var(--lp-coral-soft);
-}
-
-.lp-tour-progress {
-	position: absolute;
-	inset: auto var(--space-24) 0;
-	block-size: 2px;
-	overflow: hidden;
-	border-radius: var(--radius-full);
-}
-
-.lp-tour-progress-fill {
+.lp-title-line {
 	display: block;
-	block-size: 100%;
-	background: linear-gradient(90deg, var(--lp-coral), var(--lp-sun));
-	transform: scaleX(0);
-	transform-origin: left;
+	overflow: hidden;
+	padding-block-end: var(--space-4);
 }
 
-.lp-tour-progress-fill[data-running] {
-	animation: lp-progress var(--lp-tour-ms) linear forwards;
+.lp-title-line > * {
+	display: inline-block;
 }
 
-@keyframes lp-progress {
-	to {
-		transform: scaleX(1);
+.lp-lead {
+	margin: var(--space-24) 0 0;
+	max-inline-size: 34em;
+	font-size: clamp(1.05rem, 1.3vw, 1.2rem);
+	line-height: 1.7;
+	color: var(--lp-ink-soft);
+	/* 中文只在标点处换行，不把“教材”拆开 */
+	word-break: keep-all;
+	text-wrap: balance;
+}
+
+.lp-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-28);
+	margin-block-start: var(--space-40);
+}
+
+/* 五张界面沿一道弧排开：每张绕远处同一个圆心转开，整道弧缓慢来回摆 */
+.lp-arc {
+	--card-w: clamp(16rem, 24vw, 23rem);
+	--step: 10deg;
+	position: relative;
+	flex: 1 0 auto;
+	inline-size: 100%;
+	min-block-size: clamp(15rem, 24vw, 22rem);
+	margin: var(--space-64) 0 0;
+	padding: 0;
+	list-style: none;
+	transform-origin: 50% 340%;
+	animation: lp-sway 18s var(--ease-breathe) infinite alternate;
+}
+
+.lp-arc-slot {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	inline-size: var(--card-w);
+	margin-inline-start: calc(var(--card-w) / -2);
+	transform: rotate(calc(var(--k) * var(--step)));
+	transform-origin: 50% 440%;
+}
+
+.lp-arc-card {
+	position: relative;
+	margin: 0;
+	overflow: hidden;
+	border: 1px solid var(--lp-mascot-rim);
+	border-radius: 1.1rem;
+	background: var(--lp-frame);
+	box-shadow: var(--shadow-xl);
+	transition: transform 520ms var(--ease-editorial);
+}
+
+/* 进场：五张卡从弧心往外依次升起（backwards：播完把 transform 交还给悬停） */
+.lp-arc-card {
+	animation: lp-arc-in 1.1s var(--ease-editorial) backwards;
+	animation-delay: calc(0.55s + (var(--k) * var(--k)) * 0.07s);
+}
+
+@keyframes lp-arc-in {
+	from {
+		opacity: 0;
+		transform: translateY(45%) scale(0.94);
 	}
 }
 
-.lp-tour-panel {
-	position: sticky;
-	top: var(--space-96);
+.lp-arc-slot:hover .lp-arc-card {
+	transform: translateY(-1.25rem) scale(1.03);
 }
 
-.lp-tour-screen {
-	position: relative;
-	overflow: hidden;
+.lp-arc-card img {
+	display: block;
+	inline-size: 100%;
 	aspect-ratio: 16 / 10;
-	border: 1px solid var(--lp-line-strong);
+	object-fit: cover;
+	object-position: top center;
+}
+
+.lp-arc-card figcaption {
+	position: absolute;
+	top: 0.75rem;
+	left: 0.75rem;
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-8);
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-full);
+	background: var(--lp-glass-strong);
+	backdrop-filter: blur(10px);
+	box-shadow: var(--shadow-sm);
+	font-size: var(--text-body-sm);
+}
+
+.lp-arc-card figcaption strong {
+	font-weight: var(--font-weight-bold);
+}
+
+.lp-arc-card figcaption span {
+	color: var(--lp-muted);
+}
+
+@keyframes lp-sway {
+	from {
+		transform: rotate(-3deg);
+	}
+	to {
+		transform: rotate(3deg);
+	}
+}
+
+/* ── 逐步讲解的大窗口 ─────────────────────────────── */
+
+.lp-lesson {
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	justify-items: center;
+	gap: var(--space-80);
+	padding: var(--space-120) var(--space-24);
+	text-align: center;
+}
+
+.lp-lesson::before {
+	content: "";
+	position: absolute;
+	inset: 30% 10% 0;
+	z-index: -1;
+	border-radius: var(--radius-full);
+	background: radial-gradient(
+		closest-side,
+		var(--lp-field-2),
+		var(--lp-veil-0)
+	);
+	opacity: 0.55;
+	filter: blur(60px);
+}
+
+.lp-section-title {
+	margin: 0;
+	font-size: clamp(2rem, 4.6vw, 4.25rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.12;
+	letter-spacing: -0.03em;
+}
+
+.lp-lesson-window {
+	position: relative;
+	inline-size: min(100%, 52rem);
+	margin: 0;
+	border: 1px solid var(--lp-mascot-rim);
 	border-radius: 1.4rem;
 	background: var(--lp-frame);
 	box-shadow: var(--shadow-xl);
 }
 
-.lp-tour-screen img {
-	position: absolute;
-	inset: 0;
-	inline-size: 100%;
-	block-size: 100%;
-	object-fit: cover;
-	object-position: top center;
-	opacity: 0;
-	transform: scale(1.03);
-	transition:
-		opacity 0.6s var(--ease-editorial),
-		transform 1s var(--ease-editorial);
-}
-
-.lp-tour-screen img[data-active] {
-	opacity: 1;
-	transform: none;
-}
-
-/* ── 三个智能体 ───────────────────────────────────── */
-
-.lp-agent-row {
+.lp-window-bar {
 	display: flex;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.lp-agent {
-	display: flex;
-	flex: 1 1 0;
-	align-items: stretch;
-	min-inline-size: 0;
-}
-
-.lp-agent:last-child {
-	flex-grow: 0.82;
-}
-
-.lp-card {
-	position: relative;
-	isolation: isolate;
-	overflow: hidden;
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	gap: var(--space-12);
-	min-block-size: 15rem;
-	padding: var(--space-32);
-	border: 1px solid var(--lp-line-strong);
-	border-radius: 1.4rem;
-	background: var(--lp-glass-strong);
-	backdrop-filter: blur(14px);
-	box-shadow: var(--shadow-md);
-}
-
-/* 跟着指针走的一团暖光 */
-.lp-spot {
-	position: absolute;
-	top: 0;
-	left: 0;
-	z-index: -1;
-	inline-size: 22rem;
-	block-size: 22rem;
-	border-radius: var(--radius-full);
-	background: radial-gradient(closest-side, var(--lp-peach), var(--lp-fade));
-	opacity: 0;
-	transform: translate(-50%, -50%);
-	transition: opacity var(--duration-fast) var(--ease-editorial);
-	pointer-events: none;
-}
-
-.lp-card:hover .lp-spot {
-	opacity: 0.9;
-}
-
-.lp-agent-index {
-	font-family: var(--font-mono);
-	font-size: 2.4rem;
-	line-height: 1;
-	background: linear-gradient(120deg, var(--lp-title-from), var(--lp-title-to));
-	background-clip: text;
-	-webkit-background-clip: text;
-	color: transparent;
-}
-
-.lp-card h3 {
-	margin: 0;
-	font-family: var(--font-heading);
-	font-size: var(--text-h4);
-	font-weight: var(--font-weight-medium);
-}
-
-.lp-agent-does {
-	flex: 1;
-	margin: 0;
-	line-height: 1.7;
+	align-items: center;
+	gap: var(--space-8);
+	padding: var(--space-12) var(--space-20);
+	border-block-end: 1px solid var(--lp-line);
+	font-size: var(--text-body-sm);
 	color: var(--lp-muted);
 }
 
-.lp-agent-output {
+.lp-window-bar i {
+	inline-size: 0.7rem;
+	block-size: 0.7rem;
+	border-radius: var(--radius-full);
+	background: var(--lp-line-strong);
+}
+
+.lp-window-bar span {
+	margin-inline-start: var(--space-12);
+}
+
+/* 五步截图叠在一起，当前一步淡入 */
+.lp-lesson-frames {
+	display: grid;
+	overflow: hidden;
+	border-radius: 0 0 1.4rem 1.4rem;
+}
+
+.lp-lesson-frames img {
+	grid-area: 1 / 1;
+	display: block;
+	inline-size: 100%;
+	opacity: 0;
+	transition: opacity 700ms var(--ease-editorial);
+}
+
+.lp-lesson-frames img[data-active] {
+	opacity: 1;
+}
+
+/* 下面五个刻度：走过的填满，正在播的一步按时长填满 */
+.lp-lesson-ticks {
 	display: flex;
-	align-items: baseline;
 	gap: var(--space-8);
-	margin: 0;
-	padding-block-start: var(--space-12);
-	border-block-start: 1px solid var(--lp-line);
-	font-size: var(--text-body-sm);
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	margin-block-start: calc(var(--space-48) * -1);
 }
 
-.lp-agent-output span {
-	flex: none;
-	padding: var(--space-4) var(--space-8);
-	border-radius: var(--radius-sm);
-	background: var(--color-accent-peach);
-	font-size: var(--text-caption);
-	color: var(--lp-ink);
+.lp-lesson-ticks button {
+	display: grid;
+	place-items: center;
+	inline-size: 3rem;
+	block-size: 2rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
 }
 
-/* 接力的连线与跑过的光 */
-.lp-agent-link {
+.lp-lesson-ticks span {
+	display: block;
+	inline-size: 100%;
+	block-size: 4px;
+	border-radius: var(--radius-full);
 	position: relative;
-	flex: none;
-	align-self: center;
-	inline-size: 3.5rem;
-	block-size: 2px;
 	overflow: hidden;
 	background: var(--lp-line-strong);
 }
 
-.lp-agent-link-beam {
+.lp-lesson-ticks span::after {
+	content: "";
 	position: absolute;
 	inset: 0;
-	inline-size: 50%;
-	background: linear-gradient(90deg, transparent, var(--lp-coral), transparent);
-	transform: translateX(-100%);
-	animation: lp-relay 2.6s var(--ease-editorial) infinite;
+	background: var(--lp-coral);
+	transform: scaleX(0);
+	transform-origin: left;
 }
 
-.lp-agent:nth-child(2) .lp-agent-link-beam {
-	animation-delay: 1.3s;
+.lp-lesson-ticks [data-done] span::after,
+.lp-lesson-ticks [aria-pressed="true"] span::after {
+	transform: scaleX(1);
 }
 
-@keyframes lp-relay {
-	to {
-		transform: translateX(200%);
+.lp-lesson-ticks [data-playing] span::after {
+	animation: lp-tick var(--lesson-ms) linear both;
+}
+
+.lp-lesson-ticks button:focus-visible {
+	outline: 2px solid var(--lp-coral);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+@keyframes lp-tick {
+	from {
+		transform: scaleX(0);
 	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+/* 角色趴在窗口右上角往里看 */
+.lp-lesson-mascot {
+	position: absolute;
+	top: 0;
+	right: 7%;
+	z-index: 2;
+	transform: translateY(-64%);
 }
 
 /* ── 收尾 ─────────────────────────────────────────── */
 
+.lp-cta {
+	padding: var(--space-48) var(--space-24) var(--space-96);
+}
+
 .lp-cta-card {
 	position: relative;
 	isolation: isolate;
+	display: grid;
+	justify-items: center;
+	gap: var(--space-32);
+	max-inline-size: var(--lp-max);
+	margin-inline: auto;
+	padding: var(--space-96) var(--space-24);
 	overflow: hidden;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-20);
-	padding: var(--space-96) var(--space-40);
-	border-radius: 2rem;
-	background: var(--gradient-night);
-	box-shadow: var(--shadow-xl);
-	color: var(--lp-night-text);
+	border-radius: 2.4rem;
+	box-shadow: var(--shadow-lg);
 	text-align: center;
 }
 
 .lp-cta-card h2 {
 	margin: 0;
-	font-family: var(--font-heading);
-	font-size: clamp(2rem, 4.4vw, 3.5rem);
+	line-height: 1.15;
+	font-size: clamp(2.1rem, 5vw, 4.75rem);
 	font-weight: var(--font-weight-medium);
-	letter-spacing: -0.015em;
-}
-
-.lp-cta-card p {
-	max-inline-size: 30rem;
-	margin: 0;
-	line-height: 1.7;
-	color: var(--dark-text-secondary);
+	letter-spacing: -0.03em;
 }
 
 .lp-footer {
@@ -439,130 +354,53 @@
 	color: var(--lp-muted);
 }
 
-/* ── 响应式 ───────────────────────────────────────── */
-
-@media (max-width: 1099px) {
-	.lp-float {
-		display: none;
-	}
-	.lp-tour-body {
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-24);
-	}
-	.lp-tour-panel {
-		position: relative;
-		top: auto;
-		order: -1;
-	}
-	.lp-tour-list {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-	}
-	.lp-agent-row {
-		flex-direction: column;
-	}
-	.lp-agent {
-		flex-direction: column;
-		align-items: stretch;
-	}
-	.lp-card {
-		min-block-size: 0;
-	}
-	.lp-agent-link {
-		align-self: center;
-		inline-size: 2px;
-		block-size: 2.5rem;
-	}
-	.lp-agent-link-beam {
-		inline-size: 100%;
-		block-size: 50%;
-		background: linear-gradient(
-			180deg,
-			transparent,
-			var(--lp-coral),
-			transparent
-		);
-		transform: translateY(-100%);
-		animation-name: lp-relay-down;
-	}
-}
-
-@keyframes lp-relay-down {
-	to {
-		transform: translateY(200%);
-	}
-}
+/* ── 窄屏 ─────────────────────────────────────────── */
 
 @media (max-width: 767px) {
-	.lp-nav-links {
-		display: none;
-	}
-	.lp-nav-inner > .lp-btn {
-		margin-inline-start: auto;
-	}
 	.lp-hero {
-		padding-block-start: var(--space-120);
+		min-block-size: max(100svh, 44rem);
+		padding-block-start: var(--space-96);
+	}
+	.lp-hero-mascot {
+		--m: 6rem;
+		margin-block-end: var(--space-24);
 	}
 	.lp-title {
-		font-size: clamp(1.9rem, 8.2vw, 3rem);
+		font-size: clamp(2rem, 9.2vw, 3rem);
 	}
-	.lp-actions {
-		flex-direction: column;
-		align-self: stretch;
+	.lp-arc {
+		--card-w: 14rem;
+		--step: 7deg;
+		margin-block-start: var(--space-48);
 	}
-	.lp-frame {
-		border-radius: 0.9rem;
-	}
-	.lp-frame-bar {
-		block-size: 1.9rem;
-	}
-	.lp-frame-url {
+	.lp-arc-slot[data-edge] {
 		display: none;
 	}
-	.lp-tour-list {
-		grid-template-columns: minmax(0, 1fr);
+	.lp-lesson {
+		gap: var(--space-64);
+		padding-block: var(--space-96);
 	}
-	.lp-tour-tab {
-		padding: var(--space-16);
-	}
-	.lp-cta-card {
-		padding: var(--space-64) var(--space-24);
-		border-radius: 1.4rem;
+	.lp-lesson-mascot {
+		--m: 4.25rem;
 	}
 }
 
-/* 非 full 档：循环动画停下，只留进场 */
-html:not([data-motion-tier="full"]) .lp-aurora-blob,
-html:not([data-motion-tier="full"]) .lp-stage-glow,
-html:not([data-motion-tier="full"]) .lp-frame-beam::before,
-html:not([data-motion-tier="full"]) .lp-float-card,
-html:not([data-motion-tier="full"]) .lp-btn--primary::after,
-html:not([data-motion-tier="full"]) .lp-agent-link-beam {
+/* ── 动效收敛 ─────────────────────────────────────── */
+
+html:not([data-motion-tier="full"]) .lp-arc,
+html:not([data-motion-tier="full"]) .lp-mascot-glow,
+html:not([data-motion-tier="full"]) .lp-mascot-body,
+html:not([data-motion-tier="full"]) .lp-mascot-eye i,
+html:not([data-motion-tier="full"]) .lp-btn--primary::after {
 	animation: none;
 }
 
-html:not([data-motion-tier="full"]) .lp-frame-beam {
-	display: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-	/* 叠一次类名提高优先级，压过各处的动画声明（文件末尾，同优先级后写的生效） */
+	/* 叠一次类名提高优先级，压过各处的动画声明 */
 	.lp-root.lp-root *,
 	.lp-root.lp-root *::before,
 	.lp-root.lp-root *::after {
 		animation: none;
 		transition: none;
 	}
-	.lp-beam {
-		opacity: 0.9;
-	}
-	.lp-frame-beam {
-		display: none;
-	}
-}
-
-/* 深色收尾卡里的极光用滤色叠加，在深底上是暖光而不是灰雾 */
-.lp-cta-card .lp-aurora-blob {
-	mix-blend-mode: screen;
-	opacity: 0.4;
 }

@@ -1,6 +1,6 @@
 /*
- * 登录页（docs/ui-design/14）：独立一页，和首页共用暖色极光背景（landing.css 的 Backdrop）。
- * 顶部是品牌与“返回首页”，中间一张深色登录卡：卡背后一团呼吸的蜜桃光，边框上有一道流光绕行。
+ * 登录页（docs/ui-design/14）：只做登录。借鉴 Vercel / Duolingo / Linear 的登录页——居中一张卡、一句标题，没有介绍文字。
+ * 背景是首页同一片流动暖色渐变（安静版）；卡片上沿趴着 one-tree 的 AI 角色，看着你填表、输密码时捂眼。
  * 深色卡与控件用 08 的深色 token。DOM 动画只动 transform 与 opacity，减少动效时全部直接就位。
  */
 
@@ -16,12 +16,11 @@
 	position: relative;
 	isolation: isolate;
 	display: grid;
-	grid-template-rows: auto 1fr auto;
+	grid-template-rows: auto 1fr;
 	min-block-size: 100dvh;
 }
 
-.auth-top,
-.auth-foot {
+.auth-top {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -50,12 +49,6 @@
 	transform: translateX(-2px);
 }
 
-.auth-foot {
-	justify-content: center;
-	font-size: var(--text-caption);
-	color: var(--lp-muted);
-}
-
 .auth-center {
 	display: flex;
 	flex-direction: column;
@@ -65,35 +58,25 @@
 	padding: var(--space-16) var(--space-24) var(--space-40);
 }
 
-.auth-intro {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-8);
-	text-align: center;
-}
-
-.auth-intro h1 {
-	margin: 0;
-	font-family: var(--font-heading);
-	font-size: clamp(2rem, 4vw, 2.75rem);
-	font-weight: var(--font-weight-medium);
-	letter-spacing: -0.015em;
-}
-
-.auth-intro p {
-	margin: 0;
-	color: var(--lp-muted);
-}
-
 /* ── 登录卡 ───────────────────────────────────────── */
 
 .auth-right-surface {
 	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
 	inline-size: min(100%, 28rem);
 }
 
+/* AI 角色趴在卡片上沿：下半身藏在卡片后面 */
+.auth-mascot {
+	--m: 6.5rem;
+	z-index: 0;
+	margin-block-end: calc(var(--m) * -0.2);
+}
+
 .auth-panel-wrapper {
+	z-index: 1;
 	position: relative;
 	inline-size: 100%;
 	border-radius: var(--radius-xl);
@@ -125,36 +108,6 @@
 	}
 }
 
-/* 边框上绕行的一道流光：转动的锥形渐变，只在边框那一圈露出来 */
-.auth-card-beam {
-	position: absolute;
-	inset: 0;
-	z-index: 1;
-	overflow: hidden;
-	border: 1.5px solid transparent;
-	border-radius: inherit;
-	mask:
-		linear-gradient(black, black) padding-box exclude,
-		linear-gradient(black, black) border-box;
-	pointer-events: none;
-}
-
-.auth-card-beam::before {
-	content: "";
-	position: absolute;
-	top: -50%;
-	left: -50%;
-	inline-size: 200%;
-	block-size: 200%;
-	background: conic-gradient(
-		from 0deg,
-		transparent 0 70%,
-		var(--auth-ring) 82%,
-		var(--auth-ring-2) 88%,
-		transparent 95%
-	);
-	animation: lp-spin 9s linear infinite;
-}
 
 /* “进入系统”悬停：一道光从左扫到右 */
 .auth-form-glass > .button {
@@ -398,8 +351,8 @@
 	.auth-form-glass > .auth-field-half {
 		grid-column: 1 / -1;
 	}
-	.auth-intro p {
-		display: none;
+	.auth-mascot {
+		--m: 4.5rem;
 	}
 	.auth-center {
 		justify-content: flex-start;
@@ -412,9 +365,6 @@
 	.auth-top {
 		padding-block: var(--space-12);
 	}
-	.auth-intro {
-		display: none;
-	}
 	.auth-glass-panel {
 		gap: var(--space-16);
 	}
@@ -423,21 +373,13 @@
 	}
 }
 
-html:not([data-motion-tier="full"]) .auth-panel-wrapper::before,
-html:not([data-motion-tier="full"]) .auth-card-beam::before {
+html:not([data-motion-tier="full"]) .auth-panel-wrapper::before {
 	animation: none;
-}
-
-html:not([data-motion-tier="full"]) .auth-card-beam {
-	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.auth-panel-wrapper::before {
 		animation: none;
-	}
-	.auth-card-beam {
-		display: none;
 	}
 	.auth-back,
 	.auth-form-glass > .button::after {

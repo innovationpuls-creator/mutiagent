@@ -14,8 +14,11 @@ const viewports = [
 function collectConsole(page: Page) {
 	const issues: string[] = [];
 	page.on("console", (message) => {
+		// 首页背景是 WebGL 渐变：Chromium 的 GL 驱动性能提示（GPU stall due to ReadPixels）来自浏览器本身，不是页面问题
+		const text = message.text();
+		if (text.includes("GL Driver Message")) return;
 		if (message.type() === "error" || message.type() === "warning") {
-			issues.push(message.text());
+			issues.push(text);
 		}
 	});
 	page.on("pageerror", (error) => issues.push(error.message));
@@ -30,14 +33,16 @@ for (const viewport of viewports) {
 		await expect(
 			page.getByRole("heading", {
 				level: 1,
-				name: "说出你想成为谁，一整年的课替你排好。",
+				name: "说出目标，一整年的课排好了。",
 			}),
 		).toBeVisible();
 		// 主按钮在第一屏
 		await expect(
 			page.getByRole("link", { name: /开始学习/ }).first(),
 		).toBeInViewport();
-		await expect(page.getByRole("img", { name: /萌芽学习首页/ })).toBeVisible();
+		await expect(
+			page.getByRole("img", { name: "叶茂·课程学习界面" }),
+		).toBeVisible();
 		await page.waitForTimeout(1500);
 		expect(await horizontalOverflow(page)).toBe(0);
 		expect(await axeViolations(page, ".lp-root")).toEqual([]);
@@ -82,21 +87,44 @@ test("首页“开始学习”直接打开注册，登录页能回到首页", as
 	await expect(page.getByRole("button", { name: "完成注册" })).toBeVisible();
 	await page.getByRole("link", { name: /返回首页/ }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await page.getByRole("link", { name: "已有账号，登录" }).click();
+	await page.getByRole("link", { name: "我已有账号" }).click();
 	await expect(page.getByRole("button", { name: "进入系统" })).toBeVisible();
 });
 
-test("五个阶段：点哪一站，右侧就换成那一站的真实界面", async ({ page }) => {
+test("逐步动画：点哪一步，窗口里就换成那一步", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await page.goto("/");
-	await page.locator("#stages").scrollIntoViewIfNeeded();
-	const tab = page.getByRole("tab", { name: /叶茂/ });
-	await tab.click();
-	await expect(tab).toHaveAttribute("aria-selected", "true");
+	await page.locator(".lp-lesson").scrollIntoViewIfNeeded();
+	await page.getByRole("button", { name: "第 5 步" }).click();
+	await expect(page.getByRole("button", { name: "第 5 步" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
 	await expect(
-		page.getByRole("img", { name: "叶茂·课程学习界面" }),
+		page.getByRole("img", { name: /逐步动画.*第 5 步/ }),
 	).toBeVisible();
-	await expect(page.locator(".lp-tour-screen img[data-active]")).toHaveCount(1);
+	await expect(page.locator(".lp-lesson-frames img[data-active]")).toHaveCount(
+		1,
+	);
+});
+
+test("登录页的 AI 角色：输账号时看着、输密码时捂眼，打字不会被清空", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto("/login");
+	const mascot = page.locator(".auth-mascot");
+	const account = page.locator("input[name=account]");
+	await account.click();
+	await page.keyboard.type("abc@example.com");
+	await expect(account).toHaveValue("abc@example.com");
+	await expect(mascot).toHaveAttribute("data-mode", "follow");
+	await page.locator("input[name=password]").click();
+	await page.keyboard.type("secret");
+	await expect(mascot).toHaveAttribute("data-mode", "cover");
+	await expect(account).toHaveValue("abc@example.com");
+	await account.click();
+	await expect(mascot).toHaveAttribute("data-mode", "follow");
 });
 
 test("减少动效：首页和登录页都没有在跑的动画", async ({ page }) => {

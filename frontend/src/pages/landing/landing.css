@@ -1,39 +1,47 @@
 /*
- * 首页（docs/ui-design/14）。暖色品牌，做到产品官网那一档质感：
- * 极光背景 + 网格 + 晨光、display 大标题逐行升起、真实产品界面在透视里随滚动放平、流光描边、
- * 指针聚光卡片、智能体之间的接力光束。
- * 颜色只在本文件顶部定义为 OKLCH 变量；间距用 --space-*，阴影用 --shadow-*。
- * DOM 动画只动 transform 与 opacity；非 full 档与减少动效时循环动画全部停下。
+ * 首页与登录页的基础样式（docs/ui-design/14）：颜色变量、流动渐变场、AI 角色、导航、按钮、进场。
+ * 借鉴：Duolingo / Headspace / Brilliant 让品牌角色当主角；Raycast / Stripe 满屏只有一个招牌视觉。
+ * 颜色只在 .lp-root 顶部定义为 OKLCH 变量（渐变场的五种颜色由 WarmField 读出交给着色器）；
+ * 间距用 --space-*，阴影用 --shadow-*。DOM 动画只动 transform 与 opacity；非 full 档与减少动效时循环全部停下。
  */
 
 .lp-root {
 	--lp-ink: var(--color-text-primary);
+	--lp-ink-soft: oklch(38% 0.04 50);
 	--lp-muted: var(--color-text-secondary);
+	--lp-paper: oklch(97.5% 0.018 75);
 	--lp-coral: oklch(68% 0.16 38);
-	--lp-coral-soft: oklch(80% 0.12 45);
-	--lp-peach: oklch(86% 0.1 62);
-	--lp-sun: oklch(91% 0.11 85);
-	--lp-rose: oklch(80% 0.09 15);
-	--lp-lilac: oklch(84% 0.05 320);
+	/* 品牌字标：落在暖色渐变上也够对比度（≥4.5:1） */
+	--lp-coral-deep: oklch(50% 0.15 34);
 	--lp-line: oklch(42% 0.04 50 / 0.1);
 	--lp-line-strong: oklch(42% 0.05 50 / 0.18);
-	--lp-glass: oklch(99% 0.012 80 / 0.66);
-	--lp-glass-strong: oklch(99% 0.01 80 / 0.86);
+	--lp-glass: oklch(99% 0.012 80 / 0.62);
+	--lp-glass-strong: oklch(99% 0.01 80 / 0.84);
 	--lp-frame: oklch(98.5% 0.012 75);
-	--lp-fade: oklch(97% 0.02 70 / 0);
-	--lp-title-from: oklch(56% 0.15 40);
-	--lp-title-mid: oklch(66% 0.15 50);
-	--lp-title-to: oklch(64% 0.12 15);
-	--lp-beam: oklch(96% 0.06 80 / 0.7);
 	--lp-shine: oklch(100% 0 0 / 0.55);
 	--lp-night-text: var(--dark-text-primary);
-	--lp-max: 74rem;
-	--lp-tour-ms: 6000ms;
+	--lp-veil: oklch(98% 0.02 80 / 0.6);
+	--lp-veil-0: oklch(98% 0.02 80 / 0);
+	--lp-paper-0: oklch(97.5% 0.018 75 / 0);
+	/* 渐变场：奶油、蜜桃、珊瑚、晨光、玫瑰 */
+	--lp-field-1: oklch(95.5% 0.035 82);
+	--lp-field-2: oklch(86% 0.1 60);
+	--lp-field-3: oklch(77% 0.13 38);
+	--lp-field-4: oklch(91% 0.1 92);
+	--lp-field-5: oklch(84% 0.08 14);
+	/* AI 角色 */
+	--lp-mascot-hi: oklch(86% 0.12 63 / 0.55);
+	--lp-mascot-sage: oklch(78% 0.08 135 / 0.35);
+	--lp-mascot-rim: oklch(100% 0 0 / 0.7);
+	--lp-mascot-glow: oklch(88% 0.12 70 / 0.75);
+	--lp-mascot-glow-0: oklch(88% 0.12 70 / 0);
+	--lp-paw: oklch(90% 0.06 60);
+	--lp-max: 76rem;
 
 	position: relative;
 	min-block-size: 100dvh;
 	overflow-x: clip;
-	background: var(--gradient-paper);
+	background: var(--lp-paper);
 	color: var(--lp-ink);
 }
 
@@ -43,135 +51,207 @@
 	text-decoration: none;
 }
 
-/* ── 背景：极光 + 网格 + 晨光 + 纸纹 ───────────────── */
+/* ── 流动渐变场（WarmField）────────────────────────── */
 
-.lp-backdrop {
+.lp-field {
 	position: absolute;
 	inset: 0;
 	z-index: -1;
 	overflow: hidden;
 	pointer-events: none;
+	/* 着色器挂上之前（或挂不上时）的静态版本 */
+	background:
+		radial-gradient(60% 70% at 18% 12%, var(--lp-field-2), var(--lp-veil-0) 70%),
+		radial-gradient(55% 60% at 86% 22%, var(--lp-field-5), var(--lp-veil-0) 70%),
+		radial-gradient(70% 60% at 60% 92%, var(--lp-field-3), var(--lp-veil-0) 70%),
+		radial-gradient(50% 50% at 40% 50%, var(--lp-field-4), var(--lp-veil-0) 70%),
+		var(--lp-field-1);
 }
 
-.lp-aurora {
+.lp-field--quiet {
+	--lp-field-3: oklch(84% 0.1 45);
+	--lp-field-2: oklch(90% 0.07 65);
+}
+
+.lp-field-canvas {
 	position: absolute;
 	inset: 0;
 }
 
-.lp-aurora-blob {
-	position: absolute;
-	inline-size: 52rem;
-	block-size: 52rem;
-	border-radius: var(--radius-full);
-	filter: blur(72px);
-	opacity: 0.75;
-	will-change: transform;
-}
-
-.lp-aurora-blob--a {
-	top: -22rem;
-	left: -14rem;
-	background: radial-gradient(closest-side, var(--lp-peach), var(--lp-fade));
-	animation: lp-drift-a 26s var(--ease-breathe) infinite alternate;
-}
-
-.lp-aurora-blob--b {
-	top: -10rem;
-	right: -18rem;
-	background: radial-gradient(closest-side, var(--lp-rose), var(--lp-fade));
-	animation: lp-drift-b 30s var(--ease-breathe) infinite alternate;
-}
-
-.lp-aurora-blob--c {
-	top: 30rem;
-	left: calc(50% - 26rem);
-	background: radial-gradient(closest-side, var(--lp-sun), var(--lp-fade));
-	opacity: 0.6;
-	animation: lp-drift-c 34s var(--ease-breathe) infinite alternate;
-}
-
-@keyframes lp-drift-a {
-	to {
-		transform: translate(18rem, 8rem) scale(1.12);
-	}
-}
-
-@keyframes lp-drift-b {
-	to {
-		transform: translate(-16rem, 12rem) scale(0.92);
-	}
-}
-
-@keyframes lp-drift-c {
-	to {
-		transform: translate(10rem, -6rem) scale(1.18);
-	}
-}
-
-/* 网格只在画面中间显出来，四周淡进纸面 */
-.lp-grid {
+/* 文字背后提亮一圈，底部融进纸面 */
+.lp-field-veil {
 	position: absolute;
 	inset: 0;
-	background-image:
-		linear-gradient(var(--lp-line) 1px, transparent 1px),
-		linear-gradient(90deg, var(--lp-line) 1px, transparent 1px);
-	background-size: 64px 64px;
-	background-position: center top;
-	mask-image: radial-gradient(
-		ellipse 70% 55% at 50% 32%,
-		black 10%,
-		transparent 75%
-	);
+	background:
+		radial-gradient(48% 38% at 50% 40%, var(--lp-veil), var(--lp-veil-0) 100%),
+		linear-gradient(to bottom, var(--lp-paper-0) 72%, var(--lp-paper));
 }
 
-/* 顶部一束晨光，从右上斜照下来 */
-.lp-beam {
-	position: absolute;
-	top: -14rem;
-	left: calc(50% - 18rem);
-	inline-size: 52rem;
-	block-size: 60rem;
+.lp-field--quiet .lp-field-veil {
 	background: radial-gradient(
-		ellipse 22% 58% at 50% 0,
-		var(--lp-beam),
-		var(--lp-fade)
+		60% 60% at 50% 50%,
+		var(--lp-veil),
+		var(--lp-veil-0)
 	);
-	transform: rotate(-24deg);
-	transform-origin: 50% 0;
-	opacity: 0;
-	animation: lp-beam-in 2.4s var(--ease-editorial) 0.2s forwards;
 }
 
-@keyframes lp-beam-in {
+/* ── AI 角色（Mascot）────────────────────────────── */
+
+.lp-mascot {
+	--m: 8.5rem;
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+}
+
+.lp-mascot--md {
+	--m: 5.5rem;
+}
+
+.lp-mascot-glow {
+	position: absolute;
+	inline-size: calc(var(--m) * 2.1);
+	aspect-ratio: 1;
+	border-radius: var(--radius-full);
+	background: radial-gradient(
+		closest-side,
+		var(--lp-mascot-glow),
+		var(--lp-mascot-glow-0)
+	);
+	animation: lp-breathe 7s var(--ease-breathe) infinite alternate;
+}
+
+.lp-mascot-body {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: var(--m);
+	aspect-ratio: 1;
+	overflow: hidden;
+	border-radius: calc(var(--m) * 0.32);
+	border: 1px solid var(--lp-mascot-rim);
+	background:
+		radial-gradient(
+			circle at 24% 22%,
+			var(--lp-mascot-hi),
+			var(--lp-mascot-glow-0) 46%
+		),
+		radial-gradient(
+			circle at 80% 78%,
+			var(--lp-mascot-sage),
+			var(--lp-mascot-glow-0) 44%
+		),
+		var(--lp-glass-strong);
+	box-shadow: var(--shadow-lg);
+	backdrop-filter: blur(14px);
+	animation: lp-bob 6s var(--ease-breathe) infinite;
+}
+
+.lp-mascot-eyes {
+	display: flex;
+	gap: calc(var(--m) * 0.2);
+}
+
+.lp-mascot-eye {
+	display: block;
+	inline-size: calc(var(--m) * 0.15);
+	block-size: calc(var(--m) * 0.3);
+	transition: transform 360ms var(--ease-editorial);
+}
+
+.lp-mascot-eye i {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: calc(var(--m) * 0.075);
+	background: var(--lp-ink);
+	animation: lp-blink 7s linear infinite;
+}
+
+/* 输密码：眼睛闭上，两只小爪子升上来捂住 */
+.lp-mascot[data-mode="cover"] .lp-mascot-eye {
+	transform: translateY(calc(var(--m) * 0.05)) scaleY(0.14);
+}
+
+.lp-mascot[data-mode="worried"] .lp-mascot-eye--l {
+	transform: scaleY(0.7) rotate(-10deg);
+}
+
+.lp-mascot[data-mode="worried"] .lp-mascot-eye--r {
+	transform: scaleY(0.7) rotate(10deg);
+}
+
+.lp-mascot-paw {
+	position: absolute;
+	bottom: -4%;
+	inline-size: calc(var(--m) * 0.3);
+	block-size: calc(var(--m) * 0.36);
+	border-radius: calc(var(--m) * 0.16) calc(var(--m) * 0.16)
+		calc(var(--m) * 0.1) calc(var(--m) * 0.1);
+	background: var(--lp-paw);
+	box-shadow: var(--shadow-sm);
+	transform: translateY(115%);
+	transition: transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.lp-mascot-paw--l {
+	left: 17%;
+}
+
+.lp-mascot-paw--r {
+	right: 17%;
+}
+
+.lp-mascot[data-mode="cover"] .lp-mascot-paw--l {
+	transform: translateY(-92%) rotate(10deg);
+}
+
+.lp-mascot[data-mode="cover"] .lp-mascot-paw--r {
+	transform: translateY(-92%) rotate(-10deg);
+	transition-delay: 60ms;
+}
+
+.lp-mascot-happy {
+	display: flex;
+	color: var(--lp-ink);
+}
+
+.lp-mascot-happy svg {
+	inline-size: calc(var(--m) * 0.36);
+}
+
+@keyframes lp-blink {
+	0%,
+	46%,
+	50%,
+	94%,
+	100% {
+		transform: scaleY(1);
+	}
+	48%,
+	96% {
+		transform: scaleY(0.12);
+	}
+}
+
+@keyframes lp-bob {
+	50% {
+		transform: translateY(-6%);
+	}
+}
+
+@keyframes lp-breathe {
 	from {
-		opacity: 0;
-		transform: rotate(-32deg) scaleY(0.6);
+		opacity: 0.7;
+		transform: scale(0.92);
 	}
 	to {
-		opacity: 0.9;
-		transform: rotate(-24deg) scaleY(1);
+		opacity: 1;
+		transform: scale(1.06);
 	}
-}
-
-.lp-grain {
-	position: absolute;
-	inset: 0;
-	opacity: 0.05;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-	mix-blend-mode: multiply;
-}
-
-.lp-backdrop--quiet .lp-beam,
-.lp-backdrop--quiet .lp-grid {
-	display: none;
-}
-
-.lp-backdrop--quiet .lp-aurora-blob {
-	opacity: 0.35;
 }
 
 /* ── 顶部导航 ─────────────────────────────────────── */
-
 .lp-nav {
 	position: fixed;
 	inset: 0 0 auto;
@@ -200,6 +280,7 @@
 	position: relative;
 	display: flex;
 	align-items: center;
+	justify-content: space-between;
 	gap: var(--space-32);
 	inline-size: min(100% - 2 * var(--space-24), var(--lp-max));
 	margin-inline: auto;
@@ -212,45 +293,13 @@
 	font-family: var(--font-brand);
 	font-size: 1.6rem;
 	font-weight: var(--font-weight-bold);
-	color: var(--lp-coral);
+	color: var(--lp-coral-deep);
 }
 
 .lp-brand-mark img {
 	inline-size: 2rem;
 	block-size: 2rem;
 	border-radius: var(--radius-full);
-}
-
-.lp-nav-links {
-	display: flex;
-	gap: var(--space-24);
-	margin-inline-start: auto;
-	font-size: var(--text-body-sm);
-	color: var(--lp-muted);
-}
-
-.lp-nav-links a {
-	position: relative;
-	padding-block: var(--space-4);
-}
-
-.lp-nav-links a::after {
-	content: "";
-	position: absolute;
-	inset: auto 0 0;
-	block-size: 1px;
-	background: currentColor;
-	transform: scaleX(0);
-	transform-origin: left;
-	transition: transform var(--duration-fast) var(--ease-editorial);
-}
-
-.lp-nav-links a:hover {
-	color: var(--lp-ink);
-}
-
-.lp-nav-links a:hover::after {
-	transform: scaleX(1);
 }
 
 /* ── 按钮 ─────────────────────────────────────────── */
@@ -341,129 +390,37 @@
 	box-shadow: var(--shadow-sm);
 }
 
-/* ── 第一屏 ───────────────────────────────────────── */
+.lp-btn--night {
+	background: var(--material-dark-panel);
+	color: var(--lp-night-text);
+	box-shadow: var(--shadow-md);
+}
 
-.lp-hero {
+.lp-text-link {
 	position: relative;
-	isolation: isolate;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	padding-block: clamp(var(--space-96), 15vh, var(--space-120)) var(--space-64);
-	padding-inline: var(--space-24);
-}
-
-.lp-hero-copy {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-24);
-	max-inline-size: 60rem;
-	text-align: center;
-}
-
-.lp-eyebrow {
-	position: relative;
-	overflow: hidden;
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-8);
-	margin: 0;
-	padding: var(--space-8) var(--space-16);
-	border: 1px solid var(--lp-line-strong);
-	border-radius: var(--radius-full);
-	background: var(--lp-glass);
-	backdrop-filter: blur(12px);
-	font-size: var(--text-body-sm);
-	color: var(--lp-muted);
-}
-
-.lp-eyebrow-dot {
-	inline-size: 0.5rem;
-	block-size: 0.5rem;
-	border-radius: var(--radius-full);
-	background: var(--lp-coral);
-	box-shadow: var(--shadow-glow-active);
-}
-
-.lp-title {
-	display: flex;
-	flex-direction: column;
-	margin: 0;
-	font-family: var(--font-heading);
-	font-size: clamp(2.6rem, 6.2vw, calc(var(--text-display) * 1.15));
-	font-weight: var(--font-weight-medium);
-	line-height: 1.08;
-	letter-spacing: -0.02em;
+	padding-block: var(--space-4);
+	font-size: var(--text-body);
 	color: var(--lp-ink);
 }
 
-/* 每一行在自己的框里从下方升起 */
-.lp-title-line {
-	display: block;
-	overflow: hidden;
-	padding-block-end: var(--space-8);
-}
-
-.lp-title-line > * {
-	display: inline-block;
-}
-
-.lp-title em {
-	font-style: normal;
-	background: linear-gradient(
-		100deg,
-		var(--lp-title-from),
-		var(--lp-title-mid) 45%,
-		var(--lp-title-to)
-	);
-	background-clip: text;
-	-webkit-background-clip: text;
-	color: transparent;
-}
-
-.lp-lead {
-	max-inline-size: 40rem;
-	margin: 0;
-	font-size: clamp(1.05rem, 1.4vw, 1.2rem);
-	line-height: 1.75;
-	color: var(--lp-muted);
-}
-
-.lp-actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--space-12);
-	margin-block-start: var(--space-8);
-}
-
-.lp-facts {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--space-8) var(--space-24);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	font-size: var(--text-body-sm);
-	color: var(--lp-muted);
-}
-
-.lp-facts li {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-8);
-}
-
-.lp-facts li::before {
+.lp-text-link::after {
 	content: "";
-	inline-size: 0.4rem;
-	block-size: 0.4rem;
-	border-radius: var(--radius-full);
-	background: var(--lp-coral-soft);
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	block-size: 1px;
+	background: currentColor;
+	transform: scaleX(0.35);
+	transform-origin: left;
+	transition: transform 360ms var(--ease-editorial);
 }
 
+.lp-text-link:hover::after,
+.lp-text-link:focus-visible::after {
+	transform: scaleX(1);
+}
+
+/* ── 进场 ─────────────────────────────────────────── */
 /* 进场：依次升起。标题行从框外升进来，其余从下方 16px */
 .lp-rise {
 	animation: lp-rise 0.9s var(--ease-editorial) both;
@@ -494,12 +451,5 @@
 	to {
 		opacity: 1;
 		transform: none;
-	}
-}
-
-/* 流光描边转动（首页产品框、登录卡共用） */
-@keyframes lp-spin {
-	to {
-		transform: rotate(1turn);
 	}
 }

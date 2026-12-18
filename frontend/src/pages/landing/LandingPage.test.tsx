@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LandingPage } from "./LandingPage";
+import { HERO_TITLE, LandingPage } from "./LandingPage";
 
 const auth = vi.hoisted(() => ({
 	user: null as null | { role: "student" | "admin" },
@@ -50,11 +50,11 @@ describe("首页", () => {
 		expect(
 			screen.getByRole("heading", {
 				level: 1,
-				name: "说出你想成为谁，一整年的课替你排好。",
+				name: HERO_TITLE,
 			}),
 		).toBeTruthy();
 		expect(hrefOf(/开始学习/)).toBe("/login?mode=register");
-		expect(hrefOf("已有账号，登录")).toBe("/login");
+		expect(hrefOf("我已有账号")).toBe("/login");
 		expect(hrefOf("登录")).toBe("/login");
 	});
 
@@ -62,7 +62,7 @@ describe("首页", () => {
 		auth.user = { role: "student" };
 		renderPage();
 		expect(hrefOf(/进入学习/)).toBe("/sprout");
-		expect(screen.queryByRole("link", { name: "已有账号，登录" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "我已有账号" })).toBeNull();
 	});
 
 	it("管理员已登录：进管理端", () => {
@@ -71,12 +71,15 @@ describe("首页", () => {
 		expect(hrefOf(/进入学习/)).toBe("/admin/programs");
 	});
 
-	it("五个阶段和三个智能体都列出，截图都有替代文字", () => {
+	it("五个阶段的真实界面都在弧上，截图都有替代文字", () => {
 		renderPage();
-		expect(screen.getAllByRole("tab")).toHaveLength(5);
-		expect(screen.getByRole("heading", { name: "画像智能体" })).toBeTruthy();
-		expect(screen.getByRole("heading", { name: "检索智能体" })).toBeTruthy();
-		expect(screen.getByRole("heading", { name: "路径智能体" })).toBeTruthy();
-		expect(screen.getByRole("img", { name: /萌芽学习首页/ })).toBeTruthy();
+		const arc = screen.getByRole("list", { name: "五个阶段的真实界面" });
+		expect(arc.querySelectorAll("li")).toHaveLength(5);
+		for (const name of ["萌芽", "繁枝", "叶茂", "成林", "成森"]) {
+			expect(
+				screen.getByRole("img", { name: new RegExp(`^${name}·`) }),
+			).toBeTruthy();
+		}
+		expect(screen.getByRole("img", { name: /逐步动画/ })).toBeTruthy();
 	});
 });

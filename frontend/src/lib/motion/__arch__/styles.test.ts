@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 const FILES = [
 	"styles/leaf-generation.css",
 	"pages/landing/landing.css",
-	"pages/landing/landing-stage.css",
 	"pages/landing/landing-sections.css",
 	"styles/auth.css",
 ];
