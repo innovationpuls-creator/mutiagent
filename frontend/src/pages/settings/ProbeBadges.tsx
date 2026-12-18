@@ -79,7 +79,7 @@ export function ProbeButton({
 	return (
 		<div className="mc-probe-wrap">
 			<Button
-				variant="ghost"
+				variant="secondary"
 				size="sm"
 				onClick={() => void run()}
 				disabled={disabled || running || !modelId}

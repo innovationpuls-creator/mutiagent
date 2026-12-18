@@ -506,3 +506,53 @@
 		padding-block-end: calc(var(--space-64) + var(--space-32));
 	}
 }
+
+/* 已配置的服务商：一行一个条目（名称与来源 | 状态 | 操作），细线分隔，不再是一张张小卡片 */
+.mc-cards {
+	--mc-rule: oklch(55% 0.04 55 / 0.16);
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+	border-block-start: 1px solid var(--mc-rule);
+}
+.mc-card {
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"head actions"
+		"meta actions";
+	align-items: center;
+	gap: var(--space-4) var(--space-24);
+	padding: var(--space-16) var(--space-4);
+	border-block-end: 1px solid var(--mc-rule);
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+.mc-card > .mc-row.mc-between {
+	grid-area: head;
+	justify-content: flex-start;
+	gap: var(--space-12);
+}
+.mc-card > small {
+	grid-area: meta;
+}
+.mc-card > .mc-row.mc-wrap {
+	grid-area: actions;
+	justify-content: flex-end;
+}
+@media (max-width: 640px) {
+	.mc-card {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas:
+			"head"
+			"meta"
+			"actions";
+	}
+	.mc-card > .mc-row.mc-wrap {
+		justify-content: flex-start;
+	}
+}
+/* 标题旁的分段控件不被长说明挤成竖排 */
+.mc-section-head > :last-child:not(:first-child) {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
