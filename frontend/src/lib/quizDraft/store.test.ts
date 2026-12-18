@@ -89,4 +89,32 @@ describe("native IndexedDB quiz drafts", () => {
 		await deleteDraft(id, changed.revision);
 		expect((await readDraft(id)).draft).toBeNull();
 	});
+	it("stores image answers as bytes, not Blob, and reads them back unchanged", async () => {
+		const id = scope("image");
+		const image = {
+			file_name: "answer.png",
+			data_url: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==",
+		};
+		await writeDraft(record(id, { photo: image }), 0);
+		expect((await readDraft(id)).draft?.answers.photo).toEqual(image);
+		// Safari 无痕浏览的 IndexedDB 不接受 Blob：落盘的记录里只能是 ArrayBuffer
+		const raw = await new Promise<Record<string, unknown>>((resolve) => {
+			const open = indexedDB.open("onetree-quiz-drafts");
+			open.onsuccess = () => {
+				const get = open.result
+					.transaction("drafts")
+					.objectStore("drafts")
+					.get(draftKey(id));
+				get.onsuccess = () => {
+					open.result.close();
+					resolve(get.result.answers.photo);
+				};
+			};
+		});
+		expect(Object.prototype.toString.call(raw.image_bytes)).toBe(
+			"[object ArrayBuffer]",
+		);
+		expect(raw.image_type).toBe("image/png");
+		expect("blob" in raw).toBe(false);
+	});
 });

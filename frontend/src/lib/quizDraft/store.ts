@@ -76,7 +76,11 @@ function openDatabase(): Promise<IDBDatabase> {
 		});
 	return database;
 }
-function imageBlob(value: unknown): unknown {
+/**
+ * 图片答案存成原始字节（ArrayBuffer）加类型，不存 Blob：
+ * Safari 无痕浏览（以及 WebKit 的临时会话）里 IndexedDB 不接受 Blob，草稿会整笔保存失败。
+ */
+function imageBytes(value: unknown): unknown {
 	if (
 		!value ||
 		typeof value !== "object" ||
@@ -91,30 +95,50 @@ function imageBlob(value: unknown): unknown {
 	const { data_url: _, ...metadata } = value;
 	return {
 		...metadata,
-		blob: new Blob([bytes], {
-			type: header.split(":")[1]?.split(";")[0] ?? "image/png",
-		}),
+		image_type: header.split(":")[1]?.split(";")[0] ?? "image/png",
+		image_bytes: bytes.buffer,
 	};
 }
-function imageAnswer(value: unknown): Promise<unknown> {
-	if (
-		!value ||
-		typeof value !== "object" ||
-		!("blob" in value) ||
-		!(value.blob instanceof Blob)
-	)
-		return Promise.resolve(value);
-	const { blob, ...metadata } = value;
+/** 跨 realm 也认得出 ArrayBuffer（IndexedDB 读回的对象不一定来自当前 realm）。 */
+const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
+	Object.prototype.toString.call(value) === "[object ArrayBuffer]";
+function bytesToDataUrl(type: string, buffer: ArrayBuffer) {
+	const bytes = new Uint8Array(buffer);
+	let binary = "";
+	const chunk = 0x8000;
+	for (let start = 0; start < bytes.length; start += chunk) {
+		binary += String.fromCharCode(...bytes.subarray(start, start + chunk));
+	}
+	return `data:${type};base64,${btoa(binary)}`;
+}
+function blobToDataUrl(blob: Blob): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
-		reader.onload = () => resolve({ ...metadata, data_url: reader.result });
+		reader.onload = () => resolve(String(reader.result));
 		reader.onerror = () => reject(new Error("图片草稿读取失败"));
 		reader.readAsDataURL(blob);
 	});
 }
+/** 读回图片答案；旧版本存的是 Blob，也照样读。 */
+async function imageAnswer(value: unknown): Promise<unknown> {
+	if (!value || typeof value !== "object") return value;
+	if ("image_bytes" in value && isArrayBuffer(value.image_bytes)) {
+		const { image_bytes, image_type, ...metadata } = value as {
+			image_bytes: ArrayBuffer;
+			image_type?: unknown;
+		};
+		const type = typeof image_type === "string" ? image_type : "image/png";
+		return { ...metadata, data_url: bytesToDataUrl(type, image_bytes) };
+	}
+	if ("blob" in value && value.blob instanceof Blob) {
+		const { blob, ...metadata } = value;
+		return { ...metadata, data_url: await blobToDataUrl(blob) };
+	}
+	return value;
+}
 const encodeAnswers = (answers: Record<string, unknown>) =>
 	Object.fromEntries(
-		Object.entries(answers).map(([key, value]) => [key, imageBlob(value)]),
+		Object.entries(answers).map(([key, value]) => [key, imageBytes(value)]),
 	);
 const decodeAnswers = async (answers: Record<string, unknown>) =>
 	Object.fromEntries(
