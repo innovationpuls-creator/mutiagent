@@ -394,30 +394,31 @@ test("PF 换页：4 倍降速下，卡片长成页面的过程中不掉帧", asy
 	await openBranch(page);
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+	// 用 startViewTransition 的 ready / finished 标出过渡区间，只记区间内的帧间隔。
+	// 不在每帧里读 document.getAnimations()：4 倍降速下这个量法本身就要花掉几毫秒，会算进被测的帧里。
 	await page.evaluate(() => {
 		const w = window as unknown as {
-			__gaps: number[];
-			__start: number;
+			__frames: number[];
+			__vt: { ready: number; done: number };
 			__lt: number[];
 		};
-		w.__gaps = [];
+		w.__frames = [];
+		w.__vt = { ready: 0, done: 0 };
 		w.__lt = [];
-		w.__start = 0;
-		let last = 0;
+		const native = document.startViewTransition.bind(document);
+		document.startViewTransition = ((arg: never) => {
+			const vt = native(arg);
+			vt.ready.then(() => {
+				w.__vt.ready = performance.now();
+			});
+			vt.finished.then(() => {
+				w.__vt.done = performance.now();
+			});
+			return vt;
+		}) as typeof document.startViewTransition;
 		const tick = (t: number) => {
-			const running = document
-				.getAnimations()
-				.some((a) =>
-					(a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith(
-						"::view-transition",
-					),
-				);
-			if (running) {
-				if (!w.__start) w.__start = t;
-				else w.__gaps.push(t - last);
-				last = t;
-			}
-			if (!w.__start || t - w.__start < 900) requestAnimationFrame(tick);
+			w.__frames.push(t);
+			if (!w.__vt.done) requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
 		new PerformanceObserver((list) => {
@@ -429,8 +430,18 @@ test("PF 换页：4 倍降速下，卡片长成页面的过程中不掉帧", asy
 	await page.waitForTimeout(1500);
 	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 	const r = await page.evaluate(() => {
-		const w = window as unknown as { __gaps: number[]; __lt: number[] };
-		const g = [...w.__gaps].sort((a, b) => a - b);
+		const w = window as unknown as {
+			__frames: number[];
+			__vt: { ready: number; done: number };
+			__lt: number[];
+		};
+		const inside = w.__frames.filter(
+			(t) => t >= w.__vt.ready && t <= w.__vt.done,
+		);
+		const g = inside
+			.slice(1)
+			.map((t, k) => t - inside[k])
+			.sort((a, b) => a - b);
 		return {
 			frames: g.length,
 			p95: g[Math.floor(g.length * 0.95)] ?? 0,
