@@ -179,17 +179,20 @@ export function GradeSection({
 		<section className="grade-section" aria-labelledby={headingId}>
 			<header className="grade-section-head">
 				<h2 id={headingId}>{group.gradeName}</h2>
-				<span>
-					{[
-						group.path.length > 0 &&
-							`路径 ${completedCount(group.path)} / ${group.path.length}`,
-						group.program.length > 0 &&
-							`培养方案 ${completedCount(group.program)} / ${group.program.length}`,
-					]
-						.filter(Boolean)
-						.join(" · ")}{" "}
-					门已完成
-				</span>
+				{/* 每类一行：一列大字下面两行小字，不再挤成一句断在奇怪的地方 */}
+				<ul className="grade-section-stats">
+					{group.path.length > 0 && (
+						<li>
+							路径已学完 {completedCount(group.path)} / {group.path.length} 门
+						</li>
+					)}
+					{group.program.length > 0 && (
+						<li>
+							培养方案已学完 {completedCount(group.program)} /{" "}
+							{group.program.length} 门
+						</li>
+					)}
+				</ul>
 			</header>
 			{shownPath.length > 0 &&
 				grid(shownPath, `${group.gradeName}为你规划的课程`)}

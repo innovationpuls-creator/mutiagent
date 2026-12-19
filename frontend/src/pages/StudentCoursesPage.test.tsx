@@ -182,7 +182,7 @@ describe("student course pages", () => {
 			screen.getByRole("link", { name: /继续学习/ }).getAttribute("href"),
 		).toBe("/leaf/b");
 		const grade = screen.getByRole("region", { name: "大一" });
-		expect(grade.textContent).toContain("1 / 3 门已完成");
+		expect(grade.textContent).toContain("路径已学完 1 / 3 门");
 		expect(screen.getByText("还有 1 门课程尚未解锁")).toBeTruthy();
 		expect(screen.getByText("学完「课程 b」后解锁")).toBeTruthy();
 	});
@@ -195,7 +195,9 @@ describe("student course pages", () => {
 		renderPage("learn");
 
 		const grade = await screen.findByRole("region", { name: "大一" });
-		expect(grade.textContent).toContain("路径 1 / 2 · 培养方案 0 / 1 门已完成");
+		expect(grade.textContent).toContain(
+			"路径已学完 1 / 2 门培养方案已学完 0 / 1 门",
+		);
 		expect(document.querySelector(".catalog-summary")?.textContent).toBe(
 			"路径课程已学完1 / 2 门培养方案已学完0 / 1 门",
 		);

@@ -5,8 +5,8 @@
 .student-course-layout {
 	--cv-rule: oklch(55% 0.04 55 / 0.18);
 	--cv-disc: oklch(99% 0.012 78 / 0.85);
-	--cv-disc-border: oklch(100% 0 0 / 0.8);
-	--cv-disc-edge: oklch(80% 0.05 60 / 0.55);
+	--cv-done: oklch(93% 0.05 145);
+	--cv-locked: oklch(90% 0.01 75 / 0.7);
 	--cv-halo: oklch(88% 0.11 60 / 0.6);
 	--cv-halo-0: oklch(88% 0.11 60 / 0);
 	--cv-art-shadow: oklch(30% 0.05 50 / 0.3);
@@ -43,7 +43,13 @@
 	letter-spacing: -0.02em;
 	line-height: 1.1;
 }
-.grade-section-head span {
+.grade-section-stats {
+	display: grid;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--color-text-muted);
 	font-size: var(--text-caption);
 	line-height: 1.6;
 }
@@ -87,24 +93,30 @@
 	background: var(--cv-selected);
 	box-shadow: none;
 }
+/* 课程图标圆盘：和萌芽、繁枝的关卡同一种样子——学完浅绿、可学白底、没解锁灰掉 */
 .course-card-disc {
 	grid-area: disc;
 	display: grid;
 	place-items: center;
 	padding: var(--space-12);
-	border: 2px solid var(--cv-disc-border);
-	border-block-end: 4px solid var(--cv-disc-edge);
 	border-radius: var(--radius-full);
 	background: var(--cv-disc);
 	box-shadow: var(--shadow-sm);
 	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
 }
+.course-card[data-state="completed"] .course-card-disc {
+	background: var(--cv-done);
+}
 .course-card:not([data-state="locked"]):hover .course-card-disc {
 	transform: translateY(calc(var(--space-4) * -1)) rotate(-6deg);
 }
 .course-card[data-state="locked"] .course-card-disc {
-	filter: grayscale(1);
-	opacity: 0.6;
+	background: var(--cv-locked);
+	box-shadow: none;
+}
+.course-card[data-state="locked"] .course-card-disc .icon3d {
+	filter: grayscale(0.9);
+	opacity: 0.5;
 }
 .course-card-head,
 .student-course-layout[data-mode="quiz"] .course-card-head {
