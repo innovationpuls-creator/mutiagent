@@ -209,7 +209,7 @@ async function openBranch(page: Page) {
 	});
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto("/branch");
-	await expect(page.locator(".branch-focus-button").first()).toBeVisible();
+	await expect(page.locator(".trail-detail button").first()).toBeVisible();
 	await page.waitForTimeout(600);
 }
 
@@ -228,7 +228,7 @@ test("MQ-4 往里走：卡片长成新页面、课程标题飞到新标题处，
 	if (!card) throw new Error("没有当前课程卡片");
 	const vt = await captureTravel(
 		page,
-		() => page.locator(".branch-focus-button").first().click(),
+		() => page.locator(".trail-detail button").first().click(),
 		[OLD, NEW, HERO, STAGE],
 	);
 	await expect(page).toHaveURL(/\/leaf\/year_3_course_2$/);
@@ -425,7 +425,7 @@ test("PF 换页：4 倍降速下，卡片长成页面的过程中不掉帧", asy
 			for (const e of list.getEntries()) w.__lt.push(e.duration);
 		}).observe({ type: "longtask" });
 	});
-	await page.locator(".branch-focus-button").first().click();
+	await page.locator(".trail-detail button").first().click();
 	await expect(page).toHaveURL(/\/leaf\/year_3_course_2$/);
 	await page.waitForTimeout(1500);
 	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });

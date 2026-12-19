@@ -385,24 +385,39 @@ test("路径：对话里生成新路径后，繁枝课程在原位长出，再�
 	await expect(page.getByText("当前课程").first()).toBeVisible();
 	await sendProfileTurn(page);
 	await page.getByRole("button", { name: "收起 AI 对话" }).click();
-	await page.waitForTimeout(500);
-	const card = await centerOf(page, ".branch-stage-slot-center");
-	const grow = await recordMotion(page, ".branch-grow", {
-		durationMs: 1200,
-		during: async () => {
-			await pushFrames(
-				page,
-				contractFrames("chat-path-generated", ""),
-				CHAT_STREAM,
-			);
-			await endStream(page, CHAT_STREAM);
+	// 收起对话后背后的页面从 98.5% 复原：等页面层的缩放完全回到 1 再记位置，否则记下的是缩小中的位置。
+	const puck = '.trail-stop[data-status="current"] .trail-puck';
+	await expect
+		.poll(
+			() =>
+				page
+					.locator("main [data-page-stage]")
+					.evaluate((el) => getComputedStyle(el).transform),
+			{ timeout: 5000 },
+		)
+		.toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+	const card = await centerOf(page, puck);
+	const grow = await recordMotion(
+		page,
+		'.trail-path[data-grown] .trail-stop[data-status="current"]',
+		{
+			durationMs: 1200,
+			during: async () => {
+				await pushFrames(
+					page,
+					contractFrames("chat-path-generated", ""),
+					CHAT_STREAM,
+				);
+				await endStream(page, CHAT_STREAM);
+			},
 		},
-	});
+	);
 	const start = firstPresent(grow.samples);
 	const list = grow.samples.filter((s) => s.present);
 	if (list.length === 0) throw new Error("课程没有原位长出");
-	const after = await centerOf(page, ".branch-stage-slot-center");
+	const after = await centerOf(page, puck);
 	const drift = Math.hypot(after.x - card.x, after.y - card.y);
+	console.log("DRIFT", JSON.stringify({ card, after }));
 	record("MQ path grow settle ms", settleTime(grow.samples, start));
 	record("MQ path grow scale overshoot %", scaleOvershoot(grow.samples) * 100);
 	record("MQ-1 path grow layout changes", layoutChanges(list).length);

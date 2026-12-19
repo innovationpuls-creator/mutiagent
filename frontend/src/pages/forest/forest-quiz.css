@@ -5,7 +5,6 @@
 	padding-block: calc(var(--space-80) + var(--space-48)) var(--space-64);
 	padding-inline: var(--section-padding-x, var(--space-64));
 	color: var(--color-text-primary);
-
 }
 
 .forest-quiz-shell {

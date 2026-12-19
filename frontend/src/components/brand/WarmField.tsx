@@ -31,6 +31,12 @@ function readColors(el: HTMLElement): string[] {
 	});
 }
 
+/**
+ * 只有首页和登录页流动。学生端外壳（app）是学习的地方，背景不动：流动的着色器会让每页都有
+ * 一个永不停的渲染循环（PF-4 要求空闲 rAF 为 0，6 倍降速下帧间隔也被拖慢），所以 app 不挂着色器。
+ */
+const FIELD_SPEED = { hero: 0.22, quiet: 0.12, app: 0 } as const;
+
 /** 只有在支持 WebGL2 的浏览器里才挂着色器，其余直接用样式里的静态渐变。 */
 function canUseWebGl2() {
 	if (typeof WebGL2RenderingContext === "undefined") return false;
@@ -43,7 +49,7 @@ function canUseWebGl2() {
 
 /**
  * 首页、登录页与学生端外壳的招牌背景：满屏缓慢流动的暖色网格渐变（Paper Shaders · MeshGradient，Apache-2.0），
- * 叠一层极轻的颗粒，像纸面上晕开的晨光。full 档缓慢流动；其余档位与减少动效停在同一帧。
+ * 叠一层极轻的颗粒，像纸面上晕开的晨光。首页、登录页在 full 档缓慢流动；学生端外壳和其余档位、减少动效都停在同一帧。
  * 着色器挂不上时，底下的 CSS 渐变就是静态版本。
  */
 export function WarmField({
@@ -55,8 +61,11 @@ export function WarmField({
 	const [colors, setColors] = useState<string[] | null>(null);
 	const live = useMotionTier() === "full";
 	useLayoutEffect(() => {
-		if (ref.current && canUseWebGl2()) setColors(readColors(ref.current));
-	}, []);
+		// 学生端外壳不挂着色器，只用样式里的静态渐变：它本来就停在一帧，WebGL 画布却仍是一个
+		// 铺满视口的合成层，结果框、对话框升起时会多出一层（PF-5），每页还多一个 GL 上下文。
+		if (variant !== "app" && ref.current && canUseWebGl2())
+			setColors(readColors(ref.current));
+	}, [variant]);
 	return (
 		<div
 			ref={ref}
@@ -71,7 +80,7 @@ export function WarmField({
 					swirl={variant === "hero" ? 0.55 : 0.3}
 					grainMixer={0.18}
 					grainOverlay={0.12}
-					speed={live ? (variant === "hero" ? 0.22 : 0.12) : 0}
+					speed={live ? FIELD_SPEED[variant] : 0}
 					frame={4200}
 					maxPixelCount={1920 * 1080}
 					minPixelRatio={1}

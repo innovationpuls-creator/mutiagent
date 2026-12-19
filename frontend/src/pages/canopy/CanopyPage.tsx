@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { GrowthReportPanel } from "../../components/canopy/GrowthReportPanel";
 import { useGrowthReport } from "../../components/canopy/useGrowthReport";
 import { useSeenStage } from "../../components/canopy/useSeenStage";
@@ -9,6 +9,28 @@ import { CanopyStats, MilestoneTimeline } from "./CanopySections";
 import { mapCoursesToSlots, STAGE_LABELS } from "./canopyLayout";
 import { KnowledgeNetwork } from "./KnowledgeNetwork";
 import { useCanopyOverview } from "./useCanopyOverview";
+
+/**
+ * 图谱在首屏下方：正在学课程的呼吸光一直在跑，滚出视口时给节点标上 data-offscreen，
+ * 样式里把它的动画停下（PF-4 不允许离屏动画运行）。没有 IntersectionObserver 时不做事。
+ */
+function usePauseOffscreen(
+	root: RefObject<HTMLElement | null>,
+	selector: string,
+	deps: unknown,
+) {
+	useEffect(() => {
+		const el = root.current;
+		if (!el || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver((entries) => {
+			for (const entry of entries) {
+				entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
+			}
+		});
+		for (const node of el.querySelectorAll(selector)) observer.observe(node);
+		return () => observer.disconnect();
+	}, [root, selector, deps]);
+}
 
 export function CanopyPage() {
 	const { token, isAuthReady, user } = useAuth();
@@ -24,6 +46,8 @@ export function CanopyPage() {
 		[overview.courses],
 	);
 	const stageLabel = STAGE_LABELS[growthStage] ?? STAGE_LABELS[1];
+	const networkRef = useRef<HTMLDivElement>(null);
+	usePauseOffscreen(networkRef, ".course-node-in_progress", positionedCourses);
 
 	return (
 		<PageWrapper aria-label="成森知识雨林页面">
@@ -45,7 +69,7 @@ export function CanopyPage() {
 						</a>
 					</header>
 
-					<div className="network-container">
+					<div ref={networkRef} className="network-container">
 						{loading ? (
 							<FeedbackState
 								className="canopy-feedback"

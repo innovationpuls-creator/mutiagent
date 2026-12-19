@@ -135,6 +135,10 @@ export const PageWrapper = styled.section`
     animation: canopy-breathe var(--duration-breathe) var(--ease-breathe) infinite alternate;
   }
 
+  .course-node[data-offscreen] .node-glow {
+    animation-play-state: paused;
+  }
+
   .course-node-locked .node-glow {
     fill: oklch(80% 0.02 240 / 0.18);
     opacity: 0.34;
