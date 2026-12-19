@@ -1,6 +1,0 @@
-/* Fluent Emoji 3D 图标：默认尺寸由组件给，外层用 --icon3d-size 覆盖（见 Icon3D.tsx） */
-.icon3d {
-	inline-size: var(--icon3d-size, var(--icon3d-default));
-	block-size: var(--icon3d-size, var(--icon3d-default));
-	object-fit: contain;
-}
