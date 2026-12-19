@@ -36,7 +36,8 @@ export type Icon3DName =
 	| "trophy"
 	| "unlocked";
 
-function iconUrl(name: Icon3DName): string {
+/** 图标的图片地址：SVG 里画图标（如成森图谱）时用 <image> 引用。 */
+export function iconUrl(name: Icon3DName): string {
 	return files[`../../assets/fluent3d/${name}.webp`] ?? "";
 }
 

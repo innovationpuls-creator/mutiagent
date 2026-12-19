@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { courseIconName, iconUrl } from "../../components/brand/Icon3D";
 import {
 	type CourseConnection,
 	mapConnections,
@@ -78,14 +79,22 @@ function CourseNode({
 				onBlur={() => onHover(null)}
 			>
 				<title>{`${course.gradeLabel} · ${course.title}`}</title>
-				<circle className="node-glow" r="42" />
-				<circle className="node-shell" r="15" />
-				<circle className="node-core" r="7" />
-				<text y="-30" textAnchor="middle" className="node-text">
+				{/* 节点和繁枝、萌芽的关卡同一种样子：圆盘里一枚课程的立体图标 */}
+				<circle className="node-glow" r="54" />
+				<circle className="node-shell" r="30" />
+				<image
+					className="node-icon"
+					href={iconUrl(courseIconName(course.title))}
+					x="-19"
+					y="-19"
+					width="38"
+					height="38"
+				/>
+				<text y="-44" textAnchor="middle" className="node-text">
 					{truncateLabel(course.title)}
 				</text>
 				{showGrade && (
-					<text y="40" textAnchor="middle" className="node-meta">
+					<text y="54" textAnchor="middle" className="node-meta">
 						{course.gradeLabel}
 					</text>
 				)}

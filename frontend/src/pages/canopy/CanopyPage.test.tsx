@@ -76,7 +76,7 @@ describe("CanopyPage", () => {
 		expect(
 			await screen.findByRole("heading", { name: "知识雨林图谱", level: 2 }),
 		).toBeDefined();
-		expect(screen.getByText("当前阶段：种子 · 雨林点亮率 0%")).toBeDefined();
+		expect(screen.getByText(/已点亮 0 \/ \d+ 门课程/)).toBeDefined();
 		// 数字会从 0 数上去：读屏读到的（.sr-only）一开始就是最终值。
 		const fact = (term: string) => {
 			const dd = screen.getByText(term).nextElementSibling as HTMLElement;

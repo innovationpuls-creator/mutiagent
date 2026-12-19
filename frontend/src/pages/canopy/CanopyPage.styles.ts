@@ -111,8 +111,7 @@ export const PageWrapper = styled.section`
   }
 
   .course-node .node-glow,
-  .course-node .node-shell,
-  .course-node .node-core {
+  .course-node .node-shell {
     transform-box: fill-box;
     transform-origin: center;
     transition:
@@ -144,28 +143,37 @@ export const PageWrapper = styled.section`
     opacity: 0.34;
   }
 
+  /* 圆盘配色和繁枝关卡一致：学完浅绿、正在学白底珊瑚描边、没解锁灰 */
   .course-node-completed .node-shell {
-    fill: oklch(75% 0.09 135);
-    stroke: oklch(66% 0.09 135);
+    fill: oklch(93% 0.05 145);
+    stroke: oklch(80% 0.07 145);
   }
 
   .course-node-in_progress .node-shell {
-    fill: var(--color-primary);
-    stroke: var(--color-primary-hover);
+    fill: oklch(99.5% 0.008 80);
+    stroke: var(--color-primary);
+    stroke-width: 3;
   }
 
   .course-node-locked .node-shell {
-    fill: oklch(90% 0.01 240);
-    stroke: oklch(80% 0.02 240);
+    fill: oklch(92% 0.01 75);
+    stroke: oklch(86% 0.01 75);
   }
 
   .node-shell {
-    stroke-width: 2;
+    stroke-width: 1.5;
   }
 
-  .node-core {
-    fill: var(--color-surface-raised);
-    opacity: 0.84;
+  .course-node .node-icon {
+    pointer-events: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+  }
+
+  .course-node-locked .node-icon {
+    filter: grayscale(0.9);
+    opacity: 0.5;
   }
 
   .course-node.is-hovered .node-glow,
@@ -175,8 +183,10 @@ export const PageWrapper = styled.section`
   }
 
   .course-node.is-hovered .node-shell,
-  .course-node:focus-visible .node-shell {
-    transform: scale(1.12);
+  .course-node:focus-visible .node-shell,
+  .course-node.is-hovered .node-icon,
+  .course-node:focus-visible .node-icon {
+    transform: scale(1.1);
   }
 
   .node-text,
@@ -429,7 +439,7 @@ export const PageWrapper = styled.section`
   @media (prefers-reduced-motion: reduce) {
     .course-node .node-glow,
     .course-node .node-shell,
-    .course-node .node-core {
+    .course-node .node-icon {
       animation: none;
       transition: opacity var(--duration-instant) ease;
       transform: none;
@@ -572,7 +582,20 @@ export const PageWrapper = styled.section`
     margin: 0;
   }
   /* 图谱铺满整行时课程名被放得太大：限制宽度，居中 */
+  /* 图谱小标题和页面其他分区同一级：深色 display 字，不再用蓝灰 */
+  .graph-section .section-header {
+    align-items: end;
+    margin-block-end: var(--space-24);
+  }
+  .graph-section .section-header h2 {
+    color: var(--color-text-primary);
+    font-family: var(--font-heading);
+    font-size: clamp(1.9rem, 3vw, 2.75rem);
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
   .graph-section .network-container {
+    border-block-start: 0;
     inline-size: min(100%, 58rem);
     margin-inline: auto;
   }

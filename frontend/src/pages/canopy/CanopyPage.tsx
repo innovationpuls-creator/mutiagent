@@ -60,8 +60,15 @@ export function CanopyPage() {
 				>
 					<header className="section-header">
 						<h2>知识雨林图谱</h2>
+						{/* 阶段和点亮率已经写在页头的成长环里，这里只说图谱本身 */}
 						<p>
-							当前阶段：{stageLabel} · 雨林点亮率 {activeRate}%
+							已点亮{" "}
+							{
+								overview.courses.filter(
+									(course) => course.status === "completed",
+								).length
+							}{" "}
+							/ {overview.courses.length} 门课程 · 学完一门，亮起一棵
 						</p>
 						{/* 生成入口在报告卡里（原地写出）；这里只给一个跳转链接，由学生自己决定是否过去。 */}
 						<a className="canopy-report-link" href="#growth-report">
