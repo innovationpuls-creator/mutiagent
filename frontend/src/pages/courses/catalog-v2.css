@@ -7,6 +7,9 @@
 	--cv-disc: oklch(99% 0.012 78 / 0.85);
 	--cv-done: oklch(93% 0.05 145);
 	--cv-locked: oklch(90% 0.01 75 / 0.7);
+	--cv-disc-ink: oklch(38% 0.05 45);
+	--cv-done-ink: oklch(42% 0.09 150);
+	--cv-locked-ink: oklch(60% 0.01 75);
 	--cv-halo: oklch(88% 0.11 60 / 0.6);
 	--cv-halo-0: oklch(88% 0.11 60 / 0);
 	--cv-art-shadow: oklch(30% 0.05 50 / 0.3);
@@ -114,9 +117,18 @@
 	background: var(--cv-locked);
 	box-shadow: none;
 }
-.course-card[data-state="locked"] .course-card-disc .icon3d {
-	filter: grayscale(0.9);
-	opacity: 0.5;
+/* 圆盘里是单色线条图标（不再用立体表情）：颜色只表示状态 */
+.course-card-disc svg {
+	inline-size: 1.6rem;
+	block-size: 1.6rem;
+	stroke-width: 1.6;
+	color: var(--cv-disc-ink);
+}
+.course-card[data-state="completed"] .course-card-disc svg {
+	color: var(--cv-done-ink);
+}
+.course-card[data-state="locked"] .course-card-disc svg {
+	color: var(--cv-locked-ink);
 }
 .course-card-head,
 .student-course-layout[data-mode="quiz"] .course-card-head {
@@ -175,8 +187,9 @@
 	.course-card-lock {
 		text-align: start;
 	}
-	.course-card-disc .icon3d {
-		--icon3d-size: 1.9rem;
+	.course-card-disc svg {
+		inline-size: 1.3rem;
+		block-size: 1.3rem;
 	}
 }
 
@@ -430,22 +443,16 @@
 	inline-size: var(--space-16);
 	block-size: var(--space-16);
 }
+/* 封面：网格渐变 + 白色线条图标（CoverArt），图标偏右下，不居中摆一个大表情 */
 .current-course-art {
 	display: grid;
-	place-items: center;
+	place-items: end;
 	min-block-size: 16rem;
-	background:
-		repeating-radial-gradient(
-			circle at 50% 55%,
-			var(--cc-ring-0) 0 2.8rem,
-			var(--cc-ring) 2.8rem 2.9rem
-		),
-		linear-gradient(160deg, var(--cc-art-a), var(--cc-art-b));
-	--icon3d-size: 10rem;
+	padding: var(--space-32);
+	--cover-mark-size: 8rem;
 }
-.current-course-art .icon3d {
-	transform: rotate(-6deg);
-	filter: drop-shadow(0 20px 22px var(--cc-art-shadow));
+.current-course-art .cover-art-mark {
+	transform: rotate(-8deg);
 }
 
 @media (max-width: 767px) {
@@ -455,7 +462,8 @@
 	.current-course-art {
 		order: -1;
 		min-block-size: 9rem;
-		--icon3d-size: 6rem;
+		padding: var(--space-20);
+		--cover-mark-size: 4.5rem;
 	}
 	.current-course-body {
 		padding: var(--space-24);

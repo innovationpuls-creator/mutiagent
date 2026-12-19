@@ -1,7 +1,8 @@
 import { ArrowRight, Check, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { courseIconName, Icon3D } from "../../components/brand/Icon3D";
+import { CoverArt, coverSeed } from "../../components/brand/CoverArt";
+import { courseMarkOf } from "../../components/brand/courseMark";
 import type { BranchCourseNode } from "../../types/branch";
 import {
 	COURSE_STATE_LABEL,
@@ -41,6 +42,7 @@ export function CatalogSummary({ groups }: { groups: GradeGroup[] }) {
  */
 export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 	const points = (course.key_points ?? []).slice(0, 3);
+	const mark = courseMarkOf(course.course_or_chapter_theme);
 	const schedule = courseSchedule(course);
 	const done = course.status === "completed";
 	return (
@@ -74,9 +76,13 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 					<ArrowRight aria-hidden="true" />
 				</Link>
 			</div>
-			<div className="current-course-art" aria-hidden="true">
-				<Icon3D name={courseIconName(course.course_or_chapter_theme)} />
-			</div>
+			<CoverArt
+				className="current-course-art"
+				tone={mark.tone}
+				seed={coverSeed(course.course_node_id)}
+			>
+				<mark.icon aria-hidden="true" />
+			</CoverArt>
 		</section>
 	);
 }
@@ -110,6 +116,7 @@ function CourseCard({
 }) {
 	const state = courseState(course);
 	const schedule = courseSchedule(course);
+	const DiscIcon = courseMarkOf(course.course_or_chapter_theme).icon;
 	return (
 		<li
 			className="course-card"
@@ -118,10 +125,7 @@ function CourseCard({
 			data-selected={selected || undefined}
 		>
 			<span className="course-card-disc" aria-hidden="true">
-				<Icon3D
-					name={courseIconName(course.course_or_chapter_theme)}
-					size="2.4rem"
-				/>
+				<DiscIcon aria-hidden="true" />
 			</span>
 			<div className="course-card-head">
 				<StateMark course={course} />

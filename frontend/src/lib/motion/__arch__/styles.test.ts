@@ -16,6 +16,7 @@ const FILES = [
 	"components/home/year-path-lane.css",
 	"pages/branch/branch-trail.css",
 	"pages/courses/catalog-v2.css",
+	"styles/cover-art.css",
 	"styles/leaf-nav-v2.css",
 	"styles/leaf-reading.css",
 	"styles/mascot.css",
