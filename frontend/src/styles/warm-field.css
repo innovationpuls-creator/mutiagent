@@ -86,10 +86,19 @@
 	--lp-field-2: oklch(91% 0.065 62);
 	--lp-field-3: oklch(87% 0.08 45);
 	--lp-field-5: oklch(90% 0.05 15);
-	--lp-field-app-veil: oklch(98% 0.015 78 / 0.35);
+	/* 暖纸底：彩雾只留在视口上沿一带（页首、顶栏后面），往下压成一张安静的纸，
+	 * 正文、表格、表单都落在同一种底色上读，不再一段黄一段粉。 */
+	--lp-field-app-paper: oklch(96.5% 0.022 78);
+	--lp-field-app-veil-top: oklch(96.5% 0.022 78 / 0.3);
+	--lp-field-app-veil-mid: oklch(96.5% 0.022 78 / 0.86);
 	view-transition-name: app-field;
 }
 
 .lp-field--app .lp-field-veil {
-	background: var(--lp-field-app-veil);
+	background: linear-gradient(
+		to bottom,
+		var(--lp-field-app-veil-top) 0%,
+		var(--lp-field-app-veil-mid) 34%,
+		var(--lp-field-app-paper) 58%
+	);
 }
