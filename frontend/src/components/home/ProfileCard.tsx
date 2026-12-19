@@ -1,8 +1,7 @@
+import { ChevronRight } from "lucide-react";
 import type React from "react";
-import type { CSSProperties } from "react";
 import { originProps } from "../../lib/motion";
 import type { UserProfile } from "../../types/profile";
-import { StatusBadge } from "../ui/StatusBadge";
 
 /** 完整画像从这张卡片升起、关闭时回到它（ProfileDetailOverlay）。 */
 export const PROFILE_CARD_ORIGIN = "sprout-profile-card";
@@ -20,6 +19,7 @@ function interactiveProps(onClick: () => void) {
 		...originProps(PROFILE_CARD_ORIGIN),
 		role: "button" as const,
 		tabIndex: 0,
+		"aria-label": "今天 · 你的画像，查看完整详情",
 		onClick,
 		onKeyDown: (event: React.KeyboardEvent) => {
 			if (event.key === "Enter" || event.key === " ") {
@@ -30,9 +30,37 @@ function interactiveProps(onClick: () => void) {
 	};
 }
 
+/** 画像里还没聊到的字段是空串或“未知”一类占位，不显示。 */
+function filled(value: string | undefined): value is string {
+	const text = value?.trim() ?? "";
+	return text !== "" && !/^(未知|暂无|无|未填写)$/.test(text);
+}
+
+/** 完成度环：一道圆环加中间的数字（借鉴 Apple Fitness 的圆环摘要）。 */
+function CompletenessRing({ value }: { value: number }) {
+	const pct = Math.max(0, Math.min(100, Math.round(value)));
+	return (
+		<span className="profile-ring" aria-hidden="true">
+			<svg viewBox="0 0 48 48">
+				<circle className="profile-ring-track" cx="24" cy="24" r="20" />
+				<circle
+					className="profile-ring-fill"
+					cx="24"
+					cy="24"
+					r="20"
+					pathLength={100}
+					strokeDasharray={`${pct} 100`}
+				/>
+			</svg>
+			<span className="profile-ring-value">{pct}</span>
+		</span>
+	);
+}
+
 /**
- * 主卡片 — 用户画像摘要
- * 复刻 Headspace 主推荐卡片的版式：左侧装饰球体 + 右侧内容摘要
+ * 萌芽侧栏的画像（借鉴 Duolingo / Brilliant 右侧栏的小部件）：
+ * 顶部一道完成度环和“年级 · 专业”，下面三行“目标 / 基础 / 偏好”，各一句话；
+ * 不再是一整段灰字。点开升起完整画像。
  */
 export function ProfileCard({
 	profile,
@@ -40,76 +68,44 @@ export function ProfileCard({
 	summaryText,
 	onClick,
 }: ProfileCardProps) {
-	const topTags = profile.contentPreference.slice(0, 3);
-
+	const identity = [profile.currentGrade, profile.major]
+		.filter(filled)
+		.join(" · ");
+	const rows = [
+		["目标", profile.shortTermGoal],
+		["基础", profile.knowledgeFoundation],
+		["偏好", profile.learningMethodPreference],
+	].filter((row): row is [string, string] => filled(row[1]));
 	return (
 		<div
-			className={`profile-card ${onClick ? "profile-card--interactive" : ""}`}
+			className={`profile-rail ${onClick ? "profile-rail--interactive" : ""}`}
 			{...(onClick ? interactiveProps(onClick) : {})}
 		>
-			{/* Whisper badge — 对应 Headspace 的 "TODAY · 10 MIN" */}
-			<div className="profile-card-whisper">
-				<span className="whisper-dot active" />
-				<span>今天 · 你的画像</span>
-				{onClick && (
-					<span className="whisper-action">
-						查看完整详情
-						<svg
-							width="12"
-							height="12"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-							style={{ marginLeft: 4 }}
-						>
-							<polyline points="9 18 15 12 9 6"></polyline>
-						</svg>
-					</span>
-				)}
+			<div className="profile-rail-head">
+				<CompletenessRing value={completeness} />
+				<div>
+					<p className="profile-rail-kicker">你的画像</p>
+					<p className="profile-rail-identity">{identity || "还没聊到"}</p>
+				</div>
 			</div>
-
-			{/* 画像内容区 */}
-			<div className="profile-body">
-				<p className="profile-summary-text">{summaryText}</p>
-
-				{/* 标签区 — 对应 Headspace 的教师信息 + breath badge */}
-				<div className="profile-tags">
-					<span className="profile-tag-avatar" aria-hidden="true">
-						{profile.major.charAt(0)}
-					</span>
-					<span className="profile-tag-name">{profile.major}</span>
-					<span className="profile-tag-role">
-						{profile.currentGrade} · {profile.learningStage}
-					</span>
-					{topTags.map((tag) => (
-						<StatusBadge key={tag} variant="pill" tone="accent">
-							{tag}
-						</StatusBadge>
+			{rows.length > 0 ? (
+				<dl className="profile-rail-rows">
+					{rows.map(([label, value]) => (
+						<div key={label} className="profile-rail-row">
+							<dt>{label}</dt>
+							<dd>{value}</dd>
+						</div>
 					))}
-				</div>
-			</div>
-
-			{/* 呼吸指示条 — 对应 Headspace 的 "breathe in" 指示器 */}
-			<div className="profile-breathe-strip">
-				<span className="breathe-indicator-dot" aria-hidden="true" />
-				<span className="breathe-label">画像完成度</span>
-				<div
-					className="breathe-track"
-					role="progressbar"
-					aria-valuenow={completeness}
-					aria-valuemin={0}
-					aria-valuemax={100}
-				>
-					<div
-						className="breathe-fill motion-fill"
-						style={{ "--fill": completeness / 100 } as CSSProperties}
-					/>
-				</div>
-			</div>
+				</dl>
+			) : (
+				<p className="profile-rail-summary">{summaryText}</p>
+			)}
+			{onClick && (
+				<span className="profile-rail-more">
+					完整画像
+					<ChevronRight size={14} aria-hidden="true" />
+				</span>
+			)}
 		</div>
 	);
 }
