@@ -317,6 +317,31 @@ function LeafMarkmapNode({
 	);
 }
 
+/** 导航头的一行进度：这门课有几节内容已经备好（借鉴 Brilliant 课时侧栏的进度条）。 */
+function ReadyMeter({ response }: { response: LeafMarkmapProps["response"] }) {
+	const sections = response.sections.filter((section) =>
+		section.section_id.includes("."),
+	);
+	const ready = sections.filter((section) =>
+		hasLeafComposedContent(response, section.section_id),
+	).length;
+	if (sections.length === 0) return <p>章节导航</p>;
+	const ratio = ready / sections.length;
+	return (
+		<div className="leaf-ready-meter">
+			<p>
+				内容已备好 <strong>{ready}</strong> / {sections.length} 节
+			</p>
+			<span className="leaf-ready-meter-track" aria-hidden="true">
+				<span
+					className="leaf-ready-meter-fill"
+					style={{ transform: `scaleX(${ratio})` }}
+				/>
+			</span>
+		</div>
+	);
+}
+
 /** 导航树较大：生成中每来一帧父组件都会重渲染，memo 挡住；进度环自己订阅单元。 */
 export const LeafMarkmap = memo(function LeafMarkmap({
 	response,
@@ -350,7 +375,7 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 				<div className="leaf-floating-markmap-head">
 					<div className="leaf-floating-markmap-title-block">
 						<h2>{response.course.course_or_chapter_theme}</h2>
-						<p>章节导航</p>
+						<ReadyMeter response={response} />
 					</div>
 					<button
 						aria-label="收起章节导航"
