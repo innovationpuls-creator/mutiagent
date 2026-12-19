@@ -44,6 +44,7 @@ function CompletenessRing({ value }: { value: number }) {
 		<ProgressRing
 			className="profile-ring"
 			sweep={false}
+			stroke={4.4}
 			rings={[{ key: "profile", value: pct / 100 }]}
 		>
 			<span aria-hidden="true">{pct}</span>

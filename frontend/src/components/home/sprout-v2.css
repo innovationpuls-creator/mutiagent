@@ -172,7 +172,7 @@
 	border-color: var(--sv-current);
 	background: var(--sv-current);
 	color: var(--sv-done-ink);
-	outline: 6px solid var(--sv-current-halo);
+	outline: 3px solid var(--sv-current-halo);
 }
 
 /* 落在背景上的一行 */
@@ -359,16 +359,16 @@
 }
 
 /* ── 侧栏画像（借鉴 Duolingo / Brilliant 右侧小部件 + Apple Fitness 圆环） ── */
+/* 画像是辅助信息：细环、淡珊瑚、贴地阴影，不和左边的“现在”抢第一眼 */
 .profile-rail {
-	--pr-ring: var(--sv-current);
-	--pr-track: oklch(60% 0.04 60 / 0.18);
+	--pr-ring: oklch(70% 0.09 40);
+	--pr-track: oklch(60% 0.04 60 / 0.14);
 	display: grid;
 	gap: var(--space-20);
 	padding: var(--space-24);
 	border-radius: var(--radius-xl);
 	background: var(--sv-card);
-	box-shadow: var(--shadow-md);
-	backdrop-filter: var(--glass-blur);
+	box-shadow: var(--shadow-sm);
 }
 .profile-rail--interactive {
 	cursor: pointer;
@@ -388,10 +388,12 @@
 	gap: var(--space-16);
 }
 .profile-ring {
-	--ring-size: 4rem;
+	--ring-size: 3rem;
 	--ring-track: var(--pr-track);
 	--ring-fill: var(--pr-ring);
-	font-size: var(--text-h5);
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	font-variant-numeric: tabular-nums;
 }
 .profile-rail-kicker {
 	margin: 0;
