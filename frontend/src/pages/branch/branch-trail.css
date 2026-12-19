@@ -367,6 +367,10 @@
 	outline: 1.5px solid var(--tr-locked-line);
 	outline-offset: -1.5px;
 }
+/* 连续几站没解锁：站与站之间再收 8px，学完和正在学的站保留原来的呼吸 */
+.trail-stop[data-status="locked"] + .trail-stop[data-status="locked"] {
+	margin-block-start: calc(var(--space-8) * -1);
+}
 .trail-stop[data-status="locked"] .trail-puck-icon {
 	color: var(--tr-puck-locked-ink);
 }

@@ -330,7 +330,7 @@
 }
 
 .sprout-v2 .year-path--lane {
-	margin-block-start: var(--space-96);
+	margin-block-start: calc(var(--space-64) + var(--space-8));
 }
 
 @media (max-width: 1023px) {
