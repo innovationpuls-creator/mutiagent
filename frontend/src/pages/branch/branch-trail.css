@@ -19,6 +19,8 @@
 	--tr-seg-current: oklch(62% 0.15 38);
 	--tr-road: oklch(55% 0.04 55 / 0.35);
 	--tr-label-bg: oklch(98% 0.015 75 / 0.82);
+	--tr-rule: oklch(55% 0.04 55 / 0.14);
+	--tr-step-bg: oklch(95% 0.02 70 / 0.9);
 	--tr-road-walked: oklch(74% 0.09 145);
 	--tr-banner-ink: oklch(30% 0.05 40);
 	--tr-banner-muted: oklch(42% 0.05 40);
@@ -90,16 +92,58 @@
 .trail-detail-art .cover-art-mark {
 	transform: rotate(-8deg);
 }
-.trail-detail-order {
-	position: absolute;
-	inset-block-start: var(--space-16);
-	inset-inline-start: var(--space-16);
-	padding: var(--space-4) var(--space-12);
-	border-radius: var(--radius-full);
-	background: var(--td-chip);
+/* 上一门 / 下一门（借鉴 BoardUI 的翻页器）：卡片底部一条，中间写第几门 */
+.trail-detail-pager {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-12);
+	padding: var(--space-12) var(--space-16);
+	border-block-start: 1px solid var(--tr-rule);
+}
+.trail-detail-count {
 	color: var(--tr-muted);
 	font-size: var(--text-caption);
 	font-variant-numeric: tabular-nums;
+}
+.trail-detail-count strong {
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+}
+.trail-detail-step {
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-40);
+	block-size: var(--space-40);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--tr-step-bg);
+	color: var(--color-text-primary);
+	cursor: pointer;
+	transition:
+		transform var(--duration-lazy-hover) var(--ease-lazy),
+		opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+.trail-detail-step svg {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+}
+.trail-detail-step:hover:not(:disabled) {
+	transform: translateX(calc(var(--space-4) * var(--tr-nudge, 1)));
+}
+.trail-detail-step:first-child {
+	--tr-nudge: -1;
+}
+.trail-detail-step:active:not(:disabled) {
+	transform: scale(0.92);
+}
+.trail-detail-step:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.trail-detail-mark {
+	display: grid;
 }
 .trail-detail-body {
 	display: grid;

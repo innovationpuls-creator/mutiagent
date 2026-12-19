@@ -1,9 +1,11 @@
-import { Check, Lock } from "lucide-react";
+import { motion } from "framer-motion";
+import { Check, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { CoverArt, coverSeed } from "../../components/brand/CoverArt";
 import { courseMarkOf } from "../../components/brand/courseMark";
 import { Button } from "../../components/ui/Button";
 import { BRANCH_PATH_ANCHOR } from "../../lib/ai-action";
+import { useVerb } from "../../lib/motion";
 import { anchorProps } from "../../lib/presence";
 import type { BranchCourseNode } from "../../types/branch";
 import {
@@ -71,17 +73,26 @@ function CourseDetail({
 	previous,
 	onOpen,
 	coachmark,
+	total,
+	direction,
+	onStep,
 }: {
 	course: BranchCourseNode;
 	index: number;
 	previous: BranchCourseNode | null;
 	onOpen: (course: BranchCourseNode) => void;
+	/** 这一年一共几门：页脚写“2 / 8”，上一门 / 下一门在头尾时停用 */
+	total: number;
+	/** 换课的方向：往后翻是 1，往前翻是 -1。正文从这一侧滑进来 */
+	direction: number;
+	onStep: (delta: number) => void;
 	/** 刚生成路径时，在“进入学习”上方提示一次；点掉即关闭 */
 	coachmark?: (() => void) | null;
 }) {
 	const time = course.time_arrangement;
 	const points = course.key_points?.length ?? 0;
 	const mark = courseMarkOf(course.course_or_chapter_theme);
+	const reveal = useVerb("reveal");
 	return (
 		<article
 			className="trail-detail"
@@ -93,10 +104,23 @@ function CourseDetail({
 				tone={course.status === "locked" ? "mist" : mark.tone}
 				seed={coverSeed(course.course_node_id)}
 			>
-				<mark.icon aria-hidden="true" />
+				<motion.span
+					key={course.course_node_id}
+					className="trail-detail-mark"
+					initial={reveal.pose({ opacity: 0, rotate: -24, scale: 0.8 })}
+					animate={{ opacity: 1, rotate: 0, scale: 1 }}
+					transition={reveal.enter}
+				>
+					<mark.icon aria-hidden="true" />
+				</motion.span>
 			</CoverArt>
-			<span className="trail-detail-order">第 {index + 1} 门</span>
-			<div className="trail-detail-body">
+			<motion.div
+				key={course.course_node_id}
+				className="trail-detail-body"
+				initial={reveal.pose({ opacity: 0, x: direction * 28 })}
+				animate={{ opacity: 1, x: 0 }}
+				transition={reveal.enter}
+			>
 				<p className="trail-detail-kicker">
 					{statusText(course)}
 					{course.is_custom ? " · 培养方案" : ""}
@@ -136,7 +160,30 @@ function CourseDetail({
 							: "完成前面的课程后解锁"}
 					</p>
 				)}
-			</div>
+			</motion.div>
+			<nav className="trail-detail-pager" aria-label="切换课程">
+				<button
+					type="button"
+					className="trail-detail-step"
+					aria-label="上一门课程"
+					disabled={index <= 0}
+					onClick={() => onStep(-1)}
+				>
+					<ChevronLeft aria-hidden="true" />
+				</button>
+				<span className="trail-detail-count">
+					<strong>{index + 1}</strong> / {total}
+				</span>
+				<button
+					type="button"
+					className="trail-detail-step"
+					aria-label="下一门课程"
+					disabled={index >= total - 1}
+					onClick={() => onStep(1)}
+				>
+					<ChevronRight aria-hidden="true" />
+				</button>
+			</nav>
 		</article>
 	);
 }
@@ -172,13 +219,24 @@ export function BranchTrail({
 		() => resolveCourses(courses, allCourses),
 		[courses, allCourses],
 	);
-	const [focusedId, setFocusedId] = useState<string | null>(null);
+	const [focusedId, setFocusedIdRaw] = useState<string | null>(null);
+	const [direction, setDirection] = useState(0);
 	const activeId =
 		focusedId && resolved.some((c) => c.course_node_id === focusedId)
 			? focusedId
 			: defaultFocusCourseId(resolved, currentCourseId);
 	const activeIndex = resolved.findIndex((c) => c.course_node_id === activeId);
 	const active = resolved[activeIndex] ?? null;
+	/** 选中另一门课：记下是往前还是往后，详情从那一侧滑进来 */
+	const setFocusedId = (id: string) => {
+		const next = resolved.findIndex((c) => c.course_node_id === id);
+		setDirection(next >= activeIndex ? 1 : -1);
+		setFocusedIdRaw(id);
+	};
+	const step = (delta: number) => {
+		const next = resolved[activeIndex + delta];
+		if (next) setFocusedId(next.course_node_id);
+	};
 
 	if (resolved.length === 0) {
 		return (
@@ -210,6 +268,9 @@ export function BranchTrail({
 							index={activeIndex}
 							previous={resolved[activeIndex - 1] ?? null}
 							onOpen={onOpenCourse}
+							total={resolved.length}
+							direction={direction}
+							onStep={step}
 							coachmark={
 								showCoachmark && active.status === "current"
 									? (onCloseCoachmark ?? (() => undefined))

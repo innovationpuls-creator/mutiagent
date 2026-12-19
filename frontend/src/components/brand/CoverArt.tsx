@@ -35,12 +35,20 @@ function readStops(el: HTMLElement): string[] | null {
 	return raw.map((value) => toRgb(value, context));
 }
 
+let webgl: boolean | null = null;
+/** 只探测一次；没有 WebGL2 的环境（测试用的 jsdom）连画布都不去建。 */
 function webglAvailable(): boolean {
-	try {
-		return Boolean(document.createElement("canvas").getContext("webgl2"));
-	} catch {
-		return false;
+	if (webgl !== null) return webgl;
+	if (typeof WebGL2RenderingContext === "undefined") {
+		webgl = false;
+		return webgl;
 	}
+	try {
+		webgl = Boolean(document.createElement("canvas").getContext("webgl2"));
+	} catch {
+		webgl = false;
+	}
+	return webgl;
 }
 
 interface CoverArtProps {
