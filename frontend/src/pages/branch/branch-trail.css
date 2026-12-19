@@ -47,7 +47,7 @@
 .trail-title {
 	margin: 0;
 	font-family: var(--font-heading);
-	font-size: clamp(2.6rem, 5vw, 4.5rem);
+	font-size: var(--type-page-title);
 	font-weight: var(--font-weight-medium);
 	line-height: 1.06;
 	letter-spacing: -0.035em;
@@ -166,7 +166,7 @@
 .trail-detail-title {
 	margin: 0;
 	font-family: var(--font-heading);
-	font-size: clamp(1.6rem, 2.2vw, 2rem);
+	font-size: var(--type-feature-title);
 	font-weight: var(--font-weight-medium);
 	line-height: 1.25;
 	letter-spacing: -0.02em;

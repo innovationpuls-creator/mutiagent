@@ -599,7 +599,7 @@
 /* 学生端页标题和萌芽、课程页同一级的 display 字 */
 .mc-page-student .mc-hero h1 {
 	font-family: var(--font-heading);
-	font-size: clamp(2.6rem, 5vw, 4.5rem);
+	font-size: var(--type-page-title);
 	font-weight: var(--font-weight-medium);
 	line-height: 1.06;
 	letter-spacing: -0.035em;

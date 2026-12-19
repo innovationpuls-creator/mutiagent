@@ -253,6 +253,11 @@
 	--font-weight-medium: 500;
 	--font-weight-bold: 500;
 
+	/* 学生端标题的四档（随宽度缩放）：页面标题、区块标题、重点卡标题、统计大数字。各页只用这四档，不再各写一份 clamp。 */
+	--type-page-title: clamp(2.6rem, 5vw, 4.5rem);
+	--type-section-title: clamp(1.9rem, 3vw, 2.6rem);
+	--type-feature-title: clamp(1.75rem, 2.6vw, 2.3rem);
+	--type-stat: clamp(2rem, 3.2vw, 2.75rem);
 	--text-display: 5rem;
 	--text-h1: 2.5rem;
 	--text-h2: 2rem;

@@ -34,7 +34,7 @@
 	margin-block-end: var(--space-40);
 }
 .sprout-v2 .hero-title {
-	font-size: clamp(2.6rem, 5vw, 4.75rem);
+	font-size: var(--type-page-title);
 	line-height: 1.06;
 	letter-spacing: -0.035em;
 }
@@ -64,7 +64,7 @@
 .today-steps-course {
 	margin: 0;
 	font-family: var(--font-heading);
-	font-size: clamp(1.5rem, 2.4vw, 2.1rem);
+	font-size: var(--type-feature-title);
 	font-weight: var(--font-weight-medium);
 	line-height: 1.25;
 	letter-spacing: -0.02em;
@@ -260,7 +260,7 @@
 }
 .today-step[data-state="current"] .today-step-title {
 	color: var(--sv-night-ink);
-	font-size: clamp(1.75rem, 2.8vw, 2.4rem);
+	font-size: var(--type-feature-title);
 	letter-spacing: -0.02em;
 }
 .today-step[data-state="current"] .today-step-meta {

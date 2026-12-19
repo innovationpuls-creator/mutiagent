@@ -487,7 +487,7 @@ export const PageWrapper = styled.section`
   .canopy-hero h1 {
     margin: 0;
     color: var(--color-text-primary);
-    font-size: clamp(2.6rem, 5vw, 4.5rem);
+    font-size: var(--type-page-title);
     font-weight: var(--font-weight-medium);
     letter-spacing: -0.02em;
     line-height: 1.05;
@@ -579,7 +579,7 @@ export const PageWrapper = styled.section`
   .graph-section .section-header h2 {
     color: var(--color-text-primary);
     font-family: var(--font-heading);
-    font-size: clamp(1.9rem, 3vw, 2.75rem);
+    font-size: var(--type-section-title);
     letter-spacing: -0.02em;
     line-height: 1.15;
   }
@@ -606,7 +606,7 @@ export const PageWrapper = styled.section`
   }
   .canopy-facts dd {
     color: var(--color-text-primary);
-    font-size: clamp(2rem, 3.2vw, 2.75rem);
+    font-size: var(--type-stat);
     line-height: 1.1;
   }
   .graph-section {

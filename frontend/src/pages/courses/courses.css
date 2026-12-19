@@ -11,7 +11,7 @@
 .student-workspace-head h1 {
 	margin: 0;
 	font-family: var(--font-heading);
-	font-size: clamp(2.6rem, 5vw, 4.5rem);
+	font-size: var(--type-page-title);
 	font-weight: var(--font-weight-medium);
 	line-height: 1.06;
 	letter-spacing: -0.035em;

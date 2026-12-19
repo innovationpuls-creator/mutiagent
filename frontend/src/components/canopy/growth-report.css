@@ -64,7 +64,7 @@
 	font-size: var(--text-caption);
 }
 .growth-report h2 {
-	font-size: var(--text-h2);
+	font-size: var(--type-feature-title);
 	font-weight: 500;
 	margin: var(--space-8) 0;
 }
