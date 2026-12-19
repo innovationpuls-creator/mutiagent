@@ -240,33 +240,6 @@ export const PageWrapper = styled.section`
     overflow: hidden;
   }
 
-  .canopy-facts {
-    display: grid;
-    margin: 0;
-  }
-
-  .canopy-facts div {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-12);
-    padding-block: var(--space-12);
-    border-block-start: 1px solid var(--color-border);
-  }
-
-  .canopy-facts dt {
-    color: var(--color-text-secondary);
-    font-size: var(--text-body-sm);
-  }
-
-  .canopy-facts dd {
-    margin: 0;
-    color: var(--color-secondary);
-    font-size: var(--text-h5);
-    font-weight: var(--font-weight-medium);
-    white-space: nowrap;
-  }
-
   .timeline-card {
     grid-area: timeline;
     display: grid;
@@ -590,24 +563,8 @@ export const PageWrapper = styled.section`
   }
   .canopy-facts {
     grid-area: facts;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    border-block: 1px solid var(--cn-rule);
-  }
-  .canopy-facts div {
-    flex-direction: column-reverse;
-    align-items: flex-start;
-    gap: var(--space-4);
-    padding: var(--space-20) 0;
-    border: 0;
-  }
-  .canopy-facts div + div {
-    padding-inline-start: var(--space-32);
-    border-inline-start: 1px solid var(--cn-rule);
-  }
-  .canopy-facts dd {
-    color: var(--color-text-primary);
-    font-size: var(--type-stat);
-    line-height: 1.1;
+    padding-block: var(--space-24);
+    gap: var(--space-24) var(--space-80);
   }
   .graph-section {
     min-block-size: 0;
@@ -652,14 +609,13 @@ export const PageWrapper = styled.section`
       padding: 0;
     }
     .growth-rings {
-      inline-size: 8rem;
-      block-size: 8rem;
+      --ring-size: 8rem;
     }
     .growth-tree-panel {
       inline-size: 6rem;
     }
-    .canopy-facts div + div {
-      padding-inline-start: var(--space-16);
+    .canopy-facts {
+      gap: var(--space-16) var(--space-32);
     }
   }
 `;

@@ -334,29 +334,7 @@
 }
 /* 指标栏：一行带竖分割线，不再是 7 张小卡 */
 .mc-stats {
-	display: grid;
-	grid-template-columns: repeat(
-			auto-fit,
-			minmax(calc(var(--space-80) + var(--space-16)), 1fr)
-		);
-	margin: 0;
-	padding-block: var(--space-16);
-	border-block: 1px solid var(--color-border);
-}
-.mc-stats > div {
-	padding: var(--space-4) var(--space-16);
-}
-.mc-stats > div + div {
-	border-inline-start: 1px solid var(--color-border);
-}
-.mc-stats dt {
-	font-size: 0.75rem;
-	color: var(--color-text-whisper);
-}
-.mc-stats dd {
-	margin: var(--space-4) 0 0;
-	font-size: 1.125rem;
-	font-weight: var(--font-weight-medium);
+	padding-block: var(--space-20);
 }
 .mc-table {
 	inline-size: 100%;
@@ -450,16 +428,6 @@
 }
 @media (max-width: 767px) {
 	/* 手机上统计改成两列网格，用上下分隔线代替竖线 */
-	.mc-stats {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		row-gap: var(--space-12);
-	}
-	.mc-stats > div + div {
-		border-inline-start: 0;
-	}
-	.mc-stats > div {
-		padding-inline: var(--space-4);
-	}
 	.mc-table th,
 	.mc-table td {
 		padding-inline: var(--space-8);

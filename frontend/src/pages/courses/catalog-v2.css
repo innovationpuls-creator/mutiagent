@@ -364,34 +364,7 @@
 
 /* ── 页头进度：两个大数字 ── */
 .catalog-summary {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-40);
 	margin: var(--space-24) 0 0;
-}
-.catalog-summary .catalog-stat {
-	display: grid;
-	gap: var(--space-4);
-}
-.catalog-summary .catalog-stat::before {
-	content: none;
-}
-.catalog-stat dt {
-	color: var(--color-text-muted);
-	font-size: var(--text-caption);
-	letter-spacing: 0.06em;
-}
-.catalog-stat dd {
-	margin: 0;
-	color: var(--color-text-secondary);
-}
-.catalog-stat strong {
-	color: var(--color-text-primary);
-	font-family: var(--font-heading);
-	font-size: var(--type-stat);
-	font-weight: var(--font-weight-medium);
-	font-variant-numeric: tabular-nums;
-	line-height: 1;
 }
 
 /* ── 正在学：和繁枝课程卡同一种样子，横过来 ── */

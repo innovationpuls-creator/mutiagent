@@ -21,6 +21,7 @@ const FILES = [
 	"styles/leaf-reading.css",
 	"styles/mascot.css",
 	"styles/progress-ring.css",
+	"styles/stat-figures.css",
 ];
 const SRC = resolve(process.cwd(), "src");
 

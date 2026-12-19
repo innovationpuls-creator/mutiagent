@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CoverArt, coverSeed } from "../../components/brand/CoverArt";
 import { courseMarkOf } from "../../components/brand/courseMark";
+import { StatFigures } from "../../components/ui/StatFigures";
 import type { BranchCourseNode } from "../../types/branch";
 import {
 	COURSE_STATE_LABEL,
@@ -22,17 +23,16 @@ export function CatalogSummary({ groups }: { groups: GradeGroup[] }) {
 		["培养方案已学完", program],
 	].filter((stat): stat is [string, BranchCourseNode[]] => stat[1].length > 0);
 	return (
-		<dl className="catalog-summary">
-			{stats.map(([label, list]) => (
-				<div key={label} className="catalog-stat">
-					<dt>{label}</dt>
-					<dd>
-						<strong>{completedCount(list)}</strong>
-						<span> / {list.length} 门</span>
-					</dd>
-				</div>
-			))}
-		</dl>
+		<StatFigures
+			className="catalog-summary"
+			items={stats.map(([label, list]) => ({
+				key: label,
+				label,
+				value: completedCount(list),
+				total: list.length,
+				unit: "门",
+			}))}
+		/>
 	);
 }
 

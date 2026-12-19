@@ -1,7 +1,8 @@
 import { motion } from "framer-motion";
 import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
 import { ProgressRing } from "../../components/ui/ProgressRing";
-import { useCountUp, useVerb } from "../../lib/motion";
+import { StatFigures } from "../../components/ui/StatFigures";
+import { useVerb } from "../../lib/motion";
 import { getStaggerDelay } from "../../styles/motion-tokens";
 import type { CanopyMilestone } from "../../types/canopy";
 import { milestoneState, STAGE_COUNT } from "./canopyLayout";
@@ -63,32 +64,29 @@ export function CanopyStats({
 					grownFrom={loading ? undefined : seenStage}
 				/>
 			</div>
-			<dl className="canopy-facts">
-				<div>
-					<dt>已通过章节</dt>
-					<dd>
-						<Count value={completedCount} />
-					</dd>
-				</div>
-				<div data-ring="score">
-					<dt>章节平均分</dt>
-					<dd>
-						{quizAttempts > 0 ? (
-							<>
-								<Count value={avgScore} />分
-							</>
-						) : (
-							"—"
-						)}
-					</dd>
-				</div>
-				<div>
-					<dt>测验作答</dt>
-					<dd>
-						<Count value={quizAttempts} />次
-					</dd>
-				</div>
-			</dl>
+			<StatFigures
+				className="canopy-facts"
+				items={[
+					{
+						key: "chapters",
+						label: "已通过章节",
+						value: completedCount,
+						unit: "章",
+					},
+					{
+						key: "score",
+						label: "章节平均分",
+						value: quizAttempts > 0 ? avgScore : null,
+						unit: "分",
+					},
+					{
+						key: "attempts",
+						label: "测验作答",
+						value: quizAttempts,
+						unit: "次",
+					},
+				]}
+			/>
 		</section>
 	);
 }
@@ -118,17 +116,6 @@ function GrowthRings({
 				))}
 			</ul>
 		</div>
-	);
-}
-
-/** 统计数字从 0 数到当前值；读屏读的是最终值，不跟着逐个数。 */
-function Count({ value }: { value: number }) {
-	const shown = useCountUp(value);
-	return (
-		<span className="motion-count">
-			<span className="sr-only">{value}</span>
-			<span aria-hidden="true">{shown}</span>
-		</span>
 	);
 }
 

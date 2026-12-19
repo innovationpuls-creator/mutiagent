@@ -81,13 +81,10 @@ describe("CanopyPage", () => {
 		const fact = (term: string) => {
 			const dd = screen.getByText(term).nextElementSibling as HTMLElement;
 			const exact = dd.querySelector(".sr-only")?.textContent ?? "";
-			const unit = [...dd.childNodes]
-				.filter((n) => n.nodeType === Node.TEXT_NODE)
-				.map((n) => n.textContent)
-				.join("");
+			const unit = dd.querySelector("small")?.textContent ?? "";
 			return exact + unit;
 		};
-		expect(fact("已通过章节")).toBe("0");
+		expect(fact("已通过章节")).toBe("0章");
 		expect(fact("章节平均分")).toBe("86分");
 		expect(fact("测验作答")).toBe("3次");
 		expect(screen.queryByText("专注学习时长")).toBeNull();

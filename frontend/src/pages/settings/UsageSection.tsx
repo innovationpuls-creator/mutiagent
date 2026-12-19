@@ -4,6 +4,7 @@ import {
 	SCENES,
 	type UsageSummary,
 } from "../../api/modelConfig";
+import { StatFigures } from "../../components/ui/StatFigures";
 import { Tabs } from "../../components/ui/Tabs";
 import { useAuth } from "../../contexts/AuthContext";
 
@@ -105,40 +106,57 @@ export function UsageSection() {
 			)}
 			{usage && (
 				<>
-					<dl className="mc-stats">
-						<div>
-							<dt>调用次数</dt>
-							<dd>{fmt(totals.requests)}</dd>
-						</div>
-						<div>
-							<dt>成功率</dt>
-							<dd>
-								{totals.success === null
-									? "—"
-									: `${Math.round(totals.success * 100)}%`}
-							</dd>
-						</div>
-						<div>
-							<dt>输入</dt>
-							<dd>{fmt(totals.input)}</dd>
-						</div>
-						<div>
-							<dt>输出</dt>
-							<dd>{fmt(totals.output)}</dd>
-						</div>
-						<div>
-							<dt>缓存命中</dt>
-							<dd>{fmt(totals.cache)}</dd>
-						</div>
-						<div>
-							<dt>推理</dt>
-							<dd>{fmt(totals.reasoning)}</dd>
-						</div>
-						<div>
-							<dt>估算费用</dt>
-							<dd>{formatCost(totals.requests, usage.total_cost_usd)}</dd>
-						</div>
-					</dl>
+					<StatFigures
+						compact
+						className="mc-stats"
+						items={[
+							{
+								key: "requests",
+								label: "调用次数",
+								value: totals.requests,
+								text: fmt(totals.requests),
+							},
+							{
+								key: "success",
+								label: "成功率",
+								value: totals.success,
+								text:
+									totals.success === null
+										? undefined
+										: `${Math.round(totals.success * 100)}%`,
+							},
+							{
+								key: "input",
+								label: "输入",
+								value: totals.input,
+								text: fmt(totals.input),
+							},
+							{
+								key: "output",
+								label: "输出",
+								value: totals.output,
+								text: fmt(totals.output),
+							},
+							{
+								key: "cache",
+								label: "缓存命中",
+								value: totals.cache,
+								text: fmt(totals.cache),
+							},
+							{
+								key: "reasoning",
+								label: "推理",
+								value: totals.reasoning,
+								text: fmt(totals.reasoning),
+							},
+							{
+								key: "cost",
+								label: "估算费用",
+								value: totals.requests,
+								text: formatCost(totals.requests, usage.total_cost_usd),
+							},
+						]}
+					/>
 					{byScene.length === 0 ? (
 						<p className="mc-empty">这段时间还没有调用记录。</p>
 					) : (
