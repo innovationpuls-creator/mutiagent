@@ -198,7 +198,12 @@ export const PageWrapper = styled.section`
 
   /* SVG 里的字号是 viewBox 单位：图谱约按 0.75 倍缩放显示，这里放大到
      显示出来约 14px / 11px，课程名能读清。 */
+  /* 课程名描一圈和背景同色的边：从上方进来的连线停在字外，不从字上穿过（同繁枝课程名的磨砂底） */
   .node-text {
+    paint-order: stroke;
+    stroke: var(--cn-label-halo);
+    stroke-width: 10px;
+    stroke-linejoin: round;
     font-size: 19px;
     font-weight: var(--font-weight-medium);
     opacity: 0.92;
@@ -332,6 +337,7 @@ export const PageWrapper = styled.section`
   --cn-ring-rate-ink: oklch(50% 0.12 150);
   --cn-ring-score-ink: oklch(48% 0.11 240);
   --cn-rule: oklch(55% 0.04 55 / 0.16);
+  --cn-label-halo: oklch(95% 0.03 68 / 0.92);
 
   .canopy-layout {
     grid-template-columns: minmax(0, 1fr);

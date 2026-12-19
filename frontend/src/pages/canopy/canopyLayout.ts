@@ -21,8 +21,8 @@ export interface CourseConnection {
 
 /** 图谱画布（与 KnowledgeNetwork 的 viewBox 一致）和节点可用的区域。 */
 export const NETWORK_VIEWBOX = { width: 900, height: 600 } as const;
-/** 左右各留出半个课程名（10 个字）的宽度，边上的标签不会被裁掉。 */
-const AREA = { left: 110, right: 790, top: 90, bottom: 530 } as const;
+/** 左右各留出半个课程名（10 个字）的宽度；上边只留出课程名的高度（标签在节点上方），不在标题下空一大块。 */
+const AREA = { left: 110, right: 790, top: 76, bottom: 540 } as const;
 const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4"];
 
 const GRADE_LABELS: Record<string, string> = {
@@ -81,8 +81,12 @@ export function mapCoursesToSlots(
 				? AREA.left + columnGap * columnIndex
 				: (AREA.left + AREA.right) / 2;
 		const stagger = columnIndex % 2 === 0 ? 0 : rowGap / 2;
+		// 满列从可用区的上沿排起（错开的列再下移半格），短列在满列的范围里居中；
+		// 不再把整组节点放在画布正中，否则上下各空出半格。
 		const top =
-			(AREA.top + AREA.bottom - rowGap * (column.length - 1) - stagger) / 2;
+			rowGap > 0
+				? AREA.top + ((rows - column.length) * rowGap) / 2
+				: (AREA.top + AREA.bottom) / 2;
 		return column.map((course, rowIndex) => ({
 			...course,
 			x: Math.round(x),
