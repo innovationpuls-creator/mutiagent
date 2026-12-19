@@ -198,9 +198,17 @@ describe("student course pages", () => {
 		expect(grade.textContent).toContain(
 			"路径已学完 1 / 2 门培养方案已学完 0 / 1 门",
 		);
-		expect(document.querySelector(".catalog-summary")?.textContent).toBe(
-			"路径课程已学完1 / 2 门培养方案已学完0 / 1 门",
+		// 数字会从 0 数上去：读屏读的（.sr-only）一开始就是最终值
+		const summary = [
+			...document.querySelectorAll(".catalog-summary .stat-figure"),
+		].map(
+			(item) =>
+				`${item.querySelector("dt")?.textContent}${item.querySelector(".sr-only")?.textContent} ${item.querySelector("small")?.textContent}`,
 		);
+		expect(summary).toEqual([
+			"路径课程已学完1 / 2 门",
+			"培养方案已学完0 / 1 门",
+		]);
 		const programList = within(grade).getByRole("list", {
 			name: "大一班级培养方案课程",
 		});

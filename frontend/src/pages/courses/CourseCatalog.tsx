@@ -87,8 +87,10 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 	);
 }
 
+/** 只标出“已完成”和“尚未解锁”；“可学习”是默认状态，不在每一行前面再点一个橙点。 */
 function StateMark({ course }: { course: BranchCourseNode }) {
 	const state = courseState(course);
+	if (state === "open") return null;
 	return (
 		<span className="course-card-state" data-state={state}>
 			<span className="course-card-mark" aria-hidden="true">

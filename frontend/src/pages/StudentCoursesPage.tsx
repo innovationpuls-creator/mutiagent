@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { adminProgramApi } from "../api/adminProgram";
@@ -173,20 +174,26 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 								renderAction={(course) =>
 									mode === "learn" ? (
 										<Link
-											className="button button-secondary button-sm"
+											className="course-row-action"
 											to={`/leaf/${encodeURIComponent(course.course_node_id)}`}
 										>
-											{course.status === "completed" ? "回顾课程" : "进入课程"}
+											<span>
+												{course.status === "completed"
+													? "回顾课程"
+													: "进入课程"}
+											</span>
+											<ChevronRight aria-hidden="true" />
 										</Link>
 									) : (
-										<Button
-											variant="secondary"
-											size="sm"
+										<button
+											type="button"
+											className="course-row-action"
 											aria-pressed={courseId === course.course_node_id}
 											onClick={() => showChapters(course.course_node_id)}
 										>
-											查看章节
-										</Button>
+											<span>查看章节</span>
+											<ChevronRight aria-hidden="true" />
+										</button>
 									)
 								}
 							/>
