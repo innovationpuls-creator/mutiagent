@@ -1,6 +1,7 @@
 /*
  * 繁枝 demo（借鉴 Brilliant 课程页）：左边固定的课程卡，右边按学期分段的之字形路径。
- * 圆盘是课程，里面是这门课的立体图标；学完打勾、正在学发光、没解锁发灰。
+ * 圆盘是课程，里面是这门课的单色线条图标；学完打勾、正在学发光、没解锁发灰。
+ * 每个学期段有网格渐变的单元头，关卡之间是一条走过的实线、没走的虚线。
  */
 .trail {
 	--tr-step: 3.25rem;
@@ -13,7 +14,12 @@
 	--tr-current: oklch(72% 0.14 42);
 	--tr-current-halo: oklch(72% 0.14 42 / 0.16);
 	--tr-locked: oklch(90% 0.01 75 / 0.7);
-	--tr-banner: oklch(86% 0.08 52);
+	--tr-seg: oklch(100% 0 0 / 0.55);
+	--tr-seg-done: oklch(58% 0.1 150);
+	--tr-seg-current: oklch(62% 0.15 38);
+	--tr-road: oklch(55% 0.04 55 / 0.35);
+	--tr-label-bg: oklch(98% 0.015 75 / 0.82);
+	--tr-road-walked: oklch(74% 0.09 145);
 	--tr-banner-ink: oklch(30% 0.05 40);
 	--tr-banner-muted: oklch(42% 0.05 40);
 	--tr-done-bg: oklch(93% 0.05 145);
@@ -168,31 +174,93 @@
 	gap: var(--space-40);
 	padding-block-end: var(--space-96);
 }
-/* 学期段的横幅（借鉴 Duolingo 的单元横幅）：铺满路径这一栏，左边段名，右边门数 */
+/* 学期段的单元头（借鉴 Duolingo 单元横幅 + BoardUI 分段进度）：网格渐变底、大字段名、分段进度 */
 .trail-banner {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-16);
-	inline-size: min(100%, 26rem);
-	margin: 0 auto var(--space-32);
-	padding: var(--space-16) var(--space-24);
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: var(--space-12) var(--space-16);
+	inline-size: min(100%, 28rem);
+	margin: 0 auto var(--space-40);
+	padding: var(--space-24);
+	overflow: hidden;
 	border-radius: var(--radius-lg);
-	background: var(--tr-banner);
 	color: var(--tr-banner-ink);
+	box-shadow: var(--shadow-md);
+}
+.trail-banner-cover {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+}
+.trail-banner-title {
+	margin: 0;
 	font-family: var(--font-heading);
-	font-size: var(--text-h5);
-	box-shadow: var(--shadow-sm);
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.15;
 }
 .trail-banner-count {
+	margin: 0;
 	color: var(--tr-banner-muted);
-	font-family: var(--font-body, inherit);
 	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
 }
-.trail-unit {
-	display: grid;
+.trail-banner-count strong {
+	color: var(--tr-banner-ink);
+	font-size: var(--text-h5);
+	font-weight: var(--font-weight-medium);
 }
+.trail-banner-segments {
+	grid-column: 1 / -1;
+	display: flex;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.trail-banner-segments li {
+	flex: 1;
+	block-size: var(--space-8);
+	border-radius: var(--radius-full);
+	background: var(--tr-seg);
+}
+.trail-banner-segments li[data-state="completed"] {
+	background: var(--tr-seg-done);
+}
+.trail-banner-segments li[data-state="current"] {
+	background: var(--tr-seg-current);
+}
+
+/* 关卡之间的小路：虚线是整段路，走过的部分是实线（TrailLine 量出圆心画曲线） */
+.trail-line {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	z-index: -1;
+	overflow: visible;
+	pointer-events: none;
+}
+.trail-line path {
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.trail-line-road {
+	stroke: var(--tr-road);
+	stroke-width: 6;
+	stroke-dasharray: 0.1 14;
+}
+.trail-line-walked {
+	stroke: var(--tr-road-walked);
+	stroke-width: 6;
+}
+
 .trail-stops {
+	position: relative;
+	isolation: isolate;
 	display: grid;
 	justify-items: center;
 	gap: var(--space-24);
@@ -294,8 +362,13 @@
 	background: var(--tr-done);
 	color: var(--tr-done-ink);
 }
+/* 课程名垫一块磨砂底：小路从它后面穿过，不压在字上 */
 .trail-stop-name {
-	max-inline-size: 11rem;
+	max-inline-size: 12rem;
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-sm);
+	background: var(--tr-label-bg);
+	backdrop-filter: blur(8px);
 	color: var(--color-text-secondary);
 	font-size: var(--text-body-sm);
 	line-height: 1.45;
@@ -306,7 +379,7 @@
 	font-weight: var(--font-weight-medium);
 }
 .trail-stop[data-status="locked"] .trail-stop-name {
-	opacity: 0.7;
+	color: var(--tr-puck-locked-ink);
 }
 
 @media (max-width: 1023px) {

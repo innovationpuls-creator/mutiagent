@@ -11,6 +11,7 @@ import {
 	railAriaLabel,
 	stageLabel,
 } from "./branchCourses";
+import { TrailLine } from "./TrailLine";
 import "./branch-trail.css";
 
 type TrailStyle = CSSProperties & Record<`--${string}`, number>;
@@ -225,13 +226,14 @@ export function BranchTrail({
 				>
 					{groupByUnit(resolved, gradeName).map((group) => (
 						<div className="trail-unit" key={`${group.label}-${order}`}>
-							<p className="trail-banner">
-								<span>{group.label}</span>
-								<span className="trail-banner-count">
-									{group.items.length} 门
-								</span>
-							</p>
+							<UnitBanner label={group.label} items={group.items} />
 							<ol className="trail-stops">
+								<TrailLine
+									walked={walkedCount(group.items)}
+									layoutKey={group.items
+										.map((c) => `${c.course_node_id}:${c.status}`)
+										.join("|")}
+								/>
 								{group.items.map((course) => {
 									order += 1;
 									const index = order;
@@ -290,4 +292,42 @@ export function BranchTrail({
 function PuckIcon({ theme }: { theme: string }) {
 	const Icon = courseMarkOf(theme).icon;
 	return <Icon className="trail-puck-icon" aria-hidden="true" />;
+}
+
+/** 小路的实线画到哪：学完的课程，再加上正在学的那一门（走到了它跟前）。 */
+function walkedCount(items: BranchCourseNode[]): number {
+	const done = items.filter((c) => c.status === "completed").length;
+	return items.some((c) => c.status === "current") ? done + 1 : done;
+}
+
+/**
+ * 学期段的单元头（借鉴 Duolingo 的单元横幅与 BoardUI 的分段进度）：
+ * 网格渐变的底，大字段名，下面一条按课程分段的进度条，学完的段是实色。
+ */
+function UnitBanner({
+	label,
+	items,
+}: {
+	label: string;
+	items: BranchCourseNode[];
+}) {
+	const done = items.filter((c) => c.status === "completed").length;
+	return (
+		<header className="trail-banner">
+			<CoverArt
+				className="trail-banner-cover"
+				tone="coral"
+				seed={coverSeed(label)}
+			/>
+			<p className="trail-banner-title">{label}</p>
+			<p className="trail-banner-count">
+				已学完 <strong>{done}</strong> / {items.length} 门
+			</p>
+			<ol className="trail-banner-segments" aria-hidden="true">
+				{items.map((course) => (
+					<li key={course.course_node_id} data-state={course.status} />
+				))}
+			</ol>
+		</header>
+	);
 }
