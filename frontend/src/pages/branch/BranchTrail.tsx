@@ -389,12 +389,6 @@ function UnitBanner({
 	const done = items.filter((c) => c.status === "completed").length;
 	return (
 		<header className="trail-banner">
-			<CoverArt
-				className="trail-banner-cover"
-				size="banner"
-				tone="coral"
-				seed={coverSeed(label)}
-			/>
 			<p className="trail-banner-title">{label}</p>
 			<p className="trail-banner-count">
 				已学完 <strong>{done}</strong> / {items.length} 门

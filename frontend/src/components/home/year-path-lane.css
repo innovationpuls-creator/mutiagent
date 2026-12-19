@@ -21,7 +21,9 @@
 	--yl-next-bg: oklch(95% 0.012 78);
 	--yl-current-bg: oklch(99.5% 0.008 80);
 	--yl-current-ring: oklch(72% 0.14 42);
-	--yl-current-halo: oklch(72% 0.14 42 / 0.18);
+	--yl-locked-line: oklch(80% 0.015 70);
+	--yl-paper: oklch(96.5% 0.022 78);
+	--yl-now-ink: oklch(50% 0.12 38);
 	--yl-chip-ink: oklch(99% 0.01 80);
 	padding: 0;
 	border: 0;
@@ -135,6 +137,13 @@
 .year-path--lane [data-step="done"] .year-path-icon {
 	color: var(--yl-done-ink);
 }
+/* 没解锁：一圈低对比轮廓，不再是一块灰盘（和繁枝、成森同一套状态） */
+.year-path--lane [data-step="next"] .year-path-puck {
+	background: var(--yl-paper);
+	box-shadow: none;
+	outline: 1.5px solid var(--yl-locked-line);
+	outline-offset: -1.5px;
+}
 .year-path--lane [data-step="next"] .year-path-icon {
 	color: var(--yl-locked-ink);
 }
@@ -146,22 +155,9 @@
 	inline-size: var(--yl-puck-current);
 	block-size: var(--yl-puck-current);
 	background: var(--yl-current-bg);
-	outline: 3px solid var(--yl-current-ring);
+	outline: 2px solid var(--yl-current-ring);
 	outline-offset: 3px;
-	box-shadow: var(--shadow-lg);
-}
-/* 外面一圈淡光：画在关卡后面那一格的中心，不盖住关卡本身 */
-.year-path--lane [data-step="current"] > a::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc(var(--yl-slot) / 2);
-	inset-inline-start: 50%;
-	inline-size: calc(var(--yl-puck-current) + var(--space-32));
-	aspect-ratio: 1;
-	translate: -50% -50%;
-	border-radius: var(--radius-full);
-	background: var(--yl-current-halo);
-	pointer-events: none;
+	box-shadow: none;
 }
 .year-path--lane [data-step="current"] .year-path-name {
 	color: var(--color-text-primary);
@@ -169,10 +165,7 @@
 	font-weight: var(--font-weight-medium);
 }
 .year-path-now {
-	padding: var(--space-4) var(--space-12);
-	border-radius: var(--radius-full);
-	background: var(--yl-current-ring);
-	color: var(--yl-chip-ink);
+	color: var(--yl-now-ink);
 	font-size: var(--text-caption);
 	line-height: 1.4;
 }
@@ -191,8 +184,8 @@
 	.year-path--lane .year-path-track {
 		grid-template-columns: repeat(var(--yl-n), 7.5rem);
 		overflow-x: auto;
-		/* 横向滚动会把上下也裁掉：给当前关卡外圈的光留出位置 */
-		padding-block: var(--space-20) var(--space-8);
+		/* 横向滚动会把上下也裁掉：给当前关卡的描边留出位置 */
+		padding-block: var(--space-8);
 	}
 }
 @media (prefers-reduced-motion: reduce) {

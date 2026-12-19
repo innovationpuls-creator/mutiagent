@@ -12,13 +12,13 @@
 	--tr-done: oklch(70% 0.09 140);
 	--tr-done-ink: oklch(99% 0.01 140);
 	--tr-current: oklch(72% 0.14 42);
-	--tr-current-halo: oklch(72% 0.14 42 / 0.16);
-	--tr-locked: oklch(92% 0.012 75);
-	--tr-seg: oklch(100% 0 0 / 0.55);
+	--tr-locked-line: oklch(80% 0.015 70);
+	--tr-now-ink: oklch(50% 0.12 38);
+	--tr-paper: oklch(96.5% 0.022 78);
+	--tr-seg: oklch(88% 0.02 70);
 	--tr-seg-done: oklch(58% 0.1 150);
 	--tr-seg-current: oklch(62% 0.15 38);
 	--tr-road: oklch(55% 0.04 55 / 0.35);
-	--tr-label-bg: oklch(98% 0.015 75 / 0.82);
 	--tr-rule: oklch(55% 0.04 55 / 0.14);
 	--tr-step-bg: oklch(95% 0.02 70 / 0.9);
 	--tr-road-walked: oklch(74% 0.09 145);
@@ -218,7 +218,7 @@
 	gap: var(--space-40);
 	padding-block-end: var(--space-96);
 }
-/* 学期段的单元头（借鉴 Duolingo 单元横幅 + BoardUI 分段进度）：网格渐变底、大字段名、分段进度 */
+/* 学期段的单元头：暖纸底上只有段名、计数和分段进度，不再是一块上釉的珊瑚板 */
 .trail-banner {
 	position: relative;
 	isolation: isolate;
@@ -228,20 +228,9 @@
 	gap: var(--space-12) var(--space-16);
 	inline-size: min(100%, 28rem);
 	margin: 0 auto var(--space-40);
-	padding: var(--space-24);
-	overflow: hidden;
-	border-radius: var(--radius-lg);
+	padding: 0 0 var(--space-16);
+	border-block-end: 1px solid var(--tr-rule);
 	color: var(--tr-banner-ink);
-	box-shadow: var(--shadow-md);
-}
-.trail-banner-cover {
-	position: absolute;
-	inset: 0;
-	z-index: -1;
-}
-/* 学年横幅的网点只做底纹：压到三成，标题和计数背后不起墨团 */
-.trail-banner-cover .cover-art-shader {
-	opacity: 0.3;
 }
 .trail-banner-title {
 	margin: 0;
@@ -271,7 +260,7 @@
 }
 .trail-banner-segments li {
 	flex: 1;
-	block-size: var(--space-8);
+	block-size: var(--space-4);
 	border-radius: var(--radius-full);
 	background: var(--tr-seg);
 }
@@ -324,7 +313,8 @@
 	transform: translateX(calc(var(--x) * var(--tr-step)));
 }
 
-/* 关卡：和萌芽学年路径同一种语言——学完浅绿加勾，正在学白底珊瑚描边加一圈光，没解锁灰掉 */
+/* 关卡（全站同一套状态）：学完浅绿底加勾、走过的路是实线；正在学只有一圈 2px 珊瑚线；
+ * 没解锁只剩一圈低对比轮廓，路是点线。不叠光晕、不叠阴影。 */
 .trail-puck {
 	position: relative;
 	display: grid;
@@ -373,39 +363,34 @@
 	background: var(--tr-done-bg);
 }
 .trail-stop[data-status="locked"] .trail-puck {
-	background: var(--tr-locked);
+	background: var(--tr-paper);
 	box-shadow: none;
+	outline: 1.5px solid var(--tr-locked-line);
+	outline-offset: -1.5px;
 }
 .trail-stop[data-status="locked"] .trail-puck-icon {
 	color: var(--tr-puck-locked-ink);
 }
 .trail-stop[data-status="current"] .trail-puck {
-	inline-size: 6.5rem;
-	block-size: 6.5rem;
+	inline-size: 6rem;
+	block-size: 6rem;
 	background: var(--tr-current-bg);
-	outline: 3px solid var(--tr-current);
-	outline-offset: 4px;
-	box-shadow: var(--shadow-lg);
+	outline: 2px solid var(--tr-current);
+	outline-offset: 3px;
+	box-shadow: none;
 	--tr-puck-icon: 2.75rem;
 }
-.trail-stop[data-status="current"] .trail-puck::before {
-	content: "";
-	position: absolute;
-	inset: calc(var(--space-12) * -1);
-	z-index: -1;
-	border-radius: var(--radius-full);
-	background: var(--tr-current-halo);
-	pointer-events: none;
-}
-/* 正在学的关卡外圈有一圈光：名字往下让一点，不压在光上 */
 .trail-stop[data-status="current"] {
-	gap: var(--space-16);
+	gap: var(--space-12);
+}
+/* 点选中的关卡：选中圈压过各状态自己的描边（没解锁的轮廓、正在学的珊瑚线） */
+.trail-stop[data-status] .trail-puck[aria-pressed="true"] {
+	outline: 3px solid var(--tr-select);
+	outline-offset: 4px;
 }
 .trail-stop-now {
-	padding: var(--space-4) var(--space-12);
-	border-radius: var(--radius-full);
-	background: var(--tr-current);
-	color: var(--tr-done-ink);
+	margin-block-start: calc(var(--space-4) * -1);
+	color: var(--tr-now-ink);
 	font-size: var(--text-caption);
 	line-height: 1.4;
 }
@@ -421,13 +406,11 @@
 	background: var(--tr-done);
 	color: var(--tr-done-ink);
 }
-/* 课程名垫一块磨砂底：小路从它后面穿过，不压在字上 */
+/* 课程名只在字底下垫一层纸色（不是胶囊）：小路从字后面断开，不压在字上 */
 .trail-stop-name {
 	max-inline-size: 12rem;
-	padding: var(--space-4) var(--space-12);
-	border-radius: var(--radius-sm);
-	background: var(--tr-label-bg);
-	backdrop-filter: blur(8px);
+	padding: 0 var(--space-4);
+	background: var(--tr-paper);
 	color: var(--color-text-secondary);
 	font-size: var(--text-body-sm);
 	line-height: 1.45;

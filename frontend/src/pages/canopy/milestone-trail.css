@@ -16,7 +16,8 @@
 	--mt-done-ink: oklch(55% 0.09 145);
 	--mt-next-bg: oklch(95% 0.012 78);
 	--mt-ring: oklch(72% 0.14 42);
-	--mt-halo: oklch(72% 0.14 42 / 0.16);
+	--mt-locked-line: oklch(80% 0.015 70);
+	--mt-paper: oklch(96.5% 0.022 78);
 	--mt-chip-ink: oklch(99% 0.01 80);
 	display: grid;
 	gap: var(--space-32);
@@ -114,6 +115,13 @@
 	block-size: 0.85rem;
 	stroke-width: 2.5;
 }
+/* 没到的站：一圈低对比轮廓（和繁枝、萌芽同一套状态） */
+[data-state="locked"] > .mt-puck {
+	background: var(--mt-paper);
+	box-shadow: none;
+	outline: 1.5px solid var(--mt-locked-line);
+	outline-offset: -1.5px;
+}
 [data-state="reached"] > .mt-puck {
 	background: var(--mt-done-bg);
 }
@@ -123,22 +131,9 @@
 [data-state="active"] > .mt-puck {
 	inline-size: var(--mt-puck-active);
 	block-size: var(--mt-puck-active);
-	outline: 3px solid var(--mt-ring);
+	outline: 2px solid var(--mt-ring);
 	outline-offset: 3px;
-	box-shadow: var(--shadow-lg);
-}
-/* 最近到达的那站外面一圈淡光，画在关卡后面 */
-[data-state="active"]::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc(var(--mt-slot) / 2);
-	inset-inline-start: 50%;
-	inline-size: calc(var(--mt-puck-active) + var(--space-32));
-	aspect-ratio: 1;
-	translate: -50% -50%;
-	border-radius: var(--radius-full);
-	background: var(--mt-halo);
-	pointer-events: none;
+	box-shadow: none;
 }
 .mt-cover {
 	display: grid;
@@ -224,10 +219,6 @@
 		background:
 			radial-gradient(circle, var(--mt-line) 0 45%, var(--mt-line-0) 50%) 50% 0
 			/ var(--mt-road) 0.875rem repeat-y;
-	}
-	[data-state="active"]::before {
-		inset-block-start: calc(var(--mt-puck-active) / 2);
-		inset-inline-start: calc(var(--mt-slot) / 2);
 	}
 	.mt-text {
 		justify-items: start;
