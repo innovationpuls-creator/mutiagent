@@ -3,7 +3,7 @@ import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
 import { useCountUp, useVerb } from "../../lib/motion";
 import { getStaggerDelay } from "../../styles/motion-tokens";
 import type { CanopyMilestone } from "../../types/canopy";
-import { milestoneState } from "./canopyLayout";
+import { milestoneState, STAGE_COUNT } from "./canopyLayout";
 
 /** 成长树与三项统计。 */
 export function CanopyStats({
@@ -28,20 +28,30 @@ export function CanopyStats({
 	return (
 		<section className="stats-section" aria-label="成森统计指标">
 			<header className="card-header canopy-hero">
-				<p className="canopy-kicker">成森 · {stageLabel}</p>
-				<h1>你的成长</h1>
-				<p>
-					{stageLabel} · 点亮率 <Count value={activeRate} />%
+				<p className="canopy-kicker">
+					第 {growthStage} / {STAGE_COUNT} 阶 · {stageLabel}
 				</p>
+				<h1>你的成长</h1>
 			</header>
 			<GrowthRings
 				rings={[
-					{ key: "stage", label: "成长阶段", value: growthStage / 5 },
-					{ key: "rate", label: "点亮率", value: activeRate / 100 },
+					{
+						key: "stage",
+						label: "成长阶段",
+						value: growthStage / STAGE_COUNT,
+						text: `${growthStage} / ${STAGE_COUNT}`,
+					},
+					{
+						key: "rate",
+						label: "点亮率",
+						value: activeRate / 100,
+						text: `${activeRate}%`,
+					},
 					{
 						key: "score",
 						label: "平均分",
 						value: quizAttempts > 0 ? avgScore / 100 : 0,
+						text: quizAttempts > 0 ? `${avgScore}` : "—",
 					},
 				]}
 			/>
@@ -60,7 +70,7 @@ export function CanopyStats({
 					</dd>
 				</div>
 				<div data-ring="score">
-					<dt>通过章节平均分</dt>
+					<dt>章节平均分</dt>
 					<dd>
 						{quizAttempts > 0 ? (
 							<>
@@ -89,7 +99,7 @@ export function CanopyStats({
 function GrowthRings({
 	rings,
 }: {
-	rings: { key: string; label: string; value: number }[];
+	rings: { key: string; label: string; value: number; text: string }[];
 }) {
 	return (
 		<div className="growth-rings-block">
@@ -115,7 +125,8 @@ function GrowthRings({
 			<ul className="growth-rings-legend" aria-hidden="true">
 				{rings.map((ring) => (
 					<li key={ring.key} data-ring={ring.key}>
-						{ring.label}
+						<span>{ring.label}</span>
+						<strong>{ring.text}</strong>
 					</li>
 				))}
 			</ul>

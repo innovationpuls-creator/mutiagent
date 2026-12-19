@@ -88,7 +88,7 @@ describe("CanopyPage", () => {
 			return exact + unit;
 		};
 		expect(fact("已通过章节")).toBe("0");
-		expect(fact("通过章节平均分")).toBe("86分");
+		expect(fact("章节平均分")).toBe("86分");
 		expect(fact("测验作答")).toBe("3次");
 		expect(screen.queryByText("专注学习时长")).toBeNull();
 	});

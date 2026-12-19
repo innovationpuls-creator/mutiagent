@@ -41,6 +41,9 @@ export const STAGE_LABELS: Record<number, string> = {
 	6: "成森",
 };
 
+/** 成长阶段一共几阶（种子到成森）。 */
+export const STAGE_COUNT = Object.keys(STAGE_LABELS).length;
+
 export function statusLabel(status: CanopyCourseStatus): string {
 	switch (status) {
 		case "completed":

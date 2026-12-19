@@ -397,7 +397,8 @@ export const PageWrapper = styled.section`
   }
 
   @media (max-width: 767px) {
-    padding-block: calc(var(--space-80) + var(--space-24)) var(--space-48);
+    /* 窄屏顶栏不浮在内容上（外壳已经让出它的高度），和其他页一样只留 32 */
+    padding-block: var(--space-32) var(--space-48);
     padding-inline: var(--space-24);
 
     .graph-section,
@@ -441,6 +442,10 @@ export const PageWrapper = styled.section`
   --cn-ring-rate: oklch(70% 0.12 150);
   --cn-ring-score: oklch(68% 0.1 240);
   --cn-ring-track: oklch(55% 0.04 55 / 0.12);
+  /* 图例数字用同色相的深一档，浅底上读得清 */
+  --cn-ring-stage-ink: oklch(55% 0.15 40);
+  --cn-ring-rate-ink: oklch(50% 0.12 150);
+  --cn-ring-score-ink: oklch(48% 0.11 240);
   --cn-rule: oklch(55% 0.04 55 / 0.16);
 
   .canopy-layout {
@@ -521,11 +526,32 @@ export const PageWrapper = styled.section`
     color: var(--color-text-secondary);
     font-size: var(--text-caption);
   }
+  /* 图例像 Apple 健身的摘要：圆点 + 名字一行，下面一行彩色大数字 */
+  .growth-rings-legend {
+    gap: var(--space-12);
+  }
   .growth-rings-legend li {
-    white-space: nowrap;
-    display: flex;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
     align-items: center;
-    gap: var(--space-8);
+    gap: 0 var(--space-8);
+    white-space: nowrap;
+  }
+  .growth-rings-legend strong {
+    grid-column: 2;
+    color: var(--cn-ring-stage-ink);
+    font-family: var(--font-heading);
+    font-size: var(--text-h4);
+    font-weight: var(--font-weight-medium);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .growth-rings-legend [data-ring="rate"] strong {
+    color: var(--cn-ring-rate-ink);
+  }
+  .growth-rings-legend [data-ring="score"] strong {
+    color: var(--cn-ring-score-ink);
   }
   .growth-rings-legend li::before {
     content: "";
