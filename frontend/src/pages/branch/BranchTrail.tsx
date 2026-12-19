@@ -322,7 +322,7 @@ export function BranchTrail({
 													else setFocusedId(course.course_node_id);
 												}}
 											>
-												<PuckIcon theme={course.course_or_chapter_theme} />
+												<PuckFace course={course} />
 												{course.status === "completed" && (
 													<span className="trail-puck-badge" aria-hidden="true">
 														<Check size={12} />
@@ -349,10 +349,23 @@ export function BranchTrail({
 	);
 }
 
-/** 关卡里的单色线条图标：颜色只表示状态（在 CSS 里给）。 */
-function PuckIcon({ theme }: { theme: string }) {
-	const Icon = courseMarkOf(theme).icon;
-	return <Icon className="trail-puck-icon" aria-hidden="true" />;
+/**
+ * 关卡的脸（和萌芽学年路径同一种）：正在学的那门是课程色调的网格渐变封面加白色线条图标，
+ * 其余是单色线条图标，颜色只表示学完 / 没解锁（在 CSS 里给）。
+ */
+function PuckFace({ course }: { course: BranchCourseNode }) {
+	const mark = courseMarkOf(course.course_or_chapter_theme);
+	if (course.status !== "current")
+		return <mark.icon className="trail-puck-icon" aria-hidden="true" />;
+	return (
+		<CoverArt
+			className="trail-puck-cover"
+			tone={mark.tone}
+			seed={coverSeed(course.course_node_id)}
+		>
+			<mark.icon className="trail-puck-cover-icon" aria-hidden="true" />
+		</CoverArt>
+	);
 }
 
 /** 小路的实线画到哪：学完的课程，再加上正在学的那一门（走到了它跟前）。 */

@@ -5,7 +5,7 @@
  */
 .trail {
 	--tr-step: 3.25rem;
-	--tr-disc: oklch(99% 0.012 78 / 0.8);
+	--tr-disc: oklch(98.5% 0.012 78);
 	--tr-puck-ink: oklch(38% 0.05 45);
 	--tr-puck-done-ink: oklch(42% 0.09 150);
 	--tr-puck-locked-ink: oklch(60% 0.01 75);
@@ -13,7 +13,7 @@
 	--tr-done-ink: oklch(99% 0.01 140);
 	--tr-current: oklch(72% 0.14 42);
 	--tr-current-halo: oklch(72% 0.14 42 / 0.16);
-	--tr-locked: oklch(90% 0.01 75 / 0.7);
+	--tr-locked: oklch(92% 0.012 75);
 	--tr-seg: oklch(100% 0 0 / 0.55);
 	--tr-seg-done: oklch(58% 0.1 150);
 	--tr-seg-current: oklch(62% 0.15 38);
@@ -340,6 +340,17 @@
 	block-size: var(--tr-puck-icon);
 	stroke-width: 1.6;
 	color: var(--tr-puck-ink);
+}
+.trail-puck-cover {
+	display: grid;
+	place-items: center;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: var(--radius-full);
+	--cover-mark-size: 2.75rem;
+}
+.trail-puck-cover-icon {
+	stroke-width: 1.5;
 }
 .trail-stop[data-status="completed"] .trail-puck-icon {
 	color: var(--tr-puck-done-ink);

@@ -1,7 +1,8 @@
 /*
  * 萌芽首页的学年路径（借鉴 Duolingo 学习路径与 Brilliant 课程地图）：
  * - 一排同样大小的课程关卡，名字都落在同一条基线上，不随关卡大小上下跳；
- * - 连线到正在学的那一门是实线（走过的路），之后是虚线；
+ * - 连线到正在学的那一门是实线（走过的路），之后是一串圆点（和繁枝的小路同一种画法）；
+ * - 关卡里是单色线条图标；正在学的那门是课程色调的网格渐变封面，整排只有它有颜色；
  * - 学完的是填了浅绿的关卡加勾，正在学的放大、珊瑚色描边加一圈光，
  *   下面多一个“正在学”标签，是这一排唯一能点的；后面的灰掉。
  */
@@ -10,11 +11,14 @@
 	--yl-slot: 6.5rem;
 	--yl-puck: 4.25rem;
 	--yl-puck-current: 5.75rem;
-	--yl-line: oklch(70% 0.04 60 / 0.4);
-	--yl-walked: oklch(72% 0.13 42);
+	--yl-line: oklch(55% 0.04 55 / 0.4);
+	--yl-line-0: oklch(55% 0.04 55 / 0);
+	--yl-walked: oklch(74% 0.09 145);
+	--yl-ink: oklch(38% 0.05 45);
+	--yl-locked-ink: oklch(60% 0.01 75);
 	--yl-done-bg: oklch(93% 0.05 145);
 	--yl-done-ink: oklch(55% 0.09 145);
-	--yl-next-bg: oklch(96% 0.012 78 / 0.75);
+	--yl-next-bg: oklch(95% 0.012 78);
 	--yl-current-bg: oklch(99.5% 0.008 80);
 	--yl-current-ring: oklch(72% 0.14 42);
 	--yl-current-halo: oklch(72% 0.14 42 / 0.18);
@@ -49,12 +53,16 @@
 	inset-block-start: calc(var(--yl-slot) / 2);
 	inset-inline-start: 50%;
 	inline-size: 100%;
+	block-size: 0.375rem;
 	translate: 0 -50%;
-	border-block-start: 2px dashed var(--yl-line);
+	background:
+		radial-gradient(circle, var(--yl-line) 0 45%, var(--yl-line-0) 50%) 0 50% /
+		0.875rem 0.375rem repeat-x;
 	pointer-events: none;
 }
 .year-path--lane .year-path-step[data-step="done"]::after {
-	border-block-start: 3px solid var(--yl-walked);
+	border-radius: var(--radius-full);
+	background: var(--yl-walked);
 }
 .year-path--lane .year-path-step:last-child::after {
 	content: none;
@@ -84,7 +92,24 @@
 	border-radius: var(--radius-full);
 	background: var(--yl-next-bg);
 	box-shadow: var(--shadow-sm);
-	--icon3d-size: 2.5rem;
+}
+.year-path-icon {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	stroke-width: 1.6;
+	color: var(--yl-ink);
+}
+/* 正在学：封面铺满整个关卡 */
+.year-path-cover {
+	display: grid;
+	place-items: center;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: var(--radius-full);
+	--cover-mark-size: 2.5rem;
+}
+.year-path-cover-icon {
+	stroke-width: 1.5;
 }
 .year-path--lane .year-path-dot {
 	position: absolute;
@@ -107,9 +132,11 @@
 	background: var(--yl-done-ink);
 	color: var(--yl-chip-ink);
 }
-.year-path--lane [data-step="next"] .year-path-puck .icon3d {
-	filter: grayscale(0.85);
-	opacity: 0.5;
+.year-path--lane [data-step="done"] .year-path-icon {
+	color: var(--yl-done-ink);
+}
+.year-path--lane [data-step="next"] .year-path-icon {
+	color: var(--yl-locked-ink);
 }
 .year-path--lane [data-step="next"] .year-path-name {
 	opacity: 0.7;
@@ -122,7 +149,6 @@
 	outline: 3px solid var(--yl-current-ring);
 	outline-offset: 3px;
 	box-shadow: var(--shadow-lg);
-	--icon3d-size: 3.5rem;
 }
 /* 外面一圈淡光：画在关卡后面那一格的中心，不盖住关卡本身 */
 .year-path--lane [data-step="current"] > a::before {
