@@ -13,6 +13,7 @@ const FILES = [
 	"styles/auth.css",
 	"styles/warm-field.css",
 	"components/home/sprout-v2.css",
+	"components/home/year-path-lane.css",
 	"pages/branch/branch-trail.css",
 	"pages/courses/catalog-v2.css",
 	"styles/leaf-nav-v2.css",

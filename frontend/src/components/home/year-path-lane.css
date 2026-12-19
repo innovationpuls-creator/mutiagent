@@ -1,0 +1,178 @@
+/*
+ * 萌芽首页的学年路径（借鉴 Duolingo 学习路径与 Brilliant 课程地图）：
+ * - 一排同样大小的课程关卡，名字都落在同一条基线上，不随关卡大小上下跳；
+ * - 连线到正在学的那一门是实线（走过的路），之后是虚线；
+ * - 学完的是填了浅绿的关卡加勾，正在学的放大、珊瑚色描边加一圈光，
+ *   下面多一个“正在学”标签，是这一排唯一能点的；后面的灰掉。
+ */
+.year-path--lane {
+	--yl-n: 8;
+	--yl-slot: 6.5rem;
+	--yl-puck: 4.25rem;
+	--yl-puck-current: 5.75rem;
+	--yl-line: oklch(70% 0.04 60 / 0.4);
+	--yl-walked: oklch(72% 0.13 42);
+	--yl-done-bg: oklch(93% 0.05 145);
+	--yl-done-ink: oklch(55% 0.09 145);
+	--yl-next-bg: oklch(96% 0.012 78 / 0.75);
+	--yl-current-bg: oklch(99.5% 0.008 80);
+	--yl-current-ring: oklch(72% 0.14 42);
+	--yl-current-halo: oklch(72% 0.14 42 / 0.18);
+	--yl-chip-ink: oklch(99% 0.01 80);
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+}
+.year-path--lane .year-path-head {
+	align-items: end;
+	margin-block-end: var(--space-32);
+}
+.year-path--lane .year-path-head h2 {
+	font-family: var(--font-heading);
+	font-size: clamp(1.75rem, 3vw, 2.5rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+}
+
+.year-path--lane .year-path-track {
+	position: relative;
+	grid-template-columns: repeat(var(--yl-n), minmax(var(--space-120), 1fr));
+	grid-auto-flow: row;
+	gap: 0;
+	padding: 0;
+}
+/* 每一门画一段到下一门的路：走过的（学完的那门往后）是实线，之后是虚线。画在关卡中心那一行。 */
+.year-path--lane .year-path-step::after {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--yl-slot) / 2);
+	inset-inline-start: 50%;
+	inline-size: 100%;
+	translate: 0 -50%;
+	border-block-start: 2px dashed var(--yl-line);
+	pointer-events: none;
+}
+.year-path--lane .year-path-step[data-step="done"]::after {
+	border-block-start: 3px solid var(--yl-walked);
+}
+.year-path--lane .year-path-step:last-child::after {
+	content: none;
+}
+.year-path--lane .year-path-step + .year-path-step::before {
+	content: none;
+}
+.year-path--lane .year-path-step > :is(a, span) {
+	position: relative;
+	display: grid;
+	grid-template-rows: var(--yl-slot) auto auto;
+	justify-items: center;
+	gap: var(--space-12);
+	padding: 0 var(--space-8);
+	color: var(--color-text-secondary);
+}
+
+/* 关卡 */
+.year-path-puck {
+	position: relative;
+	z-index: 1;
+	align-self: center;
+	display: grid;
+	place-items: center;
+	inline-size: var(--yl-puck);
+	block-size: var(--yl-puck);
+	border-radius: var(--radius-full);
+	background: var(--yl-next-bg);
+	box-shadow: var(--shadow-sm);
+	--icon3d-size: 2.5rem;
+}
+.year-path--lane .year-path-dot {
+	position: absolute;
+	inset-block-start: calc(var(--space-4) * -1);
+	inset-inline-end: calc(var(--space-4) * -1);
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	box-shadow: var(--shadow-sm);
+}
+.year-path--lane .year-path-name {
+	max-inline-size: 9em;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+
+.year-path--lane [data-step="done"] .year-path-puck {
+	background: var(--yl-done-bg);
+}
+.year-path--lane [data-step="done"] .year-path-dot {
+	background: var(--yl-done-ink);
+	color: var(--yl-chip-ink);
+}
+.year-path--lane [data-step="next"] .year-path-puck .icon3d {
+	filter: grayscale(0.85);
+	opacity: 0.5;
+}
+.year-path--lane [data-step="next"] .year-path-name {
+	opacity: 0.7;
+}
+
+.year-path--lane [data-step="current"] .year-path-puck {
+	inline-size: var(--yl-puck-current);
+	block-size: var(--yl-puck-current);
+	background: var(--yl-current-bg);
+	outline: 3px solid var(--yl-current-ring);
+	outline-offset: 3px;
+	box-shadow: var(--shadow-lg);
+	--icon3d-size: 3.5rem;
+}
+/* 外面一圈淡光：画在关卡后面那一格的中心，不盖住关卡本身 */
+.year-path--lane [data-step="current"] > a::before {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--yl-slot) / 2);
+	inset-inline-start: 50%;
+	inline-size: calc(var(--yl-puck-current) + var(--space-32));
+	aspect-ratio: 1;
+	translate: -50% -50%;
+	border-radius: var(--radius-full);
+	background: var(--yl-current-halo);
+	pointer-events: none;
+}
+.year-path--lane [data-step="current"] .year-path-name {
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	font-weight: var(--font-weight-medium);
+}
+.year-path-now {
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-full);
+	background: var(--yl-current-ring);
+	color: var(--yl-chip-ink);
+	font-size: var(--text-caption);
+	line-height: 1.4;
+}
+.year-path--lane [data-step="current"] > a {
+	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+}
+.year-path--lane [data-step="current"] > a:hover {
+	transform: translateY(calc(var(--space-4) * -1));
+}
+
+@media (max-width: 767px) {
+	.year-path--lane .year-path-head {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.year-path--lane .year-path-track {
+		grid-template-columns: repeat(var(--yl-n), 7.5rem);
+		overflow-x: auto;
+		/* 横向滚动会把上下也裁掉：给当前关卡外圈的光留出位置 */
+		padding-block: var(--space-20) var(--space-8);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.year-path--lane [data-step="current"] > a,
+	.year-path--lane [data-step="current"] > a:hover {
+		transition: none;
+		transform: none;
+	}
+}

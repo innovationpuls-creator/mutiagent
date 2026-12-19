@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import type { TodayLearning } from "../../types/profile";
 import { courseIconName, Icon3D } from "../brand/Icon3D";
 import "./YearPathStrip.css";
+import "./year-path-lane.css";
 
 type Step = "done" | "current" | "next";
 type LaneStyle = CSSProperties & Record<`--${string}`, number>;
@@ -34,6 +35,7 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 			data-travel-part=""
 			data-travel-card=""
 			aria-labelledby="year-path-title"
+			style={{ "--yl-n": courses.length } as LaneStyle}
 		>
 			<header className="year-path-head">
 				<div>
@@ -55,13 +57,8 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 			<ol className="year-path-track">
 				{courses.map((course, index) => {
 					const step = stepOf(index);
-					// 以整排的正中为弧心：越靠两端越低、越往外倾（首页那条弧的做法，弧度更缓）
-					const k = index - (courses.length - 1) / 2;
 					const label = (
 						<>
-							<span className="year-path-dot" aria-hidden="true">
-								{step === "done" ? <Check /> : index + 1}
-							</span>
 							<span className="sr-only">
 								{step === "done"
 									? "已学完"
@@ -69,17 +66,25 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 										? "正在学"
 										: "待解锁"}
 							</span>
-							<Icon3D
-								name={courseIconName(course.course_or_chapter_theme)}
-								size={step === "current" ? "3.5rem" : "2.6rem"}
-								className="year-path-art"
-							/>
+							<span className="year-path-puck" aria-hidden="true">
+								<Icon3D name={courseIconName(course.course_or_chapter_theme)} />
+								{step === "done" && (
+									<span className="year-path-dot">
+										<Check />
+									</span>
+								)}
+							</span>
 							<span
 								className="year-path-name"
 								title={course.course_or_chapter_theme}
 							>
 								{course.course_or_chapter_theme}
 							</span>
+							{step === "current" && (
+								<span className="year-path-now" aria-hidden="true">
+									正在学
+								</span>
+							)}
 						</>
 					);
 					return (
@@ -88,7 +93,6 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 							className="year-path-step"
 							data-step={step}
 							data-travel-key={`course:${course.course_node_id}`}
-							style={{ "--k": k, "--arch": k * k } as LaneStyle}
 							aria-current={step === "current" ? "step" : undefined}
 						>
 							{step === "current" ? (
