@@ -1,6 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { courseIconName, iconUrl } from "../../components/brand/Icon3D";
+import {
+	type CoverTone,
+	courseMarkOf,
+} from "../../components/brand/courseMark";
+import "../../styles/cover-art.css";
 import {
 	type CourseConnection,
 	mapConnections,
@@ -63,6 +67,7 @@ function CourseNode({
 	onHover: (id: string | null) => void;
 	onOpen: (course: PositionedCourse) => void;
 }) {
+	const mark = courseMarkOf(course.title);
 	return (
 		<g transform={`translate(${course.x}, ${course.y})`}>
 			<a
@@ -79,17 +84,18 @@ function CourseNode({
 				onBlur={() => onHover(null)}
 			>
 				<title>{`${course.gradeLabel} · ${course.title}`}</title>
-				{/* 节点和繁枝、萌芽的关卡同一种样子：圆盘里一枚课程的立体图标 */}
+				{/* 学完一门亮起一棵：点亮的课程是课程色调的渐变圆盘加白色线条图标，没点亮的灰 */}
 				<circle className="node-glow" r="54" />
-				<circle className="node-shell" r="30" />
-				<image
-					className="node-icon"
-					href={iconUrl(courseIconName(course.title))}
-					x="-19"
-					y="-19"
-					width="38"
-					height="38"
+				<circle
+					className="node-shell"
+					r="30"
+					fill={
+						course.status === "locked" ? undefined : `url(#tone-${mark.tone})`
+					}
 				/>
+				<g className="node-icon">
+					<mark.icon x={-15} y={-15} width={30} height={30} strokeWidth={1.6} />
+				</g>
 				<text y="-44" textAnchor="middle" className="node-text">
 					{truncateLabel(course.title)}
 				</text>
@@ -103,9 +109,27 @@ function CourseNode({
 	);
 }
 
+const TONES: CoverTone[] = ["coral", "sky", "plum", "sage", "sand"];
+
 function GlowDefs() {
 	return (
 		<defs>
+			{TONES.map((tone) => (
+				<linearGradient
+					key={tone}
+					id={`tone-${tone}`}
+					className="cover-grad"
+					data-tone={tone}
+					x1="0"
+					y1="0"
+					x2="1"
+					y2="1"
+				>
+					<stop offset="0%" className="cover-stop-1" />
+					<stop offset="55%" className="cover-stop-2" />
+					<stop offset="100%" className="cover-stop-3" />
+				</linearGradient>
+			))}
 			<radialGradient id="completed-glow" cx="50%" cy="50%" r="50%">
 				<stop offset="0%" stopColor="oklch(75% 0.09 135 / 0.42)" />
 				<stop offset="100%" stopColor="oklch(75% 0.09 135 / 0)" />

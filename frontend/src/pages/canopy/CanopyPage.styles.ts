@@ -143,14 +143,13 @@ export const PageWrapper = styled.section`
     opacity: 0.34;
   }
 
-  /* 圆盘配色和繁枝关卡一致：学完浅绿、正在学白底珊瑚描边、没解锁灰 */
+  /* 点亮的课程：课程色调的渐变圆盘（填充在节点上给），学完描一圈白，正在学描珊瑚色；没解锁灰 */
   .course-node-completed .node-shell {
-    fill: oklch(93% 0.05 145);
-    stroke: oklch(80% 0.07 145);
+    stroke: oklch(100% 0 0 / 0.9);
+    stroke-width: 2;
   }
 
   .course-node-in_progress .node-shell {
-    fill: oklch(99.5% 0.008 80);
     stroke: var(--color-primary);
     stroke-width: 3;
   }
@@ -165,6 +164,7 @@ export const PageWrapper = styled.section`
   }
 
   .course-node .node-icon {
+    color: oklch(100% 0 0 / 0.95);
     pointer-events: none;
     transform-box: fill-box;
     transform-origin: center;
@@ -172,8 +172,7 @@ export const PageWrapper = styled.section`
   }
 
   .course-node-locked .node-icon {
-    filter: grayscale(0.9);
-    opacity: 0.5;
+    color: oklch(60% 0.01 75);
   }
 
   .course-node.is-hovered .node-glow,

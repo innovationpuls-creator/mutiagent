@@ -3,13 +3,16 @@
  * 色调按课程类别给，四个色点同一色相、明度拉开，再混一点相邻色相，
  * 看起来像一块有光的材质，而不是贴一个表情图标。
  */
-.cover-art {
+.cover-art,
+.cover-grad {
 	--cover-1: oklch(93% 0.05 70);
 	--cover-2: oklch(82% 0.11 45);
 	--cover-3: oklch(70% 0.14 35);
 	--cover-4: oklch(95% 0.03 85);
 	--cover-mark: oklch(100% 0 0 / 0.92);
 	--cover-mark-shadow: oklch(30% 0.06 40 / 0.3);
+}
+.cover-art {
 	position: relative;
 	overflow: hidden;
 	isolation: isolate;
@@ -20,35 +23,35 @@
 		var(--cover-3)
 	);
 }
-.cover-art[data-tone="sky"] {
+:is(.cover-art, .cover-grad)[data-tone="sky"] {
 	--cover-1: oklch(94% 0.04 230);
 	--cover-2: oklch(80% 0.09 240);
 	--cover-3: oklch(64% 0.12 255);
 	--cover-4: oklch(93% 0.04 190);
 	--cover-mark-shadow: oklch(30% 0.08 255 / 0.32);
 }
-.cover-art[data-tone="plum"] {
+:is(.cover-art, .cover-grad)[data-tone="plum"] {
 	--cover-1: oklch(94% 0.04 320);
 	--cover-2: oklch(78% 0.1 310);
 	--cover-3: oklch(60% 0.13 295);
 	--cover-4: oklch(92% 0.05 20);
 	--cover-mark-shadow: oklch(28% 0.08 300 / 0.32);
 }
-.cover-art[data-tone="sage"] {
+:is(.cover-art, .cover-grad)[data-tone="sage"] {
 	--cover-1: oklch(95% 0.04 130);
 	--cover-2: oklch(82% 0.08 150);
 	--cover-3: oklch(64% 0.1 165);
 	--cover-4: oklch(94% 0.05 95);
 	--cover-mark-shadow: oklch(30% 0.06 165 / 0.32);
 }
-.cover-art[data-tone="sand"] {
+:is(.cover-art, .cover-grad)[data-tone="sand"] {
 	--cover-1: oklch(95% 0.03 90);
 	--cover-2: oklch(84% 0.06 75);
 	--cover-3: oklch(66% 0.08 60);
 	--cover-4: oklch(93% 0.03 240);
 	--cover-mark-shadow: oklch(30% 0.05 60 / 0.32);
 }
-.cover-art[data-tone="mist"] {
+:is(.cover-art, .cover-grad)[data-tone="mist"] {
 	--cover-1: oklch(96% 0.006 80);
 	--cover-2: oklch(90% 0.01 75);
 	--cover-3: oklch(82% 0.012 70);
@@ -72,4 +75,15 @@
 	inline-size: var(--cover-mark-size, 6rem);
 	block-size: var(--cover-mark-size, 6rem);
 	stroke-width: 1.25;
+}
+
+/* SVG 里的同一套色调（成森图谱的节点）：<linearGradient class="cover-grad" data-tone> 的色点 */
+.cover-grad .cover-stop-1 {
+	stop-color: var(--cover-1);
+}
+.cover-grad .cover-stop-2 {
+	stop-color: var(--cover-2);
+}
+.cover-grad .cover-stop-3 {
+	stop-color: var(--cover-3);
 }
