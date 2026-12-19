@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { animate, motion, useMotionValue } from "framer-motion";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { INSTANT } from "../../lib/motion";
@@ -46,29 +46,40 @@ export function NavTabIndicator({
 	const [box, setBox] = useState<Box | null>(null);
 	// 按自己的父元素（标签栏）量：父元素的 ref 要等子组件的 layout effect 之后才挂上。
 	const self = useRef<HTMLSpanElement>(null);
+	// 横向位置自己管：第一次量到直接落位（整页刷新时不从最左边滑过来，也不会卡在第一个标签上），
+	// 之后换标签才滑动。framer 的 animate 从“没有值”变成有值时不会播第一段，块会停在 x=0。
+	const x = useMotionValue(0);
+	const placed = useRef(false);
 	useLayoutEffect(() => {
 		const bar = self.current?.parentElement;
 		if (!bar) return;
-		const measure = () => setBox(activeBox(bar, pathname));
+		const measure = () => {
+			const next = activeBox(bar, pathname);
+			setBox(next);
+			if (!next) return;
+			if (!placed.current) {
+				placed.current = true;
+				x.set(next.x);
+				return;
+			}
+			animate(x, next.x, animated ? motionTokens.lazy : INSTANT);
+		};
 		measure();
 		const observer =
 			typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
 		observer?.observe(bar);
 		return () => observer?.disconnect();
-	}, [pathname]);
+	}, [pathname, animated, x]);
 	return (
 		<motion.span
 			ref={self}
 			aria-hidden="true"
 			data-nav-indicator=""
 			className={className}
-			initial={false}
-			animate={box ? { x: box.x } : undefined}
-			transition={animated ? motionTokens.lazy : INSTANT}
 			style={
 				box
-					? { top: box.y, width: box.width, height: box.height }
-					: { visibility: "hidden" }
+					? { x, top: box.y, width: box.width, height: box.height }
+					: { x, visibility: "hidden" }
 			}
 		/>
 	);

@@ -98,3 +98,33 @@ test("leaf nav selection block sits on the section being read and slides to a ne
 	await expect(target).toHaveAttribute("data-status", "running");
 	await expect.poll(near).toBe(true);
 });
+
+test("nav selection block sits on the current tab after a full page load, then slides on a new pick", async ({
+	page,
+}) => {
+	await installMocks(page);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const offset = () =>
+		page.evaluate(() => {
+			const block = document.querySelector("[data-nav-indicator]");
+			const bar = block?.parentElement;
+			if (!block || !bar) return null;
+			return Math.round(
+				block.getBoundingClientRect().left - bar.getBoundingClientRect().left,
+			);
+		});
+	const tabLeft = (href: string) =>
+		page.locator(`a[data-nav-tab][href="${href}"]`).evaluate((a) => {
+			const bar = a.parentElement as HTMLElement;
+			return Math.round(
+				a.getBoundingClientRect().left - bar.getBoundingClientRect().left,
+			);
+		});
+	// 直接打开第二个标签所在的页面：高亮块必须落在“繁枝”，不能停在第一个“萌芽”上。
+	await page.goto("/branch");
+	await expect(page.getByRole("heading", { name: "你的路径" })).toBeVisible();
+	await expect.poll(offset).toBe(await tabLeft("/branch"));
+	await page.locator('a[data-nav-tab][href="/canopy"]').click();
+	await expect(page).toHaveURL(/\/canopy$/);
+	await expect.poll(offset, { timeout: 3000 }).toBe(await tabLeft("/canopy"));
+});
