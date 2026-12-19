@@ -269,28 +269,9 @@
 	gap: var(--space-24);
 }
 .quiz-ring {
-	position: relative;
-	display: grid;
-	place-items: center;
-	flex: none;
-	inline-size: 5.5rem;
-	block-size: 5.5rem;
-}
-.quiz-ring svg {
-	position: absolute;
-	inset: 0;
-	transform: rotate(-90deg);
-}
-.quiz-ring circle {
-	fill: none;
-	stroke-width: 5;
-	stroke-linecap: round;
-}
-.quiz-ring-track {
-	stroke: var(--cv-badge-lock);
-}
-.quiz-ring-fill {
-	stroke: var(--cv-badge-pass);
+	--ring-size: 5.5rem;
+	--ring-track: var(--cv-badge-lock);
+	--ring-fill: var(--cv-badge-pass);
 }
 .quiz-ring-value {
 	color: var(--color-text-inverse);

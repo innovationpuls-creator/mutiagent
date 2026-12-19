@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { CoverArt, coverSeed } from "../../components/brand/CoverArt";
 import { courseMarkOf } from "../../components/brand/courseMark";
 import { FeedbackState } from "../../components/ui/FeedbackState";
+import { ProgressRing } from "../../components/ui/ProgressRing";
 import { useCountUp } from "../../lib/motion";
 import type { LeafChapterProgress, LeafCourseResponse } from "../../types/leaf";
 
@@ -82,26 +83,15 @@ function PassRing({ chapters }: { chapters: LeafChapterProgress[] }) {
 	const shown = useCountUp(pct);
 	return (
 		<div className="quiz-panel-ring">
-			<span className="quiz-ring" aria-hidden="true">
-				<svg viewBox="0 0 48 48" aria-hidden="true">
-					<circle className="quiz-ring-track" cx="24" cy="24" r="20" />
-					{/* 0% 时不画：圆头描边在长度为 0 时仍会留一个点 */}
-					{pct > 0 && (
-						<circle
-							className="quiz-ring-fill"
-							cx="24"
-							cy="24"
-							r="20"
-							pathLength={100}
-							strokeDasharray={`${pct} 100`}
-						/>
-					)}
-				</svg>
-				<span className="quiz-ring-value">
+			<ProgressRing
+				className="quiz-ring"
+				rings={[{ key: "pass", value: pct / 100 }]}
+			>
+				<span className="quiz-ring-value" aria-hidden="true">
 					{shown}
 					<small>%</small>
 				</span>
-			</span>
+			</ProgressRing>
 			<dl className="quiz-panel-facts">
 				<div>
 					<dt>已通过</dt>

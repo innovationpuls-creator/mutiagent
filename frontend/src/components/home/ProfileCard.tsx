@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import type React from "react";
 import { originProps } from "../../lib/motion";
 import type { UserProfile } from "../../types/profile";
+import { ProgressRing } from "../ui/ProgressRing";
 
 /** 完整画像从这张卡片升起、关闭时回到它（ProfileDetailOverlay）。 */
 export const PROFILE_CARD_ORIGIN = "sprout-profile-card";
@@ -40,20 +41,12 @@ function filled(value: string | undefined): value is string {
 function CompletenessRing({ value }: { value: number }) {
 	const pct = Math.max(0, Math.min(100, Math.round(value)));
 	return (
-		<span className="profile-ring" aria-hidden="true">
-			<svg viewBox="0 0 48 48" aria-hidden="true">
-				<circle className="profile-ring-track" cx="24" cy="24" r="20" />
-				<circle
-					className="profile-ring-fill"
-					cx="24"
-					cy="24"
-					r="20"
-					pathLength={100}
-					strokeDasharray={`${pct} 100`}
-				/>
-			</svg>
-			<span className="profile-ring-value">{pct}</span>
-		</span>
+		<ProgressRing
+			className="profile-ring"
+			rings={[{ key: "profile", value: pct / 100 }]}
+		>
+			<span aria-hidden="true">{pct}</span>
+		</ProgressRing>
 	);
 }
 

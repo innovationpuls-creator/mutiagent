@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
+import { ProgressRing } from "../../components/ui/ProgressRing";
 import { useCountUp, useVerb } from "../../lib/motion";
 import { getStaggerDelay } from "../../styles/motion-tokens";
 import type { CanopyMilestone } from "../../types/canopy";
@@ -103,25 +104,11 @@ function GrowthRings({
 }) {
 	return (
 		<div className="growth-rings-block">
-			<svg className="growth-rings" viewBox="0 0 120 120" aria-hidden="true">
-				{rings.map((ring, index) => {
-					const r = 52 - index * 13;
-					const v = Math.max(0, Math.min(1, ring.value));
-					return (
-						<g key={ring.key} data-ring={ring.key}>
-							<circle className="growth-ring-track" cx="60" cy="60" r={r} />
-							<circle
-								className="growth-ring-fill"
-								cx="60"
-								cy="60"
-								r={r}
-								pathLength={100}
-								strokeDasharray={`${v * 100} 100`}
-							/>
-						</g>
-					);
-				})}
-			</svg>
+			<ProgressRing
+				className="growth-rings"
+				stroke={8.4}
+				rings={rings.map((ring) => ({ key: ring.key, value: ring.value }))}
+			/>
 			<ul className="growth-rings-legend" aria-hidden="true">
 				{rings.map((ring) => (
 					<li key={ring.key} data-ring={ring.key}>

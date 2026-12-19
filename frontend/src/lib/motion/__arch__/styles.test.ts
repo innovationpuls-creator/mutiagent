@@ -20,6 +20,7 @@ const FILES = [
 	"styles/leaf-nav-v2.css",
 	"styles/leaf-reading.css",
 	"styles/mascot.css",
+	"styles/progress-ring.css",
 ];
 const SRC = resolve(process.cwd(), "src");
 

@@ -378,32 +378,10 @@
 	gap: var(--space-16);
 }
 .profile-ring {
-	position: relative;
-	display: grid;
-	place-items: center;
-	inline-size: 4rem;
-	block-size: 4rem;
-}
-.profile-ring svg {
-	position: absolute;
-	inset: 0;
-	transform: rotate(-90deg);
-}
-.profile-ring circle {
-	fill: none;
-	stroke-width: 5;
-	stroke-linecap: round;
-}
-.profile-ring-track {
-	stroke: var(--pr-track);
-}
-.profile-ring-fill {
-	stroke: var(--pr-ring);
-}
-.profile-ring-value {
-	font-family: var(--font-heading);
+	--ring-size: 4rem;
+	--ring-track: var(--pr-track);
+	--ring-fill: var(--pr-ring);
 	font-size: var(--text-h5);
-	font-variant-numeric: tabular-nums;
 }
 .profile-rail-kicker {
 	margin: 0;

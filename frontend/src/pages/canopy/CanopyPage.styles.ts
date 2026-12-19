@@ -504,27 +504,17 @@ export const PageWrapper = styled.section`
     gap: var(--space-24);
   }
   .growth-rings {
-    inline-size: 11rem;
-    block-size: 11rem;
-    transform: rotate(-90deg);
+    --ring-size: 11rem;
+    --ring-track: var(--cn-ring-track);
   }
-  .growth-ring-track,
-  .growth-ring-fill {
-    fill: none;
-    stroke-width: 10;
-    stroke-linecap: round;
+  .growth-rings [data-ring="stage"] {
+    --ring-fill: var(--cn-ring-stage);
   }
-  .growth-ring-track {
-    stroke: var(--cn-ring-track);
+  .growth-rings [data-ring="rate"] {
+    --ring-fill: var(--cn-ring-rate);
   }
-  [data-ring="stage"] .growth-ring-fill {
-    stroke: var(--cn-ring-stage);
-  }
-  [data-ring="rate"] .growth-ring-fill {
-    stroke: var(--cn-ring-rate);
-  }
-  [data-ring="score"] .growth-ring-fill {
-    stroke: var(--cn-ring-score);
+  .growth-rings [data-ring="score"] {
+    --ring-fill: var(--cn-ring-score);
   }
   .growth-rings-legend {
     display: grid;
