@@ -1,9 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-	type CoverTone,
-	courseMarkOf,
-} from "../../components/brand/courseMark";
+import { courseMarkOf } from "../../components/brand/courseMark";
 import "../../styles/cover-art.css";
 import {
 	type CourseConnection,
@@ -43,9 +40,6 @@ function NetworkLinks({
 							isHighlighted ? "is-highlighted" : "",
 							isCompletedConnection ? "is-completed" : "",
 						].join(" ")}
-						strokeDasharray={
-							connection.target.status === "in_progress" ? "4 8" : undefined
-						}
 					/>
 				);
 			})}
@@ -84,14 +78,12 @@ function CourseNode({
 				onBlur={() => onHover(null)}
 			>
 				<title>{`${course.gradeLabel} · ${course.title}`}</title>
-				{/* 学完一门亮起一棵：点亮的课程是课程色调的渐变圆盘加白色线条图标，没点亮的灰 */}
-				<circle className="node-glow" r="54" />
+				{/* 和繁枝关卡同一套状态：点亮的课程是课程色调的平涂圆盘 + 深墨图标，正在学多一圈珊瑚线，没解锁只剩轮廓 */}
+				<circle className="node-glow" r="40" />
 				<circle
-					className="node-shell"
+					className="node-shell cover-tone"
+					data-tone={mark.tone}
 					r="30"
-					fill={
-						course.status === "locked" ? undefined : `url(#tone-${mark.tone})`
-					}
 				/>
 				<g className="node-icon">
 					<mark.icon x={-15} y={-15} width={30} height={30} strokeWidth={1.6} />
@@ -109,39 +101,6 @@ function CourseNode({
 	);
 }
 
-const TONES: CoverTone[] = ["coral", "sky", "plum", "sage", "sand"];
-
-function GlowDefs() {
-	return (
-		<defs>
-			{TONES.map((tone) => (
-				<linearGradient
-					key={tone}
-					id={`tone-${tone}`}
-					className="cover-grad"
-					data-tone={tone}
-					x1="0"
-					y1="0"
-					x2="1"
-					y2="1"
-				>
-					<stop offset="0%" className="cover-stop-1" />
-					<stop offset="55%" className="cover-stop-2" />
-					<stop offset="100%" className="cover-stop-3" />
-				</linearGradient>
-			))}
-			<radialGradient id="completed-glow" cx="50%" cy="50%" r="50%">
-				<stop offset="0%" stopColor="oklch(75% 0.09 135 / 0.42)" />
-				<stop offset="100%" stopColor="oklch(75% 0.09 135 / 0)" />
-			</radialGradient>
-			<radialGradient id="inprogress-glow" cx="50%" cy="50%" r="50%">
-				<stop offset="0%" stopColor="oklch(76% 0.12 55 / 0.42)" />
-				<stop offset="100%" stopColor="oklch(76% 0.12 55 / 0)" />
-			</radialGradient>
-		</defs>
-	);
-}
-
 /** 知识雨林图谱：课程节点和先修连线，悬停或聚焦时高亮相连的课程。 */
 export function KnowledgeNetwork({ courses }: { courses: PositionedCourse[] }) {
 	const navigate = useNavigate();
@@ -155,7 +114,6 @@ export function KnowledgeNetwork({ courses }: { courses: PositionedCourse[] }) {
 			className="network-svg"
 		>
 			<title>课程知识关系图</title>
-			<GlowDefs />
 			<NetworkLinks connections={connections} hoveredNode={hoveredNode} />
 			<g className="nodes">
 				{courses.map((course) => (

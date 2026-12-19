@@ -4,7 +4,8 @@
  * --cover-3 / --cover-4 只给成森图谱的 SVG 渐变用。默认（coral）是珊瑚色相。
  */
 .cover-art,
-.cover-grad {
+.cover-grad,
+.cover-tone {
 	--cover-1: oklch(95% 0.03 40);
 	--cover-2: oklch(76% 0.1 40);
 	--cover-3: oklch(64% 0.11 40);
@@ -19,7 +20,7 @@
 	color: var(--cover-ink);
 	background: var(--cover-1);
 }
-:is(.cover-art, .cover-grad)[data-tone="sky"] {
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="sky"] {
 	--cover-1: oklch(95% 0.03 240);
 	--cover-2: oklch(76% 0.1 240);
 	--cover-3: oklch(64% 0.11 240);
@@ -27,7 +28,7 @@
 	--cover-ink: oklch(40% 0.1 240);
 	--cover-flat: oklch(91% 0.05 240);
 }
-:is(.cover-art, .cover-grad)[data-tone="plum"] {
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="plum"] {
 	--cover-1: oklch(95% 0.03 305);
 	--cover-2: oklch(76% 0.1 305);
 	--cover-3: oklch(64% 0.11 305);
@@ -35,7 +36,7 @@
 	--cover-ink: oklch(40% 0.1 305);
 	--cover-flat: oklch(91% 0.05 305);
 }
-:is(.cover-art, .cover-grad)[data-tone="sage"] {
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="sage"] {
 	--cover-1: oklch(95% 0.03 155);
 	--cover-2: oklch(76% 0.1 155);
 	--cover-3: oklch(64% 0.11 155);
@@ -43,7 +44,7 @@
 	--cover-ink: oklch(40% 0.1 155);
 	--cover-flat: oklch(91% 0.05 155);
 }
-:is(.cover-art, .cover-grad)[data-tone="sand"] {
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="sand"] {
 	--cover-1: oklch(95% 0.03 70);
 	--cover-2: oklch(76% 0.1 70);
 	--cover-3: oklch(64% 0.11 70);
@@ -51,7 +52,7 @@
 	--cover-ink: oklch(40% 0.1 70);
 	--cover-flat: oklch(91% 0.05 70);
 }
-:is(.cover-art, .cover-grad)[data-tone="mist"] {
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="mist"] {
 	--cover-1: oklch(95% 0.004 75);
 	--cover-2: oklch(86% 0.008 75);
 	--cover-3: oklch(78% 0.01 75);

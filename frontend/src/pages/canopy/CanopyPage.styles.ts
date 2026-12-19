@@ -89,19 +89,21 @@ export const PageWrapper = styled.section`
     height: 100%;
   }
 
+  /* 连线：没走过的是点线，两头都学完的是实线（同繁枝小路） */
   .network-link {
-    stroke: oklch(42% 0.035 235 / 0.18);
-    stroke-width: 2.25;
-    opacity: 0.72;
+    stroke: var(--cn-road);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-dasharray: 0.1 10;
   }
 
   .network-link.is-completed {
-    stroke: oklch(75% 0.09 135 / 0.48);
+    stroke: var(--cn-road-walked);
+    stroke-dasharray: none;
   }
 
   .network-link.is-highlighted {
     stroke: var(--color-primary);
-    opacity: 1;
   }
 
   .course-node {
@@ -118,52 +120,33 @@ export const PageWrapper = styled.section`
       opacity var(--duration-lazy-hover) var(--ease-lazy);
   }
 
+  /* 悬停 / 聚焦时才出现的一圈细线，平时没有光晕 */
   .course-node .node-glow {
+    fill: none;
+    stroke: var(--cn-hover-ring);
+    stroke-width: 2;
     opacity: 0;
   }
 
-  .course-node-completed .node-glow {
-    fill: url(#completed-glow);
-    opacity: 0.9;
-  }
-
-  .course-node-in_progress .node-glow {
-    fill: url(#inprogress-glow);
-    opacity: 0.9;
-    animation: canopy-breathe var(--duration-breathe) var(--ease-breathe) infinite alternate;
-  }
-
-  .course-node[data-offscreen] .node-glow {
-    animation-play-state: paused;
-  }
-
-  .course-node-locked .node-glow {
-    fill: oklch(80% 0.02 240 / 0.18);
-    opacity: 0.34;
-  }
-
-  /* 点亮的课程：课程色调的渐变圆盘（填充在节点上给），学完描一圈白，正在学描珊瑚色；没解锁灰 */
-  .course-node-completed .node-shell {
-    stroke: oklch(100% 0 0 / 0.9);
-    stroke-width: 2;
+  .course-node .node-shell {
+    fill: var(--cover-flat);
+    stroke: none;
   }
 
   .course-node-in_progress .node-shell {
-    stroke: var(--color-primary);
-    stroke-width: 3;
+    stroke: var(--cn-current);
+    stroke-width: 2.5;
+    paint-order: stroke;
   }
 
   .course-node-locked .node-shell {
-    fill: oklch(92% 0.01 75);
-    stroke: oklch(86% 0.01 75);
-  }
-
-  .node-shell {
+    fill: var(--cn-paper);
+    stroke: var(--cn-locked-line);
     stroke-width: 1.5;
   }
 
   .course-node .node-icon {
-    color: oklch(100% 0 0 / 0.95);
+    color: var(--cover-ink);
     pointer-events: none;
     transform-box: fill-box;
     transform-origin: center;
@@ -171,12 +154,11 @@ export const PageWrapper = styled.section`
   }
 
   .course-node-locked .node-icon {
-    color: oklch(60% 0.01 75);
+    color: var(--cn-locked-ink);
   }
 
   .course-node.is-hovered .node-glow,
   .course-node:focus-visible .node-glow {
-    transform: scale(1.22);
     opacity: 1;
   }
 
@@ -184,7 +166,7 @@ export const PageWrapper = styled.section`
   .course-node:focus-visible .node-shell,
   .course-node.is-hovered .node-icon,
   .course-node:focus-visible .node-icon {
-    transform: scale(1.1);
+    transform: scale(1.06);
   }
 
   .node-text,
@@ -202,7 +184,7 @@ export const PageWrapper = styled.section`
   .node-text {
     paint-order: stroke;
     stroke: var(--cn-label-halo);
-    stroke-width: 10px;
+    stroke-width: 6px;
     stroke-linejoin: round;
     font-size: 19px;
     font-weight: var(--font-weight-medium);
@@ -342,7 +324,14 @@ export const PageWrapper = styled.section`
   --cn-ring-rate-ink: oklch(50% 0.12 150);
   --cn-ring-score-ink: oklch(48% 0.11 240);
   --cn-rule: oklch(55% 0.04 55 / 0.16);
-  --cn-label-halo: oklch(95% 0.03 68 / 0.92);
+  --cn-label-halo: oklch(96.5% 0.022 78);
+  --cn-paper: oklch(96.5% 0.022 78);
+  --cn-road: oklch(55% 0.04 55 / 0.35);
+  --cn-road-walked: oklch(74% 0.09 145);
+  --cn-locked-line: oklch(80% 0.015 70);
+  --cn-locked-ink: oklch(60% 0.01 75);
+  --cn-current: oklch(72% 0.14 42);
+  --cn-hover-ring: oklch(55% 0.04 55 / 0.35);
 
   .canopy-layout {
     grid-template-columns: minmax(0, 1fr);
