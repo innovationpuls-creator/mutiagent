@@ -29,7 +29,7 @@ function StepActions({
 		progress?.next.kind === "quiz" ? progress.next.chapter : null;
 	if (step.action === "path")
 		return (
-			<Button variant="secondary" onClick={onPath}>
+			<Button variant="primary" onClick={onPath}>
 				查看学习路径
 			</Button>
 		);
@@ -37,7 +37,7 @@ function StepActions({
 		<>
 			{step.action === "quiz" && quizChapter && onQuiz && (
 				<Button
-					variant="secondary"
+					variant="primary"
 					data-nav-from=".today-steps"
 					onClick={() => onQuiz(quizChapter.chapterId)}
 				>
@@ -46,7 +46,7 @@ function StepActions({
 			)}
 			{onLearn && (
 				<Button
-					variant={step.action === "quiz" ? "dark" : "secondary"}
+					variant={step.action === "quiz" ? "dark" : "primary"}
 					icon={<Play size={14} fill="currentColor" />}
 					aria-label="继续学习"
 					data-nav-from=".today-steps"
