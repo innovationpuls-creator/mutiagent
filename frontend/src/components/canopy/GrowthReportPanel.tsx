@@ -16,6 +16,7 @@ import {
 } from "../../lib/ai-action";
 import { Grow } from "../../lib/motion";
 import { anchorProps } from "../../lib/presence";
+import { Icon3D } from "../brand/Icon3D";
 import { Button } from "../ui/Button";
 import "./growth-report.css";
 
@@ -225,8 +226,8 @@ function ReportHeader({
 	onGenerate,
 }: Pick<ReportPanelProps, "report" | "busy" | "disabled" | "onGenerate">) {
 	return (
-		<header className="growth-report-header">
-			<div>
+		<header className="growth-report-header" data-has-report={Boolean(report)}>
+			<div className="growth-report-intro">
 				<span className="growth-report-eyebrow">
 					<Leaf size={16} aria-hidden="true" /> 每一步，都在生长
 				</span>
@@ -238,17 +239,21 @@ function ReportHeader({
 							})} · 累计学习回顾`
 						: "把学习足迹整理成一份清晰的回顾，每条判断都附依据。"}
 				</p>
+				<Button
+					variant={report ? "ghost" : "primary"}
+					size="sm"
+					className="canopy-report-trigger"
+					icon={report ? <RotateCcw size={16} aria-hidden="true" /> : undefined}
+					disabled={busy || disabled}
+					onClick={onGenerate}
+				>
+					{triggerLabel(report, busy)}
+				</Button>
 			</div>
-			<Button
-				variant={report ? "ghost" : "secondary"}
-				size="sm"
-				className="canopy-report-trigger"
-				icon={report ? <RotateCcw size={16} aria-hidden="true" /> : undefined}
-				disabled={busy || disabled}
-				onClick={onGenerate}
-			>
-				{triggerLabel(report, busy)}
-			</Button>
+			{/* 插画区（和课程卡同一种样子）：还没有报告时给这张卡一个视觉重心 */}
+			<div className="growth-report-art" aria-hidden="true">
+				<Icon3D name="bar_chart" />
+			</div>
 		</header>
 	);
 }

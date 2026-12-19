@@ -14,11 +14,54 @@
 	overflow-wrap: anywhere;
 	scroll-margin-top: var(--space-120);
 }
+/* 报告卡头：左边文字和唯一的主按钮，右边一块插画区（和课程卡同一种样子） */
 .growth-report-header {
-	display: flex;
-	align-items: start;
-	justify-content: space-between;
-	gap: var(--space-24);
+	--gr-art-a: oklch(94% 0.04 150);
+	--gr-art-b: oklch(85% 0.08 145);
+	--gr-ring: oklch(100% 0 0 / 0.3);
+	--gr-ring-0: oklch(100% 0 0 / 0);
+	--gr-art-shadow: oklch(35% 0.06 150 / 0.3);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem);
+	align-items: center;
+	gap: var(--space-32);
+}
+.growth-report-intro {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-12);
+}
+.growth-report-intro .button {
+	margin-block-start: var(--space-8);
+}
+.growth-report-art {
+	display: grid;
+	place-items: center;
+	align-self: stretch;
+	min-block-size: 11rem;
+	border-radius: var(--radius-lg);
+	background:
+		repeating-radial-gradient(
+			circle at 50% 55%,
+			var(--gr-ring-0) 0 2.4rem,
+			var(--gr-ring) 2.4rem 2.5rem
+		),
+		linear-gradient(160deg, var(--gr-art-a), var(--gr-art-b));
+	--icon3d-size: 6.5rem;
+}
+.growth-report-art .icon3d {
+	transform: rotate(-6deg);
+	filter: drop-shadow(0 16px 18px var(--gr-art-shadow));
+}
+/* 报告已经生成：插画让位给正文，卡头只留标题和“重新生成” */
+.growth-report-header[data-has-report="true"] {
+	grid-template-columns: minmax(0, 1fr) auto;
+}
+.growth-report-header[data-has-report="true"] .growth-report-art {
+	min-block-size: 0;
+	inline-size: 5rem;
+	block-size: 5rem;
+	--icon3d-size: 3rem;
 }
 .growth-report-eyebrow {
 	display: flex;
@@ -210,8 +253,19 @@
 		padding: var(--space-24);
 	}
 	.growth-report-header {
-		flex-direction: column;
-		gap: var(--space-8);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-20);
+	}
+	.growth-report-art {
+		order: -1;
+		min-block-size: 8rem;
+		--icon3d-size: 5rem;
+	}
+	.growth-report-header[data-has-report="true"] .growth-report-art {
+		display: none;
+	}
+	.growth-report-intro .button {
+		justify-self: stretch;
 	}
 	.growth-report-insights {
 		grid-template-columns: minmax(0, 1fr);
@@ -256,4 +310,8 @@
 		justify-self: start;
 		padding-inline: 0;
 	}
+}
+/* 卡头三行字靠 gap 排，不再各带一段上下边距 */
+.growth-report-intro > :is(h2, p) {
+	margin: 0;
 }
