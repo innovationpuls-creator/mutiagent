@@ -15,11 +15,11 @@ import type { ProfileDashboardData } from "../../types/profile";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
 import { useCourseProgress } from "./courseProgress";
-import { MascotGreeting } from "./MascotGreeting";
 import { ProfileCard } from "./ProfileCard";
 import { ProfileDetailOverlay } from "./ProfileDetailOverlay";
 import { TodayLearningDetailOverlay } from "./TodayLearningDetailOverlay";
 import { TodaySteps } from "./TodaySteps";
+import { greetingFor } from "./todayStepsModel";
 import { YearPathStrip } from "./YearPathStrip";
 import "./SproutHero.css";
 import "./sprout-v2.css";
@@ -39,9 +39,10 @@ function getGreeting(): string {
 /**
  * 获取当前星期的中文名
  */
-function getWeekday(): string {
+function getDateLine(): string {
 	const days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-	return days[new Date().getDay()];
+	const now = new Date();
+	return `${days[now.getDay()]} · ${now.getMonth() + 1} 月 ${now.getDate()} 日`;
 }
 
 /** 画像卡：对话里更新画像后在原位长出一次（grow），首屏不播放。 */
@@ -165,18 +166,19 @@ export function SproutHero() {
 		<section className="sprout-hero sprout-v2">
 			<div className="sprout-v2-grid">
 				<div className="sprout-v2-main">
-					{/* ── 页头：问候 + display 大标题（文档 15） ── */}
+					{/* ── 页头（借鉴 Headspace Today）：问候就是标题，下面一句是 AI 伙伴按进度说的话 ── */}
 					<div className="hero-greeting-zone">
-						<p className="hero-whisper">
-							{getWeekday()} · {getGreeting()}，{username}
-						</p>
+						<p className="hero-whisper">{getDateLine()}</p>
 						<h1 className="hero-title">
-							{canStartCurrentLearning
-								? "继续今天的学习"
-								: data.hasCompleteProfile
-									? "准备好，迈出下一步"
-									: "从了解自己开始"}
+							{getGreeting()}，{username}
 						</h1>
+						<p className="hero-lede">
+							{canStartCurrentLearning
+								? greetingFor(courseProgress).text
+								: data.hasCompleteProfile
+									? "准备好了，去路径里迈出下一步。"
+									: "先和我聊几句，我才知道怎么帮你排课。"}
+						</p>
 					</div>
 
 					{(!data.hasCompleteProfile || !canStartCurrentLearning) && (
@@ -219,9 +221,8 @@ export function SproutHero() {
 					)}
 				</div>
 
-				{/* ── 侧栏：角色的一句话 + 画像（借鉴 Duolingo 的右侧栏） ── */}
-				<aside className="sprout-v2-rail" aria-label="学习伙伴与画像">
-					<MascotGreeting progress={courseProgress} username={username} />
+				{/* ── 侧栏：画像（AI 伙伴只在右下角，页面里不再放第二个） ── */}
+				<aside className="sprout-v2-rail" aria-label="学习画像">
 					<div
 						className="hero-profile-slot"
 						data-travel-part=""

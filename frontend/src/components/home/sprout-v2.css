@@ -36,6 +36,14 @@
 	line-height: 1.06;
 	letter-spacing: -0.035em;
 }
+/* 标题下一句：AI 伙伴按进度说的话，比正文大一号、颜色退半步 */
+.sprout-v2 .hero-lede {
+	max-inline-size: 30em;
+	margin: var(--space-16) 0 0;
+	color: var(--color-text-secondary);
+	font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+	line-height: 1.6;
+}
 
 /* ── 今天这几步 ── */
 .today-steps-head {
@@ -273,40 +281,6 @@
 	gap: var(--space-24);
 	padding-block-start: var(--space-16);
 }
-.mascot-greeting {
-	display: grid;
-	justify-items: center;
-	gap: var(--space-16);
-	margin: 0;
-}
-.mascot-greeting-bubble {
-	position: relative;
-	padding: var(--space-16) var(--space-20);
-	border: 1px solid var(--sv-card-border);
-	border-radius: var(--radius-lg);
-	background: var(--sv-bubble);
-	box-shadow: var(--shadow-md);
-	font-size: var(--text-body-sm);
-	line-height: 1.7;
-	text-align: center;
-}
-/* 对话气泡的小尖角，指向角色 */
-.mascot-greeting-bubble::before {
-	content: "";
-	position: absolute;
-	inset-block-start: -7px;
-	inset-inline-start: 50%;
-	inline-size: 14px;
-	block-size: 14px;
-	border-block-start: 1px solid var(--sv-card-border);
-	border-inline-start: 1px solid var(--sv-card-border);
-	background: var(--sv-bubble);
-	transform: translateX(-50%) rotate(45deg);
-}
-.mascot-greeting-name {
-	color: var(--sv-current);
-}
-
 /* 侧栏里的画像卡：一段画像 + 完成度，标签收起 */
 .sprout-v2-rail .profile-card {
 	gap: var(--space-12);
@@ -328,21 +302,6 @@
 	.sprout-v2-rail {
 		position: static;
 		padding-block-start: 0;
-	}
-	.mascot-greeting {
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: center;
-		justify-items: start;
-	}
-	.mascot-greeting-bubble {
-		text-align: start;
-	}
-	.mascot-greeting-bubble::before {
-		inset-block-start: 50%;
-		inset-inline-start: -7px;
-		border-block-start: 0;
-		border-block-end: 1px solid var(--sv-card-border);
-		transform: translateY(-50%) rotate(45deg);
 	}
 }
 

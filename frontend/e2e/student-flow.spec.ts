@@ -322,9 +322,8 @@ for (const width of [375, 768, 1280])
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		const server = await install(page);
 		await page.goto("/sprout");
-		await expect(
-			page.getByRole("heading", { name: "继续今天的学习" }),
-		).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1 })).toContainText("，");
+		await expect(page.locator(".hero-lede")).toBeVisible();
 		for (const name of [
 			"学习首页",
 			"学习路径",
