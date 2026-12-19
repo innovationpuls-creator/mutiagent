@@ -237,13 +237,6 @@ export function SlotSection() {
 					emptyLabel="不设置"
 				/>
 				<LevelControl value={level} onChange={setLevel} label="默认思考深度" />
-				{mainRef && (
-					<ProbeButton
-						providerId={mainRef.provider_id}
-						modelId={mainRef.model_id}
-						label="测试主力模型"
-					/>
-				)}
 			</div>
 
 			{mode === "advanced" && (
@@ -413,7 +406,8 @@ export function SlotSection() {
 					已保存，下一轮对话立即按新配置生效。
 				</p>
 			)}
-			<div className="mc-row">
+			{/* 保存是主操作；测试主力模型是旁边的文字按钮，同一行 */}
+			<div className="mc-row mc-actions">
 				<Button
 					variant="primary"
 					size="sm"
@@ -422,6 +416,14 @@ export function SlotSection() {
 				>
 					{busy ? "保存中…" : "保存配置"}
 				</Button>
+				{mainRef && (
+					<ProbeButton
+						providerId={mainRef.provider_id}
+						modelId={mainRef.model_id}
+						label="测试主力模型"
+						variant="ghost"
+					/>
+				)}
 			</div>
 		</section>
 	);

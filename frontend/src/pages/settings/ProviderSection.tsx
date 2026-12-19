@@ -561,6 +561,7 @@ export function ProviderSection({
 									<ProbeButton
 										providerId={provider.provider_id}
 										modelId={firstModelId(provider)}
+										variant="ghost"
 									/>
 									<Button
 										variant="secondary"
@@ -577,7 +578,7 @@ export function ProviderSection({
 									</Button>
 									{entry?.supports_oauth && (
 										<Button
-											variant="secondary"
+											variant="ghost"
 											size="sm"
 											onClick={() =>
 												setOauth({
