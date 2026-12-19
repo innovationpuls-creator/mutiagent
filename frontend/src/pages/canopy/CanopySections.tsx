@@ -41,40 +41,27 @@ export function CanopyStats({
 	return (
 		<section className="stats-section" aria-label="成森统计指标">
 			<header className="card-header canopy-hero">
-				<p className="canopy-kicker">
-					第 {growthStage} / {STAGE_COUNT} 阶 · {stageLabel}
-				</p>
 				<h1>你的成长</h1>
 			</header>
-			<GrowthRings
-				rings={[
-					{
-						key: "stage",
-						label: "成长阶段",
-						value: growthStage / STAGE_COUNT,
-						text: `${growthStage} / ${STAGE_COUNT}`,
-					},
-					{
-						key: "rate",
-						label: "点亮率",
-						value: activeRate / 100,
-						text: `${activeRate}%`,
-					},
-					{
-						key: "score",
-						label: "平均分",
-						value: quizAttempts > 0 ? avgScore / 100 : 0,
-						text: quizAttempts > 0 ? `${avgScore}` : "—",
-					},
-				]}
-			/>
-			<div className="growth-tree-panel">
-				<GrowthTreeSVG
-					key={loading ? "loading" : "ready"}
-					stage={growthStage}
-					grownFrom={loading ? undefined : seenStage}
-				/>
-			</div>
+			{/* 一个焦点：成长阶段的单道环，环心是这一阶的小树，下面写第几阶 */}
+			<figure className="growth-badge">
+				<ProgressRing
+					className="growth-ring"
+					stroke={3.7}
+					rings={[{ key: "stage", value: growthStage / STAGE_COUNT }]}
+				>
+					<span className="growth-tree-panel">
+						<GrowthTreeSVG
+							key={loading ? "loading" : "ready"}
+							stage={growthStage}
+							grownFrom={loading ? undefined : seenStage}
+						/>
+					</span>
+				</ProgressRing>
+				<figcaption className="canopy-kicker">
+					第 {growthStage} / {STAGE_COUNT} 阶 · {stageLabel}
+				</figcaption>
+			</figure>
 			<StatFigures
 				className="canopy-facts"
 				items={[
@@ -83,6 +70,12 @@ export function CanopyStats({
 						label: "已通过章节",
 						value: completedCount,
 						unit: "章",
+					},
+					{
+						key: "rate",
+						label: "点亮率",
+						value: activeRate,
+						unit: "%",
 					},
 					{
 						key: "score",
@@ -99,34 +92,6 @@ export function CanopyStats({
 				]}
 			/>
 		</section>
-	);
-}
-
-/**
- * 成长环（借鉴 Apple 健身的活动圆环）：阶段、点亮率、平均分三道同心环，
- * 颜色和下面三项数字前的圆点一一对应。纯展示，数字本身在 dl 里给读屏。
- */
-function GrowthRings({
-	rings,
-}: {
-	rings: { key: string; label: string; value: number; text: string }[];
-}) {
-	return (
-		<div className="growth-rings-block">
-			<ProgressRing
-				className="growth-rings"
-				stroke={8.4}
-				rings={rings.map((ring) => ({ key: ring.key, value: ring.value }))}
-			/>
-			<ul className="growth-rings-legend" aria-hidden="true">
-				{rings.map((ring) => (
-					<li key={ring.key} data-ring={ring.key}>
-						<span>{ring.label}</span>
-						<strong>{ring.text}</strong>
-					</li>
-				))}
-			</ul>
-		</div>
 	);
 }
 

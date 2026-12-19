@@ -10,14 +10,15 @@
 	inline-size: var(--ring-size);
 	block-size: var(--ring-size);
 }
-.progress-ring svg {
+/* 只转环自己的 svg：环心里放的图形（成森的小树）不跟着转 */
+.progress-ring > svg {
 	position: absolute;
 	inset: 0;
 	inline-size: 100%;
 	block-size: 100%;
 	transform: rotate(-90deg);
 }
-.progress-ring circle {
+.progress-ring > svg circle {
 	fill: none;
 	stroke-linecap: round;
 }

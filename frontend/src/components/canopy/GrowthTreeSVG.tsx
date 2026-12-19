@@ -54,7 +54,7 @@ export function GrowthTreeSVG({ stage, grownFrom }: GrowthTreeSVGProps) {
 		>
 			<defs>
 				<radialGradient id={glowId} cx="50%" cy="50%" r="50%">
-					<stop offset="0%" stopColor="oklch(84% 0.08 58 / 0.48)" />
+					<stop offset="0%" stopColor="oklch(84% 0.08 58 / 0.12)" />
 					<stop offset="100%" stopColor="oklch(84% 0.08 58 / 0)" />
 				</radialGradient>
 				<linearGradient

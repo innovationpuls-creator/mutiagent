@@ -316,13 +316,8 @@ export const PageWrapper = styled.section`
    * 顶部是标题 + 成长环 + 三个大数字，直接落在背景上；图谱没有外框；
    * 只有成长报告是深色主任务卡。 */
   --cn-ring-stage: oklch(72% 0.14 42);
-  --cn-ring-rate: oklch(70% 0.12 150);
-  --cn-ring-score: oklch(68% 0.1 240);
   --cn-ring-track: oklch(55% 0.04 55 / 0.12);
   /* 图例数字用同色相的深一档，浅底上读得清 */
-  --cn-ring-stage-ink: oklch(55% 0.15 40);
-  --cn-ring-rate-ink: oklch(50% 0.12 150);
-  --cn-ring-score-ink: oklch(48% 0.11 240);
   --cn-rule: oklch(55% 0.04 55 / 0.16);
   --cn-label-halo: oklch(96.5% 0.022 78);
   --cn-paper: oklch(96.5% 0.022 78);
@@ -349,10 +344,10 @@ export const PageWrapper = styled.section`
 
   .stats-section {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "hero rings tree"
-      "facts facts facts";
+      "hero badge"
+      "facts facts";
     align-items: center;
     gap: var(--space-32) var(--space-48);
     padding: 0;
@@ -368,83 +363,33 @@ export const PageWrapper = styled.section`
     letter-spacing: -0.02em;
     line-height: 1.05;
   }
-  .canopy-kicker {
-    color: var(--color-primary-text);
-    font-size: var(--text-body-sm);
-    letter-spacing: 0.04em;
+  .growth-badge {
+    grid-area: badge;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-12);
+    inline-size: 11rem;
+    margin: 0;
   }
-  .growth-rings-block {
-    grid-area: rings;
-    display: flex;
-    align-items: center;
-    gap: var(--space-24);
-  }
-  .growth-rings {
-    --ring-size: 11rem;
+  .growth-ring {
+    --ring-size: 8.5rem;
     --ring-track: var(--cn-ring-track);
-  }
-  .growth-rings [data-ring="stage"] {
     --ring-fill: var(--cn-ring-stage);
   }
-  .growth-rings [data-ring="rate"] {
-    --ring-fill: var(--cn-ring-rate);
-  }
-  .growth-rings [data-ring="score"] {
-    --ring-fill: var(--cn-ring-score);
-  }
-  .growth-rings-legend {
-    display: grid;
-    gap: var(--space-8);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: var(--color-text-secondary);
-    font-size: var(--text-caption);
-  }
-  /* 图例像 Apple 健身的摘要：圆点 + 名字一行，下面一行彩色大数字 */
-  .growth-rings-legend {
-    gap: var(--space-12);
-  }
-  .growth-rings-legend li {
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-content: start;
-    align-items: center;
-    gap: 0 var(--space-8);
-    white-space: nowrap;
-  }
-  .growth-rings-legend strong {
-    grid-column: 2;
-    color: var(--cn-ring-stage-ink);
-    font-family: var(--font-heading);
-    font-size: var(--text-h4);
-    font-weight: var(--font-weight-medium);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-  }
-  .growth-rings-legend [data-ring="rate"] strong {
-    color: var(--cn-ring-rate-ink);
-  }
-  .growth-rings-legend [data-ring="score"] strong {
-    color: var(--cn-ring-score-ink);
-  }
-  .growth-rings-legend li::before {
-    content: "";
-    inline-size: var(--space-8);
-    block-size: var(--space-8);
-    border-radius: var(--radius-full);
-    background: var(--cn-ring-stage);
-  }
-  .growth-rings-legend [data-ring="rate"]::before {
-    background: var(--cn-ring-rate);
-  }
-  .growth-rings-legend [data-ring="score"]::before {
-    background: var(--cn-ring-score);
-  }
   .growth-tree-panel {
-    grid-area: tree;
-    inline-size: 12rem;
+    display: grid;
+    place-items: center;
+    /* 树画在 240 见方的画布中间、只占一小块：画布和环一样大，小树才有分量 */
+    inline-size: calc(var(--ring-size) * 1.15);
+    aspect-ratio: 1;
+    transform: translateY(calc(var(--space-12) * -1));
+  }
+  .canopy-kicker {
     margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body-sm);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
   /* 图谱铺满整行时课程名被放得太大：限制宽度，居中 */
   /* 图谱小标题和页面其他分区同一级：深色 display 字，不再用蓝灰 */
@@ -466,8 +411,8 @@ export const PageWrapper = styled.section`
   }
   .canopy-facts {
     grid-area: facts;
-    padding-block: var(--space-24);
-    gap: var(--space-24) var(--space-80);
+    padding-block: 0;
+    gap: var(--space-24) var(--space-48);
   }
   .graph-section {
     min-block-size: 0;
@@ -498,11 +443,12 @@ export const PageWrapper = styled.section`
       border: 0;
     }
     .stats-section {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-areas:
-        "hero hero"
-        "rings tree"
-        "facts facts";
+        "hero"
+        "badge"
+        "facts";
+      justify-items: start;
     }
   }
   @media (max-width: 767px) {
@@ -511,13 +457,12 @@ export const PageWrapper = styled.section`
     .timeline-card {
       padding: 0;
     }
-    .growth-rings {
-      --ring-size: 8rem;
+    .growth-ring {
+      --ring-size: 7rem;
     }
-    .growth-tree-panel {
-      inline-size: 6rem;
-    }
-    .canopy-facts {
+    .stats-section .canopy-facts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-16) var(--space-32);
     }
   }
