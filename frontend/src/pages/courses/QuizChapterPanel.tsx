@@ -85,6 +85,7 @@ function PassRing({ chapters }: { chapters: LeafChapterProgress[] }) {
 		<div className="quiz-panel-ring">
 			<ProgressRing
 				className="quiz-ring"
+				stroke={7}
 				rings={[{ key: "pass", value: pct / 100 }]}
 			>
 				<span className="quiz-ring-value" aria-hidden="true">

@@ -295,11 +295,12 @@
 .student-course-layout {
 	--cv-night-muted: oklch(85% 0.02 240 / 0.72);
 	--cv-night-rule: oklch(100% 0 0 / 0.1);
-	--cv-badge-open: oklch(72% 0.14 42);
-	--cv-badge-open-edge: oklch(58% 0.14 38);
 	--cv-badge-pass: oklch(74% 0.12 150);
-	--cv-badge-pass-edge: oklch(58% 0.11 150);
+	--cv-badge-pass-ink: oklch(26% 0.05 150);
 	--cv-badge-lock: oklch(100% 0 0 / 0.14);
+	--cv-ring-track: oklch(35% 0.03 230);
+	--cv-badge-plain: oklch(34% 0.03 225);
+	--cv-badge-plain-ink: oklch(90% 0.02 235);
 }
 .student-chapters {
 	position: relative;
@@ -342,13 +343,13 @@
 	gap: var(--space-24);
 }
 .quiz-ring {
-	--ring-size: 5.5rem;
-	--ring-track: var(--cv-badge-lock);
+	--ring-size: 3.5rem;
+	--ring-track: var(--cv-ring-track);
 	--ring-fill: var(--cv-badge-pass);
 }
 .quiz-ring-value {
 	color: var(--color-text-inverse);
-	font-size: var(--text-h4);
+	font-size: var(--text-body);
 	font-weight: var(--font-weight-medium);
 	font-variant-numeric: tabular-nums;
 }
@@ -392,35 +393,27 @@
 .student-chapters .quiz-chapter + .quiz-chapter {
 	border-color: var(--cv-night-rule);
 }
-/* 八角徽章 */
+/* 章节编号：小圆角方块、平涂，状态只靠颜色区分（八角渐变徽章太像游戏奖章） */
 .quiz-badge {
 	display: grid;
 	place-items: center;
-	inline-size: 3.25rem;
-	block-size: 3.25rem;
-	border-radius: 0;
-	background: linear-gradient(var(--cv-badge-open), var(--cv-badge-open-edge));
-	clip-path: polygon(
-		30% 0,
-		70% 0,
-		100% 30%,
-		100% 70%,
-		70% 100%,
-		30% 100%,
-		0 70%,
-		0 30%
-	);
-	color: var(--color-text-inverse);
-	font-size: var(--text-body);
+	inline-size: 2rem;
+	block-size: 2rem;
+	border-radius: 0.5rem;
+	background: var(--cv-badge-plain);
+	color: var(--cv-badge-plain-ink);
+	font-size: var(--text-body-sm);
 	font-weight: var(--font-weight-medium);
 	font-variant-numeric: tabular-nums;
 }
 .quiz-chapter[data-state="passed"] .quiz-badge {
-	background: linear-gradient(var(--cv-badge-pass), var(--cv-badge-pass-edge));
-	color: var(--color-text-inverse);
+	background: var(--cv-badge-pass);
+	color: var(--cv-badge-pass-ink);
 }
 .quiz-chapter[data-state="locked"] .quiz-badge {
-	background: var(--cv-badge-lock);
+	background: none;
+	outline: 1px solid var(--cv-badge-lock);
+	outline-offset: -1px;
 	color: var(--cv-night-muted);
 }
 .student-chapters .ui-feedback :is(h3, p) {
