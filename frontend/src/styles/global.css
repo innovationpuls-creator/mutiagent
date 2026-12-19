@@ -414,11 +414,14 @@ fieldset.ui-tabs {
 	font-size: var(--text-caption);
 }
 
+/* 选中底块：浅色浮起的一块（和叶茂导航的选中块同一种），不用深蓝实心——
+ * 珊瑚色留给“正在学 / 主按钮”，选中只是“当前看的是这个”。 */
 .ui-tab-pill {
 	position: absolute;
 	inset: 0;
 	border-radius: var(--radius-full);
-	background: var(--color-secondary);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-sm);
 }
 
 .ui-tab-label {
@@ -435,7 +438,7 @@ fieldset.ui-tabs {
 }
 
 .ui-tab[data-selected="true"] {
-	color: var(--color-text-inverse);
+	color: var(--color-text-primary);
 	box-shadow: none;
 }
 
