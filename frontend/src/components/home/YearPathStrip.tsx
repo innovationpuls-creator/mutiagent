@@ -133,6 +133,7 @@ function LanePuckFace({
 	return (
 		<CoverArt
 			className="year-path-cover"
+			size="mark"
 			tone={mark.tone}
 			seed={coverSeed(seedKey)}
 		>

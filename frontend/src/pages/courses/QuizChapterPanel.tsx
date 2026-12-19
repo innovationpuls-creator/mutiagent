@@ -122,6 +122,7 @@ export function QuizChapterPanel({
 		<>
 			<CoverArt
 				className="quiz-panel-cover"
+				size="banner"
 				tone={mark.tone}
 				seed={coverSeed(courseId)}
 			>

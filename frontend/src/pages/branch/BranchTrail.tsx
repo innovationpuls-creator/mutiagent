@@ -360,6 +360,7 @@ function PuckFace({ course }: { course: BranchCourseNode }) {
 	return (
 		<CoverArt
 			className="trail-puck-cover"
+			size="mark"
 			tone={mark.tone}
 			seed={coverSeed(course.course_node_id)}
 		>
@@ -390,6 +391,7 @@ function UnitBanner({
 		<header className="trail-banner">
 			<CoverArt
 				className="trail-banner-cover"
+				size="banner"
 				tone="coral"
 				seed={coverSeed(label)}
 			/>

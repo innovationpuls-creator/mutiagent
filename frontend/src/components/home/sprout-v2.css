@@ -15,6 +15,7 @@
 	--sv-art: oklch(93% 0.05 62 / 0.85);
 	--sv-art-ink: oklch(45% 0.1 42);
 	--sv-glow: oklch(70% 0.15 40 / 0.35);
+	--sv-glow-ink: oklch(74% 0.12 42 / 0.42);
 	--sv-seg: oklch(55% 0.04 55 / 0.16);
 	--sv-seg-open: oklch(72% 0.14 42 / 0.55);
 	--sv-night-ink: oklch(95% 0.02 75);
@@ -240,24 +241,24 @@
 	background: var(--gradient-night);
 	box-shadow: var(--shadow-xl);
 }
-/* 右侧一团暖色网格渐变（CoverArt），大号白色线条图标落在光里，被卡片边裁掉一截 */
+/* 右侧不再放发光的珊瑚球：只留一枚放大裁切的单色线条图标，压低对比，任务文字是第一眼 */
 .today-step[data-state="current"] .today-step-glow {
 	position: absolute;
 	z-index: -1;
-	inset-block: 14% auto;
+	inset-block: 10% auto;
 	inset-inline-end: calc(var(--space-48) * -1);
 	inline-size: var(--sv-glow-size);
 	block-size: var(--sv-glow-size);
-	border-radius: var(--radius-full);
 	background: none;
-	filter: drop-shadow(0 0 48px var(--sv-glow));
-	--cover-mark-size: calc(var(--sv-glow-size) * 0.45);
+	color: var(--sv-glow-ink);
+	--cover-mark-size: calc(var(--sv-glow-size) * 0.9);
 }
 .today-step-glow .cover-art-mark {
-	transform: translate(-18%, -8%) rotate(-10deg);
+	color: inherit;
+	transform: translate(-6%, 4%) rotate(-10deg);
 }
 .today-step-glow-icon {
-	stroke-width: 1.1;
+	stroke-width: 0.9;
 }
 .today-step[data-state="current"] .today-step-kicker {
 	color: var(--sv-current);
@@ -296,15 +297,20 @@
 		padding-inline-end: var(--space-24);
 	}
 	/* 窄屏：光团缩小，从卡片右上角伸出，不压标题和按钮 */
+	/* 窄屏：剪贴板 5.5rem，离上沿 12，只从右缘裁出去，不切顶边 */
 	.today-step[data-state="current"] .today-step-glow {
-		inset-block: calc(var(--space-48) * -1) auto;
-		inset-inline-end: calc(var(--space-40) * -1);
-		inline-size: 8rem;
-		block-size: 8rem;
-		--cover-mark-size: 3.25rem;
+		inset-block: var(--space-12) auto;
+		inset-inline-end: calc(var(--space-12) * -1);
+		inline-size: 5.5rem;
+		block-size: 5.5rem;
+		--cover-mark-size: 5.5rem;
+		--sv-glow-ink: oklch(76% 0.11 45 / 0.28);
 	}
 	.today-step-glow .cover-art-mark {
-		transform: translate(-14%, 18%) rotate(-10deg);
+		transform: rotate(-10deg);
+	}
+	.today-step-glow-icon {
+		stroke-width: 1.1;
 	}
 	.today-step[data-state="current"] .today-step-text {
 		padding-inline-end: calc(var(--space-48) * 1.5);

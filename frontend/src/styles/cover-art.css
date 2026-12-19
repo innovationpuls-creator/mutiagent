@@ -1,63 +1,63 @@
 /*
- * 课程封面（借鉴 Paper Shaders 的网格渐变与 BoardUI 的单色线条图标）：
- * 色调按课程类别给，四个色点同一色相、明度拉开，再混一点相邻色相，
- * 看起来像一块有光的材质，而不是贴一个表情图标。
+ * 课程封面（借鉴 Risograph 双色叠印）：每个学科一种色相，纸色 --cover-1 + 印色 --cover-2 铺抖动网点，
+ * 学科图形用同色相的深墨 --cover-ink 描线；小圆盘只用平涂 --cover-flat + 深墨图标。
+ * --cover-3 / --cover-4 只给成森图谱的 SVG 渐变用。默认（coral）是珊瑚色相。
  */
 .cover-art,
 .cover-grad {
-	--cover-1: oklch(93% 0.05 70);
-	--cover-2: oklch(82% 0.11 45);
-	--cover-3: oklch(70% 0.14 35);
-	--cover-4: oklch(95% 0.03 85);
-	--cover-mark: oklch(100% 0 0 / 0.92);
-	--cover-mark-shadow: oklch(30% 0.06 40 / 0.3);
+	--cover-1: oklch(95% 0.03 40);
+	--cover-2: oklch(76% 0.1 40);
+	--cover-3: oklch(64% 0.11 40);
+	--cover-4: oklch(91% 0.05 40);
+	--cover-ink: oklch(40% 0.1 40);
+	--cover-flat: oklch(91% 0.05 40);
 }
 .cover-art {
 	position: relative;
 	overflow: hidden;
 	isolation: isolate;
-	background: linear-gradient(
-		150deg,
-		var(--cover-1),
-		var(--cover-2) 55%,
-		var(--cover-3)
-	);
+	color: var(--cover-ink);
+	background: var(--cover-1);
 }
 :is(.cover-art, .cover-grad)[data-tone="sky"] {
-	--cover-1: oklch(94% 0.04 230);
-	--cover-2: oklch(80% 0.09 240);
-	--cover-3: oklch(64% 0.12 255);
-	--cover-4: oklch(93% 0.04 190);
-	--cover-mark-shadow: oklch(30% 0.08 255 / 0.32);
+	--cover-1: oklch(95% 0.03 240);
+	--cover-2: oklch(76% 0.1 240);
+	--cover-3: oklch(64% 0.11 240);
+	--cover-4: oklch(91% 0.05 240);
+	--cover-ink: oklch(40% 0.1 240);
+	--cover-flat: oklch(91% 0.05 240);
 }
 :is(.cover-art, .cover-grad)[data-tone="plum"] {
-	--cover-1: oklch(94% 0.04 320);
-	--cover-2: oklch(78% 0.1 310);
-	--cover-3: oklch(60% 0.13 295);
-	--cover-4: oklch(92% 0.05 20);
-	--cover-mark-shadow: oklch(28% 0.08 300 / 0.32);
+	--cover-1: oklch(95% 0.03 305);
+	--cover-2: oklch(76% 0.1 305);
+	--cover-3: oklch(64% 0.11 305);
+	--cover-4: oklch(91% 0.05 305);
+	--cover-ink: oklch(40% 0.1 305);
+	--cover-flat: oklch(91% 0.05 305);
 }
 :is(.cover-art, .cover-grad)[data-tone="sage"] {
-	--cover-1: oklch(95% 0.04 130);
-	--cover-2: oklch(82% 0.08 150);
-	--cover-3: oklch(64% 0.1 165);
-	--cover-4: oklch(94% 0.05 95);
-	--cover-mark-shadow: oklch(30% 0.06 165 / 0.32);
+	--cover-1: oklch(95% 0.03 155);
+	--cover-2: oklch(76% 0.1 155);
+	--cover-3: oklch(64% 0.11 155);
+	--cover-4: oklch(91% 0.05 155);
+	--cover-ink: oklch(40% 0.1 155);
+	--cover-flat: oklch(91% 0.05 155);
 }
 :is(.cover-art, .cover-grad)[data-tone="sand"] {
-	--cover-1: oklch(95% 0.03 90);
-	--cover-2: oklch(84% 0.06 75);
-	--cover-3: oklch(66% 0.08 60);
-	--cover-4: oklch(93% 0.03 240);
-	--cover-mark-shadow: oklch(30% 0.05 60 / 0.32);
+	--cover-1: oklch(95% 0.03 70);
+	--cover-2: oklch(76% 0.1 70);
+	--cover-3: oklch(64% 0.11 70);
+	--cover-4: oklch(91% 0.05 70);
+	--cover-ink: oklch(40% 0.1 70);
+	--cover-flat: oklch(91% 0.05 70);
 }
 :is(.cover-art, .cover-grad)[data-tone="mist"] {
-	--cover-1: oklch(96% 0.006 80);
-	--cover-2: oklch(90% 0.01 75);
-	--cover-3: oklch(82% 0.012 70);
-	--cover-4: oklch(95% 0.006 240);
-	--cover-mark: oklch(100% 0 0 / 0.8);
-	--cover-mark-shadow: oklch(40% 0.01 70 / 0.18);
+	--cover-1: oklch(95% 0.004 75);
+	--cover-2: oklch(86% 0.008 75);
+	--cover-3: oklch(78% 0.01 75);
+	--cover-4: oklch(92% 0.006 75);
+	--cover-ink: oklch(62% 0.012 75);
+	--cover-flat: oklch(91% 0.008 75);
 }
 .cover-art-shader {
 	position: absolute;
@@ -68,13 +68,45 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	color: var(--cover-mark);
-	filter: drop-shadow(0 12px 18px var(--cover-mark-shadow));
+	color: var(--cover-ink);
 }
 :where(.cover-art-mark) svg {
 	inline-size: var(--cover-mark-size, 6rem);
 	block-size: var(--cover-mark-size, 6rem);
 	stroke-width: 1.25;
+}
+.cover-art[data-size="mark"] {
+	background: var(--cover-flat);
+}
+/* 大封面：图形放大到出框，右下裁去一角，当版式元素用（不再是角落里一枚小图标） */
+.cover-art:is([data-size="hero"], [data-size="banner"]) .cover-art-mark {
+	position: absolute;
+	aspect-ratio: 1;
+	transform: none;
+}
+/* 只裁右缘一成左右，笔画大部分留在框里，缩小了也认得出 */
+.cover-art[data-size="hero"] .cover-art-mark {
+	inset-inline-end: 0;
+	inset-block-end: 4%;
+	block-size: 85%;
+	/* 按图形自身宽度裁，宽封面和窄封面裁掉的比例一样 */
+	transform: translateX(11%);
+}
+.cover-art[data-size="banner"] .cover-art-mark {
+	inset-inline-end: 8%;
+	inset-block: var(--space-12);
+	block-size: calc(100% - var(--space-24));
+}
+/* 图标外面包了一层（例如繁枝详情卡的入场动画）时，那一层也撑满 */
+.cover-art:is([data-size="hero"], [data-size="banner"]) .cover-art-mark > * {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+.cover-art:is([data-size="hero"], [data-size="banner"]) .cover-art-mark svg {
+	inline-size: 100%;
+	block-size: 100%;
+	stroke-width: 1;
 }
 
 /* SVG 里的同一套色调（成森图谱的节点）：<linearGradient class="cover-grad" data-tone> 的色点 */

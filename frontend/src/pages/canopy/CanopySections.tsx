@@ -158,7 +158,12 @@ function MilestonePuck({
 	return (
 		<span className="mt-puck" aria-hidden="true">
 			{state === "active" ? (
-				<CoverArt className="mt-cover" tone="coral" seed={(index + 1) / 7}>
+				<CoverArt
+					className="mt-cover"
+					size="mark"
+					tone="coral"
+					seed={(index + 1) / 7}
+				>
 					<Icon className="mt-cover-icon" />
 				</CoverArt>
 			) : (

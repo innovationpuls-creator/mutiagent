@@ -88,6 +88,7 @@ export function TodaySteps({
 			<header className="today-steps-head">
 				<CoverArt
 					className="today-steps-cover"
+					size="mark"
 					tone={mark.tone}
 					seed={coverSeed(course?.course_node_id ?? courseName)}
 				>
@@ -190,6 +191,7 @@ function StepArt({ step }: { step: TodayStep }) {
 	return (
 		<CoverArt
 			className="today-step-art today-step-glow"
+			size="mark"
 			tone="coral"
 			seed={coverSeed(step.id)}
 		>

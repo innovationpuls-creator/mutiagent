@@ -1,10 +1,10 @@
-import { StaticMeshGradient } from "@paper-design/shaders-react";
+import { Dithering } from "@paper-design/shaders-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { CoverTone } from "./courseMark";
 import "../../styles/cover-art.css";
 
-/** 网格渐变的四个色点，取自 --cover-1..4（OKLCH 令牌，在 cover-art.css 里按色调给）。 */
-const STOPS = ["--cover-1", "--cover-2", "--cover-3", "--cover-4"] as const;
+/** 双色印刷的纸色与印色，取自 --cover-1 / --cover-2（OKLCH 令牌，在 cover-art.css 里按色调给）。 */
+const STOPS = ["--cover-1", "--cover-2"] as const;
 
 /**
  * 着色器只认 hex / rgb，令牌是 OKLCH：借一个 1×1 画布让浏览器换算。
@@ -51,8 +51,15 @@ function webglAvailable(): boolean {
 	return webgl;
 }
 
+/**
+ * 三档：hero（课程大封面，图形放大裁切出框）、banner（横条，图形露出一截）、
+ * mark（80px 以下的圆盘和小方块：平涂底 + 完整的深墨图标，不挂着色器）。
+ */
+export type CoverSize = "hero" | "banner" | "mark";
+
 interface CoverArtProps {
 	tone: CoverTone;
+	size?: CoverSize;
 	/** 同一色调的封面各不相同：按课程算一个 0～1 的种子，决定波纹的位置。 */
 	seed: number;
 	className?: string;
@@ -60,39 +67,45 @@ interface CoverArtProps {
 }
 
 /**
- * 课程封面：Paper Shaders 的静态网格渐变（Apache-2.0，只画一帧、不跑动画循环），
- * 上面叠一个白色线条图标。装饰用，对读屏隐藏。
+ * 课程封面：借鉴 Risograph 双色叠印。纸色 + 一种印色用 Paper Shaders 的有序抖动
+ * （Dithering，Apache-2.0，只画一帧、不跑动画循环）铺网点，学科图形用同色相的深墨描线，
+ * 大封面放大裁切出框。小尺寸只平涂，不建 WebGL 画布。装饰用，对读屏隐藏。
  */
-export function CoverArt({ tone, seed, className, children }: CoverArtProps) {
+export function CoverArt({
+	tone,
+	size = "hero",
+	seed,
+	className,
+	children,
+}: CoverArtProps) {
 	const self = useRef<HTMLDivElement>(null);
 	const [colors, setColors] = useState<string[] | null>(null);
 	useLayoutEffect(() => {
 		// 色调变了要重读令牌
 		void tone;
 		const el = self.current;
-		if (!el || !webglAvailable()) return;
+		if (size === "mark" || !el || !webglAvailable()) return;
 		setColors(readStops(el));
-	}, [tone]);
+	}, [tone, size]);
 	return (
 		<div
 			ref={self}
 			className={["cover-art", className].filter(Boolean).join(" ")}
 			data-tone={tone}
+			data-size={size}
 			aria-hidden="true"
 		>
-			{colors ? (
-				<StaticMeshGradient
+			{colors && size !== "mark" ? (
+				<Dithering
 					className="cover-art-shader"
-					colors={colors}
-					positions={Math.round(seed * 40)}
-					waveX={0.6}
-					waveXShift={seed}
-					waveY={0.8}
-					waveYShift={1 - seed}
-					mixing={0.75}
-					grainMixer={0}
-					grainOverlay={0.12}
-					rotation={200 + seed * 60}
+					colorBack={colors[0]}
+					colorFront={colors[1]}
+					shape="warp"
+					type="4x4"
+					size={3}
+					scale={0.9}
+					speed={0}
+					frame={seed * 9000}
 					maxPixelCount={640 * 480}
 				/>
 			) : null}
