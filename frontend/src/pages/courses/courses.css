@@ -7,10 +7,14 @@
 	gap: var(--space-12);
 	margin-block-end: var(--space-48);
 }
+/* 和萌芽、繁枝同一级的 display 标题 */
 .student-workspace-head h1 {
 	margin: 0;
-	font-size: var(--text-h1);
-	line-height: 1.25;
+	font-family: var(--font-heading);
+	font-size: clamp(2.6rem, 5vw, 4.5rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.06;
+	letter-spacing: -0.035em;
 }
 .student-workspace-head > p {
 	margin: 0;
@@ -18,92 +22,6 @@
 	color: var(--color-text-secondary);
 	line-height: 1.7;
 }
-.catalog-summary {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-8) var(--space-24);
-	margin: var(--space-4) 0 0;
-	color: var(--color-text-secondary);
-	font-size: var(--text-body-sm);
-}
-.catalog-summary span {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-8);
-}
-.catalog-summary span::before {
-	content: "";
-	inline-size: var(--space-8);
-	block-size: var(--space-8);
-	border-radius: var(--radius-full);
-	background: var(--color-accent-sage);
-}
-.catalog-summary span + span::before {
-	background: var(--color-primary);
-}
-.catalog-summary strong {
-	color: var(--color-text-primary);
-	font-weight: var(--font-weight-medium);
-}
-
-/* 正在学的课程：页面上唯一的主行动 */
-.current-course {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: end;
-	gap: var(--space-32);
-	margin-block-end: var(--space-48);
-	padding: var(--space-40);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-xl);
-	background: var(--gradient-paper);
-	box-shadow: var(--shadow-md);
-}
-.current-course-body {
-	display: grid;
-	gap: var(--space-12);
-	min-inline-size: 0;
-}
-.current-course-overline {
-	margin: 0;
-	color: var(--color-primary-text);
-	font-size: var(--text-body-sm);
-	letter-spacing: 0.04em;
-}
-.current-course-overline span {
-	color: var(--color-text-muted);
-}
-.current-course h2 {
-	margin: 0;
-	font-size: var(--text-h2);
-	line-height: 1.3;
-}
-.current-course-goal {
-	margin: 0;
-	max-inline-size: 40em;
-	color: var(--color-text-secondary);
-	line-height: 1.7;
-}
-.current-course-points {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-8);
-	margin: var(--space-4) 0 0;
-	padding: 0;
-	list-style: none;
-}
-.current-course-points li {
-	padding: var(--space-4) var(--space-12);
-	border-radius: var(--radius-full);
-	background: var(--color-primary-soft);
-	color: var(--color-text-primary);
-	font-size: var(--text-caption);
-}
-.current-course-cta svg {
-	inline-size: var(--space-16);
-	block-size: var(--space-16);
-}
-
 /* 年级分组 */
 .grade-section + .grade-section {
 	margin-block-start: var(--space-48);
@@ -415,14 +333,6 @@
 @media (max-width: 767px) {
 	.student-workspace-head {
 		margin-block-end: var(--space-32);
-	}
-	.current-course {
-		grid-template-columns: minmax(0, 1fr);
-		align-items: start;
-		padding: var(--space-24);
-	}
-	.current-course h2 {
-		font-size: var(--text-h3);
 	}
 	.student-chapters {
 		padding: var(--space-20);

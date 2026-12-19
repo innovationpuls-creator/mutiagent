@@ -13,56 +13,6 @@
 	--cv-selected: oklch(97% 0.03 65 / 0.75);
 }
 
-/* ── 正在学：没有盒子，大标题 + 越出的立体图标 ── */
-.current-course {
-	position: relative;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: end;
-	margin-block: var(--space-24) var(--space-80);
-	padding: var(--space-48) 0 var(--space-40);
-	border: 0;
-	border-block-end: 1px solid var(--cv-rule);
-	border-radius: 0;
-	background: none;
-	box-shadow: none;
-}
-.current-course h2 {
-	max-inline-size: 14em;
-	font-size: clamp(2.2rem, 4.2vw, 3.6rem);
-	font-weight: var(--font-weight-medium);
-	letter-spacing: -0.02em;
-	line-height: 1.15;
-}
-.current-course-body {
-	position: relative;
-	z-index: 1;
-	gap: var(--space-16);
-}
-.current-course-art {
-	position: absolute;
-	inset-block-start: calc(var(--space-32) * -1);
-	inset-inline-end: var(--space-48);
-	z-index: 0;
-	display: grid;
-	place-items: center;
-	inline-size: 16rem;
-	block-size: 16rem;
-	border-radius: var(--radius-full);
-	background: radial-gradient(closest-side, var(--cv-halo), var(--cv-halo-0));
-	transform: rotate(-8deg);
-	pointer-events: none;
-}
-.current-course-art .icon3d {
-	filter: drop-shadow(0 20px 26px var(--cv-art-shadow));
-}
-.current-course-cta {
-	position: relative;
-	z-index: 1;
-}
-.current-course-points li {
-	background: var(--cv-disc);
-}
-
 /* ── 年级：左侧大字一列，右侧条目 ── */
 .grade-section {
 	display: grid;
@@ -187,19 +137,6 @@
 }
 
 @media (max-width: 767px) {
-	.current-course {
-		grid-template-columns: minmax(0, 1fr);
-		padding-block-start: var(--space-96);
-	}
-	.current-course-art {
-		inset-block-start: calc(var(--space-24) * -1);
-		inset-inline-end: 0;
-		inline-size: 9rem;
-		block-size: 9rem;
-	}
-	.current-course-art .icon3d {
-		--icon3d-size: 6.5rem;
-	}
 	.grade-section {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -232,18 +169,6 @@
 }
 
 /* 行动按钮放在标题下方，左对齐；立体图标独占右侧，不和按钮重叠 */
-.current-course {
-	grid-template-columns: minmax(0, 1fr);
-	padding-inline-end: calc(var(--space-96) * 2.5);
-}
-.current-course-cta {
-	justify-self: start;
-}
-.current-course-art {
-	inset-block-start: 50%;
-	inset-inline-end: 0;
-	transform: translateY(-50%) rotate(-8deg);
-}
 .course-card:not([data-state="locked"]):hover,
 .course-card[data-selected] {
 	border-radius: var(--radius-lg);
@@ -253,15 +178,6 @@
 	border: 0;
 	background: none;
 	padding-inline: var(--space-12);
-}
-@media (max-width: 767px) {
-	.current-course {
-		padding-inline-end: 0;
-	}
-	.current-course-art {
-		inset-block-start: calc(var(--space-24) * -1);
-		transform: rotate(-8deg);
-	}
 }
 
 /* 测验页左栏窄：年级名回到列表上方，不再占一列 */
@@ -366,5 +282,146 @@
 	}
 	.student-chapters .quiz-panel-head {
 		padding-inline-end: var(--space-64);
+	}
+}
+
+/* ── 页头进度：两个大数字 ── */
+.catalog-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-40);
+	margin: var(--space-24) 0 0;
+}
+.catalog-summary .catalog-stat {
+	display: grid;
+	gap: var(--space-4);
+}
+.catalog-summary .catalog-stat::before {
+	content: none;
+}
+.catalog-stat dt {
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+	letter-spacing: 0.06em;
+}
+.catalog-stat dd {
+	margin: 0;
+	color: var(--color-text-secondary);
+}
+.catalog-stat strong {
+	color: var(--color-text-primary);
+	font-family: var(--font-heading);
+	font-size: clamp(1.75rem, 3vw, 2.5rem);
+	font-weight: var(--font-weight-medium);
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+/* ── 正在学：和繁枝课程卡同一种样子，横过来 ── */
+.current-course {
+	--cc-art-a: oklch(93% 0.06 62);
+	--cc-art-b: oklch(85% 0.1 42);
+	--cc-ring: oklch(100% 0 0 / 0.28);
+	--cc-ring-0: oklch(100% 0 0 / 0);
+	--cc-surface: oklch(99.4% 0.008 80 / 0.94);
+	--cc-art-shadow: oklch(35% 0.06 45 / 0.35);
+	--cc-chip: oklch(96% 0.025 70);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+	margin-block: var(--space-40) var(--space-80);
+	overflow: hidden;
+	border-radius: var(--radius-xl);
+	background: var(--cc-surface);
+	box-shadow: var(--shadow-lg);
+}
+.current-course[data-status="completed"] {
+	--cc-art-a: oklch(94% 0.04 150);
+	--cc-art-b: oklch(86% 0.07 145);
+}
+.current-course-body {
+	display: grid;
+	align-content: center;
+	justify-items: start;
+	gap: var(--space-16);
+	min-inline-size: 0;
+	padding: var(--space-48);
+}
+.current-course-overline {
+	margin: 0;
+	color: var(--color-primary-text);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+.current-course-overline span {
+	color: var(--color-text-muted);
+}
+.current-course h2 {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: clamp(1.9rem, 3.2vw, 2.75rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+	line-height: 1.2;
+}
+.current-course-goal {
+	max-inline-size: 36em;
+	margin: 0;
+	color: var(--color-text-secondary);
+	line-height: 1.7;
+}
+.current-course-points {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.current-course-points li {
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-full);
+	background: var(--cc-chip);
+	font-size: var(--text-caption);
+}
+.current-course-cta {
+	margin-block-start: var(--space-8);
+}
+.current-course-cta svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+.current-course-art {
+	display: grid;
+	place-items: center;
+	min-block-size: 16rem;
+	background:
+		repeating-radial-gradient(
+			circle at 50% 55%,
+			var(--cc-ring-0) 0 2.8rem,
+			var(--cc-ring) 2.8rem 2.9rem
+		),
+		linear-gradient(160deg, var(--cc-art-a), var(--cc-art-b));
+	--icon3d-size: 10rem;
+}
+.current-course-art .icon3d {
+	transform: rotate(-6deg);
+	filter: drop-shadow(0 20px 22px var(--cc-art-shadow));
+}
+
+@media (max-width: 767px) {
+	.current-course {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.current-course-art {
+		order: -1;
+		min-block-size: 9rem;
+		--icon3d-size: 6rem;
+	}
+	.current-course-body {
+		padding: var(--space-24);
+	}
+	.current-course-cta {
+		justify-self: stretch;
+		justify-content: center;
 	}
 }

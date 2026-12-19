@@ -122,9 +122,7 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 						? "继续当前课程，或回顾已经完成的内容。"
 						: "选一门课，逐章检验理解，通过后解锁下一章。"}
 				</p>
-				{courses.length > 0 && (
-					<CatalogSummary groups={groups} current={current} />
-				)}
+				{courses.length > 0 && <CatalogSummary groups={groups} />}
 			</header>
 			{error && (
 				<FeedbackState

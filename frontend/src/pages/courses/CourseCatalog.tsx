@@ -12,39 +12,33 @@ import {
 	lockReason,
 } from "./catalogData";
 
-/** 页头下的一行进度：完成了几门、正在学哪门。 */
-export function CatalogSummary({
-	groups,
-	current,
-}: {
-	groups: GradeGroup[];
-	current: BranchCourseNode | null;
-}) {
+/** 页头下的进度：两个大数字（借鉴 Apple Fitness 的摘要），正在学哪门交给下面的课程卡。 */
+export function CatalogSummary({ groups }: { groups: GradeGroup[] }) {
 	const path = groups.flatMap((group) => group.path);
 	const program = groups.flatMap((group) => group.program);
+	const stats = [
+		["路径课程已学完", path],
+		["培养方案已学完", program],
+	].filter((stat): stat is [string, BranchCourseNode[]] => stat[1].length > 0);
 	return (
-		<p className="catalog-summary">
-			{path.length > 0 && (
-				<span>
-					路径已完成 <strong>{completedCount(path)}</strong> / {path.length} 门
-				</span>
-			)}
-			{program.length > 0 && (
-				<span>
-					培养方案已完成 <strong>{completedCount(program)}</strong> /{" "}
-					{program.length} 门
-				</span>
-			)}
-			{current && (
-				<span>
-					正在学 <strong>{current.course_or_chapter_theme}</strong>
-				</span>
-			)}
-		</p>
+		<dl className="catalog-summary">
+			{stats.map(([label, list]) => (
+				<div key={label} className="catalog-stat">
+					<dt>{label}</dt>
+					<dd>
+						<strong>{completedCount(list)}</strong>
+						<span> / {list.length} 门</span>
+					</dd>
+				</div>
+			))}
+		</dl>
 	);
 }
 
-/** 课程学习页顶部：正在学的这门课，给出唯一的主行动。 */
+/**
+ * 课程学习页顶部：正在学的这门课（和繁枝的课程卡同一种样子，横过来）。
+ * 左边文字和唯一的主按钮，右边一块按状态着色的插画区。
+ */
 export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 	const points = (course.key_points ?? []).slice(0, 3);
 	const schedule = courseSchedule(course);
@@ -52,6 +46,7 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 	return (
 		<section
 			className="current-course"
+			data-status={course.status}
 			data-travel-card={`course:${course.course_node_id}`}
 			aria-label="正在学习的课程"
 		>
@@ -71,20 +66,17 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 						))}
 					</ul>
 				)}
+				<Link
+					className="button button-primary current-course-cta"
+					to={`/leaf/${encodeURIComponent(course.course_node_id)}`}
+				>
+					{done ? "回顾课程" : "继续学习"}
+					<ArrowRight aria-hidden="true" />
+				</Link>
 			</div>
-			<span className="current-course-art" aria-hidden="true">
-				<Icon3D
-					name={courseIconName(course.course_or_chapter_theme)}
-					size="11rem"
-				/>
-			</span>
-			<Link
-				className="button button-primary current-course-cta"
-				to={`/leaf/${encodeURIComponent(course.course_node_id)}`}
-			>
-				{done ? "回顾课程" : "继续学习"}
-				<ArrowRight aria-hidden="true" />
-			</Link>
+			<div className="current-course-art" aria-hidden="true">
+				<Icon3D name={courseIconName(course.course_or_chapter_theme)} />
+			</div>
 		</section>
 	);
 }

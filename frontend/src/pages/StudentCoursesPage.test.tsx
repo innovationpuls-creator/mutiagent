@@ -156,7 +156,8 @@ describe("student course pages", () => {
 			overview([course("a", "current"), course("b", "locked")]),
 		);
 		const { container } = renderPage("learn");
-		await screen.findByText("课程 a");
+		// 正在学的课程会同时出现在顶部课程卡和年级列表里
+		await screen.findByRole("heading", { level: 3, name: "课程 a" });
 		expect(
 			container
 				.querySelector(".student-course-layout")
@@ -196,7 +197,7 @@ describe("student course pages", () => {
 		const grade = await screen.findByRole("region", { name: "大一" });
 		expect(grade.textContent).toContain("路径 1 / 2 · 培养方案 0 / 1 门已完成");
 		expect(document.querySelector(".catalog-summary")?.textContent).toBe(
-			"路径已完成 1 / 2 门培养方案已完成 0 / 1 门正在学 课程 b",
+			"路径课程已学完1 / 2 门培养方案已学完0 / 1 门",
 		);
 		const programList = within(grade).getByRole("list", {
 			name: "大一班级培养方案课程",
