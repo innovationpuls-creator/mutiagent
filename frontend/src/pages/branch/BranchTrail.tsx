@@ -1,6 +1,7 @@
 import { Check, Lock } from "lucide-react";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
-import { courseIconName, Icon3D } from "../../components/brand/Icon3D";
+import { CoverArt, coverSeed } from "../../components/brand/CoverArt";
+import { courseMarkOf } from "../../components/brand/courseMark";
 import { Button } from "../../components/ui/Button";
 import { BRANCH_PATH_ANCHOR } from "../../lib/ai-action";
 import { anchorProps } from "../../lib/presence";
@@ -79,16 +80,21 @@ function CourseDetail({
 }) {
 	const time = course.time_arrangement;
 	const points = course.key_points?.length ?? 0;
+	const mark = courseMarkOf(course.course_or_chapter_theme);
 	return (
 		<article
 			className="trail-detail"
 			data-status={course.status}
 			data-travel-card={`course:${course.course_node_id}`}
 		>
-			<div className="trail-detail-art">
-				<span className="trail-detail-order">第 {index + 1} 门</span>
-				<Icon3D name={courseIconName(course.course_or_chapter_theme)} />
-			</div>
+			<CoverArt
+				className="trail-detail-art"
+				tone={course.status === "locked" ? "mist" : mark.tone}
+				seed={coverSeed(course.course_node_id)}
+			>
+				<mark.icon aria-hidden="true" />
+			</CoverArt>
+			<span className="trail-detail-order">第 {index + 1} 门</span>
 			<div className="trail-detail-body">
 				<p className="trail-detail-kicker">
 					{statusText(course)}
@@ -253,9 +259,7 @@ export function BranchTrail({
 													else setFocusedId(course.course_node_id);
 												}}
 											>
-												<Icon3D
-													name={courseIconName(course.course_or_chapter_theme)}
-												/>
+												<PuckIcon theme={course.course_or_chapter_theme} />
 												{course.status === "completed" && (
 													<span className="trail-puck-badge" aria-hidden="true">
 														<Check size={12} />
@@ -280,4 +284,10 @@ export function BranchTrail({
 			</div>
 		</section>
 	);
+}
+
+/** 关卡里的单色线条图标：颜色只表示状态（在 CSS 里给）。 */
+function PuckIcon({ theme }: { theme: string }) {
+	const Icon = courseMarkOf(theme).icon;
+	return <Icon className="trail-puck-icon" aria-hidden="true" />;
 }

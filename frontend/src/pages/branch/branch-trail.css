@@ -5,6 +5,9 @@
 .trail {
 	--tr-step: 3.25rem;
 	--tr-disc: oklch(99% 0.012 78 / 0.8);
+	--tr-puck-ink: oklch(38% 0.05 45);
+	--tr-puck-done-ink: oklch(42% 0.09 150);
+	--tr-puck-locked-ink: oklch(60% 0.01 75);
 	--tr-done: oklch(70% 0.09 140);
 	--tr-done-ink: oklch(99% 0.01 140);
 	--tr-current: oklch(72% 0.14 42);
@@ -61,48 +64,25 @@
 	inset-block-start: var(--space-96);
 }
 .trail-detail {
-	--td-art-a: oklch(93% 0.06 62);
-	--td-art-b: oklch(85% 0.1 42);
-	--td-ring: oklch(100% 0 0 / 0.28);
-	--td-ring-0: oklch(100% 0 0 / 0);
 	--td-chip: oklch(99% 0.01 80 / 0.85);
 	--td-surface: oklch(99.4% 0.008 80 / 0.94);
-	--td-art-shadow: oklch(35% 0.06 45 / 0.35);
+	position: relative;
 	display: grid;
 	overflow: hidden;
 	border-radius: var(--radius-xl);
 	background: var(--td-surface);
 	box-shadow: var(--shadow-lg);
 }
-.trail-detail[data-status="completed"] {
-	--td-art-a: oklch(94% 0.04 150);
-	--td-art-b: oklch(86% 0.07 145);
-}
-.trail-detail[data-status="locked"] {
-	--td-art-a: oklch(95% 0.008 80);
-	--td-art-b: oklch(88% 0.012 75);
-}
+/* 封面：网格渐变 + 白色线条图标（CoverArt），图标靠右下 */
 .trail-detail-art {
-	position: relative;
 	display: grid;
-	place-items: center;
+	place-items: end;
 	block-size: 11rem;
-	background:
-		repeating-radial-gradient(
-			circle at 50% 62%,
-			var(--td-ring-0) 0 2.4rem,
-			var(--td-ring) 2.4rem 2.5rem
-		),
-		linear-gradient(160deg, var(--td-art-a), var(--td-art-b));
-	--icon3d-size: 7.5rem;
+	padding: var(--space-24);
+	--cover-mark-size: 6rem;
 }
-.trail-detail-art .icon3d {
-	transform: rotate(-6deg);
-	filter: drop-shadow(0 18px 18px var(--td-art-shadow));
-}
-.trail-detail[data-status="locked"] .trail-detail-art .icon3d {
-	filter: grayscale(0.85);
-	opacity: 0.6;
+.trail-detail-art .cover-art-mark {
+	transform: rotate(-8deg);
 }
 .trail-detail-order {
 	position: absolute;
@@ -241,7 +221,16 @@
 	box-shadow: var(--shadow-sm);
 	cursor: pointer;
 	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
-	--icon3d-size: 2.75rem;
+	--tr-puck-icon: 2rem;
+}
+.trail-puck-icon {
+	inline-size: var(--tr-puck-icon);
+	block-size: var(--tr-puck-icon);
+	stroke-width: 1.6;
+	color: var(--tr-puck-ink);
+}
+.trail-stop[data-status="completed"] .trail-puck-icon {
+	color: var(--tr-puck-done-ink);
 }
 .trail-puck:hover {
 	transform: translateY(calc(var(--space-4) * -1));
@@ -260,9 +249,8 @@
 	background: var(--tr-locked);
 	box-shadow: none;
 }
-.trail-stop[data-status="locked"] .trail-puck .icon3d {
-	filter: grayscale(0.9);
-	opacity: 0.5;
+.trail-stop[data-status="locked"] .trail-puck-icon {
+	color: var(--tr-puck-locked-ink);
 }
 .trail-stop[data-status="current"] .trail-puck {
 	inline-size: 6.5rem;
@@ -271,7 +259,7 @@
 	outline: 3px solid var(--tr-current);
 	outline-offset: 4px;
 	box-shadow: var(--shadow-lg);
-	--icon3d-size: 3.75rem;
+	--tr-puck-icon: 2.75rem;
 }
 .trail-stop[data-status="current"] .trail-puck::before {
 	content: "";
@@ -340,7 +328,8 @@
 	}
 	.trail-detail-art {
 		block-size: 8.5rem;
-		--icon3d-size: 5.5rem;
+		padding: var(--space-16);
+		--cover-mark-size: 4.5rem;
 	}
 }
 

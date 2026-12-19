@@ -21,7 +21,8 @@ import {
  * 图标只用单色线条（lucide），颜色留给封面的网格渐变；同一类课程同一色调，
  * 看颜色就知道是数学、编程还是数据类。
  */
-export type CoverTone = "sky" | "plum" | "sage" | "coral" | "sand";
+/** mist：没解锁的课程，灰掉的封面。 */
+export type CoverTone = "sky" | "plum" | "sage" | "coral" | "sand" | "mist";
 
 export interface CourseMark {
 	icon: LucideIcon;

@@ -48,6 +48,14 @@
 	--cover-4: oklch(93% 0.03 240);
 	--cover-mark-shadow: oklch(30% 0.05 60 / 0.32);
 }
+.cover-art[data-tone="mist"] {
+	--cover-1: oklch(96% 0.006 80);
+	--cover-2: oklch(90% 0.01 75);
+	--cover-3: oklch(82% 0.012 70);
+	--cover-4: oklch(95% 0.006 240);
+	--cover-mark: oklch(100% 0 0 / 0.8);
+	--cover-mark-shadow: oklch(40% 0.01 70 / 0.18);
+}
 .cover-art-shader {
 	position: absolute;
 	inset: 0;
