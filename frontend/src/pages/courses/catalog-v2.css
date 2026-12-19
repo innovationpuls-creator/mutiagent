@@ -12,7 +12,6 @@
 	--cv-locked-ink: oklch(60% 0.01 75);
 	--cv-halo: oklch(88% 0.11 60 / 0.6);
 	--cv-halo-0: oklch(88% 0.11 60 / 0);
-	--cv-art-shadow: oklch(30% 0.05 50 / 0.3);
 	--cv-selected: oklch(97% 0.03 65 / 0.75);
 }
 
@@ -219,7 +218,7 @@
 	margin-block-end: var(--space-12);
 }
 
-/* ── 章节测验右栏：页面上唯一的深色主任务面板，课程图标越出右上角 ── */
+/* ── 章节测验右栏：页面上唯一的深色主任务面板，顶部一条课程封面，下面通过率环 ── */
 .student-course-layout {
 	--cv-night-muted: oklch(85% 0.02 240 / 0.72);
 	--cv-night-rule: oklch(100% 0 0 / 0.1);
@@ -228,26 +227,101 @@
 	--cv-badge-pass: oklch(74% 0.12 150);
 	--cv-badge-pass-edge: oklch(58% 0.11 150);
 	--cv-badge-lock: oklch(100% 0 0 / 0.14);
-	--cv-seg-open: oklch(72% 0.14 42 / 0.38);
 }
 .student-chapters {
 	position: relative;
+	overflow: hidden;
 	padding: var(--space-40) var(--space-32) var(--space-24);
 	border: 0;
 	background: var(--gradient-night);
 	box-shadow: var(--shadow-xl);
 	color: var(--color-text-inverse);
 }
-.quiz-panel-art {
-	position: absolute;
-	inset-block-start: calc(var(--space-40) * -1);
-	inset-inline-end: var(--space-24);
-	transform: rotate(8deg);
-	filter: drop-shadow(0 16px 20px var(--cv-art-shadow));
-	pointer-events: none;
+/* 面板顶部一条课程色调的网格渐变封面，铺到面板边，白色线条图标靠右 */
+.quiz-panel-cover {
+	display: grid;
+	place-items: center end;
+	block-size: 8.5rem;
+	margin: calc(var(--space-40) * -1) calc(var(--space-32) * -1) var(--space-24);
+	padding-inline-end: var(--space-32);
+	--cover-mark-size: 5.5rem;
+}
+.quiz-panel-cover .cover-art-mark {
+	transform: rotate(-8deg) translateY(var(--space-12));
+}
+.quiz-panel-cover-icon {
+	stroke-width: 1.2;
 }
 .student-chapters .quiz-panel-head {
-	padding-inline-end: calc(var(--space-96) + var(--space-16));
+	display: grid;
+	gap: var(--space-24);
+}
+.quiz-panel-kicker {
+	margin: 0 0 var(--space-4);
+	color: var(--cv-night-muted);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+/* 通过率环 + 两行事实 */
+.quiz-panel-ring {
+	display: flex;
+	align-items: center;
+	gap: var(--space-24);
+}
+.quiz-ring {
+	position: relative;
+	display: grid;
+	place-items: center;
+	flex: none;
+	inline-size: 5.5rem;
+	block-size: 5.5rem;
+}
+.quiz-ring svg {
+	position: absolute;
+	inset: 0;
+	transform: rotate(-90deg);
+}
+.quiz-ring circle {
+	fill: none;
+	stroke-width: 5;
+	stroke-linecap: round;
+}
+.quiz-ring-track {
+	stroke: var(--cv-badge-lock);
+}
+.quiz-ring-fill {
+	stroke: var(--cv-badge-pass);
+}
+.quiz-ring-value {
+	color: var(--color-text-inverse);
+	font-size: var(--text-h4);
+	font-weight: var(--font-weight-medium);
+	font-variant-numeric: tabular-nums;
+}
+.quiz-ring-value small {
+	color: var(--cv-night-muted);
+	font-size: var(--text-caption);
+}
+.quiz-panel-facts {
+	display: grid;
+	gap: var(--space-8);
+	margin: 0;
+}
+.quiz-panel-facts div {
+	display: flex;
+	gap: var(--space-12);
+	align-items: baseline;
+}
+.quiz-panel-facts dt {
+	min-inline-size: 4em;
+	color: var(--cv-night-muted);
+	font-size: var(--text-caption);
+}
+.quiz-panel-facts dd {
+	margin: 0;
+	color: var(--color-text-inverse);
+	font-size: var(--text-body);
+	font-variant-numeric: tabular-nums;
 }
 .student-chapters .quiz-panel-head h2,
 .student-chapters .quiz-chapter h3 {
@@ -264,33 +338,6 @@
 .student-chapters .quiz-chapter + .quiz-chapter {
 	border-color: var(--cv-night-rule);
 }
-.quiz-panel-progress {
-	display: grid;
-	gap: var(--space-12);
-	margin-block-start: var(--space-16);
-}
-.quiz-panel-segments {
-	display: flex;
-	gap: var(--space-4);
-	max-inline-size: 22rem;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-.quiz-panel-segments li {
-	flex: 1 1 0;
-	block-size: var(--space-8);
-	border-radius: var(--radius-full);
-	background: var(--cv-badge-lock);
-}
-.quiz-panel-segments li[data-state="passed"] {
-	background: var(--cv-badge-pass);
-}
-/* 可测但还没过：淡珊瑚色，只有通过才是实色，避免一整条看起来像已经完成 */
-.quiz-panel-segments li:not([data-state="passed"], [data-state="locked"]) {
-	background: var(--cv-seg-open);
-}
-
 /* 八角徽章 */
 .quiz-badge {
 	display: grid;
@@ -326,15 +373,11 @@
 	color: var(--color-text-inverse);
 }
 @media (max-width: 767px) {
-	.quiz-panel-art {
-		inset-block-start: calc(var(--space-16) * -1);
-		inset-inline-end: var(--space-16);
-	}
-	.quiz-panel-art .icon3d {
-		--icon3d-size: 4rem;
-	}
-	.student-chapters .quiz-panel-head {
-		padding-inline-end: var(--space-64);
+	.quiz-panel-cover {
+		block-size: 6.5rem;
+		margin: calc(var(--space-40) * -1) calc(var(--space-32) * -1)
+			var(--space-20);
+		--cover-mark-size: 4rem;
 	}
 }
 

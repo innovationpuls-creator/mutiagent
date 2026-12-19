@@ -101,9 +101,9 @@ export function CoverArt({ tone, seed, className, children }: CoverArtProps) {
 	);
 }
 
-/** 课程名 → 0～1 的稳定种子。 */
-export function coverSeed(key: string): number {
+/** 课程名 → 0～1 的稳定种子（缺了键时给 0，不让封面拖垮整页）。 */
+export function coverSeed(key: string | null | undefined): number {
 	let hash = 0;
-	for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+	for (const char of key ?? "") hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
 	return (hash % 1000) / 1000;
 }
