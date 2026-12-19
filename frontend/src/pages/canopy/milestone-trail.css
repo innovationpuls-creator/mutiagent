@@ -1,0 +1,237 @@
+/*
+ * 成长里程（借鉴 Duolingo 路径，与萌芽学年路径、繁枝小路同一种关卡语言）：
+ * 关卡之间画路，走过的实线、没到的圆点；到过的浅绿加勾，最近到达的是珊瑚色封面关卡并放大，没到的灰掉。
+ */
+.milestone-trail {
+	--mt-puck: 4rem;
+	--mt-puck-active: 5.25rem;
+	--mt-slot: 5.75rem;
+	--mt-road: 0.375rem;
+	--mt-line: oklch(55% 0.04 55 / 0.4);
+	--mt-line-0: oklch(55% 0.04 55 / 0);
+	--mt-walked: oklch(74% 0.09 145);
+	--mt-ink: oklch(38% 0.05 45);
+	--mt-locked-ink: oklch(60% 0.01 75);
+	--mt-done-bg: oklch(93% 0.05 145);
+	--mt-done-ink: oklch(55% 0.09 145);
+	--mt-next-bg: oklch(95% 0.012 78);
+	--mt-ring: oklch(72% 0.14 42);
+	--mt-halo: oklch(72% 0.14 42 / 0.16);
+	--mt-chip-ink: oklch(99% 0.01 80);
+	display: grid;
+	gap: var(--space-32);
+}
+.mt-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-16);
+}
+.mt-head h3 {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--type-section-title);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+}
+.mt-head p {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+}
+.mt-track {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.mt-step {
+	position: relative;
+	display: grid;
+	grid-template-rows: var(--mt-slot) auto;
+	align-content: start;
+	justify-items: center;
+	gap: var(--space-16);
+	padding-inline: var(--space-12);
+	text-align: center;
+}
+/* 到下一站的路：画在关卡中心那一行，没到的是圆点，走过的（到过且下一站也到过）是实线 */
+.mt-step::after {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--mt-slot) / 2);
+	inset-inline-start: 50%;
+	inline-size: 100%;
+	block-size: var(--mt-road);
+	translate: 0 -50%;
+	background:
+		radial-gradient(circle, var(--mt-line) 0 45%, var(--mt-line-0) 50%) 0 50% /
+		0.875rem var(--mt-road) repeat-x;
+	pointer-events: none;
+}
+.mt-step[data-state="reached"]::after {
+	border-radius: var(--radius-full);
+	background: var(--mt-walked);
+}
+.mt-step:last-child::after {
+	content: none;
+}
+
+.mt-puck {
+	position: relative;
+	z-index: 1;
+	align-self: center;
+	display: grid;
+	place-items: center;
+	inline-size: var(--mt-puck);
+	block-size: var(--mt-puck);
+	border-radius: var(--radius-full);
+	background: var(--mt-next-bg);
+	box-shadow: var(--shadow-sm);
+}
+.mt-icon {
+	inline-size: 1.6rem;
+	block-size: 1.6rem;
+	stroke-width: 1.6;
+	color: var(--mt-locked-ink);
+}
+.mt-check {
+	position: absolute;
+	inset-block-start: calc(var(--space-4) * -1);
+	inset-inline-end: calc(var(--space-4) * -1);
+	display: grid;
+	place-items: center;
+	inline-size: 1.4rem;
+	block-size: 1.4rem;
+	border-radius: var(--radius-full);
+	background: var(--mt-done-ink);
+	box-shadow: var(--shadow-sm);
+	color: var(--mt-chip-ink);
+}
+.mt-check svg {
+	inline-size: 0.85rem;
+	block-size: 0.85rem;
+	stroke-width: 2.5;
+}
+[data-state="reached"] > .mt-puck {
+	background: var(--mt-done-bg);
+}
+[data-state="reached"] .mt-icon {
+	color: var(--mt-done-ink);
+}
+[data-state="active"] > .mt-puck {
+	inline-size: var(--mt-puck-active);
+	block-size: var(--mt-puck-active);
+	outline: 3px solid var(--mt-ring);
+	outline-offset: 3px;
+	box-shadow: var(--shadow-lg);
+}
+/* 最近到达的那站外面一圈淡光，画在关卡后面 */
+[data-state="active"]::before {
+	content: "";
+	position: absolute;
+	inset-block-start: calc(var(--mt-slot) / 2);
+	inset-inline-start: 50%;
+	inline-size: calc(var(--mt-puck-active) + var(--space-32));
+	aspect-ratio: 1;
+	translate: -50% -50%;
+	border-radius: var(--radius-full);
+	background: var(--mt-halo);
+	pointer-events: none;
+}
+.mt-cover {
+	display: grid;
+	place-items: center;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: var(--radius-full);
+	--cover-mark-size: 2.25rem;
+}
+.mt-cover-icon {
+	stroke-width: 1.5;
+}
+
+.mt-text {
+	display: grid;
+	align-content: start;
+	justify-items: center;
+	gap: var(--space-4);
+	max-inline-size: 13em;
+}
+.mt-stage {
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+.mt-event {
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.45;
+}
+.mt-desc {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	line-height: 1.6;
+	text-wrap: pretty;
+}
+.mt-date {
+	margin-block-start: var(--space-4);
+	color: var(--color-text-muted);
+	font-family: var(--font-mono);
+	font-size: var(--text-caption);
+}
+[data-state="active"] .mt-stage {
+	color: var(--mt-ring);
+}
+[data-state="locked"] .mt-text {
+	opacity: 0.6;
+}
+
+/* 窄屏竖排：关卡在左，路在关卡下方往下走，文字在右 */
+@media (max-width: 767px) {
+	.milestone-trail {
+		--mt-slot: 6.75rem;
+	}
+	.mt-head {
+		flex-direction: column;
+		gap: var(--space-4);
+	}
+	.mt-track {
+		grid-template-columns: 1fr;
+		gap: var(--space-24);
+	}
+	.mt-step {
+		grid-template-columns: var(--mt-slot) minmax(0, 1fr);
+		grid-template-rows: auto;
+		justify-items: start;
+		align-items: start;
+		padding-inline: 0;
+		text-align: start;
+	}
+	.mt-puck {
+		justify-self: center;
+		align-self: start;
+	}
+	.mt-step::after {
+		inset-block: calc(var(--mt-puck) / 2) calc(var(--space-24) * -1);
+		inset-inline-start: calc(var(--mt-slot) / 2);
+		inline-size: var(--mt-road);
+		block-size: auto;
+		translate: -50% 0;
+		background:
+			radial-gradient(circle, var(--mt-line) 0 45%, var(--mt-line-0) 50%) 50% 0
+			/ var(--mt-road) 0.875rem repeat-y;
+	}
+	[data-state="active"]::before {
+		inset-block-start: calc(var(--mt-puck-active) / 2);
+		inset-inline-start: calc(var(--mt-slot) / 2);
+	}
+	.mt-text {
+		justify-items: start;
+		max-inline-size: none;
+		padding-block-start: var(--space-8);
+	}
+}

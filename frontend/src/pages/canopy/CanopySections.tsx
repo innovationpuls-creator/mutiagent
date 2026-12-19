@@ -1,4 +1,14 @@
 import { motion } from "framer-motion";
+import {
+	Check,
+	GitBranch,
+	Leaf,
+	type LucideIcon,
+	Sprout,
+	TreeDeciduous,
+	Trees,
+} from "lucide-react";
+import { CoverArt } from "../../components/brand/CoverArt";
 import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
 import { ProgressRing } from "../../components/ui/ProgressRing";
 import { StatFigures } from "../../components/ui/StatFigures";
@@ -6,6 +16,7 @@ import { useVerb } from "../../lib/motion";
 import { getStaggerDelay } from "../../styles/motion-tokens";
 import type { CanopyMilestone } from "../../types/canopy";
 import { milestoneState, STAGE_COUNT } from "./canopyLayout";
+import "./milestone-trail.css";
 
 /** 成长树与三项统计。 */
 export function CanopyStats({
@@ -119,46 +130,114 @@ function GrowthRings({
 	);
 }
 
-/** 成长里程：依次显现。 */
+const STAGE_ICONS: LucideIcon[] = [
+	Sprout,
+	GitBranch,
+	Leaf,
+	TreeDeciduous,
+	Trees,
+];
+
+/** “萌芽期 - 画像建立完成” → 阶段名和事件；没有分隔符时整句是事件。 */
+function splitTitle(title: string): { stage: string; event: string } {
+	const [stage, ...rest] = title.split(/\s+-\s+/);
+	return rest.length > 0
+		? { stage, event: rest.join(" - ") }
+		: { stage: "", event: title };
+}
+
+function MilestonePuck({
+	state,
+	index,
+	icon: Icon,
+}: {
+	state: string;
+	index: number;
+	icon: LucideIcon;
+}) {
+	return (
+		<span className="mt-puck" aria-hidden="true">
+			{state === "active" ? (
+				<CoverArt className="mt-cover" tone="coral" seed={(index + 1) / 7}>
+					<Icon className="mt-cover-icon" />
+				</CoverArt>
+			) : (
+				<Icon className="mt-icon" />
+			)}
+			{state === "reached" && (
+				<span className="mt-check">
+					<Check />
+				</span>
+			)}
+		</span>
+	);
+}
+
+/**
+ * 成长里程（和萌芽学年路径、繁枝小路同一种关卡语言）：五个阶段关卡排成一条路，
+ * 走过的是实线、没到的是圆点；到过的浅绿加勾，最近到达的是珊瑚色封面关卡，没到的灰掉。
+ * 日期和上一站相同就不再写一遍。窄屏改为竖排。
+ */
 export function MilestoneTimeline({
 	milestones,
 }: {
 	milestones: CanopyMilestone[];
 }) {
 	const reveal = useVerb("reveal");
+	const reachedDates = milestones.filter((m) => m.reached).map((m) => m.date);
+	// 都在同一天到达时日期写在标题旁一次，不在每一站重复
+	const sharedDate =
+		reachedDates.length > 0 && reachedDates.every((d) => d === reachedDates[0])
+			? reachedDates[0]
+			: null;
 	return (
 		<section
-			className="timeline-card"
+			className="timeline-card milestone-trail"
 			data-travel-part=""
 			aria-label="成长里程"
 		>
-			<header className="card-header">
+			<header className="mt-head">
 				<h3>成长里程</h3>
+				<p>
+					已到第 {reachedDates.length} / {milestones.length} 站
+					{sharedDate && <time>{` · ${sharedDate}`}</time>}
+				</p>
 			</header>
-			<div className="milestones-list">
+			<ol className="mt-track">
 				{milestones.map((milestone, index) => {
 					const state = milestoneState(milestones, index);
+					const { stage, event } = splitTitle(milestone.title);
+					const prev = milestones[index - 1];
+					const showDate =
+						!sharedDate && milestone.reached && milestone.date !== prev?.date;
 					return (
-						<motion.div
+						<motion.li
 							key={milestone.title}
-							className={`milestone-item milestone-${state}`}
-							initial={reveal.pose({ opacity: 0, y: 8 })}
+							className="mt-step"
+							data-state={state}
+							aria-current={state === "active" ? "step" : undefined}
+							initial={reveal.pose({ opacity: 0, y: 12 })}
 							animate={{ opacity: 1, y: 0 }}
 							transition={{
 								...reveal.enter,
-								delay: getStaggerDelay(index, 0.045, 0.22),
+								delay: getStaggerDelay(index, 0.06, 0.3),
 							}}
 						>
-							<span className="milestone-dot" aria-hidden="true" />
-							<span className="date">{milestone.date}</span>
-							<div className="details">
-								<strong>{milestone.title}</strong>
-								<p>{milestone.desc}</p>
+							<MilestonePuck
+								state={state}
+								index={index}
+								icon={STAGE_ICONS[index % STAGE_ICONS.length]}
+							/>
+							<div className="mt-text">
+								{stage && <span className="mt-stage">{stage}</span>}
+								<strong className="mt-event">{event}</strong>
+								<p className="mt-desc">{milestone.desc}</p>
+								{showDate && <time className="mt-date">{milestone.date}</time>}
 							</div>
-						</motion.div>
+						</motion.li>
 					);
 				})}
-			</div>
+			</ol>
 		</section>
 	);
 }

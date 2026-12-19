@@ -66,8 +66,7 @@ export const PageWrapper = styled.section`
   }
 
   .section-header p,
-  .card-header p,
-  .milestone-item p {
+  .card-header p {
     margin: 0;
     color: var(--color-text-secondary);
     font-size: var(--text-body-sm);
@@ -248,79 +247,6 @@ export const PageWrapper = styled.section`
     border-block-start: 1px solid var(--color-border);
   }
 
-  .milestones-list {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--gap-md);
-  }
-
-  .milestone-item {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-    align-items: flex-start;
-    align-content: start;
-  }
-
-  .milestone-item::before {
-    content: '';
-    position: absolute;
-    /* 与圆点中心对齐：圆点半径 */
-    inset-block-start: var(--space-12);
-    inset-inline-start: var(--space-24);
-    inset-inline-end: calc(var(--gap-md) * -1);
-    border-block-start: 1px solid var(--color-border);
-  }
-
-  .milestone-item:last-child::before {
-    display: none;
-  }
-
-  .milestone-dot {
-    inline-size: var(--space-24);
-    block-size: var(--space-24);
-    border-radius: var(--radius-full);
-    background: var(--color-surface-inset);
-    border: 1px solid var(--color-border);
-  }
-
-  .milestone-reached .milestone-dot,
-  .milestone-active .milestone-dot {
-    background: var(--color-accent-sage);
-    border-color: var(--color-accent-sage);
-  }
-
-  .milestone-active .milestone-dot {
-    box-shadow: var(--shadow-glow);
-  }
-
-  .milestone-locked {
-    opacity: 0.58;
-  }
-
-  .milestone-item .date {
-    grid-column: 1;
-    width: fit-content;
-    font-size: var(--text-caption);
-    color: var(--color-text-muted);
-    font-family: var(--font-mono);
-    white-space: nowrap;
-  }
-
-  .milestone-item .details strong {
-    display: block;
-    margin-block-end: var(--space-4);
-    color: var(--color-text-primary);
-    font-size: var(--text-body-sm);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
-  }
-
-  .milestone-item .details {
-    grid-column: 1;
-  }
-
   @keyframes canopy-breathe {
     from {
       transform: scale(0.98);
@@ -353,29 +279,6 @@ export const PageWrapper = styled.section`
       aspect-ratio: 3 / 2;
     }
 
-    .milestones-list {
-      grid-template-columns: 1fr;
-    }
-
-    .milestone-item {
-      grid-template-columns: var(--space-24) auto 1fr;
-      gap: var(--space-12);
-    }
-
-    .milestone-item::before {
-      inset-block-start: var(--space-24);
-      inset-block-end: calc(var(--space-16) * -1);
-      inset-inline-start: var(--space-12);
-      inset-inline-end: auto;
-      transform: translateX(-50%);
-      border-block-start: none;
-      border-inline-start: 1px solid var(--color-border);
-    }
-
-    .milestone-item .date,
-    .milestone-item .details {
-      grid-column: auto;
-    }
   }
 
   @media (max-width: 767px) {
