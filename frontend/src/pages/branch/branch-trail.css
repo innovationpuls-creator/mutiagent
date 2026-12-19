@@ -5,17 +5,17 @@
 .trail {
 	--tr-step: 3.25rem;
 	--tr-disc: oklch(99% 0.012 78 / 0.8);
-	--tr-disc-border: oklch(100% 0 0 / 0.75);
-	--tr-disc-edge: oklch(80% 0.05 60 / 0.6);
 	--tr-done: oklch(70% 0.09 140);
 	--tr-done-ink: oklch(99% 0.01 140);
 	--tr-current: oklch(72% 0.14 42);
-	--tr-current-halo: oklch(72% 0.14 42 / 0.25);
-	--tr-current-glow: oklch(80% 0.13 55 / 0.4);
-	--tr-current-glow-0: oklch(80% 0.13 55 / 0);
+	--tr-current-halo: oklch(72% 0.14 42 / 0.16);
 	--tr-locked: oklch(90% 0.01 75 / 0.7);
-	--tr-banner: oklch(99% 0.01 78 / 0.7);
-	--tr-banner-border: oklch(72% 0.14 42 / 0.35);
+	--tr-banner: oklch(86% 0.08 52);
+	--tr-banner-ink: oklch(30% 0.05 40);
+	--tr-banner-muted: oklch(42% 0.05 40);
+	--tr-done-bg: oklch(93% 0.05 145);
+	--tr-current-bg: oklch(99.5% 0.008 80);
+	--tr-select: oklch(45% 0.05 235 / 0.5);
 	--tr-muted: oklch(50% 0.03 235);
 	--tr-card: oklch(99% 0.012 78 / 0.7);
 	inline-size: min(100%, var(--container-wide, 72rem));
@@ -188,16 +188,26 @@
 	gap: var(--space-40);
 	padding-block-end: var(--space-96);
 }
+/* 学期段的横幅（借鉴 Duolingo 的单元横幅）：铺满路径这一栏，左边段名，右边门数 */
 .trail-banner {
-	justify-self: center;
-	margin: 0 auto var(--space-24);
-	padding: var(--space-8) var(--space-24);
-	border: 1.5px solid var(--tr-banner-border);
-	border-radius: var(--radius-full);
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-16);
+	inline-size: min(100%, 26rem);
+	margin: 0 auto var(--space-32);
+	padding: var(--space-16) var(--space-24);
+	border-radius: var(--radius-lg);
 	background: var(--tr-banner);
-	inline-size: fit-content;
-	font-size: var(--text-body-sm);
-	letter-spacing: 0.04em;
+	color: var(--tr-banner-ink);
+	font-family: var(--font-heading);
+	font-size: var(--text-h5);
+	box-shadow: var(--shadow-sm);
+}
+.trail-banner-count {
+	color: var(--tr-banner-muted);
+	font-family: var(--font-body, inherit);
+	font-size: var(--text-caption);
 }
 .trail-unit {
 	display: grid;
@@ -218,57 +228,71 @@
 	transform: translateX(calc(var(--x) * var(--tr-step)));
 }
 
+/* 关卡：和萌芽学年路径同一种语言——学完浅绿加勾，正在学白底珊瑚描边加一圈光，没解锁灰掉 */
 .trail-puck {
 	position: relative;
 	display: grid;
 	place-items: center;
-	inline-size: 5.25rem;
-	block-size: 5.25rem;
-	border: 2px solid var(--tr-disc-border);
+	inline-size: 5rem;
+	block-size: 5rem;
+	border: 0;
 	border-radius: var(--radius-full);
 	background: var(--tr-disc);
-	/* 圆盘下沿一道厚边，像 Brilliant 的立体关卡 */
-	border-block-end: 6px solid var(--tr-disc-edge);
-	box-shadow: var(--shadow-md);
+	box-shadow: var(--shadow-sm);
 	cursor: pointer;
-	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	--icon3d-size: 2.75rem;
 }
 .trail-puck:hover {
-	transform: translateY(-2px);
+	transform: translateY(calc(var(--space-4) * -1));
 }
 .trail-puck:active {
-	transform: translateY(4px);
+	transform: scale(0.96);
 }
 .trail-puck[aria-pressed="true"] {
-	outline: 3px solid var(--tr-current);
-	outline-offset: 5px;
+	outline: 3px solid var(--tr-select);
+	outline-offset: 4px;
+}
+.trail-stop[data-status="completed"] .trail-puck {
+	background: var(--tr-done-bg);
 }
 .trail-stop[data-status="locked"] .trail-puck {
 	background: var(--tr-locked);
+	box-shadow: none;
 }
 .trail-stop[data-status="locked"] .trail-puck .icon3d {
 	filter: grayscale(0.9);
-	opacity: 0.55;
+	opacity: 0.5;
 }
 .trail-stop[data-status="current"] .trail-puck {
-	inline-size: 6.75rem;
-	block-size: 6.75rem;
-	border-color: var(--tr-current);
+	inline-size: 6.5rem;
+	block-size: 6.5rem;
+	background: var(--tr-current-bg);
+	outline: 3px solid var(--tr-current);
+	outline-offset: 4px;
+	box-shadow: var(--shadow-lg);
+	--icon3d-size: 3.75rem;
 }
 .trail-stop[data-status="current"] .trail-puck::before {
 	content: "";
 	position: absolute;
-	inset: -60%;
+	inset: calc(var(--space-12) * -1);
 	z-index: -1;
 	border-radius: var(--radius-full);
-	background: radial-gradient(
-		closest-side,
-		var(--tr-current-glow),
-		var(--tr-current-glow-0)
-	);
+	background: var(--tr-current-halo);
 	pointer-events: none;
+}
+/* 正在学的关卡外圈有一圈光：名字往下让一点，不压在光上 */
+.trail-stop[data-status="current"] {
+	gap: var(--space-16);
+}
+.trail-stop-now {
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-full);
+	background: var(--tr-current);
+	color: var(--tr-done-ink);
+	font-size: var(--text-caption);
+	line-height: 1.4;
 }
 .trail-puck-badge {
 	position: absolute;

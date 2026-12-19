@@ -219,7 +219,12 @@ export function BranchTrail({
 				>
 					{groupByUnit(resolved, gradeName).map((group) => (
 						<div className="trail-unit" key={`${group.label}-${order}`}>
-							<p className="trail-banner">{group.label}</p>
+							<p className="trail-banner">
+								<span>{group.label}</span>
+								<span className="trail-banner-count">
+									{group.items.length} 门
+								</span>
+							</p>
 							<ol className="trail-stops">
 								{group.items.map((course) => {
 									order += 1;
@@ -250,9 +255,6 @@ export function BranchTrail({
 											>
 												<Icon3D
 													name={courseIconName(course.course_or_chapter_theme)}
-													size={
-														course.status === "current" ? "3.4rem" : "2.6rem"
-													}
 												/>
 												{course.status === "completed" && (
 													<span className="trail-puck-badge" aria-hidden="true">
@@ -263,6 +265,11 @@ export function BranchTrail({
 											<span className="trail-stop-name" aria-hidden="true">
 												{course.course_or_chapter_theme}
 											</span>
+											{course.status === "current" && (
+												<span className="trail-stop-now" aria-hidden="true">
+													正在学
+												</span>
+											)}
 										</li>
 									);
 								})}
