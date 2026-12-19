@@ -9,20 +9,25 @@ interface Box {
 	height: number;
 }
 
-/** 选中小节在目录里的位置（按目录自己的坐标量，和滚动无关）。 */
+/**
+ * 选中小节在目录里的位置：沿 offsetParent 一路加到目录为止。按布局位置量，不受 transform 影响——
+ * 导航打开时各行还在做进场动画，按屏幕位置量会量到动画中途的位置，之后又没有尺寸变化来纠正。
+ */
 function selectedBox(list: HTMLElement): Box | null {
 	const card = list.querySelector<HTMLElement>(
 		'.leaf-markmap-card[data-status="running"]',
 	);
 	if (!card || card.offsetParent === null) return null;
-	const listRect = list.getBoundingClientRect();
-	const rect = card.getBoundingClientRect();
-	return {
-		x: rect.left - listRect.left,
-		y: rect.top - listRect.top,
-		width: rect.width,
-		height: rect.height,
-	};
+	let x = 0;
+	let y = 0;
+	let node: HTMLElement | null = card;
+	while (node && node !== list) {
+		x += node.offsetLeft;
+		y += node.offsetTop;
+		node = node.offsetParent as HTMLElement | null;
+	}
+	if (node !== list) return null;
+	return { x, y, width: card.offsetWidth, height: card.offsetHeight };
 }
 
 /**
@@ -50,19 +55,25 @@ export function LeafNavIndicator({
 		observer?.observe(list);
 		return () => observer?.disconnect();
 	}, [selectedSectionId]);
+	// 第一次量到位置后才挂上底块：挂上时就在那一行（initial={false}），之后换小节才滑动。
+	// 若先挂一个没有位置的底块再补位置，framer 不会把这第一个位置应用上，底块会停在目录顶上。
 	return (
-		<motion.span
-			ref={self}
-			aria-hidden="true"
-			className="leaf-markmap-current"
-			initial={false}
-			animate={box ? { x: box.x, y: box.y } : undefined}
-			transition={travel}
-			style={
-				box
-					? { width: box.width, height: box.height }
-					: { visibility: "hidden" }
-			}
-		/>
+		<>
+			<span
+				ref={self}
+				className="leaf-markmap-current-anchor"
+				aria-hidden="true"
+			/>
+			{box ? (
+				<motion.span
+					aria-hidden="true"
+					className="leaf-markmap-current"
+					initial={false}
+					animate={{ x: box.x, y: box.y }}
+					transition={travel}
+					style={{ width: box.width, height: box.height }}
+				/>
+			) : null}
+		</>
 	);
 }

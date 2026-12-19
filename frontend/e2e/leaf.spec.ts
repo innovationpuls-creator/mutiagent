@@ -73,3 +73,28 @@ test("leaf renders generated resources and regenerates in place with a focus", a
 		focus: "多一些代码例子",
 	});
 });
+
+test("leaf nav selection block sits on the section being read and slides to a new pick", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await installMocks(page);
+	await page.goto("/leaf/year_3_course_2");
+	const block = page.locator(".leaf-markmap-current");
+	const running = page.locator('.leaf-markmap-card[data-status="running"]');
+	await expect(block).toBeVisible();
+	// 导航打开时各行有进场动画：底块必须在动画结束后仍和那一行重合（曾经停在目录顶上）
+	const near = async () => {
+		const [a, b] = await Promise.all([
+			block.boundingBox(),
+			running.boundingBox(),
+		]);
+		return Math.abs((a?.y ?? 0) - (b?.y ?? 1e6)) <= 2;
+	};
+	await expect.poll(near).toBe(true);
+	const cards = page.locator(".leaf-markmap-card");
+	const target = cards.nth((await cards.count()) - 1);
+	await target.click();
+	await expect(target).toHaveAttribute("data-status", "running");
+	await expect.poll(near).toBe(true);
+});

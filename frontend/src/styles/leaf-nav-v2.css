@@ -63,6 +63,11 @@
 	background: none;
 	box-shadow: none;
 }
+.leaf-markmap-current-anchor {
+	position: absolute;
+	inline-size: 0;
+	block-size: 0;
+}
 .leaf-markmap-current {
 	position: absolute;
 	inset-block-start: 0;
