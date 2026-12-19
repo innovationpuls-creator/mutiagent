@@ -286,6 +286,11 @@ export const PageWrapper = styled.section`
 
   }
 
+  /* 1023 以下顶栏不浮在内容上（外壳已经让出它的高度），和其他页一样只留 32 */
+  @media (max-width: 1023px) {
+    padding-block-start: var(--space-32);
+  }
+
   @media (max-width: 767px) {
     /* 窄屏顶栏不浮在内容上（外壳已经让出它的高度），和其他页一样只留 32 */
     padding-block: var(--space-32) var(--space-48);

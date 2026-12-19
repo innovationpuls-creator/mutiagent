@@ -104,6 +104,12 @@
 		backdrop-filter: none;
 	}
 }
+/* 平板宽度：导航随屏宽收窄（宽屏仍是 360），给正文留出至少一栏可读的宽度，顶部按钮不再折成三行 */
+@media (min-width: 768px) and (max-width: 1199px) {
+	.leaf-floating-markmap {
+		inline-size: clamp(15rem, 30vw, calc(var(--space-120) * 3));
+	}
+}
 
 /* 导航头的进度条 */
 .leaf-ready-meter {

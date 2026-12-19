@@ -222,6 +222,9 @@
 
 /* 正在做的那步：唯一的卡片 */
 .today-step[data-state="current"] {
+	/* 光团随卡片宽度缩放，文字右侧留出的位置跟着它算：中间宽度下文字不会钻进光团底下 */
+	--sv-glow-size: clamp(12rem, 46cqi, 19rem);
+	container-type: inline-size;
 	margin-block: var(--space-12);
 }
 .today-step[data-state="current"] .today-step-card {
@@ -229,8 +232,9 @@
 	isolation: isolate;
 	grid-template-columns: minmax(0, 1fr);
 	min-block-size: 15rem;
-	padding: var(--space-40) calc(var(--space-96) * 2.2) var(--space-40)
-		var(--space-40);
+	padding: var(--space-40)
+		calc(var(--sv-glow-size) - var(--space-48) + var(--space-24))
+		var(--space-40) var(--space-40);
 	overflow: hidden;
 	border-radius: var(--radius-xl);
 	background: var(--gradient-night);
@@ -242,12 +246,12 @@
 	z-index: -1;
 	inset-block: 14% auto;
 	inset-inline-end: calc(var(--space-48) * -1);
-	inline-size: 19rem;
-	block-size: 19rem;
+	inline-size: var(--sv-glow-size);
+	block-size: var(--sv-glow-size);
 	border-radius: var(--radius-full);
 	background: none;
 	filter: drop-shadow(0 0 48px var(--sv-glow));
-	--cover-mark-size: 8.5rem;
+	--cover-mark-size: calc(var(--sv-glow-size) * 0.45);
 }
 .today-step-glow .cover-art-mark {
 	transform: translate(-18%, -8%) rotate(-10deg);

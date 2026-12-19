@@ -76,8 +76,10 @@
 	.student-content-viewport .sprout-hero {
 		padding-block-start: var(--space-16);
 	}
+	/* 顶栏已经让出了自己的高度：各页正文一律从 32 开始，不再各留一份宽屏的上边距 */
 	.student-content-viewport .student-workspace,
-	.student-content-viewport .forest-quiz-page {
+	.student-content-viewport .forest-quiz-page,
+	.student-content-viewport .home-content {
 		padding-block-start: var(--space-32);
 	}
 	.student-ai-shell[data-widget-state="WIDGET"] {
@@ -85,6 +87,16 @@
 		padding: 0 !important;
 		inline-size: var(--space-48);
 		block-size: var(--space-48);
+	}
+	/* 769 起顶栏两侧留 40（与 Navbar 的断点一致），头像 44 宽：AI 角色让在头像左边 12 处，不再和头像挤在一起 */
+	@media (min-width: 769px) {
+		.student-ai-shell[data-widget-state="WIDGET"] {
+			inset-inline-end: calc(
+				var(--space-40) +
+				var(--space-44) +
+				var(--space-12)
+			) !important;
+		}
 	}
 	.student-ai-shell[data-widget-state="WIDGET"] .card {
 		inline-size: var(--space-48) !important;
