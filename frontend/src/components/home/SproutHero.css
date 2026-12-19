@@ -112,189 +112,6 @@
 	background: var(--color-surface);
 }
 
-/* ── 主卡片（左大卡：用户画像） ── */
-.profile-card {
-	background: var(--color-surface);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-lg);
-	padding: var(--space-40);
-	box-shadow: var(--shadow-md);
-	position: relative;
-	overflow: hidden;
-	display: grid;
-	grid-template-columns: auto 1fr;
-	gap: var(--space-32);
-	align-items: start;
-	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy),
-		border-color var(--duration-lazy-hover) var(--ease-lazy);
-}
-
-.profile-card--interactive {
-	cursor: pointer;
-}
-
-.profile-card--interactive:hover {
-	transform: translateY(-4px) scale(1.005);
-	box-shadow: var(--shadow-lg, 0 12px 32px oklch(16% 0.035 235 / 0.12));
-	border-color: var(--color-border, oklch(84% 0.03 73));
-}
-
-.profile-card--interactive:focus-visible {
-	outline: 2px solid var(--color-focus-ring);
-	outline-offset: 3px;
-}
-
-.profile-card-whisper {
-	grid-column: 1 / -1;
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	font-size: var(--text-caption);
-	color: var(--color-text-whisper);
-	font-weight: var(--font-weight-regular);
-	display: flex;
-	align-items: center;
-	gap: var(--space-8);
-}
-
-.whisper-action {
-	margin-inline-start: auto;
-	display: flex;
-	align-items: center;
-	color: var(--color-accent-lavender, oklch(75% 0.07 292));
-	font-weight: var(--font-weight-medium);
-	opacity: 0;
-	transform: translateX(-8px);
-	transition:
-		opacity var(--duration-fast) ease,
-		transform var(--duration-fast) ease;
-}
-
-.profile-card--interactive:hover .whisper-action {
-	opacity: 1;
-	transform: translateX(0);
-}
-
-/* ── 画像摘要文字区 ── */
-.profile-body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-16);
-}
-
-.profile-summary-text {
-	font-size: var(--text-body);
-	color: var(--color-text-secondary);
-	line-height: 1.8;
-	margin: 0;
-}
-
-/* ── 标签 pills ── */
-.profile-tags {
-	display: flex;
-	align-items: center;
-	gap: var(--space-12);
-	flex-wrap: wrap;
-	margin-block-start: var(--space-8);
-}
-
-.profile-tag-avatar {
-	width: 32px;
-	height: 32px;
-	border-radius: 50%;
-	background: var(--gradient-coral);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: var(--text-caption);
-	color: var(--color-on-primary);
-	flex-shrink: 0;
-}
-
-.profile-tag-name {
-	font-size: var(--text-body-sm);
-	color: var(--color-text-primary);
-	font-weight: var(--font-weight-medium);
-}
-
-.profile-tag-role {
-	font-size: var(--text-caption);
-	color: var(--color-text-whisper);
-	margin-inline-start: var(--space-4);
-}
-
-.profile-tag-pill {
-	display: inline-flex;
-	align-items: center;
-	padding: var(--space-4) var(--space-12);
-	border-radius: var(--radius-full);
-	background-color: oklch(82% 0.08 60 / 0.18);
-	font-size: var(--text-caption);
-	color: oklch(55% 0.08 60);
-	letter-spacing: 0.02em;
-	font-weight: var(--font-weight-medium);
-}
-
-/* ── 呼吸指示条（画像完成度） ── */
-.profile-breathe-strip {
-	grid-column: 1 / -1;
-	display: flex;
-	align-items: center;
-	gap: var(--space-12);
-	margin-block-start: var(--space-8);
-}
-
-.breathe-indicator-dot {
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	background: var(--gradient-coral);
-	flex-shrink: 0;
-	animation: dot-pulse var(--duration-breathe) var(--ease-breathe) infinite
-		alternate;
-}
-
-@keyframes dot-pulse {
-	from {
-		opacity: 0.5;
-		transform: scale(0.85);
-	}
-	to {
-		opacity: 1;
-		transform: scale(1.1);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.breathe-indicator-dot {
-		animation: none;
-		opacity: 1;
-		transform: none;
-	}
-}
-
-.breathe-label {
-	font-size: var(--text-caption);
-	color: oklch(65% 0.06 50);
-	letter-spacing: 0.02em;
-}
-
-.breathe-track {
-	flex: 1;
-	height: 6px;
-	border-radius: var(--radius-full);
-	background-color: oklch(92% 0.02 75);
-	overflow: hidden;
-}
-
-.breathe-fill {
-	width: 100%;
-	height: 100%;
-	border-radius: var(--radius-full);
-	background: linear-gradient(90deg, oklch(82% 0.1 60), oklch(76% 0.12 55));
-}
-
 /* ── 副卡片（右侧深色：今日学习建议） ── */
 .today-card {
 	background: var(--gradient-night);
@@ -480,11 +297,6 @@
 		grid-template-columns: 1fr;
 	}
 
-	.profile-card {
-		grid-template-columns: 1fr;
-		padding: var(--space-24);
-	}
-
 	.today-card {
 		padding: var(--space-24);
 		min-height: auto;
@@ -530,18 +342,6 @@
 @media (max-width: 1023px) {
 	.hero-cards-row {
 		grid-template-columns: minmax(0, 1fr);
-	}
-}
-
-/* 画像卡在窄栏里（今日推荐占宽栏时）：正文铺满整卡宽度，不被挤成每行几个字的窄条。 */
-.hero-profile-slot {
-	container-type: inline-size;
-}
-@container (max-width: 560px) {
-	.profile-card {
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-16);
-		padding: var(--space-32);
 	}
 }
 
@@ -616,28 +416,4 @@
 	.hero-title {
 		font-size: clamp(2rem, 9vw, 2.6rem);
 	}
-}
-
-/* 画像卡（文档 15）：只留一段画像（最多三行）、偏好标签和完成度，点开看完整详情 */
-.profile-card .profile-summary-text {
-	display: -webkit-box;
-	overflow: hidden;
-	font-size: var(--text-body-sm);
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 3;
-	line-clamp: 3;
-}
-.profile-card {
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: var(--space-20);
-}
-/* 完成度贴在卡片底部，和左边的深色卡底边对齐 */
-.profile-card .profile-breathe-strip {
-	margin-block-start: auto;
-}
-.profile-card .breathe-track {
-	flex: 1 1 auto;
-	min-inline-size: var(--space-48);
 }
