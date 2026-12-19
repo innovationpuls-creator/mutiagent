@@ -28,6 +28,21 @@
 	stroke: var(--ring-fill);
 	transform-box: view-box;
 	transform-origin: 50% 50%;
+	animation: progress-ring-in var(--duration-reveal) var(--ease-editorial) both;
+}
+.progress-ring[data-still] .progress-ring-fill {
+	animation: none;
+}
+@keyframes progress-ring-in {
+	from {
+		opacity: 0;
+		transform: rotate(-60deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.progress-ring-fill {
+		animation: none;
+	}
 }
 .progress-ring-center {
 	position: relative;
