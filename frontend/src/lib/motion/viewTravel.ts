@@ -344,13 +344,31 @@ interface NavigatingRouter {
 	navigate: (...args: never[]) => Promise<void>;
 }
 
-/** 允许这次换页走视图过渡：浏览器支持、不是减少动效、没有登记的翻页。 */
-function travelAllowed(to: unknown) {
+/**
+ * 目标地址的路径。只改查询参数或锚点（如叶茂点选小节写 ?section_id=）时路径不变，
+ * 这不是换页：页面自己在原地切换内容，不能整页做一次进出场。
+ */
+function targetPathname(to: unknown): string | null {
+	if (typeof to === "string") {
+		return new URL(to, window.location.href).pathname;
+	}
+	if (to && typeof to === "object") {
+		const path = (to as { pathname?: unknown }).pathname;
+		return typeof path === "string" && path !== ""
+			? new URL(path, window.location.href).pathname
+			: window.location.pathname;
+	}
+	return null;
+}
+
+/** 允许这次换页走视图过渡：浏览器支持、不是减少动效、没有登记的翻页、路径真的变了。 */
+export function travelAllowed(to: unknown) {
 	return (
 		typeof to !== "number" &&
 		typeof document.startViewTransition === "function" &&
 		getMotionTier() !== "minimal" &&
-		!hasPendingTurn()
+		!hasPendingTurn() &&
+		targetPathname(to) !== window.location.pathname
 	);
 }
 

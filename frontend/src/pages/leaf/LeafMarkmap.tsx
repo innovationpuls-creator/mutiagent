@@ -19,6 +19,7 @@ import {
 } from "react";
 import { useVerb } from "../../lib/motion";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
+import { LeafNavIndicator } from "./LeafNavIndicator";
 import { LeafSectionProgress } from "./LeafSectionProgress";
 import { anchorProps, leafSectionAnchorOf } from "./leafAnchors";
 import {
@@ -390,6 +391,7 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 				<div className="leaf-floating-markmap-scroll custom-scrollbar">
 					{topLevelSections.length > 0 ? (
 						<div className="leaf-markmap-journey">
+							<LeafNavIndicator selectedSectionId={selectedSectionId} />
 							<div className="leaf-markmap-journey-root">
 								<ListTree className="leaf-markmap-journey-root-icon" />
 								<span>课程结构</span>

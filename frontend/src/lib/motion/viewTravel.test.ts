@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	heroSource,
 	installViewTravel,
@@ -8,6 +8,7 @@ import {
 	resetViewTravelForTest,
 	TRAVEL_CEILING_MS,
 	type TravelPress,
+	travelAllowed,
 	whenPageReady,
 } from "./viewTravel";
 
@@ -199,5 +200,34 @@ describe("过渡收尾", () => {
 		expect(isTravelling()).toBe(false);
 		expect(document.documentElement.dataset.travel).toBeUndefined();
 		uninstall();
+	});
+});
+
+describe("travelAllowed", () => {
+	beforeEach(() => {
+		Object.defineProperty(document, "startViewTransition", {
+			configurable: true,
+			writable: true,
+			value: () => undefined,
+		});
+		window.history.replaceState(null, "", "/leaf/course_1?section_id=1.1");
+	});
+	afterEach(() => {
+		delete (document as { startViewTransition?: unknown }).startViewTransition;
+		window.history.replaceState(null, "", "/");
+	});
+
+	it("只改查询参数（叶茂点选小节）不走整页过渡", () => {
+		expect(travelAllowed("?section_id=1.2")).toBe(false);
+		expect(travelAllowed({ search: "?section_id=1.2" })).toBe(false);
+		expect(
+			travelAllowed({ pathname: "/leaf/course_1", search: "?section_id=1.2" }),
+		).toBe(false);
+	});
+
+	it("路径变了才是换页", () => {
+		expect(travelAllowed("/branch")).toBe(true);
+		expect(travelAllowed({ pathname: "/forest/course_1" })).toBe(true);
+		expect(travelAllowed(-1)).toBe(false);
 	});
 });
