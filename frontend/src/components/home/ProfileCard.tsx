@@ -41,7 +41,7 @@ function CompletenessRing({ value }: { value: number }) {
 	const pct = Math.max(0, Math.min(100, Math.round(value)));
 	return (
 		<span className="profile-ring" aria-hidden="true">
-			<svg viewBox="0 0 48 48">
+			<svg viewBox="0 0 48 48" aria-hidden="true">
 				<circle className="profile-ring-track" cx="24" cy="24" r="20" />
 				<circle
 					className="profile-ring-fill"

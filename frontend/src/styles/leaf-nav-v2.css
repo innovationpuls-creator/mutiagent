@@ -54,20 +54,15 @@
 	color: var(--color-text-primary);
 	font-weight: var(--font-weight-medium);
 }
-/* 正在读的一节：浅暖底 + 左侧珊瑚色竖条 */
+/* 正在读的一节：浅暖底 + 左侧珊瑚色竖条。
+ * 竖条画成背景，不用定位的伪元素：导航里生成进度环是合成层，
+ * 定位元素叠在它上面会被浏览器额外提成一层，生成结束后也不回收（PF-5）。 */
 .leaf-markmap-card[data-status="running"] {
-	position: relative;
-	background: var(--ln-current);
+	background:
+		linear-gradient(var(--color-primary), var(--color-primary)) no-repeat
+		var(--space-4) var(--space-12) / 3px calc(100% - var(--space-24)),
+		var(--ln-current);
 	box-shadow: var(--shadow-sm);
-}
-.leaf-markmap-card[data-status="running"]::before {
-	content: "";
-	position: absolute;
-	inset-block: var(--space-12);
-	inset-inline-start: var(--space-4);
-	inline-size: 3px;
-	border-radius: var(--radius-full);
-	background: var(--color-primary);
 }
 .leaf-page .leaf-markmap-card[data-status="running"] .leaf-markmap-title {
 	color: var(--color-text-primary);
@@ -130,14 +125,4 @@
 	.leaf-ready-meter-fill {
 		transition: none;
 	}
-}
-
-/* 导航头已经写了课名和进度，“课程结构”这一行不再重复 */
-@media (min-width: 768px) {
-	.leaf-markmap-journey-root {
-		display: none;
-	}
-}
-.leaf-floating-markmap-title-block {
-	flex: 1 1 auto;
 }
