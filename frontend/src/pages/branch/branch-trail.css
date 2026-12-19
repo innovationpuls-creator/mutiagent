@@ -26,7 +26,7 @@
 	--tr-banner-muted: oklch(42% 0.05 40);
 	--tr-done-bg: oklch(93% 0.05 145);
 	--tr-current-bg: oklch(99.5% 0.008 80);
-	--tr-select: oklch(45% 0.05 235 / 0.5);
+	--tr-select: oklch(42% 0.04 235 / 0.7);
 	--tr-muted: oklch(50% 0.03 235);
 	--tr-card: oklch(99% 0.012 78 / 0.7);
 	inline-size: min(100%, var(--container-wide, 72rem));
@@ -300,7 +300,7 @@
 	isolation: isolate;
 	display: grid;
 	justify-items: center;
-	gap: var(--space-24);
+	gap: var(--space-16);
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -355,14 +355,13 @@
 .trail-puck:active {
 	transform: scale(0.96);
 }
-.trail-puck[aria-pressed="true"] {
-	outline: 3px solid var(--tr-select);
-	outline-offset: 4px;
-}
 .trail-stop[data-status="completed"] .trail-puck {
 	background: var(--tr-done-bg);
 }
 .trail-stop[data-status="locked"] .trail-puck {
+	inline-size: 4rem;
+	block-size: 4rem;
+	--tr-puck-icon: 1.6rem;
 	background: var(--tr-paper);
 	box-shadow: none;
 	outline: 1.5px solid var(--tr-locked-line);
@@ -383,13 +382,18 @@
 .trail-stop[data-status="current"] {
 	gap: var(--space-12);
 }
-/* 点选中的关卡：选中圈压过各状态自己的描边（没解锁的轮廓、正在学的珊瑚线） */
+/* 点选中的关卡：一圈 2px 墨灰线压过没解锁的轮廓；正在学的那一关选中时仍是自己的珊瑚线 */
 .trail-stop[data-status] .trail-puck[aria-pressed="true"] {
-	outline: 3px solid var(--tr-select);
-	outline-offset: 4px;
+	outline: 2px solid var(--tr-select);
+	outline-offset: 3px;
+}
+.trail-stop[data-status="current"] .trail-puck[aria-pressed="true"] {
+	outline-color: var(--tr-current);
 }
 .trail-stop-now {
 	margin-block-start: calc(var(--space-4) * -1);
+	padding: 0 var(--space-4);
+	background: var(--tr-paper);
 	color: var(--tr-now-ink);
 	font-size: var(--text-caption);
 	line-height: 1.4;
