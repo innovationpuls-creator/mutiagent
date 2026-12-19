@@ -29,8 +29,10 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 	/* 单列时章节放在课程列表上方：进来就看到当前课程的章节，不用滚过整张课程表。 */
+	/* 不再吸顶，但仍是定位容器：右上角越出的课程图标要跟着面板走 */
 	.student-course-layout[data-mode="quiz"] .student-chapters {
-		position: static;
+		position: relative;
+		inset-block-start: auto;
 		order: -1;
 		scroll-margin-block-start: var(--space-16);
 	}

@@ -215,6 +215,7 @@
 	--cv-badge-pass: oklch(74% 0.12 150);
 	--cv-badge-pass-edge: oklch(58% 0.11 150);
 	--cv-badge-lock: oklch(100% 0 0 / 0.14);
+	--cv-seg-open: oklch(72% 0.14 42 / 0.38);
 }
 .student-chapters {
 	position: relative;
@@ -250,6 +251,33 @@
 .student-chapters .quiz-chapter + .quiz-chapter {
 	border-color: var(--cv-night-rule);
 }
+.quiz-panel-progress {
+	display: grid;
+	gap: var(--space-12);
+	margin-block-start: var(--space-16);
+}
+.quiz-panel-segments {
+	display: flex;
+	gap: var(--space-4);
+	max-inline-size: 22rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.quiz-panel-segments li {
+	flex: 1 1 0;
+	block-size: var(--space-8);
+	border-radius: var(--radius-full);
+	background: var(--cv-badge-lock);
+}
+.quiz-panel-segments li[data-state="passed"] {
+	background: var(--cv-badge-pass);
+}
+/* 可测但还没过：淡珊瑚色，只有通过才是实色，避免一整条看起来像已经完成 */
+.quiz-panel-segments li:not([data-state="passed"], [data-state="locked"]) {
+	background: var(--cv-seg-open);
+}
+
 /* 八角徽章 */
 .quiz-badge {
 	display: grid;

@@ -84,9 +84,17 @@ export function QuizChapterPanel({
 					{detail.course.course_or_chapter_theme}
 				</h2>
 				{chapters.length > 0 && (
-					<span>
-						已通过 {passed.length} / {chapters.length} 章
-					</span>
+					<div className="quiz-panel-progress">
+						<span>
+							已通过 {passed.length} / {chapters.length} 章
+						</span>
+						{/* 每章一段（借鉴 Duolingo 单元进度）：通过的绿、可测的珊瑚、没解锁的暗 */}
+						<ol className="quiz-panel-segments" aria-hidden="true">
+							{chapters.map((chapter) => (
+								<li key={chapter.chapter_id} data-state={chapter.state} />
+							))}
+						</ol>
+					</div>
 				)}
 			</header>
 			{detail.access_state === "locked" ? (
