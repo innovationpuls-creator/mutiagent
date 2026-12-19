@@ -540,6 +540,9 @@ export function ProviderSection({
 						const entry = catalogById.get(provider.provider_id);
 						return (
 							<li key={provider.provider_id} className="mc-card">
+								<span className="mc-card-mark" aria-hidden="true">
+									{(provider.display_name || provider.provider_id).slice(0, 1)}
+								</span>
 								<div className="mc-row mc-between">
 									<strong>
 										{provider.display_name || provider.provider_id}
@@ -555,6 +558,10 @@ export function ProviderSection({
 									{provider.secret_mask ? ` · ${provider.secret_mask}` : ""}
 								</small>
 								<div className="mc-row mc-wrap">
+									<ProbeButton
+										providerId={provider.provider_id}
+										modelId={firstModelId(provider)}
+									/>
 									<Button
 										variant="secondary"
 										size="sm"
@@ -583,10 +590,6 @@ export function ProviderSection({
 										</Button>
 									)}
 								</div>
-								<ProbeButton
-									providerId={provider.provider_id}
-									modelId={firstModelId(provider)}
-								/>
 							</li>
 						);
 					})}

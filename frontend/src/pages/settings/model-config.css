@@ -9,7 +9,8 @@
 .mc-page-student {
 	padding-block-start: calc(var(--space-80) + var(--space-24));
 }
-.mc-page button,
+/* 只给原生控件继承字体：.button 自带字号（小号按钮是 caption），不能被盖成正文大小 */
+.mc-page button:not(.button),
 .mc-page input,
 .mc-page select,
 .mc-page textarea {
@@ -436,8 +437,9 @@
 		padding-inline: var(--space-16);
 		padding-block-start: var(--space-24);
 	}
+	/* 窄屏顶栏不浮在内容上（外壳已经让出它的高度），和其他页一样只留 32 */
 	.mc-page-student {
-		padding-block-start: var(--space-48);
+		padding-block-start: var(--space-32);
 	}
 	.mc-section {
 		padding-block: var(--space-24) var(--space-8);
@@ -555,4 +557,54 @@
 .mc-section-head > :last-child:not(:first-child) {
 	flex-shrink: 0;
 	white-space: nowrap;
+}
+
+/* 服务商条目：首字母圆章 + 名称与状态 + 来源，右侧一排操作（测试连接、配置、授权登录） */
+.mc-card {
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-areas:
+		"mark head actions"
+		"mark meta actions";
+}
+.mc-card-mark {
+	grid-area: mark;
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-44);
+	block-size: var(--space-44);
+	border-radius: var(--radius-full);
+	background: var(--mc-mark-bg);
+	color: var(--mc-mark-ink);
+	font-family: var(--font-heading);
+	font-size: var(--text-h5);
+	text-transform: uppercase;
+}
+.mc-cards {
+	--mc-mark-bg: oklch(93% 0.04 62);
+	--mc-mark-ink: oklch(45% 0.1 45);
+}
+.mc-card > .mc-row.mc-wrap {
+	align-items: flex-start;
+}
+@media (max-width: 640px) {
+	.mc-card {
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-areas:
+			"mark head"
+			"mark meta"
+			"actions actions";
+	}
+}
+
+/* 学生端页标题和萌芽、课程页同一级的 display 字 */
+.mc-page-student .mc-hero h1 {
+	font-family: var(--font-heading);
+	font-size: clamp(2.6rem, 5vw, 4.5rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.06;
+	letter-spacing: -0.035em;
+}
+/* 下拉框和它右边的按钮按底边对齐，不再一高一低 */
+.mc-section > .mc-row.mc-wrap {
+	align-items: flex-end;
 }
