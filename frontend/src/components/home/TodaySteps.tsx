@@ -1,8 +1,10 @@
 import { Check, Play } from "lucide-react";
 import { originProps } from "../../lib/motion";
-import { courseIconName, Icon3D } from "../brand/Icon3D";
+import { CoverArt, coverSeed } from "../brand/CoverArt";
+import { courseMarkOf } from "../brand/courseMark";
 import { Button } from "../ui/Button";
 import type { CourseProgress } from "./courseProgress";
+import { STEP_ICONS } from "./stepMark";
 import { TODAY_CARD_ORIGIN } from "./TodayLearningCard";
 import { buildTodaySteps, type TodayStep } from "./todayStepsModel";
 
@@ -62,7 +64,7 @@ function StepActions({
 /**
  * 萌芽主任务：今天这几步（借鉴 Headspace Today 的时间线）。
  * 左边一条竖线串起三步，做完的打勾，正在做的那步是深色主卡、带按钮，后面的淡一些。
- * 每步右侧一个立体图标（Fluent Emoji 3D），不再是一段段文字。
+ * 每步一个单色线条图标；正在做的那步右侧是一团网格渐变的光，大号白色图标落在光里。
  */
 export function TodaySteps({
 	course,
@@ -74,6 +76,7 @@ export function TodaySteps({
 }: TodayStepsProps) {
 	const steps = buildTodaySteps(progress);
 	const courseName = course?.course_or_chapter_theme ?? "当前课程";
+	const mark = courseMarkOf(courseName);
 	return (
 		<section
 			className="today-steps"
@@ -83,7 +86,13 @@ export function TodaySteps({
 			{...originProps(TODAY_CARD_ORIGIN)}
 		>
 			<header className="today-steps-head">
-				<Icon3D name={courseIconName(courseName)} size="3.25rem" />
+				<CoverArt
+					className="today-steps-cover"
+					tone={mark.tone}
+					seed={coverSeed(course?.course_node_id ?? courseName)}
+				>
+					<mark.icon className="today-steps-cover-icon" aria-hidden="true" />
+				</CoverArt>
 				<div>
 					<p className="today-steps-kicker">今天在学</p>
 					<h2
@@ -95,6 +104,9 @@ export function TodaySteps({
 					>
 						{courseName}
 					</h2>
+					{progress && progress.chapters.length > 0 && (
+						<ChapterMeter chapters={progress.chapters} />
+					)}
 				</div>
 				{onOpenDetail && (
 					<button
@@ -136,16 +148,52 @@ export function TodaySteps({
 									</div>
 								)}
 							</div>
-							<span className="today-step-art">
-								<Icon3D
-									name={step.icon}
-									size={step.state === "current" ? "5.5rem" : "3.75rem"}
-								/>
-							</span>
+							<StepArt step={step} />
 						</div>
 					</li>
 				))}
 			</ol>
 		</section>
+	);
+}
+
+/** 课程的章节进度（借鉴 BoardUI 的分段进度）：一章一段，测验通过的实色，可学的半色。 */
+function ChapterMeter({
+	chapters,
+}: {
+	chapters: NonNullable<TodayStepsProps["progress"]>["chapters"];
+}) {
+	const passed = chapters.filter((c) => c.state === "passed").length;
+	return (
+		<div className="today-steps-meter">
+			<ol aria-hidden="true">
+				{chapters.map((chapter) => (
+					<li key={chapter.chapterId} data-state={chapter.state} />
+				))}
+			</ol>
+			<span>
+				{passed} / {chapters.length} 章已通过
+			</span>
+		</div>
+	);
+}
+
+/** 普通一步是小图标格；正在做的那步是深色卡里的一团暖色网格渐变（总用品牌的珊瑚色）。 */
+function StepArt({ step }: { step: TodayStep }) {
+	const Icon = STEP_ICONS[step.icon];
+	if (step.state !== "current")
+		return (
+			<span className="today-step-art">
+				<Icon className="today-step-icon" aria-hidden="true" />
+			</span>
+		);
+	return (
+		<CoverArt
+			className="today-step-art today-step-glow"
+			tone="coral"
+			seed={coverSeed(step.id)}
+		>
+			<Icon className="today-step-glow-icon" aria-hidden="true" />
+		</CoverArt>
 	);
 }

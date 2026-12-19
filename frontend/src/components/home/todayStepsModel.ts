@@ -1,5 +1,5 @@
-import type { Icon3DName } from "../brand/Icon3D";
 import type { ChapterProgressRow, CourseProgress } from "./courseProgress";
+import type { StepIcon } from "./stepMark";
 
 /**
  * 萌芽“今天这几步”（借鉴 Headspace Today 的 Start your day 时间线）：
@@ -14,7 +14,7 @@ export interface TodayStep {
 	state: StepState;
 	title: string;
 	meta: string;
-	icon: Icon3DName;
+	icon: StepIcon;
 	/** 只有正在做的那步带按钮 */
 	action?: StepAction;
 }
@@ -37,14 +37,14 @@ function unlockStep(
 				state: "later",
 				title: `解锁${after.label}`,
 				meta: `${after.title} · 通过${chapter.label}测验后打开`,
-				icon: "unlocked",
+				icon: "unlock",
 			}
 		: {
 				id: "unlock",
 				state: "later",
 				title: "学完这门课",
 				meta: "最后一章的测验通过后，路径会带你进入下一门",
-				icon: "trophy",
+				icon: "finish",
 			};
 }
 
@@ -58,14 +58,14 @@ function quizSteps(
 			state: "done",
 			title: `读完${chapter.label}`,
 			meta: `${chapter.title} · ${chapter.sectionsTotal} 节都已生成`,
-			icon: "open_book",
+			icon: "read",
 		},
 		{
 			id: "quiz",
 			state: "current",
 			title: `做${chapter.label}测验`,
 			meta: "读完就可以做章节测验，通过后解锁下一章",
-			icon: "memo",
+			icon: "quiz",
 			action: "quiz",
 		},
 		unlockStep(progress, chapter),
@@ -82,7 +82,7 @@ function generateSteps(chapter: ChapterProgressRow): TodayStep[] {
 			meta: started
 				? `${chapter.title} · 已生成 ${chapter.sectionsReady} / ${chapter.sectionsTotal} 节`
 				: `${chapter.title} · 进入课程后逐节生成讲解`,
-			icon: "open_book",
+			icon: "read",
 			action: "learn",
 		},
 		{
@@ -90,14 +90,14 @@ function generateSteps(chapter: ChapterProgressRow): TodayStep[] {
 			state: "later",
 			title: `做${chapter.label}测验`,
 			meta: "这一章的内容都生成后打开",
-			icon: "memo",
+			icon: "quiz",
 		},
 		{
 			id: "unlock",
 			state: "later",
 			title: "解锁下一章",
 			meta: "测验通过后，下一章自动打开",
-			icon: "unlocked",
+			icon: "unlock",
 		},
 	];
 }
@@ -109,7 +109,7 @@ const OUTLINE_STEPS: TodayStep[] = [
 		state: "current",
 		title: "开始这门课",
 		meta: "进入课程，先生成课程大纲，再逐节讲解",
-		icon: "seedling",
+		icon: "start",
 		action: "learn",
 	},
 	{
@@ -117,14 +117,14 @@ const OUTLINE_STEPS: TodayStep[] = [
 		state: "later",
 		title: "做第一章测验",
 		meta: "第一章的内容都生成后打开",
-		icon: "memo",
+		icon: "quiz",
 	},
 	{
 		id: "unlock",
 		state: "later",
 		title: "解锁第二章",
 		meta: "测验通过后，下一章自动打开",
-		icon: "unlocked",
+		icon: "unlock",
 	},
 ];
 
@@ -139,14 +139,14 @@ export function buildTodaySteps(progress: CourseProgress | null): TodayStep[] {
 			state: "done",
 			title: "学完这门课",
 			meta: `${progress.chapters.length} 章的测验都已通过`,
-			icon: "trophy",
+			icon: "finish",
 		},
 		{
 			id: "next",
 			state: "current",
 			title: "进入下一门课",
 			meta: "在学习路径里看看接下来学什么",
-			icon: "sparkles",
+			icon: "next",
 			action: "path",
 		},
 	];

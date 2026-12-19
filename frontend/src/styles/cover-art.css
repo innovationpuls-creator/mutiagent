@@ -68,7 +68,7 @@
 	color: var(--cover-mark);
 	filter: drop-shadow(0 12px 18px var(--cover-mark-shadow));
 }
-.cover-art-mark svg {
+:where(.cover-art-mark) svg {
 	inline-size: var(--cover-mark-size, 6rem);
 	block-size: var(--cover-mark-size, 6rem);
 	stroke-width: 1.25;

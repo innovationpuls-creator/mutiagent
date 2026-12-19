@@ -2,7 +2,7 @@
  * 萌芽 demo（文档 15，借鉴版）：
  * - 主栏：问候 + display 标题 → “今天这几步”时间线（Headspace Today）。
  * - 侧栏：AI 角色的一句话（Duolingo 的情绪反馈）+ 画像小卡。
- * - 每步一个立体图标（Fluent Emoji 3D），文字只留标题和一行说明。
+ * - 每步一个单色线条图标，文字只留标题和一行说明；课程头是一块网格渐变小封面加章节分段进度。
  */
 .sprout-v2 {
 	--sv-line: oklch(70% 0.05 50 / 0.35);
@@ -13,8 +13,10 @@
 	--sv-card: oklch(99% 0.012 78 / 0.62);
 	--sv-card-border: oklch(100% 0 0 / 0.6);
 	--sv-art: oklch(93% 0.05 62 / 0.85);
-	--sv-art-dark: oklch(58% 0.16 36 / 0.85);
-	--sv-art-dark-0: oklch(58% 0.16 36 / 0.25);
+	--sv-art-ink: oklch(45% 0.1 42);
+	--sv-glow: oklch(70% 0.15 40 / 0.35);
+	--sv-seg: oklch(55% 0.04 55 / 0.16);
+	--sv-seg-open: oklch(72% 0.14 42 / 0.55);
 	--sv-night-ink: oklch(95% 0.02 75);
 	--sv-night-muted: oklch(78% 0.03 235);
 	--sv-muted: oklch(50% 0.03 235);
@@ -66,6 +68,47 @@
 	font-weight: var(--font-weight-medium);
 	line-height: 1.25;
 	letter-spacing: -0.02em;
+}
+/* 课程小封面：网格渐变 + 白色线条图标 */
+.today-steps-cover {
+	display: grid;
+	place-items: center;
+	inline-size: 3.75rem;
+	block-size: 3.75rem;
+	border-radius: var(--radius-md);
+	box-shadow: var(--shadow-sm);
+	--cover-mark-size: 1.9rem;
+}
+.today-steps-cover-icon {
+	stroke-width: 1.6;
+}
+.today-steps-meter {
+	display: flex;
+	align-items: center;
+	gap: var(--space-12);
+	margin-block-start: var(--space-8);
+	color: var(--sv-muted);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.today-steps-meter ol {
+	display: flex;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.today-steps-meter li {
+	inline-size: var(--space-24);
+	block-size: 0.375rem;
+	border-radius: var(--radius-full);
+	background: var(--sv-seg);
+}
+.today-steps-meter li[data-state="available"] {
+	background: var(--sv-seg-open);
+}
+.today-steps-meter li[data-state="passed"] {
+	background: var(--sv-done);
 }
 .today-steps-detail {
 	border: 0;
@@ -147,7 +190,12 @@
 	block-size: 3.25rem;
 	border-radius: var(--radius-md);
 	background: var(--sv-art);
-	--icon3d-size: 2.25rem;
+	color: var(--sv-art-ink);
+}
+.today-step-icon {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	stroke-width: 1.6;
 }
 .today-step[data-state="later"] .today-step-card {
 	opacity: 0.7;
@@ -188,33 +236,24 @@
 	background: var(--gradient-night);
 	box-shadow: var(--shadow-xl);
 }
-/* 右侧一团暖光，插画落在光里 */
-.today-step[data-state="current"] .today-step-card::before {
-	content: "";
+/* 右侧一团暖色网格渐变（CoverArt），大号白色线条图标落在光里，被卡片边裁掉一截 */
+.today-step[data-state="current"] .today-step-glow {
 	position: absolute;
 	z-index: -1;
-	inset-block: 18% -38%;
-	inset-inline: auto -6%;
-	aspect-ratio: 1;
+	inset-block: 14% auto;
+	inset-inline-end: calc(var(--space-48) * -1);
+	inline-size: 19rem;
+	block-size: 19rem;
 	border-radius: var(--radius-full);
-	background: radial-gradient(
-		circle at 35% 30%,
-		var(--sv-art-dark),
-		var(--sv-art-dark-0) 72%
-	);
-	pointer-events: none;
-}
-.today-step[data-state="current"] .today-step-art {
-	position: absolute;
-	z-index: -1;
-	inset-block-end: calc(var(--space-40) * -1);
-	inset-inline-end: calc(var(--space-12) * -1);
-	inline-size: 15rem;
-	block-size: 15rem;
 	background: none;
-	transform: rotate(-10deg);
-	filter: drop-shadow(0 24px 28px var(--sv-art-shadow));
-	--icon3d-size: 13rem;
+	filter: drop-shadow(0 0 48px var(--sv-glow));
+	--cover-mark-size: 8.5rem;
+}
+.today-step-glow .cover-art-mark {
+	transform: translate(-18%, -8%) rotate(-10deg);
+}
+.today-step-glow-icon {
+	stroke-width: 1.1;
 }
 .today-step[data-state="current"] .today-step-kicker {
 	color: var(--sv-current);
@@ -252,18 +291,16 @@
 		padding: var(--space-24);
 		padding-inline-end: var(--space-24);
 	}
-	.today-step[data-state="current"] .today-step-card::before {
+	/* 窄屏：光团缩小，从卡片右上角伸出，不压标题和按钮 */
+	.today-step[data-state="current"] .today-step-glow {
 		inset-block: calc(var(--space-48) * -1) auto;
 		inset-inline-end: calc(var(--space-40) * -1);
-		block-size: 10rem;
+		inline-size: 8rem;
+		block-size: 8rem;
+		--cover-mark-size: 3.25rem;
 	}
-	/* 窄屏：插画缩小，从卡片右上角伸出、被卡片边裁掉一截，不压标题和按钮 */
-	.today-step[data-state="current"] .today-step-art {
-		inset-block: calc(var(--space-16) * -1) auto;
-		inset-inline-end: calc(var(--space-16) * -1);
-		inline-size: 7.5rem;
-		block-size: 7.5rem;
-		--icon3d-size: 6.5rem;
+	.today-step-glow .cover-art-mark {
+		transform: translate(-14%, 18%) rotate(-10deg);
 	}
 	.today-step[data-state="current"] .today-step-text {
 		padding-inline-end: calc(var(--space-48) * 1.5);
@@ -297,7 +334,6 @@
 }
 
 .sprout-v2 {
-	--sv-art-shadow: oklch(20% 0.04 235 / 0.45);
 	--sv-node: oklch(98% 0.015 78);
 	--sv-rule: oklch(60% 0.04 60 / 0.25);
 }
