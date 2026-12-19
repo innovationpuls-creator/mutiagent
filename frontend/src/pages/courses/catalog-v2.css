@@ -6,7 +6,7 @@
 	--cv-rule: oklch(55% 0.04 55 / 0.18);
 	--cv-disc: oklch(99% 0.012 78 / 0.85);
 	--cv-done: oklch(93% 0.05 145);
-	--cv-locked: oklch(90% 0.01 75 / 0.7);
+	--cv-locked-line: oklch(80% 0.015 70);
 	--cv-disc-ink: oklch(38% 0.05 45);
 	--cv-done-ink: oklch(42% 0.09 150);
 	--cv-locked-ink: oklch(60% 0.01 75);
@@ -72,8 +72,8 @@
 		"disc title foot"
 		"disc goal foot";
 	align-items: center;
-	gap: var(--space-4) var(--space-24);
-	padding: var(--space-20) var(--space-12);
+	gap: var(--space-4) var(--space-20);
+	padding: var(--space-16) var(--space-12);
 	border: 0;
 	border-block-end: 1px solid var(--cv-rule);
 	border-radius: 0;
@@ -95,15 +95,14 @@
 	background: var(--cv-selected);
 	box-shadow: none;
 }
-/* 课程图标圆盘：和萌芽、繁枝的关卡同一种样子——学完浅绿、可学白底、没解锁灰掉 */
+/* 课程图标圆盘：和萌芽、繁枝的关卡同一套状态——学完浅绿平涂、可学纸底、没解锁只剩轮廓；都不带阴影 */
 .course-card-disc {
 	grid-area: disc;
 	display: grid;
 	place-items: center;
-	padding: var(--space-12);
+	padding: var(--space-8);
 	border-radius: var(--radius-full);
 	background: var(--cv-disc);
-	box-shadow: var(--shadow-sm);
 	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
 }
 .course-card[data-state="completed"] .course-card-disc {
@@ -113,13 +112,14 @@
 	transform: translateY(calc(var(--space-4) * -1)) rotate(-6deg);
 }
 .course-card[data-state="locked"] .course-card-disc {
-	background: var(--cv-locked);
-	box-shadow: none;
+	background: none;
+	outline: 1.5px solid var(--cv-locked-line);
+	outline-offset: -1.5px;
 }
 /* 圆盘里是单色线条图标（不再用立体表情）：颜色只表示状态 */
 .course-card-disc svg {
-	inline-size: 1.6rem;
-	block-size: 1.6rem;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
 	stroke-width: 1.6;
 	color: var(--cv-disc-ink);
 }
