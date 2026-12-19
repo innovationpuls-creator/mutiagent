@@ -1,5 +1,5 @@
 import { Check, Lock } from "lucide-react";
-import { type CSSProperties, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { courseIconName, Icon3D } from "../../components/brand/Icon3D";
 import { Button } from "../../components/ui/Button";
 import { BRANCH_PATH_ANCHOR } from "../../lib/ai-action";
@@ -85,49 +85,51 @@ function CourseDetail({
 			data-status={course.status}
 			data-travel-card={`course:${course.course_node_id}`}
 		>
-			<Icon3D
-				name={courseIconName(course.course_or_chapter_theme)}
-				size="5.5rem"
-			/>
-			<p className="trail-detail-kicker">
-				第 {index + 1} 门 · {statusText(course)}
-				{course.is_custom ? " · 培养方案" : ""}
-			</p>
-			<h2
-				className="trail-detail-title"
-				data-travel-key={`course:${course.course_node_id}`}
-			>
-				{course.course_or_chapter_theme}
-			</h2>
-			{course.course_goal && (
-				<p className="trail-detail-goal">{course.course_goal}</p>
-			)}
-			<ul className="trail-detail-meta">
-				{time?.semester_scope && <li>{time.semester_scope}</li>}
-				{time?.duration && <li>{time.duration}</li>}
-				{points > 0 && <li>{points} 个要点</li>}
-			</ul>
-			{coachmark && isOpen(course) && (
-				<button type="button" className="trail-coachmark" onClick={coachmark}>
-					点击此处，开启第一章学习
-				</button>
-			)}
-			{isOpen(course) ? (
-				<Button
-					variant="primary"
-					data-nav-from=".trail-detail"
-					onClick={() => onOpen(course)}
-				>
-					{course.status === "completed" ? "回顾这门课" : "进入学习"}
-				</Button>
-			) : (
-				<p className="trail-detail-locked" role="status">
-					<Lock size={14} aria-hidden="true" />
-					{previous
-						? `学完「${previous.course_or_chapter_theme}」后解锁`
-						: "完成前面的课程后解锁"}
+			<div className="trail-detail-art">
+				<span className="trail-detail-order">第 {index + 1} 门</span>
+				<Icon3D name={courseIconName(course.course_or_chapter_theme)} />
+			</div>
+			<div className="trail-detail-body">
+				<p className="trail-detail-kicker">
+					{statusText(course)}
+					{course.is_custom ? " · 培养方案" : ""}
 				</p>
-			)}
+				<h2
+					className="trail-detail-title"
+					data-travel-key={`course:${course.course_node_id}`}
+				>
+					{course.course_or_chapter_theme}
+				</h2>
+				{course.course_goal && (
+					<p className="trail-detail-goal">{course.course_goal}</p>
+				)}
+				<ul className="trail-detail-meta">
+					{time?.semester_scope && <li>{time.semester_scope}</li>}
+					{time?.duration && <li>{time.duration}</li>}
+					{points > 0 && <li>{points} 个要点</li>}
+				</ul>
+				{coachmark && isOpen(course) && (
+					<button type="button" className="trail-coachmark" onClick={coachmark}>
+						点击此处，开启第一章学习
+					</button>
+				)}
+				{isOpen(course) ? (
+					<Button
+						variant="primary"
+						data-nav-from=".trail-detail"
+						onClick={() => onOpen(course)}
+					>
+						{course.status === "completed" ? "回顾这门课" : "进入学习"}
+					</Button>
+				) : (
+					<p className="trail-detail-locked" role="status">
+						<Lock size={14} aria-hidden="true" />
+						{previous
+							? `学完「${previous.course_or_chapter_theme}」后解锁`
+							: "完成前面的课程后解锁"}
+					</p>
+				)}
+			</div>
 		</article>
 	);
 }
@@ -146,7 +148,10 @@ export function BranchTrail({
 	grown = 0,
 	showCoachmark = false,
 	onCloseCoachmark,
+	yearSwitch,
 }: {
+	/** 年级切换放进页头右侧，和标题同一行（借鉴 Brilliant 课程页的页头） */
+	yearSwitch?: ReactNode;
 	grown?: number;
 	showCoachmark?: boolean;
 	onCloseCoachmark?: () => void;
@@ -171,6 +176,7 @@ export function BranchTrail({
 	if (resolved.length === 0) {
 		return (
 			<div className="branch-stage-empty">
+				{yearSwitch && <div className="trail-switch">{yearSwitch}</div>}
 				<p className="branch-stage-empty-title">这个年级还没有课程路径</p>
 				<span className="branch-stage-empty-text">
 					生成课程后，这里会展示该年级自己的学习节奏。
@@ -183,8 +189,11 @@ export function BranchTrail({
 	return (
 		<section className="trail" aria-label={`${gradeName}课程路径`}>
 			<header className="trail-head">
-				<h1 className="trail-title">你的路径</h1>
-				<p className="trail-caption">{stageLabel(resolved)}</p>
+				<div>
+					<h1 className="trail-title">你的路径</h1>
+					<p className="trail-caption">{stageLabel(resolved)}</p>
+				</div>
+				{yearSwitch && <div className="trail-switch">{yearSwitch}</div>}
 			</header>
 			<div className="trail-grid">
 				<div className="trail-side">

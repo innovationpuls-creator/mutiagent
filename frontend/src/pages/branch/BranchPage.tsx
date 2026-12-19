@@ -134,20 +134,25 @@ export function BranchPage() {
 		disabled: !(overview?.years[yearId]?.is_clickable ?? false),
 	}));
 	const activeYearData = overview?.years[activeYear] ?? null;
+	const yearSwitch = (
+		<Tabs
+			items={yearTabs}
+			value={activeYear}
+			onChange={setActiveYear}
+			ariaLabel="年级切换"
+			mode="segmented"
+		/>
+	);
 
 	// 整页进入由页面层负责，这里不再自己淡入。
 	return (
 		<div className="home-page">
 			<div className="home-content branch-content">
-				<nav className="branch-nav" data-travel-part="">
-					<Tabs
-						items={yearTabs}
-						value={activeYear}
-						onChange={setActiveYear}
-						ariaLabel="年级切换"
-						mode="segmented"
-					/>
-				</nav>
+				{(loading || error) && (
+					<nav className="branch-nav" data-travel-part="">
+						{yearSwitch}
+					</nav>
+				)}
 
 				<div className="branch-view-container" data-travel-part="">
 					{loading ? (
@@ -173,6 +178,7 @@ export function BranchPage() {
 							<BranchTrail
 								grown={grown}
 								showCoachmark={showCoachmark}
+								yearSwitch={yearSwitch}
 								onCloseCoachmark={() => setShowCoachmark(false)}
 								gradeName={
 									activeYearData?.grade_name ?? YEAR_LABELS[activeYear]

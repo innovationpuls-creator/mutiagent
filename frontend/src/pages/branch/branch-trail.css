@@ -23,7 +23,15 @@
 }
 
 .trail-head {
-	margin-block-end: var(--space-40);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--space-24);
+	margin-block-end: var(--space-48);
+}
+.trail-switch {
+	flex: none;
 }
 .trail-title {
 	margin: 0;
@@ -45,24 +53,76 @@
 	gap: var(--space-64);
 }
 
-/* ── 左：选中的课程 ── */
+/* ── 左：选中的课程（借鉴 Brilliant 课程页左侧的课程卡）──
+ * 整页唯一的一张卡：上半是一块按状态着色的插画区，立体图标落在一圈圈淡淡的同心圆上；
+ * 下半是文字和一个铺满宽度的主按钮。 */
 .trail-side {
 	position: sticky;
 	inset-block-start: var(--space-96);
 }
 .trail-detail {
+	--td-art-a: oklch(93% 0.06 62);
+	--td-art-b: oklch(85% 0.1 42);
+	--td-ring: oklch(100% 0 0 / 0.28);
+	--td-ring-0: oklch(100% 0 0 / 0);
+	--td-chip: oklch(99% 0.01 80 / 0.85);
+	--td-surface: oklch(99.4% 0.008 80 / 0.94);
+	--td-art-shadow: oklch(35% 0.06 45 / 0.35);
+	display: grid;
+	overflow: hidden;
+	border-radius: var(--radius-xl);
+	background: var(--td-surface);
+	box-shadow: var(--shadow-lg);
+}
+.trail-detail[data-status="completed"] {
+	--td-art-a: oklch(94% 0.04 150);
+	--td-art-b: oklch(86% 0.07 145);
+}
+.trail-detail[data-status="locked"] {
+	--td-art-a: oklch(95% 0.008 80);
+	--td-art-b: oklch(88% 0.012 75);
+}
+.trail-detail-art {
+	position: relative;
+	display: grid;
+	place-items: center;
+	block-size: 11rem;
+	background:
+		repeating-radial-gradient(
+			circle at 50% 62%,
+			var(--td-ring-0) 0 2.4rem,
+			var(--td-ring) 2.4rem 2.5rem
+		),
+		linear-gradient(160deg, var(--td-art-a), var(--td-art-b));
+	--icon3d-size: 7.5rem;
+}
+.trail-detail-art .icon3d {
+	transform: rotate(-6deg);
+	filter: drop-shadow(0 18px 18px var(--td-art-shadow));
+}
+.trail-detail[data-status="locked"] .trail-detail-art .icon3d {
+	filter: grayscale(0.85);
+	opacity: 0.6;
+}
+.trail-detail-order {
+	position: absolute;
+	inset-block-start: var(--space-16);
+	inset-inline-start: var(--space-16);
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-full);
+	background: var(--td-chip);
+	color: var(--tr-muted);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.trail-detail-body {
 	display: grid;
 	justify-items: start;
 	gap: var(--space-12);
-	padding: var(--space-32);
-	border: 1px solid var(--tr-disc-border);
-	border-radius: var(--radius-xl);
-	background: var(--tr-card);
-	box-shadow: var(--shadow-lg);
-	backdrop-filter: var(--glass-blur);
+	padding: var(--space-24) var(--space-32) var(--space-32);
 }
 .trail-detail-kicker {
-	margin: var(--space-8) 0 0;
+	margin: 0;
 	color: var(--tr-current);
 	font-size: var(--text-caption);
 	letter-spacing: 0.08em;
@@ -76,7 +136,7 @@
 .trail-detail-title {
 	margin: 0;
 	font-family: var(--font-heading);
-	font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+	font-size: clamp(1.6rem, 2.2vw, 2rem);
 	font-weight: var(--font-weight-medium);
 	line-height: 1.25;
 	letter-spacing: -0.02em;
@@ -96,21 +156,28 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-8);
-	margin: var(--space-4) 0 var(--space-12);
+	margin: 0;
 	padding: 0;
 	list-style: none;
 	color: var(--tr-muted);
 	font-size: var(--text-caption);
 }
+.trail-detail-meta:empty {
+	display: none;
+}
 .trail-detail-meta li + li::before {
 	content: "·";
 	margin-inline-end: var(--space-8);
+}
+.trail-detail-body > .button {
+	justify-self: stretch;
+	margin-block-start: var(--space-8);
 }
 .trail-detail-locked {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-8);
-	margin: 0;
+	margin: var(--space-8) 0 0;
 	color: var(--tr-muted);
 	font-size: var(--text-body-sm);
 }
@@ -244,8 +311,12 @@
 	.trail {
 		--tr-step: 1.9rem;
 	}
-	.trail-detail {
+	.trail-detail-body {
 		padding: var(--space-24);
+	}
+	.trail-detail-art {
+		block-size: 8.5rem;
+		--icon3d-size: 5.5rem;
 	}
 }
 
@@ -256,55 +327,6 @@
 	.trail-puck:hover,
 	.trail-puck:active {
 		transform: none;
-	}
-}
-
-/* ── 去卡片化：选中的课程不装进盒子，图标直接落在一团暖光上，文字落在背景上 ── */
-.trail {
-	--tr-halo: oklch(88% 0.1 60 / 0.55);
-	--tr-halo-0: oklch(88% 0.1 60 / 0);
-	--tr-art-shadow: oklch(30% 0.05 50 / 0.3);
-}
-.trail-detail {
-	position: relative;
-	padding: var(--space-8) 0 0;
-	border: 0;
-	background: none;
-	box-shadow: none;
-	backdrop-filter: none;
-}
-.trail .trail-side .trail-detail > .icon3d {
-	position: relative;
-	z-index: 1;
-	--icon3d-size: 8rem;
-	margin-block-end: var(--space-8);
-	transform: rotate(-6deg);
-	filter: drop-shadow(0 16px 20px var(--tr-art-shadow));
-}
-.trail-detail::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc(var(--space-40) * -1);
-	inset-inline-start: calc(var(--space-48) * -1);
-	z-index: 0;
-	inline-size: 16rem;
-	block-size: 16rem;
-	border-radius: var(--radius-full);
-	background: radial-gradient(closest-side, var(--tr-halo), var(--tr-halo-0));
-	pointer-events: none;
-}
-.trail-detail-title {
-	font-size: clamp(1.9rem, 3vw, 2.75rem);
-}
-
-@media (max-width: 640px) {
-	.trail .trail-side .trail-detail > .icon3d {
-		--icon3d-size: 4.5rem;
-	}
-	.trail-detail::before {
-		inline-size: 9rem;
-		block-size: 9rem;
-		inset-inline-start: calc(var(--space-24) * -1);
 	}
 }
 

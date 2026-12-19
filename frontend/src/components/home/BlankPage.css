@@ -20,8 +20,7 @@
 
 @media (max-width: 768px) {
 	.home-content {
-		/* 移动端 padding */
-		padding: calc(var(--space-80, 80px) + var(--space-24, 24px))
-			var(--space-24, 24px) var(--space-24, 24px);
+		/* 窄屏的顶栏不浮在内容上（main 已经让出了它的高度），和叶茂、成林一样只留 32 */
+		padding: var(--space-32) var(--space-24) var(--space-24);
 	}
 }
