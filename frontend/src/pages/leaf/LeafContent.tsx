@@ -22,7 +22,7 @@ import { LeafGrowingSection } from "./LeafGrowingSection";
 import {
 	getLeafSectionDescription,
 	getLeafSectionHeading,
-	getLeafSectionLabel,
+	getLeafSectionKicker,
 } from "./leafContentParser";
 
 interface LeafContentProps {
@@ -298,7 +298,7 @@ export const LeafContent = memo(function LeafContent({
 			<header className="leaf-section-head">
 				<p className="leaf-section-label">
 					<BookOpen aria-hidden="true" />
-					{getLeafSectionLabel(section.section_id)}
+					{getLeafSectionKicker(section.section_id)}
 				</p>
 				<h1>{getLeafSectionHeading(section)}</h1>
 				<p className="leaf-section-description">
