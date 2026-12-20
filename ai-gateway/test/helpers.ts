@@ -2,6 +2,7 @@ import { SignJWT } from "jose";
 import type {
 	BackendClient,
 	ChatContext,
+	ForestMaterial,
 	LearningOverview,
 	OutlineSourceContext,
 	ProtectedCourse,
@@ -73,7 +74,7 @@ export interface FakeBackend extends BackendClient {
 	saveConflict: boolean;
 	resource: FakeResources;
 	forest: {
-		material: { chapter_title: string; sections: Array<{ section_id: string; title: string; markdown: string }>; submitted: boolean };
+		material: ForestMaterial;
 		lookups: Array<{ userUid: string; quizId: string | null }>;
 	};
 	report: {

@@ -101,6 +101,9 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 
 - **测验出题与批改**（[ai/quiz.ts](../../ai-gateway/src/ai/quiz.ts)）：Python 的 `forest.py` 通过 `/internal/ai/quiz/generate|grade` 调用。出题用 `submit_quiz` 工具并允许一次自纠，失败返回明确错误（**没有兜底假题**）；单选题按规则判分，代码题用 `course_resources` 场景，图片题用 `quiz_vision` 视觉场景；总分 > 70 视为通过。支持断流恢复与幂等提交快照。
 - **Forest AI 答疑**（`POST /api/forest/ai/stream`，[ai/forestAi.ts](../../ai-gateway/src/ai/forestAi.ts)）：提交前走苏格拉底式引导，提交后给完整解析；是否已提交由服务端判断，不信任前端；通过 `read_chapter_learning_material` 读取本章材料。
+  - 上下文来源：网关先读 `GET /internal/forest/chapters/{course}/{chapter}/material?quiz_id=...`。已有提交时，后端返回该测验题目（含正确选项）和最新一次 `attempt`（总分、是否通过、学生答案、`grading_result`）；`buildForestBrief` 据此逐题写出题干、选项与正确选项、学生答案、得分与判题评语、总评，并标出学生当前正在看的题。未提交时只写前端传来的当前题目与草稿答案，不带答案键。
+  - 图片：图片题作答（服务端记录或草稿）和学生提问附带的图片都以图片内容随用户消息发送，提示词里用「附图 N」对应编号，base64 不进提示词文本。有图片时用 `quiz_vision` 场景取模型；若该模型不支持图片，提示词会说明没看到图片，以判题评语里的描述为准。
+  - 旧实现把整个前端上下文 `JSON.stringify` 后截到 6000 字：图片题答案的 base64 会把后面的 `grading_result` 截掉，模型因此说看不到判题结果、也读不了图片。
 - **成森累计成长报告**（`POST /api/branch/canopy/report/stream`，[ai/growthReport.ts](../../ai-gateway/src/ai/growthReport.ts)）：证据工具 `read_quiz`、`read_chapter`、`read_textbook`（每次报告最多 6 次读取），提交工具 `submit_growth_report` 由 Python `report-validate` 做数字/引用溯源校验，最多自纠 2 次，保证不出现无法溯源的结论。
 - **知识库 AI**：管理员的教材搜书与外文教材入库翻译使用**管理员本人**的模型配置（`KnowledgeBaseIngestionJob.triggered_by_uid` 记录触发者），经 `/internal/ai/kb/search-textbook-sources` 与 `/internal/ai/kb/translate-chunk` 调用网关（[ai/kb.ts](../../ai-gateway/src/ai/kb.ts)）。
 - **教材知识库后台整理**（[knowledge_base_worker.py](../../backend/app/workers/knowledge_base_worker.py)）：仍由独立进程 `python -m app.workers` 运行，通过 PostgreSQL 行锁（`FOR UPDATE SKIP LOCKED`）、租约与心跳机制消费 `KnowledgeBaseIngestionJob`。

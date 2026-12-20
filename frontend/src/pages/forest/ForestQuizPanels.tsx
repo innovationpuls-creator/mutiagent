@@ -113,24 +113,6 @@ export function toAnswerRecord(
 	}, {});
 }
 
-export function getQuestionResult(
-	attempt: ForestAttempt | null,
-	questionId: string | null,
-): Record<string, unknown> | null {
-	const questionResults = attempt?.grading_result.question_results;
-	if (!Array.isArray(questionResults) || !questionId) return null;
-	const result = questionResults.find(
-		(item) =>
-			item !== null &&
-			typeof item === "object" &&
-			"question_id" in item &&
-			item.question_id === questionId,
-	);
-	return result && typeof result === "object"
-		? (result as Record<string, unknown>)
-		: null;
-}
-
 export function getResultText(attempt: ForestAttempt | null): string {
 	if (!attempt) return "提交后，AI 助教会结合判题结果继续讲解。";
 	const summary = attempt.grading_result.summary;
@@ -195,10 +177,10 @@ export function buildAiContext(
 		question_id: question?.question_id ?? null,
 		question,
 		answer,
-		grading_result:
-			getQuestionResult(attempt, question?.question_id ?? null) ??
-			attempt?.grading_result ??
-			null,
+		// The whole attempt result (score, every question_results entry, summary):
+		// a single question's slice would hide the total and the other deductions.
+		// The gateway re-reads the attempt server-side whenever quiz_id is known.
+		grading_result: attempt?.grading_result ?? null,
 	};
 }
 

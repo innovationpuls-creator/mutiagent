@@ -25,20 +25,24 @@ export function parseImageDataUrl(dataUrl: string | null | undefined): ImageCont
 	return { type: "image", data: match[2], mimeType: match[1] };
 }
 
-function modelAcceptsImages(handle: AgentStreamHandle): boolean {
+export function modelAcceptsImages(handle: AgentStreamHandle): boolean {
 	const input = (handle.model as { input?: string[] }).input;
 	return Array.isArray(input) && input.includes("image");
 }
 
+/** One user turn; images (data URLs) are attached in order when the model can see them. */
 export function userMessage(
 	handle: AgentStreamHandle,
 	text: string,
-	imageDataUrl?: string | null,
+	imageDataUrls?: string | null | ReadonlyArray<string | null | undefined>,
 ): UserMessage {
-	const image = modelAcceptsImages(handle) ? parseImageDataUrl(imageDataUrl) : undefined;
+	const urls = Array.isArray(imageDataUrls) ? imageDataUrls : [imageDataUrls as string | null | undefined];
+	const images = modelAcceptsImages(handle)
+		? urls.map((url) => parseImageDataUrl(url)).filter((image): image is ImageContent => image !== undefined)
+		: [];
 	return {
 		role: "user",
-		content: image ? [{ type: "text", text }, image] : text,
+		content: images.length > 0 ? [{ type: "text", text }, ...images] : text,
 		timestamp: Date.now(),
 	};
 }
@@ -69,7 +73,8 @@ export interface AgentRunInput {
 	tools: AgentTool<any>[];
 	history: HistoryMessage[];
 	userText: string;
-	imageDataUrl?: string | null;
+	/** Data URLs attached to the user turn, in order. */
+	imageDataUrl?: string | null | ReadonlyArray<string | null | undefined>;
 	signal?: AbortSignal;
 	onTextDelta?: (delta: string) => void;
 	onToolStart?: (toolName: string, args: unknown) => void;

@@ -248,6 +248,15 @@ describe("ForestQuizPage", () => {
 		await waitFor(() => expect(screen.getByText("72")).toBeTruthy());
 		fireEvent.click(screen.getByText("AI 解析与帮助"));
 		await waitFor(() => expect(streamForestAiMock).toHaveBeenCalled());
+		// The automatic explanation carries the whole graded attempt, not a slice.
+		const [, context, message] = streamForestAiMock.mock.calls[0];
+		expect(message).toContain("判题结果");
+		expect(context).toMatchObject({
+			quiz_id: "quiz_1",
+			question_id: "q1",
+			answer: "A",
+			grading_result: { score: 72, summary: "已经通过。" },
+		});
 	});
 
 	it("allows user to send custom follow-up message with handwriting canvas drawing", async () => {

@@ -188,6 +188,19 @@ export interface ForestMaterial {
 	sections: Array<{ section_id: string; title: string; markdown: string }>;
 	/** Server-side truth: the student already has a graded attempt for this quiz. */
 	submitted: boolean;
+	/** Quiz questions with answer keys; empty until an attempt exists. */
+	questions?: Array<Record<string, unknown>>;
+	/** Latest graded attempt of this quiz, null until one exists. */
+	attempt?: ForestAttemptView | null;
+}
+
+export interface ForestAttemptView {
+	attempt_id: string;
+	score: number;
+	passed: boolean;
+	answers: Record<string, unknown>;
+	grading_result: Record<string, unknown>;
+	created_at: string;
 }
 
 export interface ReportContextView {

@@ -114,7 +114,7 @@ def forest_material(
     chapter_id: str,
     quiz_id: str | None,
 ) -> dict:
-    """Read-only chapter material for Forest AI plus whether the quiz was submitted."""
+    """Chapter material for Forest AI plus the latest graded attempt, if any."""
     outline = get_user_course_knowledge_outline(session, uid, course_node_id)
     if not isinstance(outline, dict):
         raise HTTPException(status_code=404, detail="课程大纲不存在")
@@ -133,24 +133,44 @@ def forest_material(
         sections.append(
             {"section_id": sid, "title": _clean(child.get("title")), "markdown": text}
         )
-    submitted = False
-    if quiz_id:
-        quiz = session.get(ChapterQuiz, quiz_id)
-        if quiz is not None and quiz.user_uid == uid:
-            submitted = (
-                session.exec(
-                    select(ChapterQuizAttempt.attempt_id).where(
-                        ChapterQuizAttempt.user_uid == uid,
-                        ChapterQuizAttempt.quiz_id == quiz_id,
-                    )
-                ).first()
-                is not None
-            )
-    return {
+    result: dict = {
         "chapter_title": _clean(chapter.get("title")),
         "sections": sections,
-        "submitted": submitted,
+        "submitted": False,
+        "questions": [],
+        "attempt": None,
     }
+    quiz = session.get(ChapterQuiz, quiz_id) if quiz_id else None
+    if (
+        quiz is None
+        or quiz.user_uid != uid
+        or quiz.course_node_id != course_node_id
+        or quiz.chapter_id != chapter_id
+    ):
+        return result
+    attempt = session.exec(
+        select(ChapterQuizAttempt)
+        .where(
+            ChapterQuizAttempt.user_uid == uid,
+            ChapterQuizAttempt.quiz_id == quiz.quiz_id,
+        )
+        .order_by(ChapterQuizAttempt.created_at.desc())
+    ).first()
+    if attempt is None:
+        # Before submission the tutor stays Socratic: no answer keys leave the server.
+        return result
+    # After grading the tutor explains the server-recorded attempt, not a client copy.
+    result["submitted"] = True
+    result["questions"] = list(quiz.questions or [])
+    result["attempt"] = {
+        "attempt_id": attempt.attempt_id,
+        "score": attempt.score,
+        "passed": attempt.passed,
+        "answers": attempt.answers or {},
+        "grading_result": attempt.grading_result or {},
+        "created_at": attempt.created_at.isoformat(),
+    }
+    return result
 
 
 def report_context(session: Session, uid: str) -> dict:

@@ -16,6 +16,7 @@ from tests.postgres import postgresql_test_url
 from tests.test_forest_api import _auth_headers, _seed_forest_data
 
 INTERNAL = {"X-Internal-Token": DEFAULT_INTERNAL_API_TOKEN}
+FEEDBACK = "正确答案是 A"
 GENERATE = "/api/forest/courses/year_3_course_2/chapters/1/quiz/generate"
 
 GOOD = [
@@ -114,3 +115,75 @@ def test_internal_material_and_report_context(tmp_path: Path) -> None:
         headers=INTERNAL,
     )
     assert invalid.status_code == 200 and "ok" in invalid.json()
+
+
+def test_internal_material_carries_the_latest_graded_attempt(tmp_path: Path) -> None:
+    """After submission the tutor reads the server-recorded attempt and questions."""
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import create_engine
+
+    from app.models import ChapterQuizAttempt
+
+    client, uid, url = _client(tmp_path, "forest-gw-material-attempt")
+    path = "/internal/forest/chapters/year_3_course_2/1/material"
+    image = {"file_name": "a.png", "data_url": "data:image/png;base64,AAAA"}
+    with Session(create_engine(url)) as session:
+        session.add(
+            ChapterQuiz(
+                quiz_id="quiz-m",
+                user_uid=uid,
+                course_node_id="year_3_course_2",
+                chapter_id="1",
+                questions=GOOD,
+            )
+        )
+        session.commit()
+
+    def read(quiz_id: str, chapter: str = "1") -> dict:
+        response = client.get(
+            path.replace("/1/", f"/{chapter}/"),
+            params={"user_uid": uid, "quiz_id": quiz_id},
+            headers=INTERNAL,
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    # No attempt yet: no answer keys or attempt leak to the Socratic tutor.
+    before = read("quiz-m")
+    assert before["submitted"] is False
+    assert before["questions"] == [] and before["attempt"] is None
+
+    now = datetime.now(timezone.utc)
+    with Session(create_engine(url)) as session:
+        history = (("old", 20, now - timedelta(hours=1)), ("new", 81, now))
+        for attempt_id, score, at in history:
+            session.add(
+                ChapterQuizAttempt(
+                    attempt_id=attempt_id,
+                    quiz_id="quiz-m",
+                    user_uid=uid,
+                    answers={"q1": "B", "q3": image},
+                    score=score,
+                    passed=score > 60,
+                    grading_result={
+                        "score": score,
+                        "question_results": [
+                            {"question_id": "q1", "score": 0, "feedback": FEEDBACK}
+                        ],
+                        "summary": f"得分 {score}",
+                    },
+                    created_at=at,
+                )
+            )
+        session.commit()
+
+    after = read("quiz-m")
+    assert after["submitted"] is True
+    assert after["questions"][0]["correct_option_id"] == "A"
+    attempt = after["attempt"]
+    assert attempt["attempt_id"] == "new" and attempt["score"] == 81
+    assert attempt["grading_result"]["question_results"][0]["feedback"] == FEEDBACK
+    assert attempt["answers"]["q3"]["data_url"] == image["data_url"]
+    # An unknown quiz id never lends an attempt.
+    assert read("missing")["attempt"] is None

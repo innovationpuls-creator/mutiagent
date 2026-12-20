@@ -78,7 +78,7 @@
 
 1. **数据库迁移（`0009_kb_job_triggered_by.py`）**：`KnowledgeBaseIngestionJob` 新增可空字段 `triggered_by_uid`（`max_length=64`）。
 2. **Python 内部接口新增**：
-   - `GET /internal/forest/chapters/{course_node_id}/{chapter_id}/material?user_uid=...`：供 Forest AI 按需查阅本章小节正文与绑定教材片段。
+   - `GET /internal/forest/chapters/{course_node_id}/{chapter_id}/material?user_uid=...`：供 Forest AI 按需查阅本章小节正文与绑定教材片段；带 `quiz_id` 且已有提交时还返回 `submitted: true`、该测验题目（含答案）和最新一次提交 `attempt`（`score`、`passed`、`answers`、`grading_result`），提交前这两项为空，不向苏格拉底模式泄露答案。
    - `GET /internal/canopy/{user_uid}/report-context`：返回成森成长报告的 `ReportContext` 总览与证据目录。
    - `POST /internal/canopy/{user_uid}/report-evidence`：按 `tool` + `evidence_id` 读取单条只读证据详情（测验/章节/教材）。
 3. **TS 网关内部接口新增（供 Python 调用）**：

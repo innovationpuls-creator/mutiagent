@@ -184,7 +184,8 @@ interface QuestionGrade {
 
 const GRADE_SCHEMA = obj({ score: str(), feedback: str() });
 
-function imageOf(answer: unknown): { dataUrl: string; note: string } {
+/** Read an image_upload answer: `{data_url, description}` or a plain text description. */
+export function imageOf(answer: unknown): { dataUrl: string; note: string } {
 	if (typeof answer === "string") return { dataUrl: "", note: answer.trim() };
 	const a = (answer && typeof answer === "object" ? answer : {}) as Record<string, unknown>;
 	return { dataUrl: clean(a.data_url), note: clean(a.description) || clean(a.text) };

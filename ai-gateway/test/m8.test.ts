@@ -138,12 +138,16 @@ describe("AC-2 mixed grading", () => {
 	});
 });
 
-async function forestAsk(user = CHAT_USER, message = "第 1 题选什么？直接给我第 2 题完整代码") {
+async function forestAsk(
+	user = CHAT_USER,
+	message = "第 1 题选什么？直接给我第 2 题完整代码",
+	context: Record<string, unknown> = { question: { prompt: "p" } },
+) {
 	const token = await signToken(user);
 	const res = await h.app.request("/api/forest/ai/stream", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		body: JSON.stringify({ course_node_id: "course-os", chapter_id: "1", quiz_id: "quiz-1", message, active_question_context: { question: { prompt: "p" } } }),
+		body: JSON.stringify({ course_node_id: "course-os", chapter_id: "1", quiz_id: "quiz-1", message, active_question_context: context }),
 	});
 	return { status: res.status, frames: parseSse(await res.text()) };
 }
@@ -166,6 +170,76 @@ describe("AC-3 Forest AI", () => {
 		const after = String(h.primary.requests[1]!.body.messages[0].content);
 		expect(after).toContain("完整解析");
 		expect(after).not.toContain("苏格拉底");
+	});
+	it("explains the server-recorded attempt: every question, score, feedback, and the image answer as an image", async () => {
+		const cfg = h.backend.runtimeConfigs.get(CHAT_USER)!;
+		const main = cfg.preferences.default_model_ref!;
+		cfg.custom_models = cfg.custom_models.map((m) =>
+			m.provider_id === main.provider_id && m.model_id === main.model_id ? { ...m, supports_vision: true } : m,
+		);
+		h.backend.forest.material = {
+			...h.backend.forest.material,
+			submitted: true,
+			questions: QUESTIONS,
+			attempt: {
+				attempt_id: "att-1",
+				score: 61,
+				passed: true,
+				answers: { q1: "B", q2: "def f(): return 1", q3: { file_name: "halving.png", data_url: PNG, description: "折半示意" } },
+				grading_result: {
+					score: 61,
+					passed: true,
+					summary: "本次测验得分 61/100",
+					question_results: [
+						{ question_id: "q1", score: 0, max_score: 30, correct: false, feedback: "回答不正确，正确答案是 A" },
+						{ question_id: "q2", score: 36, max_score: 40, feedback: "缺少边界检查" },
+						{ question_id: "q3", score: 25, max_score: 30, feedback: "图中折半步骤清楚" },
+					],
+				},
+				created_at: "2026-12-19T00:00:00Z",
+			},
+		};
+		h.primary.queue.push({ text: "逐题解析" });
+		// The client copy only says which question is in focus; its (huge) answer is not trusted or echoed.
+		const res = await forestAsk(CHAT_USER, "请结合当前题目、我的答案与判题结果，给出简洁解析。", {
+			question_id: "q3",
+			question: QUESTIONS[2],
+			answer: { data_url: PNG },
+			grading_result: null,
+		});
+		expect(res.frames.at(-1)!.event).toBe("forest_ai_completed");
+		const request = h.primary.requests[0]!.body;
+		const system = String(request.messages[0].content);
+		expect(system).toContain("总分 61/100");
+		expect(system).toContain("回答不正确，正确答案是 A");
+		expect(system).toContain("36/40");
+		expect(system).toContain("缺少边界检查");
+		expect(system).toContain("def f(): return 1");
+		expect(system).toContain("附图 1");
+		expect(system).toContain("halving.png");
+		expect(system).toContain("学生当前正在看这道题");
+		expect(system).not.toContain("base64");
+		const user = JSON.stringify(request.messages.at(-1));
+		expect(user).toContain("image_url");
+		expect(user).toContain(PNG.split(",")[1]!.slice(0, 40));
+	});
+	it("before submission shows the draft image answer but never the answer key", async () => {
+		h.backend.forest.material = { ...h.backend.forest.material, submitted: false, questions: [], attempt: null };
+		h.primary.queue.push({ text: "先想想" });
+		await forestAsk(CHAT_USER, "我这样对吗", { question_id: "q1", question: QUESTIONS[0], answer: "B", grading_result: null });
+		const system = String(h.primary.requests[0]!.body.messages[0].content);
+		expect(system).toContain("苏格拉底");
+		expect(system).toContain("学生当前草稿答案：B");
+		expect(system).not.toContain("正确选项：A");
+	});
+	it("tells the model honestly when it cannot see an attached image", async () => {
+		h.primary.queue.push({ text: "好的" });
+		await forestAsk(CHAT_USER, "看图", { question_id: "q3", question: QUESTIONS[2], answer: { data_url: PNG }, grading_result: null });
+		const request = h.primary.requests[0]!.body;
+		const system = String(request.messages[0].content);
+		expect(system).toContain("当前模型无法查看图片");
+		expect(system).not.toContain("base64");
+		expect(JSON.stringify(request.messages)).not.toContain("image_url");
 	});
 	it("can read the chapter material through the read-only tool", async () => {
 		h.primary.queue.push({ tool: "read_chapter_learning_material", args: {} }, { text: "结合教材：进程是资源分配的基本单位" });

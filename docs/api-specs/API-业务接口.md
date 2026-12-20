@@ -450,8 +450,8 @@
   | `quiz_id` | str (可空) | 测验 ID |
   | `question_id` | str (可空) | 问题 ID |
   | `question` | dict (可空) | 问题的完整结构体 (包括题干及选项) |
-  | `answer` | object (可空) | 用户的作答值 |
-  | `grading_result` | dict (可空) | 该题目的批改解析结果 |
+  | `answer` | object (可空) | 用户当前的作答值（图片题为 `{file_name, data_url, description}`，网关会把 `data_url` 作为图片发给模型） |
+  | `grading_result` | dict (可空) | 本次提交的完整批改结果（`score`、`question_results`、`summary`）；带 `quiz_id` 时网关以服务端记录的最新提交为准，此字段只在没有 `quiz_id` 时兜底 |
 
 * **响应** `text/event-stream`
   * 发送流式文本帧 `forest_ai_text_chunk` ➡️ 完成标识 `forest_ai_completed`（异常时返回 `forest_error`）。
