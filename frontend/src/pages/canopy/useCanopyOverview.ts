@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchCanopyOverview } from "../../api/branch";
 import type { CanopyOverview } from "../../types/canopy";
 
@@ -13,12 +13,15 @@ const EMPTY: CanopyOverview = {
 	focusCourseId: null,
 };
 
-/** 成森总览：登录就绪后加载；未登录给出提示；失败时清空课程与里程。 */
+/** 成森总览：登录就绪后加载；未登录给出提示；失败时清空课程与里程，reload 重试。 */
 export function useCanopyOverview(token: string | null, isAuthReady: boolean) {
 	const [overview, setOverview] = useState<CanopyOverview>(EMPTY);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
+	const [attempt, setAttempt] = useState(0);
+	const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: attempt 只用来在重试时重新拉取
 	useEffect(() => {
 		if (!isAuthReady) return;
 		if (!token) {
@@ -46,7 +49,7 @@ export function useCanopyOverview(token: string | null, isAuthReady: boolean) {
 		return () => {
 			cancelled = true;
 		};
-	}, [isAuthReady, token]);
+	}, [isAuthReady, token, attempt]);
 
-	return { overview, loading, error };
+	return { overview, loading, error, reload };
 }

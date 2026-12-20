@@ -65,8 +65,8 @@ it("单章占满空间并生成上半圆名称", () => {
 		ticks: [],
 		label: {
 			pathId: "canopy-0",
-			text: "第一章 计算模型 · 84 分",
-			full: "第一章 计算模型 · 84 分",
+			text: "第一章 计算模型 · 最高 84 分",
+			full: "第一章 计算模型 · 最高 84 分",
 			d: "M -192 0 A 192 192 0 0 1 192 0",
 		},
 	});
@@ -152,6 +152,16 @@ it("沿弧截断长标题并保留原文", () => {
 	expect(band.label?.full).toBe(`第一章 ${title}`);
 	expect(band.label?.text).toMatch(/^第一章 .*…$/);
 	expect(band.label?.text.length).toBeLessThan(title.length);
+});
+
+it("学完的圈章名放不下时保留编号和最高分", () => {
+	const title = "计算模型".repeat(100);
+	const chapters = Array.from({ length: 6 }, () =>
+		chapter("done", { title, score: 81 }),
+	);
+	const [inner] = layoutRings(chapters).bands;
+	expect(inner.label?.text).toBe("第一章 · 最高 81 分");
+	expect(inner.label?.full).toBe(`第一章 ${title} · 最高 81 分`);
 });
 
 describe("几何辅助函数", () => {

@@ -27,6 +27,8 @@ export interface FocusFigure {
 	label: string;
 	value: number | null;
 	unit: string;
+	/** 已经写好的值（例如小节编号 2.3），给了就不数数。 */
+	text?: string;
 }
 export interface FocusAction {
 	label: string;
@@ -46,6 +48,8 @@ export interface CanopyFocusInput {
 	records: LeafChapterProgress[];
 	rememberedSectionId: string | null;
 	nextCourse: { id: string; title: string } | null;
+	/** 页面里有逐章成绩区（#chapter-review）时，学完态才给“查看测验成绩”。 */
+	hasChapterReview?: boolean;
 	/** 叶茂接口没拿到（失败），不是大纲没生成。 */
 	progressFailed?: boolean;
 }
@@ -57,6 +61,8 @@ export interface CanopyFocus {
 	eyebrow: { course: string; status: string | null };
 	say: [string, string];
 	lead: string;
+	/** 窄屏只留这一句（状态和下一步），补充说明收起。 */
+	leadShort: string;
 	figures: FocusFigure[];
 	primary: FocusAction | null;
 	secondary: FocusAction | null;
@@ -69,7 +75,7 @@ export interface CanopyFocus {
 type FocusCopy = Pick<
 	CanopyFocus,
 	"kind" | "say" | "lead" | "figures" | "primary" | "secondary"
->;
+> & { leadShort?: string };
 type CourseLink = { id: string; title: string };
 
 export function isCourseDone(progress: CourseProgress | null): boolean {
@@ -79,7 +85,7 @@ export function isCourseDone(progress: CourseProgress | null): boolean {
 	);
 }
 
-/** 当前课程已有学习记录时，保留当前课程。 */
+/** 当前课程已有学习痕迹时保留当前课程；完全没开始时才回看最近通过章所在的课。 */
 export function chooseFocusCourse(args: {
 	currentId: string | null;
 	currentProgress: CourseProgress | null;
@@ -87,11 +93,15 @@ export function chooseFocusCourse(args: {
 	focusCourseId: string | null;
 }): "current" | "check-focus" {
 	const { currentId, currentProgress, currentHasMemory, focusCourseId } = args;
-	if (
-		currentHasMemory ||
-		currentProgress?.chapters.some(({ state }) => state === "passed")
-	)
-		return "current";
+	// 当前课已有任何学习痕迹（读过、生成过内容、做过测验、正在生成）就留在当前课
+	const started = currentProgress?.chapters.some(
+		(chapter) =>
+			chapter.state === "passed" ||
+			chapter.attempted ||
+			chapter.sectionsReady > 0 ||
+			chapter.generation !== "idle",
+	);
+	if (currentHasMemory || started) return "current";
 	return focusCourseId !== null && focusCourseId !== currentId
 		? "check-focus"
 		: "current";
@@ -169,7 +179,9 @@ function doneCopy(
 		primary: next
 			? { label: `开始学${next.title}`, to: leafUrl(next.id) }
 			: pathAction(),
-		secondary: { label: `查看 ${count} 次测验成绩`, to: "#chapter-review" },
+		secondary: input.hasChapterReview
+			? { label: `查看 ${count} 次测验成绩`, to: "#chapter-review" }
+			: null,
 	};
 }
 
@@ -182,7 +194,7 @@ function weakSections(chapter: ChapterProgressRow, ids: string[]): string {
 		return section ? [`${section.label} ${section.title}`] : [];
 	});
 	if (!sections.length) return "";
-	const more = sections.length > 2 ? `等 ${sections.length} 节` : "";
+	const more = sections.length > 2 ? ` 等 ${sections.length} 节` : "";
 	return `建议先重读 ${sections.slice(0, 2).join("、")}${more}。`;
 }
 
@@ -196,10 +208,12 @@ function retryCopy(
 	const passing = record.passing_score ?? DEFAULT_PASSING_SCORE;
 	const score = record.latest_score;
 	const latest = score === null ? "" : `上次 ${score} 分，`;
+	const status = `${label}测验${latest}没有通过（通过线 ${passing} 分）。`;
 	return {
 		kind: "retry-quiz",
 		say: [`重做${label}`, "测验"],
-		lead: `${label}测验${latest}没有通过（通过线 ${passing} 分）。${weakSections(chapter, record.weak_section_ids)}`,
+		lead: status + weakSections(chapter, record.weak_section_ids),
+		leadShort: status,
 		figures: [
 			{ key: "latest", label: `${label}上次得分`, value: score, unit: "分" },
 			chapters,
@@ -327,9 +341,10 @@ function activeFigures(
 		reading
 			? {
 					key: "reading",
-					label: `${chapter.label}读到`,
+					label: `${chapter.label}上次读到`,
 					value: sectionIndex + 1,
-					unit: `/ ${chapter.sectionsTotal} 节`,
+					text: chapter.sections[sectionIndex].label,
+					unit: "",
 				}
 			: {
 					key: "attempts",
@@ -373,16 +388,14 @@ function activeCopy(
 		sectionIndex,
 		input.quizAttempts,
 	);
-	const passing =
-		input.records.find(({ chapter_id }) => chapter_id === previous?.chapterId)
-			?.passing_score ?? DEFAULT_PASSING_SCORE;
 	const intro = previous
-		? `${previous.label}测验最高 ${previous.bestScore} 分，已通过（通过线 ${passing} 分）。`
+		? `${previous.label}测验最高 ${previous.bestScore} 分，已通过。`
 		: "";
 	return {
 		...copy,
 		figures,
 		lead: intro + copy.lead,
+		leadShort: copy.lead,
 		secondary: previous?.attempted ? chapterReview(id, previous) : null,
 	};
 }
@@ -469,9 +482,10 @@ function ringNotes(
 	chapters: ChapterProgressRow[],
 	current: ChapterProgressRow | undefined,
 	section: SectionRow | undefined,
-	done: boolean,
+	kind: FocusKind,
 	avg: number,
 ): Pick<CanopyFocus, "ringsTitle" | "legend"> {
+	const done = kind === "done";
 	const prefix = title && `${title}：`;
 	if (done)
 		return {
@@ -487,7 +501,12 @@ function ringNotes(
 	const future = chapters.filter(
 		(chapter) => chapter.state !== "passed" && chapter !== current,
 	);
-	const status = section ? `读到 ${section.label}` : "在学";
+	const status =
+		kind === "retry-quiz"
+			? "测验未通过"
+			: section
+				? `读到 ${section.label}`
+				: "在学";
 	const legend: FocusLegendItem[] = [];
 	if (passed.length)
 		legend.push({ state: "done", label: `${chapterLabels(passed)} · 已通过` });
@@ -535,8 +554,13 @@ export function deriveCanopyFocus(input: CanopyFocusInput): CanopyFocus {
 			)
 		: 0;
 	const copy = focusCopy(input, title, current, passed, section, avg);
+	const nextId =
+		copy.kind === "done" && courseId
+			? (input.nextCourse ?? nextCourseAfter(courses, courseId))?.id
+			: null;
 	return {
 		...copy,
+		leadShort: copy.leadShort ?? copy.lead,
 		tone:
 			copy.kind === "done"
 				? "gold"
@@ -549,9 +573,13 @@ export function deriveCanopyFocus(input: CanopyFocusInput): CanopyFocus {
 			status: eyebrowStatus(copy.kind, current, latestPassed(passed)),
 		},
 		chapterId: current?.chapterId ?? null,
-		...ringNotes(title, chapters, current, section, copy.kind === "done", avg),
+		...ringNotes(title, chapters, current, section, copy.kind, avg),
+		// 学完态的下一门已经写在主按钮里，不在“还在学”里再出现一次
 		parallel: courses
-			.filter(({ id, status }) => id !== courseId && status === "in_progress")
+			.filter(
+				({ id, status }) =>
+					id !== courseId && status === "in_progress" && id !== nextId,
+			)
 			.slice(0, 2)
 			.map(({ id, title }) => ({ id, title })),
 	};

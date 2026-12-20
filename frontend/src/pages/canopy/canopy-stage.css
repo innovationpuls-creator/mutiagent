@@ -1,0 +1,559 @@
+/*
+ * 成森首屏（混合稿，文档 16「混合稿系统规则」）。
+ * 左栏：眉题 → 两行大字（动作 / 对象）→ 导语 → 2–3 个数字 → 主按钮 + 次链接。
+ * 右栏：这门课的年轮，每章一圈（学完实心木色、在学珊瑚弧、未学虚线），角色坐在中心。
+ * 字号只用舞台五档（--text-stage-*），颜色字面量只写在本页自定义属性里。
+ */
+.canopy-page {
+	--cn-ink: oklch(26% 0.04 235);
+	--cn-say-object: oklch(50% 0.15 34);
+	--cn-wood-1: oklch(83% 0.1 66);
+	--cn-wood-2: oklch(80% 0.11 58);
+	--cn-wood-3: oklch(77% 0.12 50);
+	--cn-wood-4: oklch(74% 0.13 44);
+	--cn-late: oklch(56% 0.13 40 / 0.75);
+	--cn-bark: oklch(50% 0.13 38);
+	--cn-pith: oklch(98.5% 0.015 80);
+	--cn-now-line: oklch(50% 0.15 34 / 0.4);
+	--cn-now-arc: oklch(50% 0.15 34);
+	--cn-future-line: oklch(40% 0.035 235 / 0.42);
+	--cn-text-halo: oklch(96% 0.025 75 / 0.9);
+	--cn-halo-rose: oklch(84% 0.08 18 / 0.5);
+	--cn-halo-peach: oklch(88% 0.08 60 / 0.35);
+	--cn-skeleton: oklch(42% 0.04 50 / 0.08);
+	--cn-link-line: oklch(42% 0.04 50 / 0.35);
+	--cn-rule: oklch(42% 0.04 50 / 0.12);
+	--cn-tree-max: 40rem;
+}
+
+/* 这门课全部学完：木色整体提亮，靠晚材线分圈，不成一块饱和色饼；光环偏金 */
+.canopy-page:has(.cn-stage[data-kind="done"]) {
+	--cn-wood-1: oklch(88% 0.075 74);
+	--cn-wood-2: oklch(85.5% 0.085 66);
+	--cn-wood-3: oklch(83% 0.095 58);
+	--cn-wood-4: oklch(80.5% 0.105 50);
+	--cn-halo-rose: oklch(88% 0.1 82 / 0.5);
+	--cn-halo-peach: oklch(90% 0.11 90 / 0.35);
+}
+
+/* 测验没过：光环退成灰紫，在学弧改低饱和灰蓝，不用天蓝和红 */
+.canopy-page:has(.cn-stage[data-kind="retry-quiz"]) {
+	--cn-say-object: oklch(40% 0.025 250);
+	--cn-now-arc: oklch(46% 0.03 250);
+	--cn-now-line: oklch(46% 0.03 250 / 0.4);
+	--cn-halo-rose: oklch(88% 0.02 290 / 0.5);
+	--cn-halo-peach: oklch(91% 0.015 220 / 0.35);
+}
+
+.cn-stage {
+	position: relative;
+	isolation: isolate;
+}
+
+.cn-hero {
+	display: grid;
+	grid-template-columns: minmax(30rem, 5fr) minmax(0, 7fr);
+	align-items: center;
+	column-gap: var(--space-24);
+	min-block-size: 100dvh;
+	max-inline-size: 90rem;
+	margin-inline: auto;
+	padding: var(--space-96) var(--space-120) var(--space-48);
+}
+
+/* ── 左栏 ─────────────────────────────── */
+.cn-copy {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	justify-items: start;
+	min-inline-size: 0;
+}
+
+.cn-eyebrow {
+	margin: 0;
+}
+
+.cn-say {
+	margin: var(--space-24) 0 var(--space-32);
+	color: var(--cn-ink);
+	white-space: nowrap;
+}
+
+.cn-say span {
+	color: var(--cn-say-object);
+}
+
+.cn-lead {
+	max-inline-size: 22em;
+	margin: 0;
+	color: var(--cn-ink);
+}
+
+.cn-copy .cn-figs {
+	margin-block-start: var(--space-48);
+	gap: var(--space-24) var(--space-48);
+}
+
+/* 数字在上、说明在下（混合稿）；字号用舞台档 */
+.cn-figs .stat-figure dt {
+	order: 2;
+	color: var(--stage-ink-quiet);
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.12em;
+}
+
+.cn-figs .stat-figure strong {
+	font-family: var(--font-body);
+	font-size: var(--text-stage-head);
+	color: var(--cn-ink);
+}
+
+.cn-figs .stat-figure small {
+	font-size: var(--text-stage-body);
+	color: var(--stage-ink-quiet);
+}
+
+.cn-cta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-16) var(--space-32);
+	margin-block-start: var(--space-48);
+}
+
+.cn-primary {
+	min-block-size: calc(var(--space-48) + var(--space-8));
+	padding-inline: var(--space-32);
+	gap: var(--space-12);
+	font-size: var(--text-stage-body);
+}
+
+.cn-link,
+.cn-parallel a {
+	color: var(--cn-ink);
+	font-size: var(--text-stage-body);
+	text-decoration: underline;
+	text-decoration-color: var(--cn-link-line);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.35em;
+}
+
+.cn-link:hover,
+.cn-parallel a:hover {
+	text-decoration-color: currentColor;
+}
+
+.cn-parallel {
+	margin: var(--space-24) 0 0;
+}
+
+/* 导语：宽屏写全，窄屏只留状态和下一步（补充说明在下面的成绩区里也有） */
+.cn-lead-short {
+	display: none;
+}
+
+.cn-parallel a {
+	font-size: inherit;
+}
+
+/* 加载占位：同一版式的几条静态色块，不做闪烁动画 */
+.cn-skel {
+	display: block;
+	border-radius: var(--radius-sm);
+	background: var(--cn-skeleton);
+}
+
+.cn-skel--eyebrow {
+	inline-size: 14rem;
+	block-size: var(--space-16);
+}
+
+.cn-skel--say {
+	inline-size: 26rem;
+	block-size: var(--space-80);
+	margin-block-start: var(--space-24);
+}
+
+.cn-skel--short {
+	inline-size: 18rem;
+}
+
+.cn-skel--lead {
+	inline-size: 24rem;
+	block-size: var(--space-24);
+	margin-block-start: var(--space-32);
+}
+
+/* ── 右栏：年轮 ─────────────────────────── */
+.cn-rings {
+	container-type: inline-size;
+	display: grid;
+	justify-items: center;
+	gap: var(--space-16);
+	margin: 0;
+	min-inline-size: 0;
+}
+
+.cn-tree {
+	position: relative;
+	inline-size: min(var(--cn-tree-max), 100%);
+	aspect-ratio: 1;
+	/* 一圈静态的玫瑰光环绕住年轮（只是绘制，不做动画） */
+	background: radial-gradient(
+		closest-side,
+		transparent 70%,
+		var(--cn-halo-rose) 84%,
+		var(--cn-halo-peach) 92%,
+		transparent 100%
+	);
+}
+
+.cn-tree svg {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+}
+
+.cn-mascot {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	translate: -50% -50%;
+}
+
+.cn-rings .r-fut {
+	fill: none;
+	stroke: var(--cn-future-line);
+	stroke-width: 1.25;
+	stroke-dasharray: 2 7;
+	stroke-linecap: round;
+	vector-effect: non-scaling-stroke;
+}
+
+.cn-rings .r-now {
+	fill: none;
+	stroke: var(--cn-now-line);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.cn-rings .r-tick {
+	stroke: var(--cn-now-line);
+	stroke-width: 1.5;
+}
+
+.cn-rings .r-prog {
+	fill: none;
+	stroke: var(--cn-now-arc);
+	stroke-width: 4;
+	stroke-linecap: round;
+}
+
+.cn-rings .r-done {
+	fill: none;
+	stroke: var(--cn-wood-1);
+}
+
+.cn-rings .r-wood-2 {
+	stroke: var(--cn-wood-2);
+}
+
+.cn-rings .r-wood-3 {
+	stroke: var(--cn-wood-3);
+}
+
+.cn-rings .r-wood-4 {
+	stroke: var(--cn-wood-4);
+}
+
+/* 晚材线：每圈外沿一道深色细线，年轮靠它读出来 */
+.cn-rings .r-late {
+	fill: none;
+	stroke: var(--cn-late);
+	stroke-width: 2.5;
+}
+
+.cn-rings .r-bark {
+	fill: none;
+	stroke: var(--cn-bark);
+	stroke-width: 3;
+	vector-effect: non-scaling-stroke;
+}
+
+.cn-rings .r-pith {
+	fill: var(--cn-pith);
+}
+
+.cn-rings .r-here {
+	fill: var(--cn-now-arc);
+	stroke: var(--cn-pith);
+	stroke-width: 3;
+}
+
+.cn-rings .r-here-t,
+.cn-rings .r-label text {
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.12em;
+	paint-order: stroke;
+	stroke: var(--cn-text-halo);
+	stroke-width: 4px;
+	stroke-linejoin: round;
+}
+
+.cn-rings .r-here-t {
+	fill: var(--stage-coral-text);
+}
+
+.cn-rings .r-label text {
+	fill: var(--cn-ink);
+	text-anchor: middle;
+}
+
+/* 学完的圈底色是木色，字不加纸色描边 */
+.cn-rings .r-label text[data-state="done"] {
+	stroke: none;
+}
+
+.cn-rings .r-label text[data-state="future"] {
+	fill: var(--stage-ink-quiet);
+}
+
+/* 图例与章节列表：默认只在窄屏或圈名放不下时出现 */
+.cn-key,
+.cn-chapters {
+	display: none;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cn-key {
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--space-8) var(--space-16);
+	color: var(--cn-ink);
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.04em;
+}
+
+.cn-key li {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+}
+
+.cn-key i,
+.cn-chapters i {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	border: 1.25px dashed var(--cn-future-line);
+	border-radius: 50%;
+}
+
+.cn-key [data-state="done"] i,
+.cn-chapters [data-state="done"] i {
+	border: 0;
+	background: var(--cn-wood-4);
+}
+
+/* 在学：浅底圈 + 一段实弧，和年轮同一读法 */
+.cn-key [data-state="current"] i,
+.cn-chapters [data-state="current"] i {
+	border: 0;
+	background: conic-gradient(
+		var(--cn-now-arc) 0 112.5deg,
+		var(--cn-now-line) 112.5deg
+	);
+	mask: radial-gradient(closest-side, transparent 58%, var(--cn-ink) 62%);
+}
+
+.cn-chapters {
+	grid-column: 1 / -1;
+	inline-size: 100%;
+}
+
+.cn-chapters li {
+	display: grid;
+	grid-template-columns: var(--space-16) minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: var(--space-12);
+	min-block-size: var(--space-44);
+	border-block-end: 1px solid var(--cn-rule);
+	font-size: var(--text-stage-body);
+	color: var(--cn-ink);
+}
+
+.cn-chapters span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cn-chapters em {
+	font-size: var(--text-stage-note);
+	font-style: normal;
+	letter-spacing: 0.06em;
+	color: var(--stage-ink-quiet);
+}
+
+.cn-chapters [data-state="current"] em {
+	color: var(--stage-coral-text);
+}
+
+/* 年轮窄到圈名放不下（或章数多到不写圈名）：去掉弧形字，改用图例和章节列表 */
+@container (max-width: 30rem) {
+	.cn-rings .r-label,
+	.cn-rings .r-here-t,
+	.cn-rings .r-tick {
+		display: none;
+	}
+
+	.cn-rings .r-prog {
+		stroke-width: 7;
+	}
+
+	/* 年轮缩到一半左右时端点放大，仍然看得出“你在这里” */
+	.cn-rings .r-here {
+		r: 11;
+		stroke-width: 5;
+	}
+
+	.cn-key {
+		display: flex;
+	}
+}
+
+.cn-hero:has(.cn-rings[data-dense]) .cn-chapters {
+	display: grid;
+	margin-block-start: var(--space-32);
+}
+
+/* 章数多到不写圈名时由章节列表说明各章状态，不再重复一行图例 */
+.cn-rings[data-dense] .cn-key {
+	display: none;
+}
+
+/* 1024–1279：左栏保底 30rem，年轮缩小；版心边距收窄 */
+@media (max-width: 1279px) {
+	.cn-hero {
+		padding-inline: var(--space-64);
+	}
+}
+
+/* 1200 以下右栏窄于 30rem，圈名收起（见上面的容器查询），由章节列表写清各章状态 */
+@media (max-width: 1199px) {
+	.cn-chapters {
+		display: grid;
+		margin-block-start: var(--space-32);
+	}
+}
+
+/* 768–1023：顶栏不再浮在内容上，上下排：文字在上，年轮在下 */
+@media (max-width: 1023px) {
+	.cn-hero {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: var(--space-48);
+		min-block-size: auto;
+		padding: var(--space-48) var(--space-64);
+	}
+
+	.cn-tree {
+		--cn-tree-max: 30rem;
+	}
+
+	.cn-hero:has(.cn-rings) .cn-chapters {
+		display: grid;
+	}
+}
+
+/* ── 窄屏：问题 → 年轮 → 图例 → 按钮 → 数字 → 章节列表 ── */
+@media (max-width: 767px) {
+	.cn-hero {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		row-gap: 0;
+		padding: var(--space-16) var(--space-24) var(--space-48);
+	}
+
+	.cn-copy {
+		display: contents;
+	}
+
+	.cn-eyebrow {
+		order: 1;
+	}
+
+	.cn-say {
+		order: 2;
+		margin-block: var(--space-16);
+		white-space: normal;
+	}
+
+	.cn-lead {
+		order: 3;
+	}
+
+	.cn-lead:has(.cn-lead-short) .cn-lead-full {
+		display: none;
+	}
+
+	.cn-lead-short {
+		display: inline;
+	}
+
+	.cn-rings {
+		order: 4;
+		margin-block-start: var(--space-8);
+		gap: var(--space-12);
+	}
+
+	.cn-tree {
+		--cn-tree-max: 17rem;
+		justify-self: center;
+	}
+
+	.cn-cta {
+		order: 5;
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--space-16);
+		margin-block-start: var(--space-24);
+		text-align: center;
+	}
+
+	.cn-primary {
+		justify-content: center;
+	}
+
+	.cn-link {
+		align-self: center;
+	}
+
+	.cn-copy .cn-figs {
+		order: 6;
+		justify-content: space-between;
+		gap: var(--space-16);
+		margin-block: var(--space-48) var(--space-24);
+	}
+
+	.cn-parallel {
+		order: 7;
+		margin-block: 0 var(--space-24);
+	}
+
+	.cn-chapters {
+		order: 8;
+	}
+
+	.cn-skel--say {
+		inline-size: 70%;
+		block-size: var(--space-48);
+	}
+
+	.cn-skel--lead {
+		inline-size: 100%;
+	}
+}

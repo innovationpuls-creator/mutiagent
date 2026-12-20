@@ -40,7 +40,7 @@ export function CanopyStats({
 	return (
 		<section className="stats-section" aria-label="成森统计指标">
 			<header className="card-header canopy-hero">
-				<h1>你的成长</h1>
+				<h2>你的成长</h2>
 			</header>
 			{/* 一个焦点：成长阶段的单道环，环心是这一阶的小树，下面写第几阶 */}
 			<figure className="growth-badge">

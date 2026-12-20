@@ -151,7 +151,7 @@ it.each([
 		say,
 		tone: "warm",
 		eyebrow: { course: "计算理论", status },
-		lead: `第一章测验最高 83 分，已通过（通过线 70 分）。第二章「计算模型」${suffix}`,
+		lead: `第一章测验最高 83 分，已通过。第二章「计算模型」${suffix}`,
 		primary: { label, to: leaf },
 		secondary: { label: "查看第一章测验批改", to: `${forest}?chapter_id=1` },
 		figures: [
@@ -185,7 +185,13 @@ it("优先重做未通过的测验，并按有效小节给出重读建议", () =
 		tone: "cool",
 		say: ["重做第二章", "测验"],
 		eyebrow: { status: "第二章测验未通过" },
-		lead: "第二章测验上次 60 分，没有通过（通过线 75 分）。建议先重读 2.3 小节 3、2.1 小节 1等 3 节。",
+		lead: "第二章测验上次 60 分，没有通过（通过线 75 分）。建议先重读 2.3 小节 3、2.1 小节 1 等 3 节。",
+		leadShort: "第二章测验上次 60 分，没有通过（通过线 75 分）。",
+		legend: [
+			{ state: "done", label: "第一章 · 已通过" },
+			{ state: "current", label: "第二章 · 测验未通过" },
+			{ state: "future", label: "第三、四章 · 未开始" },
+		],
 		primary: { label: "重做第二章测验", to: `${forest}?chapter_id=2%2F%3F` },
 		secondary: {
 			label: "查看第二章测验批改",
@@ -207,7 +213,7 @@ it.each([
 	expect(result).toMatchObject({
 		kind: "quiz",
 		say: ["做第二章", "测验"],
-		lead: "第一章测验最高 83 分，已通过（通过线 70 分）。第二章「计算模型」8 节内容都已生成，可以做章节测验。",
+		lead: "第一章测验最高 83 分，已通过。第二章「计算模型」8 节内容都已生成，可以做章节测验。",
 		primary: { label: "做第二章测验", to: `${forest}?chapter_id=2` },
 	});
 	expect(result.figures[2]).toMatchObject(
@@ -237,12 +243,18 @@ it("恢复本机阅读位置，合并未开始章节，保留两门并行课程"
 		kind: "continue",
 		say: ["继续读", "2.3"],
 		chapterId: "2",
-		lead: "第一章测验最高 83 分，已通过（通过线 70 分）。第二章「计算模型」读到 2.3 小节 3。",
+		lead: "第一章测验最高 83 分，已通过。第二章「计算模型」读到 2.3 小节 3。",
 		primary: { label: "继续读 2.3", to: `${leaf}?section_id=2.3%2F%3F` },
 		figures: [
 			{ key: "best" },
 			{ key: "chapters" },
-			{ key: "reading", label: "第二章读到", value: 3, unit: "/ 8 节" },
+			{
+				key: "reading",
+				label: "第二章上次读到",
+				value: 3,
+				text: "2.3",
+				unit: "",
+			},
 		],
 		ringsTitle: "计算理论：第一章已通过，第二章读到 2.3，第三、四章未开始",
 		legend: [
@@ -304,7 +316,9 @@ it.each([
 	const courses = hasNext
 		? [completed, course("后续/课", "locked", [courseId])]
 		: [completed];
-	expect(focus({ progress: passedProgress(), courses })).toMatchObject({
+	expect(
+		focus({ progress: passedProgress(), courses, hasChapterReview: true }),
+	).toMatchObject({
 		kind: "done",
 		tone: "gold",
 		say: ["4 章", "全部通过"],
@@ -382,4 +396,20 @@ describe("课程选择", () => {
 		expect(isCourseDone(fixture())).toBe(false);
 		expect(isCourseDone(passedProgress())).toBe(true);
 	});
+});
+
+it("页面没有成绩区时学完态不给成绩链接", () => {
+	expect(focus({ progress: passedProgress() }).secondary).toBeNull();
+});
+
+it("当前课生成过内容或做过测验时不回看上一门课", () => {
+	const started = fixture({ sectionsReady: 1 });
+	expect(
+		chooseFocusCourse({
+			currentId: "b",
+			currentProgress: started,
+			currentHasMemory: false,
+			focusCourseId: "a",
+		}),
+	).toBe("current");
 });

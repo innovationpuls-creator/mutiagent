@@ -123,15 +123,15 @@ function ringLabel(
 ): NonNullable<RingBand["label"]> {
 	const score =
 		chapter.state === "done" && chapter.score !== null
-			? ` · ${round(chapter.score)} 分`
+			? ` · 最高 ${round(chapter.score)} 分`
 			: "";
 	const full = `${chapter.label} ${chapter.title}${score}`;
-	return {
-		pathId,
-		d: arcPath(mid, 270, 450),
-		text: truncateToArc(full, Math.PI * mid * LABEL_ARC_RATIO),
-		full,
-	};
+	const arc = Math.PI * mid * LABEL_ARC_RATIO;
+	// 章名放不下时先保留编号和分数（“第一章 · 最高 81 分”），全名留在 title 里
+	const short = score ? `${chapter.label}${score}` : full;
+	const text =
+		truncateToArc(full, arc) === full ? full : truncateToArc(short, arc);
+	return { pathId, d: arcPath(mid, 270, 450), text, full };
 }
 
 function ringDash(chapter: RingChapterInput, mid: number): string | null {
