@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session
 
+from app.core.quiz_policy import PASSING_SCORE
 from app.core.security import create_get_current_user
 from app.database import run_db, session_factory_from_session
 from app.models import User
@@ -75,7 +76,12 @@ async def generate_quiz_questions(uid: str, material: dict) -> list[dict]:
 async def grade_quiz_answers(uid: str, questions: list, answers: dict) -> dict:
     result = await _gateway(
         "/internal/ai/quiz/grade",
-        {"user_uid": uid, "questions": questions, "answers": answers},
+        {
+            "user_uid": uid,
+            "questions": questions,
+            "answers": answers,
+            "passing_score": PASSING_SCORE,
+        },
     )
     try:
         return normalize_grading_result(result)

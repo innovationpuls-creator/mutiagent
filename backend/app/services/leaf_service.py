@@ -3,8 +3,9 @@ from __future__ import annotations
 from fastapi import HTTPException, status
 from sqlmodel import Session
 
-from app.models import ChapterProgress, User
+from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt, User
 from app.schemas import (
+    LeafChapterProgressRead,
     LeafCourseRead,
     LeafCourseReadResponse,
     LeafGenerationStatusRead,
@@ -13,7 +14,15 @@ from app.schemas import (
 from app.services.course_generation_status_service import get_course_generation_status
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.cultivation_program_service import get_matched_program_for_student
-from app.services.forest_service import first_generatable_chapter_id
+from app.services.forest_progress_service import (
+    attempt_weak_points,
+    top_level_sections,
+    weak_section_ids,
+)
+from app.services.forest_service import (
+    _chapter_is_available,
+    first_generatable_chapter_id,
+)
 from app.services.learning_path_service import (
     compare_grade_years,
     get_all_year_learning_paths,
@@ -149,6 +158,45 @@ def _section_progress(outline: object) -> dict[str, LeafSectionProgressRead]:
     return progress
 
 
+def _chapter_progress_read(
+    session: Session,
+    user_uid: str,
+    course_node_id: str,
+    chapter: dict,
+    chapters: list[dict],
+    outline: dict | None,
+) -> LeafChapterProgressRead:
+    chapter_id = chapter["section_id"]
+    progress = session.get(ChapterProgress, (user_uid, course_node_id, chapter_id))
+    if progress is None:
+        available = _chapter_is_available(
+            session, user_uid, course_node_id, chapter_id, chapters
+        )
+        return LeafChapterProgressRead(
+            chapter_id=chapter_id, state="available" if available else "locked"
+        )
+    attempt = (
+        session.get(ChapterQuizAttempt, progress.latest_attempt_id)
+        if progress.latest_attempt_id
+        else None
+    )
+    weak_sections: list[str] = []
+    if attempt is not None and not attempt.passed:
+        quiz = session.get(ChapterQuiz, attempt.quiz_id)
+        weak_sections = weak_section_ids(
+            outline, chapter_id, attempt_weak_points(attempt, quiz)
+        )
+    return LeafChapterProgressRead(
+        chapter_id=chapter_id,
+        state=progress.state,
+        best_score=progress.best_score,
+        latest_attempt_id=progress.latest_attempt_id,
+        latest_score=attempt.score if attempt is not None else None,
+        latest_passed=attempt.passed if attempt is not None else None,
+        weak_section_ids=weak_sections,
+    )
+
+
 def read_leaf_course(
     session: Session, user_uid: str, course_node_id: str
 ) -> LeafCourseReadResponse:
@@ -225,36 +273,14 @@ def read_leaf_course(
         else None
     )
 
-    from app.services.forest_service import _chapter_is_available, _top_level_sections
-
-    chapters = _top_level_sections(outline or {})
+    chapters = top_level_sections(outline or {})
     return LeafCourseReadResponse(
         access_state="available",
         chapter_progress=[
-            {
-                "chapter_id": chapter["section_id"],
-                "state": progress.state
-                if progress
-                else (
-                    "available"
-                    if _chapter_is_available(
-                        session,
-                        user_uid,
-                        course_node_id,
-                        chapter["section_id"],
-                        chapters,
-                    )
-                    else "locked"
-                ),
-                "best_score": progress.best_score if progress else 0,
-                "latest_attempt_id": progress.latest_attempt_id if progress else None,
-            }
+            _chapter_progress_read(
+                session, user_uid, course_node_id, chapter, chapters, outline
+            )
             for chapter in chapters
-            for progress in [
-                session.get(
-                    ChapterProgress, (user_uid, course_node_id, chapter["section_id"])
-                )
-            ]
         ],
         course=leaf_course,
         outline=outline,

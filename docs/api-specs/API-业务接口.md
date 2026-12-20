@@ -120,11 +120,14 @@
         "desc": "完成首门课程学习",
         "reached": true
       }
-    ]
+    ],
+    "focus_course_id": "data-structure"
   }
   ```
 
   * `avg_score`：已通过章节最高分的平均值，不是全部测验的平均分。
+  * `courses[].score`：这门课已通过章节 `best_score` 的平均值（四舍五入，只计 `best_score > 0`）；这门课还没有通过的章节时为 `null`。
+  * `focus_course_id`：最近一次章节通过（`ChapterProgress.passed_at` 最新）所属的课程；从未通过任何章节时为 `null`。最后一章通过后 `current_learning_course` 会立刻推进到下一门课，前端用这个字段认出刚学完的那门课。
   * `quiz_attempts`：章节测验交卷次数（含重复作答）。系统不记录学习时长，不提供"专注时长"。
   * 资源质量分只用于路径调整和管理端数据页，不在成森图谱上展示给学生。
 
@@ -225,7 +228,11 @@
         "chapter_id": "sec-1",
         "state": "available",
         "best_score": 85,
-        "latest_attempt_id": "attempt-uuid-123"
+        "latest_attempt_id": "attempt-uuid-123",
+        "latest_score": 54,
+        "latest_passed": false,
+        "passing_score": 70,
+        "weak_section_ids": ["sec-1.2"]
       }
     ],
     "access_state": "available",
@@ -341,10 +348,18 @@
       "updated_at": "2026-06-19T10:35:00Z"
     },
     "latest_attempt": null,
+    "passing_score": 70,
     "next_unlocked_chapter_id": null,
-    "next_course_id": null
+    "next_course_id": null,
+    "next_chapter": null,
+    "weaknesses": []
   }
   ```
+
+  * `passing_score`：通过线，判定为 `score > passing_score`（70 分不通过，71 分通过）。
+  * `next_unlocked_chapter_id` / `next_course_id`：本章 `progress.state == "passed"` 时给出下一步，算法与提交结果相同：有下一章只给下一章；本章是最后一章且学习路径的当前课程已推进到别的课程时给那门课；本章未通过时两者都为 `null`。
+  * `next_chapter`：`next_unlocked_chapter_id` 对应章节的 `{section_id, title, section_count}`，`section_count` 是该章下的小节数；没有下一章时为 `null`。
+  * `weaknesses`：最近一次作答的失分知识点，每项 `{knowledge_point_id, knowledge_point_name, severity, section_id, section_title}`。`section_id` / `section_title` 是该知识点所在的本章小节（按大纲 `sections[].key_knowledge_points` 匹配），知识点不在任何小节里时为 `null`。优先读提交时的恢复快照；没有快照时只在题目版本与作答一致时按批改结果重算，否则为空列表。
 
 ### 4.2 POST `/forest/courses/{course_node_id}/chapters/{chapter_id}/quiz/generate` — 动态生成章节试卷
 请求智能体为特定章节动态组装出一套测验。
@@ -425,7 +440,7 @@
   返回事件包括：
   * `event: status` -> `phase = "grading"`（正在批改答案）
   * `event: status` -> `phase = "analyzing"`（正在分析学习进度与薄弱点）
-  * `event: done` -> 包含 `attempt`、`weaknesses`、`canopy_overview`、`next_unlocked_chapter_id`、`next_course_id`
+  * `event: done` -> 包含 `attempt`、`weaknesses`（每项带 `section_id` / `section_title`，可空）、`canopy_overview`、`passing_score`、`next_unlocked_chapter_id`、`next_course_id`、`next_chapter`（字段含义同 4.1）
   * `event: error` -> 包含 `message` 与 `status_code`
 
 ### 4.5 POST `/forest/ai/stream` — 森林测验 AI 答疑助手 (SSE)
@@ -598,10 +613,10 @@
 ## 学生关键流程与提交恢复
 
 - `GET /api/profile/dashboard` 增加 `hasCompleteProfile: boolean`，使用服务端画像完整性判定。学生登录进入首页；画像采集仅由学生主动开始，已有会话可继续。
-- `GET /api/leaf/courses/{course_node_id}` 增加 `chapter_progress`，每项包含 `chapter_id`、`state`、`best_score`、可空 `latest_attempt_id`。状态为 `locked / available / passed`。读取课程列表和章节摘要不创建进度；Leaf 与 Forest 使用相同课程访问规则，包括匹配人培课程。
+- `GET /api/leaf/courses/{course_node_id}` 增加 `chapter_progress`，每项包含 `chapter_id`、`state`、`best_score`、可空 `latest_attempt_id`、可空 `latest_score` / `latest_passed`（最近一次作答，没有作答为 `null`）、`passing_score`（判定为 `score > passing_score`）、`weak_section_ids`（最近一次作答未通过时，失分知识点所在的本章小节 id，按题目顺序去重；最近一次已通过、没有作答或映射不到时为空列表）。状态为 `locked / available / passed`。读取课程列表和章节摘要不创建进度；Leaf 与 Forest 使用相同课程访问规则，包括匹配人培课程。
 - 测验响应的 `quiz_version` 是完整规范化题目内容（含批改字段）的 SHA256。attempt 的 `quiz_version` 可空；历史记录不推断版本。只有相同版本的历史答案可以回填。
 - 普通提交和 SSE 提交请求继续兼容 `{answers}`。新客户端必须成对发送 `client_submission_id`（UUID）和 `quiz_version`（64 位十六进制），与固定答案快照一起持久化。同一用户的同一 UUID 绑定相同测验、版本、答案；不同内容返回 409。已完成的重复提交返回原结果，不重复写入成绩或推进路径。
-- `GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` 仅查询本人提交。200 返回与 SSE `done` 相同的结果对象：`attempt`、`weaknesses`、`canopy_overview`、`next_unlocked_chapter_id`、`next_course_id`；404 表示尚未确认，不等于提交失败。成功结果保存时的成长概览和后续学习信息随原结果返回。
+- `GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` 仅查询本人提交。200 返回与 SSE `done` 相同的结果对象：`attempt`、`weaknesses`、`canopy_overview`、`passing_score`、`next_unlocked_chapter_id`、`next_course_id`、`next_chapter`（本次改动前保存的结果没有 `next_chapter` 和小节字段，按 `null` 返回）；404 表示尚未确认，不等于提交失败。成功结果保存时的成长概览和后续学习信息随原结果返回。
 - SSE 保留 `status / done / error` 事件。断网、错误事件或没有 `done` 就结束时，客户端退出提交状态并查询该 UUID。尚未确认时保留快照，允许重新查询或以同一 UUID 原样重试。刷新后只查询，不自动重新提交。课程、章节或版本失效时要求重新进入有效测验。
 - 批改在数据库锁之外执行。最终短事务按 User → ChapterQuiz 加锁、重读权限及版本，将 attempt、薄弱点、章节进度、实际年度路径、恢复快照一次提交。仅首次通过且课程仍为当前课程时推进路径；已通过状态和首次通过时间不降级或覆盖。题目生成、路径替换和大纲写入使用同一用户协调锁。
 

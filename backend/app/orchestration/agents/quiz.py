@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-PASSING_SCORE = 70
+from app.core.quiz_policy import PASSING_SCORE, is_passing_score
+
+__all__ = ["PASSING_SCORE", "normalize_grading_result", "normalize_quiz_questions"]
 SUPPORTED_QUESTION_TYPES = {"single_choice", "code", "image_upload"}
 
 
@@ -116,11 +118,11 @@ def normalize_grading_result(value: object) -> dict[str, Any]:
     if not isinstance(question_results, list):
         question_results = []
     summary = _clean_text(value.get("summary")) or (
-        "已经通过。" if score > PASSING_SCORE else "建议复习后再试一次。"
+        "已经通过。" if is_passing_score(score) else "建议复习后再试一次。"
     )
     return {
         "score": score,
-        "passed": score > PASSING_SCORE,
+        "passed": is_passing_score(score),
         "question_results": question_results,
         "summary": summary,
     }

@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
+from app.core.quiz_policy import PASSING_SCORE, is_passing_score
 from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt, ChapterWeakness
 from app.schemas import (
     ForestAttemptRead,
@@ -17,58 +16,41 @@ from app.schemas import (
     ForestQuizSessionReadResponse,
 )
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
+from app.services.forest_progress_service import (
+    attempt_weak_points,
+    chapter_summary,
+    knowledge_point_section_map,
+    next_steps_after_pass,
+    quiz_version,
+    section_ref,
+    weak_point_counts,
+)
+from app.services.forest_progress_service import (
+    chapter_ids_for_course as _chapter_ids_for_course,
+)
+from app.services.forest_progress_service import find_course as _find_course
+from app.services.forest_progress_service import next_chapter_id as _next_chapter_id
+from app.services.forest_progress_service import (
+    top_level_sections as _top_level_sections,
+)
 from app.services.learning_path_service import (
     advance_current_learning_course,
     get_all_year_learning_paths,
-    get_grade_courses,
 )
 from app.services.student_lock import lock_student
 
-PASSING_SCORE = 70
-
-
-def quiz_version(questions: list) -> str:
-    return hashlib.sha256(
-        json.dumps(
-            questions, sort_keys=True, ensure_ascii=False, separators=(",", ":")
-        ).encode()
-    ).hexdigest()
+__all__ = [
+    "PASSING_SCORE",
+    "_chapter_ids_for_course",
+    "_find_course",
+    "_next_chapter_id",
+    "_top_level_sections",
+    "quiz_version",
+]
 
 
 def _clean_text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
-
-
-def _top_level_sections(outline: dict) -> list[dict]:
-    sections = outline.get("sections")
-    if not isinstance(sections, list):
-        return []
-    top_level = [
-        section
-        for section in sections
-        if isinstance(section, dict) and section.get("parent_section_id") is None
-    ]
-    return sorted(
-        top_level,
-        key=lambda item: (
-            item.get("order_index") if isinstance(item.get("order_index"), int) else 0
-        ),
-    )
-
-
-def _find_course(
-    year_paths: dict[str, dict],
-    course_node_id: str,
-) -> tuple[str, dict, dict] | None:
-    for grade_year, path_data in year_paths.items():
-        courses = get_grade_courses(path_data, grade_year)
-        for course in courses:
-            if (
-                isinstance(course, dict)
-                and course.get("course_node_id") == course_node_id
-            ):
-                return grade_year, path_data, course
-    return None
 
 
 def _read_quiz(
@@ -381,14 +363,34 @@ def read_forest_quiz_session(
         _latest_attempt(session, user_uid, quiz.quiz_id) if quiz is not None else None
     )
 
+    next_chapter_id, next_course_id = (
+        next_steps_after_pass(session, user_uid, course_node_id, chapter_id)
+        if progress.state == "passed"
+        else (None, None)
+    )
+    weaknesses = (
+        weakness_reads(
+            session,
+            user_uid,
+            course_node_id,
+            chapter_id,
+            attempt_weak_points(latest_attempt, quiz),
+            outline=outline,
+        )
+        if latest_attempt is not None
+        else []
+    )
     return ForestQuizSessionReadResponse(
         course=_course_to_read_dict(course_node_id, grade_year, course),
         chapter=chapter,
         quiz=_quiz_to_read(quiz) if quiz is not None else None,
         latest_attempt=_attempt_to_read(latest_attempt),
         progress=_progress_to_read(progress),
-        next_unlocked_chapter_id=None,
-        next_course_id=None,
+        passing_score=PASSING_SCORE,
+        next_unlocked_chapter_id=next_chapter_id,
+        next_course_id=next_course_id,
+        next_chapter=chapter_summary(outline, next_chapter_id),
+        weaknesses=weaknesses,
     )
 
 
@@ -455,28 +457,6 @@ def generate_or_read_quiz(
     session.commit()
     session.refresh(quiz)
     return _quiz_to_read(quiz)
-
-
-def _chapter_ids_for_course(
-    session: Session, user_uid: str, course_node_id: str
-) -> tuple[str, list[str]]:
-    outline = get_user_course_knowledge_outline(session, user_uid, course_node_id)
-    if not isinstance(outline, dict):
-        return "", []
-    chapters = _top_level_sections(outline)
-    grade_year = _clean_text(outline.get("grade_year"))
-    return grade_year, [
-        chapter["section_id"]
-        for chapter in chapters
-        if isinstance(chapter.get("section_id"), str)
-    ]
-
-
-def _next_chapter_id(chapter_ids: list[str], chapter_id: str) -> str | None:
-    index = chapter_ids.index(chapter_id) if chapter_id in chapter_ids else -1
-    if index < 0 or index + 1 >= len(chapter_ids):
-        return None
-    return chapter_ids[index + 1]
 
 
 def _resolve_knowledge_point_name(  # noqa: C901
@@ -551,7 +531,7 @@ def _resolve_knowledge_point_name(  # noqa: C901
     return kp_id
 
 
-def _analyze_weakness(  # noqa: C901
+def _analyze_weakness(
     session: Session,
     *,
     user_uid: str,
@@ -560,31 +540,9 @@ def _analyze_weakness(  # noqa: C901
     questions: list[dict],
     grading_result: dict,
 ) -> list[ChapterWeakness]:
-    question_results = grading_result.get("question_results", [])
-    if not isinstance(question_results, list):
+    weak_points = weak_point_counts(questions, grading_result)
+    if not weak_points:
         return []
-
-    question_map = {}
-    for q in questions:
-        if isinstance(q, dict):
-            question_map[q.get("question_id", "")] = q
-
-    weak_points: dict[str, int] = {}
-    for qr in question_results:
-        if not isinstance(qr, dict):
-            continue
-        qid = qr.get("question_id", "")
-        score = qr.get("score", 0)
-        max_score = qr.get("max_score", 0)
-        if max_score > 0 and score < max_score:
-            question = question_map.get(qid, {})
-            kp_ids = question.get("knowledge_point_ids", [])
-            if not isinstance(kp_ids, list):
-                continue
-            for kp_id in kp_ids:
-                kp_str = str(kp_id).strip()
-                if kp_str:
-                    weak_points[kp_str] = weak_points.get(kp_str, 0) + 1
 
     # Pre-fetch outline and year_paths once to prevent N+1 DB select query overhead
     outline = get_user_course_knowledge_outline(session, user_uid, course_node_id)
@@ -617,6 +575,48 @@ def _analyze_weakness(  # noqa: C901
     return weaknesses
 
 
+def weakness_reads(
+    session: Session,
+    user_uid: str,
+    course_node_id: str,
+    chapter_id: str,
+    weak_points: list[dict],
+    *,
+    outline: dict | None,
+) -> list[dict]:
+    """失分知识点补上名称和所在小节 section_id / section_title（找不到为 None）。"""
+    if not weak_points:
+        return []
+    mapping = knowledge_point_section_map(outline, chapter_id)
+    year_paths: dict[str, dict] | None = None
+    reads = []
+    for point in weak_points:
+        kp_id = _clean_text(point.get("knowledge_point_id"))
+        name = _clean_text(point.get("knowledge_point_name"))
+        if not name:
+            if year_paths is None:
+                year_paths = get_all_year_learning_paths(session, user_uid)
+            name = _resolve_knowledge_point_name(
+                session,
+                user_uid,
+                course_node_id,
+                kp_id,
+                outline=outline,
+                year_paths=year_paths,
+                preloaded=True,
+            )
+        severity = point.get("severity")
+        reads.append(
+            {
+                "knowledge_point_id": kp_id,
+                "knowledge_point_name": name,
+                "severity": severity if isinstance(severity, int) else 1,
+                **section_ref(mapping, kp_id),
+            }
+        )
+    return reads
+
+
 def submit_quiz_attempt(
     session: Session,
     user_uid: str,
@@ -635,7 +635,7 @@ def submit_quiz_attempt(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="测验不存在")
 
     score = int(grading_result.get("score", 0))
-    passed = score > PASSING_SCORE
+    passed = is_passing_score(score)
     attempt = ChapterQuizAttempt(
         attempt_id=attempt_id or make_id("attempt"),
         quiz_version=version,

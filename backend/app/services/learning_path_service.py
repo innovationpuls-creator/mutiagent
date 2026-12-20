@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app.core.quiz_policy import is_passing_score
 from app.models import (
     ChapterProgress,
     ChapterQuiz,
@@ -590,6 +591,9 @@ def get_canopy_overview(session: Session, user_uid: str) -> dict[str, object]:
     ).one()
 
     courses = _canopy_courses_from_paths(_year_learning_paths_from_rows(path_rows))
+    course_scores = _canopy_course_scores(session, user_uid)
+    for course in courses:
+        course["score"] = course_scores.get(str(course["id"]))
     active_rate = _canopy_active_rate(growth_stage)
 
     return {
@@ -600,7 +604,38 @@ def get_canopy_overview(session: Session, user_uid: str) -> dict[str, object]:
         "avg_score": avg_score,
         "quiz_attempts": int(attempts_count or 0),
         "milestones": milestones,
+        "focus_course_id": _canopy_focus_course_id(session, user_uid),
     }
+
+
+def _canopy_course_scores(session: Session, user_uid: str) -> dict[str, int]:
+    """每门课已通过章节 best_score 的平均；与 avg_score 一样只计 best_score > 0。"""
+    rows = session.exec(
+        select(ChapterProgress.course_node_id, func.avg(ChapterProgress.best_score))
+        .where(
+            ChapterProgress.user_uid == user_uid,
+            ChapterProgress.state == "passed",
+            ChapterProgress.best_score > 0,
+        )
+        .group_by(ChapterProgress.course_node_id)
+    ).all()
+    return {course_id: round(float(avg)) for course_id, avg in rows}
+
+
+def _canopy_focus_course_id(session: Session, user_uid: str) -> str | None:
+    """最近一次章节通过（passed_at 最新）所属课程。"""
+    return session.exec(
+        select(ChapterProgress.course_node_id)
+        .where(
+            ChapterProgress.user_uid == user_uid,
+            ChapterProgress.state == "passed",
+            ChapterProgress.passed_at.is_not(None),
+        )
+        .order_by(
+            ChapterProgress.passed_at.desc(), ChapterProgress.course_node_id.asc()
+        )
+        .limit(1)
+    ).first()
 
 
 def iter_year_learning_paths(
@@ -792,14 +827,14 @@ def advance_current_learning_course(
     ):
         return path_data
     courses, index = _progress_course_position(path_data, current)
-    if score > 70 and index + 1 < len(courses):
+    if is_passing_score(score) and index + 1 < len(courses):
         next_course = courses[index + 1]
         if not isinstance(next_course, dict):
             raise ValueError("current_learning_course.course_node_id 无法定位。")
         next_current_course = _course_to_current(next_course)
         path_data["current_learning_course"] = next_current_course
         path_data["current_learning_courses"] = [next_current_course]
-    elif score > 70:
+    elif is_passing_score(score):
         current["progress_state"] = "completed"
         current["next_action"] = "当前年级课程已完成"
         path_data["current_learning_course"] = current

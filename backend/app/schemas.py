@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.quiz_policy import PASSING_SCORE
+
 AuthType = Literal["password", "oauth"]
 UserRole = Literal["student", "admin"]
 AdminBatchAction = Literal["activate", "deactivate", "delete", "set_role"]
@@ -624,6 +626,7 @@ class CanopyCourseNode(BaseModel):
     title: str
     grade: str
     status: str
+    # 该课已通过章节 best_score 的平均（四舍五入）；没有已通过章节为 None。
     score: int | None = None
     description: str
     prerequisite_ids: list[str] = Field(default_factory=list)
@@ -645,6 +648,8 @@ class CanopyOverviewResponse(BaseModel):
     # 章节测验交卷次数；系统不记录学习时长，不再按完成章数估算"专注时长"。
     quiz_attempts: int
     milestones: list[CanopyMilestone] = Field(default_factory=list)
+    # 最近一次章节通过（ChapterProgress.passed_at 最新）所属课程；从未通过为 None。
+    focus_course_id: str | None = None
 
 
 LeafAccessState = Literal["available", "locked"]
@@ -671,6 +676,13 @@ class LeafChapterProgressRead(BaseModel):
     state: Literal["locked", "available", "passed"]
     best_score: int = 0
     latest_attempt_id: str | None = None
+    # 最近一次作答的分数与是否通过；没有作答为 None。
+    latest_score: int | None = None
+    latest_passed: bool | None = None
+    # 通过判定为 score > passing_score。
+    passing_score: int = PASSING_SCORE
+    # 最近一次作答未通过时，失分知识点所在的本章小节 id（按题目顺序去重）。
+    weak_section_ids: list[str] = Field(default_factory=list)
 
 
 LeafPhaseStatus = Literal["completed", "failed"]
@@ -748,14 +760,36 @@ class ForestChapterProgressRead(BaseModel):
     updated_at: datetime
 
 
+class ForestWeaknessRead(BaseModel):
+    knowledge_point_id: str
+    knowledge_point_name: str = ""
+    severity: int = 1
+    # 知识点所在的本章小节；知识点不在任何小节的 key_knowledge_points 里时为 None。
+    section_id: str | None = None
+    section_title: str | None = None
+
+
+class ForestNextChapterRead(BaseModel):
+    section_id: str
+    title: str
+    # 该章下的小节数。
+    section_count: int
+
+
 class ForestQuizSessionReadResponse(BaseModel):
     course: LeafCourseRead
     chapter: dict
     quiz: ForestQuizRead | None = None
     latest_attempt: ForestAttemptRead | None = None
     progress: ForestChapterProgressRead
+    # 通过判定为 score > passing_score。
+    passing_score: int = PASSING_SCORE
+    # 本章已通过时的下一步，与提交结果的算法一致。
     next_unlocked_chapter_id: str | None = None
     next_course_id: str | None = None
+    next_chapter: ForestNextChapterRead | None = None
+    # 最近一次作答的失分知识点。
+    weaknesses: list[ForestWeaknessRead] = Field(default_factory=list)
 
 
 class ForestQuizGenerateRequest(BaseModel):
@@ -778,10 +812,12 @@ class ForestQuizAttemptCreateRequest(BaseModel):
 
 class ForestSubmissionRead(BaseModel):
     attempt: ForestAttemptRead
-    weaknesses: list[dict]
+    weaknesses: list[ForestWeaknessRead]
     canopy_overview: CanopyOverviewResponse
+    passing_score: int = PASSING_SCORE
     next_unlocked_chapter_id: str | None = None
     next_course_id: str | None = None
+    next_chapter: ForestNextChapterRead | None = None
 
 
 class ForestAiContext(BaseModel):

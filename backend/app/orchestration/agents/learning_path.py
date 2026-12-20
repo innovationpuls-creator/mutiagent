@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import copy
 
+from app.core.quiz_policy import PASSING_SCORE
+
 DEFAULT_TOPIC = "学习路径"
 MIN_LEARNING_PATH_COURSES = 4
 MAX_LEARNING_PATH_COURSES = 8
@@ -615,7 +617,7 @@ def _build_learning_path_from_course_specs(
         },
         "dynamic_update_contract": {
             "trackable_metrics": ["题目得分", "项目里程碑完成度"],
-            "update_triggers": ["score > 70", "milestone completed"],
+            "update_triggers": [f"score > {PASSING_SCORE}", "milestone completed"],
             "adjustment_strategy": "通过后推进下一门课程，未通过则补强薄弱点",
         },
         "current_learning_courses": [current_learning_course],

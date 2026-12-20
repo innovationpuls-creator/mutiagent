@@ -99,7 +99,7 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 
 ## 6. 其他 AI 能力（同样在网关）
 
-- **测验出题与批改**（[ai/quiz.ts](../../ai-gateway/src/ai/quiz.ts)）：Python 的 `forest.py` 通过 `/internal/ai/quiz/generate|grade` 调用。出题用 `submit_quiz` 工具并允许一次自纠，失败返回明确错误（**没有兜底假题**）；单选题按规则判分，代码题用 `course_resources` 场景，图片题用 `quiz_vision` 视觉场景；总分 > 70 视为通过。支持断流恢复与幂等提交快照。
+- **测验出题与批改**（[ai/quiz.ts](../../ai-gateway/src/ai/quiz.ts)）：Python 的 `forest.py` 通过 `/internal/ai/quiz/generate|grade` 调用。出题用 `submit_quiz` 工具并允许一次自纠，失败返回明确错误（**没有兜底假题**）；单选题按规则判分，代码题用 `course_resources` 场景，图片题用 `quiz_vision` 视觉场景；总分 > 70 视为通过。通过线只在后端 `app/core/quiz_policy.py`（`PASSING_SCORE`、`is_passing_score`）定义，章节通过、解锁下一章、最后一章通过后推进下一门课都用它；判分请求带 `passing_score` 给网关，网关只拿它写评语，`passed` 以后端重算为准。支持断流恢复与幂等提交快照。
 - **Forest AI 答疑**（`POST /api/forest/ai/stream`，[ai/forestAi.ts](../../ai-gateway/src/ai/forestAi.ts)）：提交前走苏格拉底式引导，提交后给完整解析；是否已提交由服务端判断，不信任前端；通过 `read_chapter_learning_material` 读取本章材料。
   - 上下文来源：网关先读 `GET /internal/forest/chapters/{course}/{chapter}/material?quiz_id=...`。已有提交时，后端返回该测验题目（含正确选项）和最新一次 `attempt`（总分、是否通过、学生答案、`grading_result`）；`buildForestBrief` 据此逐题写出题干、选项与正确选项、学生答案、得分与判题评语、总评，并标出学生当前正在看的题。未提交时只写前端传来的当前题目与草稿答案，不带答案键。
   - 图片：图片题作答（服务端记录或草稿）和学生提问附带的图片都以图片内容随用户消息发送，提示词里用「附图 N」对应编号，base64 不进提示词文本。有图片时用 `quiz_vision` 场景取模型；若该模型不支持图片，提示词会说明没看到图片，以判题评语里的描述为准。

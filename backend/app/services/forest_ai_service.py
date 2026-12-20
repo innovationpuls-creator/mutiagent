@@ -14,7 +14,9 @@ from app.models import ChapterQuiz, ChapterQuizAttempt
 from app.orchestration.agents.course_resources import markdown as markdown_mod
 from app.report_schemas import EvidenceRequest, ReportNarrative
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
-from app.services.forest_service import _top_level_sections
+from app.services.forest_progress_service import (
+    top_level_sections as _top_level_sections,
+)
 from app.services.growth_report_context import (
     build_report_context,
     read_report_evidence,
