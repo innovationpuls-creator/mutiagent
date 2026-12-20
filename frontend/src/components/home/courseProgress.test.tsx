@@ -1,11 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { LeafCourseResponse } from "../../types/leaf";
-import type { TodayLearning } from "../../types/profile";
 import { summarizeCourseProgress } from "./courseProgress";
-import { TodayLearningCard } from "./TodayLearningCard";
-
-afterEach(cleanup);
 
 const section = (id: string, title: string, order: number) => ({
 	section_id: id,
@@ -132,59 +127,5 @@ describe("summarizeCourseProgress", () => {
 				?.chapters ?? [];
 		expect(first.firstUngeneratedSectionId).toBeNull();
 		expect(first.generation).toBe("idle");
-	});
-});
-
-describe("TodayLearningCard progress", () => {
-	const data: TodayLearning = {
-		title: "",
-		description: "",
-		source: "学习路径智能体",
-		currentLearningCourse: null,
-		currentCourseDetail: null,
-		currentCourseOutline: null,
-		gradeCourses: [],
-		followingCourses: [],
-	};
-
-	it("写明下一步，内容齐了给出去做这一章测验的入口", () => {
-		const onStartQuiz = vi.fn();
-		const progress = summarizeCourseProgress(
-			leaf(["1.1", "1.2"], [available("1")]),
-		);
-		render(
-			<TodayLearningCard
-				data={data}
-				progress={progress}
-				onStartQuiz={onStartQuiz}
-			/>,
-		);
-		expect(screen.getByText("已通过 0 / 2 章")).toBeTruthy();
-		expect(
-			screen.getByText("第一章的内容都生成好了：读完就可以做章节测验。"),
-		).toBeTruthy();
-		expect(screen.getByText("内容 2 / 2 节 · 测验未通过")).toBeTruthy();
-		expect(screen.getByText("通过前一章测验后解锁")).toBeTruthy();
-		fireEvent.click(screen.getByRole("button", { name: "做第一章测验" }));
-		expect(onStartQuiz).toHaveBeenCalledWith("1");
-	});
-
-	it("测验按钮占了底部时，完整大纲的入口留在进度标题旁", () => {
-		const onClick = vi.fn();
-		render(
-			<TodayLearningCard
-				data={data}
-				progress={summarizeCourseProgress(
-					leaf(["1.1", "1.2"], [available("1")]),
-				)}
-				onClick={onClick}
-				onStartQuiz={vi.fn()}
-			/>,
-		);
-		expect(
-			screen.queryByRole("button", { name: "打开今日学习详情" }),
-		).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "完整大纲" }));
-		expect(onClick).toHaveBeenCalled();
 	});
 });

@@ -15,8 +15,9 @@ import {
 import { StatusBadge } from "../ui/StatusBadge";
 import { useDialogAccessibility } from "../ui/useDialogAccessibility";
 import { type CourseProgress, nextStepText } from "./courseProgress";
-import { TODAY_CARD_ORIGIN } from "./TodayLearningCard";
 import "./TodayLearningDetailOverlay.css";
+
+export const TODAY_CARD_ORIGIN = "sprout-today-card";
 
 interface TodayLearningDetailOverlayProps {
 	isOpen: boolean;
@@ -94,14 +95,15 @@ export function TodayLearningDetailOverlay({
 		returnFocus: () => peekOriginElement(TODAY_CARD_ORIGIN),
 	});
 
+	const shown = isOpen && hasDetail;
 	useEffect(() => {
-		if (isOpen) {
+		if (shown) {
 			document.documentElement.setAttribute("data-overlay-open", "true");
 		}
 		return () => {
 			document.documentElement.removeAttribute("data-overlay-open");
 		};
-	}, [isOpen]);
+	}, [shown]);
 
 	// 从今日学习卡升起，关闭时回到卡片（rise）。
 	return (

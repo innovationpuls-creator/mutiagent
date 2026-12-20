@@ -102,7 +102,13 @@ export function SproutHero() {
 		);
 	if (data.status === "loading") return <SproutLoading />;
 
-	const { dashboard, stage } = data;
+	const { dashboard } = data;
+	// 课程详情没回来时浮层打不开：不给“查看完整大纲”这个空入口。
+	const stage =
+		data.stage.secondary?.kind === "outline" &&
+		!dashboard.todayLearning.currentCourseDetail
+			? { ...data.stage, secondary: null }
+			: data.stage;
 	return (
 		<section
 			className="sprout-hero sprout-page"

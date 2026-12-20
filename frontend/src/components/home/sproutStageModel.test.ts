@@ -754,3 +754,36 @@ it("章下没有小节时进课程入口，不说已生成", () => {
 	expect(actual.kind).toBe("outline");
 	expect(actual.lead).not.toContain("已生成");
 });
+
+it("大句按一行宽度决定带不带小节标题：放不下时只写编号，标题进导语", () => {
+	const response = leaf(["1.1"], {
+		outline: {
+			sections: [
+				section("1", "第一章：指数与对数运算"),
+				section("1.1", "指数运算"),
+				section("1.3", "对数的换底"),
+			],
+		},
+	});
+	const reading = stage(response, { rememberedSectionId: "1.3" });
+	expect(reading.say).toBe("继续读 1.3。");
+	expect(reading.lead).toBe("1.3 对数的换底，第一章已生成 1 / 2 节。");
+	expect(stage(response, { rememberedSectionId: "1.1" }).say).toBe(
+		"继续读 1.1 指数运算。",
+	);
+});
+
+it("英文小节标题按字母宽度保守估算", () => {
+	const response = leaf(["1.1"], {
+		outline: {
+			sections: [
+				section("1", "第一章：指数与对数运算"),
+				section("1.1", "WWWWWWWWWW"),
+				section("1.2", "指数与对数"),
+			],
+		},
+	});
+	expect(stage(response, { rememberedSectionId: "1.1" }).say).toBe(
+		"继续读 1.1。",
+	);
+});

@@ -6,7 +6,7 @@ import { PageAiMascot } from "../brand/PageAiMascot";
 import { Button } from "../ui/Button";
 import { SproutPath } from "./SproutPath";
 import type { SproutAction, SproutStage as Stage } from "./sproutStageModel";
-import { TODAY_CARD_ORIGIN } from "./TodayLearningCard";
+import { TODAY_CARD_ORIGIN } from "./TodayLearningDetailOverlay";
 
 /** 共享元素转场的键：课程名从这里飞到叶茂的标题。 */
 function travelKey(courseId: string | null): string | undefined {

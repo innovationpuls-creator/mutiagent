@@ -3,8 +3,9 @@ import { useEffect, useRef } from "react";
 import { peekOriginElement, Surface } from "../../lib/motion";
 import type { UserProfile } from "../../types/profile";
 import { useDialogAccessibility } from "../ui/useDialogAccessibility";
-import { PROFILE_CARD_ORIGIN } from "./ProfileCard";
 import "./ProfileDetailOverlay.css";
+
+export const PROFILE_CARD_ORIGIN = "sprout-profile-card";
 
 interface ProfileDetailOverlayProps {
 	isOpen: boolean;

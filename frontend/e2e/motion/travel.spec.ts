@@ -74,7 +74,7 @@ async function openSprout(page: Page, reduced = false) {
 	if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto("/sprout");
-	await expect(page.locator(".year-path")).toBeVisible();
+	await expect(page.locator(".sprout-stage")).toBeVisible();
 	await page.waitForTimeout(600);
 }
 
@@ -311,7 +311,7 @@ test("MQ-11 换标签：新内容从标签方向进来、单调不过冲；旧�
 	page,
 }) => {
 	await openSprout(page);
-	await page.locator(".year-path").scrollIntoViewIfNeeded();
+	await page.locator(".sprout-quiet").scrollIntoViewIfNeeded();
 	const indicator = await page.evaluate(() => {
 		const el = document.querySelector("[data-nav-indicator]");
 		const w = window as unknown as { __ind: number[][] };

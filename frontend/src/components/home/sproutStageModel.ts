@@ -100,7 +100,14 @@ interface ChapterContext extends CourseContext {
 }
 
 const DEFAULT_PASSING_SCORE = 70;
-const SECTION_TITLE_LIMIT = 10;
+/**
+ * 96px 大句一行放得下的宽度（以一个汉字为 1）：与样式里大句的 max-inline-size: 10.5em 一致。
+ * 带上小节标题会超过时，大句只写编号，完整标题写进导语。
+ */
+const SAY_MAX_EM = 10.5;
+/** 数字、空格、点约 0.35 个汉字宽（按混合稿 96px 大句实测）；拉丁字母宽窄不一，按 0.6 保守估。 */
+const NARROW_WIDTH = 0.35;
+const LATIN_WIDTH = 0.6;
 
 function link(label: string, to: string): SproutAction {
 	return { kind: "link", label, to };
@@ -285,12 +292,22 @@ function targetSection({
 	);
 }
 
-function longTitle(section: SectionRow): boolean {
-	return Array.from(section.title).length > SECTION_TITLE_LIMIT;
+function charWidth(char: string): number {
+	if (/[A-Za-z]/.test(char)) return LATIN_WIDTH;
+	return char.charCodeAt(0) < 0x2e80 ? NARROW_WIDTH : 1;
 }
 
-function sectionSay(section: SectionRow): string {
-	return longTitle(section)
+function sayWidth(text: string): number {
+	return Array.from(text).reduce((sum, char) => sum + charWidth(char), 0);
+}
+
+/** 大句写成“动词 编号 标题。”会不会超过一行。 */
+function longTitle(section: SectionRow, verb: string): boolean {
+	return sayWidth(`${verb} ${section.label} ${section.title}。`) > SAY_MAX_EM;
+}
+
+function sectionSay(section: SectionRow, verb: string): string {
+	return longTitle(section, verb)
 		? section.label
 		: `${section.label} ${section.title}`;
 }
@@ -299,11 +316,13 @@ function continueReading(ctx: ChapterContext): StageContent {
 	const { id, open } = ctx;
 	const target = targetSection(ctx);
 	const titleLead =
-		target && longTitle(target) ? `${target.label} ${target.title}，` : "";
+		target && longTitle(target, "继续读")
+			? `${target.label} ${target.title}，`
+			: "";
 	return contentStage(
 		ctx,
 		"continue",
-		`继续读 ${target ? sectionSay(target) : open.label}。`,
+		`继续读 ${target ? sectionSay(target, "继续读") : open.label}。`,
 		`${titleLead}${open.label}${generatedCount(open)}。`,
 		link("继续读", leafTo(id, target?.id)),
 	);
@@ -398,8 +417,8 @@ function failedQuiz(
 	return {
 		kind: "review",
 		eyebrow,
-		say: `复习 ${sectionSay(weakness)}。`,
-		lead: `${lead}错题集中在 ${label}${longTitle(weakness) ? ` ${title}` : ""}。`,
+		say: `复习 ${sectionSay(weakness, "复习")}。`,
+		lead: `${lead}错题集中在 ${label}${longTitle(weakness, "复习") ? ` ${title}` : ""}。`,
 		primary: link(reviewLabel, leafTo(id, weakness.id)),
 		secondary: link("查看上次批改", forestTo(ctx)),
 		path: [missed, now(reviewLabel, title), later("重新测验", afterQuiz(ctx))],

@@ -12,8 +12,6 @@ const FILES = [
 	"pages/landing/landing-sections.css",
 	"styles/auth.css",
 	"styles/warm-field.css",
-	"components/home/sprout-v2.css",
-	"components/home/year-path-lane.css",
 	"pages/branch/branch-trail.css",
 	"pages/courses/catalog-v2.css",
 	"styles/cover-art.css",
@@ -26,6 +24,7 @@ const FILES = [
 	"pages/canopy/milestone-trail.css",
 	"pages/canopy/canopy.css",
 	"pages/canopy/canopy-stage.css",
+	"components/home/sprout-stage.css",
 ];
 const SRC = resolve(process.cwd(), "src");
 

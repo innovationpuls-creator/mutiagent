@@ -252,11 +252,10 @@
 }
 
 .sprout-step[data-mark="now"] .sprout-node {
-	inline-size: 12px;
-	block-size: 12px;
-	margin-block: 1px calc(var(--space-12) + 1px);
+	/* 占位仍是 14px（三格对齐），画出来是 12px */
 	background: var(--sprout-path-now);
 	outline-width: 4px;
+	transform: scale(0.857);
 }
 
 /* “现在”背后一圈静态的光：一层放大的径向渐变，不做动画 */
@@ -428,10 +427,6 @@
 
 	.sprout-node {
 		margin-block-end: var(--space-8);
-	}
-
-	.sprout-step[data-mark="now"] .sprout-node {
-		margin-block-end: calc(var(--space-8) + 1px);
 	}
 
 	.sprout-step-title {

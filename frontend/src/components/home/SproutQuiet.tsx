@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { SPROUT_PROFILE_ANCHOR } from "../../lib/ai-action";
 import { Grow, originProps } from "../../lib/motion";
 import { anchorProps } from "../../lib/presence";
-import { PROFILE_CARD_ORIGIN } from "./ProfileCard";
+import { PROFILE_CARD_ORIGIN } from "./ProfileDetailOverlay";
 import type { SproutQuiet as Quiet } from "./sproutStageModel";
 
 /** 对话里更新画像后，这一层在原位长出一次（grow），首屏不播放。 */
