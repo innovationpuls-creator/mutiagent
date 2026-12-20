@@ -18,6 +18,8 @@ export function useQuizDraft(
 	const key = scope ? draftKey(scope) : "";
 	const [ready, setReady] = useState(false);
 	const [message, setMessage] = useState("");
+	/** 最近一次成功存到本机的时间（只在内存里，不进存储结构）。 */
+	const [savedAt, setSavedAt] = useState<number | null>(null);
 	const [notice, setNotice] = useState("");
 	const [dirty, setDirty] = useState(false);
 	const [conflict, setConflict] = useState(false);
@@ -48,6 +50,7 @@ export function useQuizDraft(
 		setConflict(false);
 		setPending(null);
 		setMessage("");
+		setSavedAt(null);
 		setNotice("");
 		if (!scope) return;
 		let cancelled = false;
@@ -120,6 +123,7 @@ export function useQuizDraft(
 					);
 					setConflict(false);
 					setMessage("已保存到本机");
+					setSavedAt(Date.now());
 				})
 				.catch((error) => {
 					if (active === state.current) {
@@ -189,6 +193,7 @@ export function useQuizDraft(
 	return {
 		ready,
 		message,
+		savedAt,
 		notice,
 		dirty,
 		conflict,
