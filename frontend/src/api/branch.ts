@@ -254,7 +254,12 @@ export async function fetchCanopyOverview(
 		);
 	}
 
-	const payload = (await response.json()) as {
+	return normalizeCanopyOverview(await response.json());
+}
+
+/** 解析 /api/branch/canopy 的返回；focus_course_id 缺省时为 null。 */
+export function normalizeCanopyOverview(value: unknown): CanopyOverview {
+	const payload = value as {
 		courses: unknown;
 		growth_stage: unknown;
 		completed_count: unknown;
