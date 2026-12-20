@@ -22,7 +22,7 @@ const STAGE_STYLE = `
 --stage-paper:oklch(98.5% 0.01 80);--stage-ink:oklch(26% 0.04 235);--stage-ink-soft:oklch(46% 0.03 235);
 --stage-line:oklch(84% 0.03 73);--stage-focus:oklch(66% 0.15 45);--stage-focus-text:oklch(50% 0.14 45);
 --stage-focus-fill:oklch(92% 0.05 55);--stage-reason:oklch(49% 0.06 235);--stage-reason-fill:oklch(91% 0.03 220);
---stage-good:oklch(55% 0.09 140);--stage-bad:oklch(56% 0.14 28);--stage-ease:cubic-bezier(0.22,1,0.36,1);
+--stage-good:oklch(55% 0.09 140);--stage-cta-a:oklch(78% 0.12 55);--stage-cta-b:oklch(72% 0.13 28);--stage-cta-ink:oklch(24% 0.05 35);--stage-tick-done:oklch(66% 0.15 45 / 0.4);--stage-bad:oklch(56% 0.14 28);--stage-ease:cubic-bezier(0.22,1,0.36,1);
 --color-canvas-base:var(--stage-paper);--color-canvas-surface:var(--stage-paper);--color-surface:var(--stage-paper);
 --color-text-primary:var(--stage-ink);--color-text-whisper:var(--stage-ink-soft);--color-border:var(--stage-line);
 --color-border-subtle:var(--stage-line);--color-primary:var(--stage-focus);--color-secondary:var(--stage-reason);
@@ -46,10 +46,12 @@ border-top:1px solid var(--stage-line);}
 .stage-ticks{display:flex;gap:4px;align-items:center;}
 .stage-tick{inline-size:14px;block-size:4px;border-radius:2px;background:var(--stage-line);
 transition:transform .3s var(--stage-ease);}
-.stage-tick.is-done{background:var(--stage-reason);}
+.stage-tick.is-done{background:var(--stage-tick-done);}
 .stage-tick.is-now{background:var(--stage-focus);transform:scaleY(1.6);}
-.stage-btn{flex:none;min-inline-size:36px;block-size:32px;padding:0 10px;border:1px solid var(--stage-line);
-border-radius:8px;background:var(--stage-paper);color:var(--stage-ink);font:inherit;font-size:13px;cursor:pointer;}
+.stage-btn{flex:none;min-inline-size:36px;block-size:32px;padding:0 14px;border:1px solid var(--stage-line);
+border-radius:999px;background:var(--stage-paper);color:var(--stage-ink);font:inherit;font-size:13px;cursor:pointer;}
+.stage-btn.is-primary{border-color:transparent;background:linear-gradient(135deg,var(--stage-cta-a),var(--stage-cta-b));color:var(--stage-cta-ink);}
+.stage-btn.is-primary:hover:not(:disabled){border-color:transparent;filter:brightness(1.03);}
 .stage-btn:hover:not(:disabled){border-color:var(--stage-focus);}
 .stage-btn:focus-visible{outline:2px solid var(--stage-focus);outline-offset:2px;}
 .stage-btn:disabled{opacity:.4;cursor:default;}
@@ -125,7 +127,8 @@ export function stageRuntime(win: Window, autoplayStepMs: number): void {
 		prev.textContent = "上一步";
 		const next = doc.createElement("button");
 		next.type = "button";
-		next.className = "stage-btn";
+		// 图解里要做的事是“下一步”：和全站主按钮同一种珊瑚（样板链路 R5）
+		next.className = "stage-btn is-primary";
 		next.textContent = "下一步";
 		const replay = doc.createElement("button");
 		replay.type = "button";

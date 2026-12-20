@@ -119,7 +119,13 @@ export function TodaySteps({
 						<span className="today-step-node" aria-hidden="true">
 							{step.state === "done" ? <Check size={14} /> : index + 1}
 						</span>
-						<div className="today-step-card">
+						<div
+							className={
+								step.state === "current"
+									? "today-step-card brand-ink"
+									: "today-step-card"
+							}
+						>
 							<div className="today-step-text">
 								<p className="today-step-kicker">
 									{step.state === "done"

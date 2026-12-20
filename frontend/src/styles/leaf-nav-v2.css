@@ -6,6 +6,8 @@
 	--ln-rule: oklch(55% 0.04 55 / 0.16);
 	--ln-hover: oklch(99% 0.012 78 / 0.6);
 	--ln-done: oklch(62% 0.11 150);
+	--ln-done-edge: oklch(62% 0.11 150 / 0.35);
+	--ln-now: oklch(72% 0.14 42);
 	--ln-current: oklch(99% 0.012 78 / 0.92);
 	--ln-track: oklch(55% 0.04 55 / 0.14);
 }
@@ -74,8 +76,10 @@
 	inset-inline-start: 0;
 	z-index: -1;
 	border-radius: var(--radius-md);
-	background: var(--ln-current);
-	box-shadow: var(--shadow-sm);
+	/* 哑光奶白 + 细边（brand-matte 的同一组值），不再是带阴影的白卡 */
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+	background: var(--matte-tint);
 	pointer-events: none;
 }
 .leaf-page .leaf-markmap-card[data-status="running"] .leaf-markmap-title {
@@ -87,9 +91,16 @@
 	background: none;
 	color: var(--color-text-muted);
 }
+/* 内容已备好：奶白底 + 一圈浅绿细边 + 绿勾，不再是一列实心绿圆 */
 .leaf-page .leaf-markmap-status-completed {
-	background: var(--ln-done);
-	color: var(--color-text-inverse);
+	outline: 1px solid var(--ln-done-edge);
+	outline-offset: -1px;
+	background: var(--matte-tint);
+	color: var(--ln-done);
+}
+/* 正在读的那一节：珊瑚点（绿色只表示学完 / 备好，样板链路 R5） */
+.leaf-page .leaf-markmap-status-core-running {
+	background: var(--ln-now);
 }
 /* 每一节都有“视频 / 动画”两枚标记，一列下来全是同样的小图标：只在正在读的那一节显示 */
 .leaf-markmap-card:not([data-status="running"]) .leaf-markmap-badges {

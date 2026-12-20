@@ -86,3 +86,88 @@
 .leaf-section-blocks .markdown-renderer > h2:first-child {
 	margin-block-start: 0;
 }
+
+/* ── 读完这一节（样板链路 R2）：叶茂唯一的一块深墨，材质见 brand-ink ── */
+.leaf-next {
+	display: grid;
+	gap: var(--space-8);
+	/* 沿正文列收口：和正文同宽（624px），不另起一条右边线 */
+	max-inline-size: 39rem;
+	margin-block: var(--space-64) var(--space-96);
+	padding: var(--space-40);
+}
+.leaf-next-kicker {
+	margin: 0;
+	color: var(--ink-kicker);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+.leaf-next-title {
+	margin: 0;
+	color: var(--ink-text);
+	font-family: var(--font-heading);
+	font-size: var(--type-feature-title);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.25;
+	letter-spacing: -0.02em;
+}
+.leaf-next-meta {
+	margin: 0;
+	color: var(--ink-muted);
+	font-size: var(--text-body-sm);
+}
+.leaf-next-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-12);
+	margin-block-start: var(--space-16);
+}
+@media (max-width: 640px) {
+	.leaf-next {
+		margin-block: var(--space-48) var(--space-64);
+		padding: var(--space-24);
+	}
+}
+
+/* 代码块（样板链路 R2）：正文里的代码落在暖纸上、深墨字、一圈细边；整块深墨只留给页尾的下一步 */
+.leaf-page .markdown-renderer .code-block {
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+}
+.leaf-page .markdown-renderer .code-block-header {
+	background: var(--matte-tint);
+}
+.leaf-page .markdown-renderer pre {
+	background: var(--leaf-code-paper);
+	color: var(--color-text-primary);
+}
+.leaf-page .markdown-renderer pre .token.comment,
+.leaf-page .markdown-renderer pre .token.prolog,
+.leaf-page .markdown-renderer pre .token.punctuation,
+.leaf-page .markdown-renderer pre .token.operator {
+	color: var(--color-text-secondary);
+}
+.leaf-page .markdown-renderer pre .token.keyword,
+.leaf-page .markdown-renderer pre .token.atrule,
+.leaf-page .markdown-renderer pre .token.attr-value {
+	color: var(--leaf-code-keyword);
+}
+.leaf-page .markdown-renderer pre .token.string,
+.leaf-page .markdown-renderer pre .token.selector,
+.leaf-page .markdown-renderer pre .token.builtin,
+.leaf-page .markdown-renderer pre .token.inserted {
+	color: var(--leaf-code-string);
+}
+.leaf-page .markdown-renderer pre .token.number,
+.leaf-page .markdown-renderer pre .token.boolean,
+.leaf-page .markdown-renderer pre .token.constant,
+.leaf-page .markdown-renderer pre .token.function,
+.leaf-page .markdown-renderer pre .token.class-name {
+	color: var(--leaf-code-number);
+}
+.leaf-page {
+	--leaf-code-paper: oklch(97% 0.016 78);
+	--leaf-code-keyword: oklch(52% 0.14 40);
+	--leaf-code-string: oklch(48% 0.09 140);
+	--leaf-code-number: oklch(46% 0.06 60);
+}

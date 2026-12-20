@@ -1,0 +1,38 @@
+/*
+ * 品牌面（样板链路规则 R2 / R3，文档 16）。
+ * - brand-matte：哑光奶白 + 一圈细边。课程字形、正在学的关卡、画像面板这些“品牌物件”用它；
+ *   完整的玻璃只留给 AI 角色。
+ * - brand-ink：每页唯一的那块深墨，承载“现在要做的那一件事”。只在右下角透进一点珊瑚光，
+ *   文字和按钮区保持纯深墨（来自登录卡）。
+ */
+:root {
+	--matte-tint: oklch(98.5% 0.014 80 / 0.86);
+	--matte-edge: oklch(60% 0.04 60 / 0.16);
+	--ink-ember: oklch(74% 0.15 38 / 0.4);
+	--ink-ember-0: oklch(74% 0.15 38 / 0);
+	--ink-text: oklch(95% 0.02 75);
+	--ink-muted: oklch(78% 0.03 235);
+	--ink-kicker: oklch(72% 0.14 42);
+}
+
+.brand-matte {
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+	background: var(--matte-tint);
+	color: var(--color-text-primary);
+}
+
+.brand-ink {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-xl);
+	background:
+		radial-gradient(
+			48% 80% at 106% 110%,
+			var(--ink-ember),
+			var(--ink-ember-0) 72%
+		),
+		var(--gradient-night);
+	box-shadow: var(--shadow-xl);
+	color: var(--ink-text);
+}

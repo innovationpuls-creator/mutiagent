@@ -103,8 +103,8 @@
 	background: linear-gradient(
 		to bottom,
 		var(--lp-field-app-veil-top) 0,
-		var(--lp-field-app-veil-mid) 360px,
-		var(--lp-field-app-paper) 520px
+		var(--lp-field-app-veil-mid) 260px,
+		var(--lp-field-app-paper) 380px
 	);
 }
 

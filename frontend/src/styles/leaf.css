@@ -673,9 +673,12 @@
 	display: block;
 	/* 动画报告自己的高度后由内联样式接管；这里只是首帧的占位高度 */
 	block-size: 22rem;
-	border: 1px solid var(--color-border);
+	/* 图解舞台：哑光奶白 + 细边（brand-matte 的同一组值） */
+	border: 0;
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
 	border-radius: var(--radius-md);
-	background: var(--color-surface-raised);
+	background: var(--matte-tint);
 	padding: var(--space-16);
 	box-sizing: content-box;
 	inline-size: calc(100% - 2 * var(--space-16));

@@ -231,7 +231,15 @@ export function LeafGenerateControl(props: LeafGenerateControlProps) {
 				) : null}
 				<Button
 					ref={control.triggerRef}
-					variant={intent === "pause" ? "secondary" : "primary"}
+					// 只有“还没生成”时生成是这一页要做的事（珊瑚）；重新生成、暂停都是次要动作，
+					// 珊瑚留给页尾“读完这一节”的下一步（样板链路 R5）。
+					variant={
+						intent === "generate"
+							? "primary"
+							: intent === "pause"
+								? "secondary"
+								: "ghost"
+					}
 					size="sm"
 					icon={INTENT_ICON[intent]}
 					aria-expanded={

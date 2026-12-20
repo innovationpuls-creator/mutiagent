@@ -27,6 +27,7 @@ import {
 	LeafMarkmap,
 	persistLeafMarkmapCollapsed,
 } from "./LeafMarkmap";
+import { LeafNextStep } from "./LeafNextStep";
 import { LeafTopBar } from "./LeafTopBar";
 import {
 	findLeafSectionById,
@@ -545,6 +546,7 @@ function LeafReadyPage({
 				onOpenChapters={
 					layout.narrow ? () => layout.setCollapsed(false) : undefined
 				}
+				onSelectSection={select}
 			/>
 		</section>
 	);
@@ -561,6 +563,7 @@ interface LeafMainProps {
 	generation: ReturnType<typeof useLeafGeneration>;
 	onStart: (mode: "generate" | "regenerate", focus?: string) => void;
 	onGenerateOutline: () => void;
+	onSelectSection: (sectionId: string) => void;
 }
 
 /** 还没有课程大纲：正文给出唯一的下一步"生成课程大纲"，不显示针对"本章"的生成按钮。 */
@@ -590,6 +593,7 @@ function LeafMain({
 	onStart,
 	onGenerateOutline,
 	onOpenChapters,
+	onSelectSection,
 }: LeafMainProps) {
 	const needsOutline =
 		response.sections.length === 0 && !response.locked_reason;
@@ -634,6 +638,14 @@ function LeafMain({
 							growingPaused={panel === "paused"}
 						/>
 					)}
+					{composedSection && !panel && selectedSection?.parent_section_id ? (
+						<LeafNextStep
+							courseNodeId={response.course.course_node_id}
+							sections={response.sections}
+							section={selectedSection}
+							onSelect={onSelectSection}
+						/>
+					) : null}
 				</div>
 			</div>
 		</div>
