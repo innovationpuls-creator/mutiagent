@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { useAiWidget } from "../../contexts/AiWidgetContext";
+import { useAiWidget, type WidgetState } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import {
 	INSTANT,
@@ -8,7 +8,11 @@ import {
 	useMotionTier,
 	useVerb,
 } from "../../lib/motion";
-import { useVisiblePageMascot, visiblePageMascot } from "../../lib/pageMascot";
+import {
+	pageMascotVisibility,
+	useVisiblePageMascot,
+	visiblePageMascot,
+} from "../../lib/pageMascot";
 import { AiGreetingInput } from "./AiGreetingInput";
 
 const CENTER_INPUT_OFFSET =
@@ -24,22 +28,70 @@ function getExpandedLayout(): ExpandedLayout {
 	return window.location.pathname === "/sprout" ? "docked" : "centered";
 }
 
+function focusEntry(entry: HTMLElement | null | undefined): boolean {
+	if (!entry?.isConnected || entry.closest("[inert]")) return false;
+	entry.focus({ preventScroll: true });
+	return entry.ownerDocument.activeElement === entry;
+}
+
+function isVisibleTrigger(trigger: HTMLElement): boolean {
+	if (pageMascotVisibility(trigger) === false) return false;
+	if (trigger.checkVisibility?.({ opacityProperty: true }) === false)
+		return false;
+	if (getComputedStyle(trigger).visibility !== "visible") return false;
+	const { width, height, top, bottom, left, right } =
+		trigger.getBoundingClientRect();
+	return (
+		width > 0 &&
+		height > 0 &&
+		top < window.innerHeight &&
+		bottom > 0 &&
+		left < window.innerWidth &&
+		right > 0
+	);
+}
+
 /**
  * 页面角色在视口里时，右下角的角色让位（每屏一个角色，文档 16）。只在收起态让位；
  * 只有一直停在收起态时才淡入淡出，从对话收起回来时直接藏起（对话已缩回页面角色）。
  */
-function useYieldToPage(widgetState: string) {
+function useYieldToPage(widgetState: WidgetState) {
+	const frameRef = useRef<HTMLDivElement>(null);
+	const trigger = useRef<HTMLElement | null>(null);
 	const pageMascot = useVisiblePageMascot();
 	const previous = useRef(widgetState);
 	const stayed = previous.current === widgetState;
 	const yielded = widgetState === "WIDGET" && pageMascot !== null;
+	const opening = !stayed && widgetState === "EXPANDED";
+	// 提交更新前保留焦点：对话挂载会聚焦输入框，让位也可能使原按钮失焦。
+	const active =
+		(opening || yielded) && typeof document !== "undefined"
+			? document.activeElement
+			: null;
 	useLayoutEffect(() => {
 		const wasExpanded = previous.current === "EXPANDED";
 		previous.current = widgetState;
-		// 收起后焦点回到打开它的页面角色，而不是藏起来的右下角角色。
-		if (wasExpanded && widgetState !== "EXPANDED") pageMascot?.focus();
-	}, [widgetState, pageMascot]);
-	return { yielded, fade: stayed };
+		if (opening) {
+			trigger.current =
+				active instanceof HTMLElement && active !== document.body
+					? active
+					: null;
+		}
+		if (wasExpanded && widgetState !== "EXPANDED") {
+			const source = trigger.current;
+			trigger.current = null;
+			if (source?.isConnected && isVisibleTrigger(source) && focusEntry(source))
+				return;
+			if (!focusEntry(pageMascot) && !yielded && widgetState !== "HIDDEN") {
+				focusEntry(
+					frameRef.current?.querySelector<HTMLElement>(".widget-shell"),
+				);
+			}
+		} else if (yielded && frameRef.current?.contains(active)) {
+			focusEntry(pageMascot);
+		}
+	}, [active, opening, pageMascot, widgetState, yielded]);
+	return { yielded, fade: stayed, frameRef };
 }
 
 function yieldStyle(yielded: boolean, fade: boolean, minimal: boolean) {
@@ -77,7 +129,7 @@ export function GlobalAiWidget() {
 		registerCollapse,
 		origin: visiblePageMascot,
 	});
-	const { yielded, fade } = useYieldToPage(widgetState);
+	const { yielded, fade, frameRef } = useYieldToPage(widgetState);
 	const expandedLayout = getExpandedLayout();
 	const isDockedExpanded =
 		widgetState === "EXPANDED" && expandedLayout === "docked";
@@ -167,6 +219,7 @@ export function GlobalAiWidget() {
 						}}
 					>
 						<div
+							ref={frameRef}
 							data-testid="global-ai-widget-frame"
 							data-expanded-layout={isDockedExpanded ? "docked" : "centered"}
 							data-yield={yielded ? "page-mascot" : undefined}

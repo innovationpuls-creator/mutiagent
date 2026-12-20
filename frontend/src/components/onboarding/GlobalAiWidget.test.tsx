@@ -1,4 +1,5 @@
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -6,7 +7,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import React from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { AiWidgetProvider, useAiWidget } from "../../contexts/AiWidgetContext";
 import { AuthProvider, useAuth } from "../../contexts/AuthContext";
 import { PageAiMascot } from "../brand/PageAiMascot";
@@ -432,42 +433,211 @@ test("docks the expanded sprout recovery panel to the right edge", async () => {
 	).toBe("flex-end");
 });
 
-test("页面角色在场时右下角的角色让位，点页面角色打开同一个对话；页面角色离开后回来", async () => {
+function renderMascots(labels: string[]) {
 	stubLoggedInAuth();
 	window.sessionStorage.setItem("mutiagent-ai-widget-state", "WIDGET");
-	function Page({ withMascot }: { withMascot: boolean }) {
-		return withMascot ? <PageAiMascot size="stage" look="left" /> : null;
-	}
-	const tree = (withMascot: boolean) => (
+	const tree = (names: string[]) => (
 		<AuthProvider>
 			<AiWidgetProvider>
-				<Page withMascot={withMascot} />
+				{names.map((label) => (
+					<PageAiMascot key={label} label={label} />
+				))}
 				<GlobalAiWidget />
 			</AiWidgetProvider>
 		</AuthProvider>
 	);
-	const { rerender } = render(tree(true));
-	const frame = await screen.findByTestId("global-ai-widget-frame");
-	expect(frame.dataset.yield).toBe("page-mascot");
-	expect(frame.style.visibility).toBe("hidden");
-	expect(frame.style.pointerEvents).toBe("none");
+	const { rerender } = render(tree(labels));
+	return (names: string[]) => rerender(tree(names));
+}
 
-	fireEvent.click(screen.getByRole("button", { name: "问 AI 助教" }));
-	await waitFor(() =>
-		expect(
-			screen.getByTestId("global-ai-widget-shell").dataset.widgetState,
-		).toBe("EXPANDED"),
+function mockMascotObserver() {
+	const configure = vi.fn<(options?: IntersectionObserverInit) => void>();
+	const observers = new Map<
+		Element,
+		(entry: IntersectionObserverEntry) => void
+	>();
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(
+				private callback: (records: IntersectionObserverEntry[]) => void,
+				options?: IntersectionObserverInit,
+			) {
+				configure(options);
+			}
+
+			observe(target: Element) {
+				observers.set(target, (entry) => this.callback([entry]));
+			}
+
+			disconnect() {}
+		},
 	);
-	expect(frame.dataset.yield).toBeUndefined();
-	expect(frame.style.visibility).toBe("visible");
+	const originalHitTest = Object.getOwnPropertyDescriptor(
+		document,
+		"elementFromPoint",
+	);
+	const hitTest = vi.fn();
+	Object.defineProperty(document, "elementFromPoint", {
+		configurable: true,
+		value: hitTest,
+	});
+	onTestFinished(() => {
+		if (originalHitTest)
+			Object.defineProperty(document, "elementFromPoint", originalHitTest);
+		else Reflect.deleteProperty(document, "elementFromPoint");
+	});
+	const rect = new DOMRect(10, 20, 40, 40);
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+		rect,
+	);
+	return {
+		configure,
+		hitTest,
+		report(target: HTMLElement, hit: Element | null, intersectionRatio = 1) {
+			const isIntersecting = intersectionRatio > 0;
+			hitTest.mockReturnValue(hit);
+			act(() =>
+				observers.get(target)?.({
+					target,
+					isIntersecting,
+					boundingClientRect: rect,
+					intersectionRect: isIntersecting
+						? new DOMRect(
+								rect.x,
+								rect.y,
+								rect.width,
+								rect.height * intersectionRatio,
+							)
+						: new DOMRect(),
+					intersectionRatio,
+					rootBounds: null,
+					time: 0,
+				}),
+			);
+		},
+	};
+}
 
-	rerender(tree(false));
+const frame = () => screen.getByTestId("global-ai-widget-frame");
+const globalButton = () =>
+	screen.getByRole("button", { name: "打开 AI 学习助手" });
+const mascotButton = (name: string) => screen.getByRole("button", { name });
+
+async function collapseWidget() {
 	fireEvent.keyDown(window, { key: "Escape" });
 	await waitFor(() =>
 		expect(
 			screen.getByTestId("global-ai-widget-shell").dataset.widgetState,
 		).toBe("WIDGET"),
 	);
-	expect(frame.dataset.yield).toBeUndefined();
-	expect(frame.style.opacity).toBe("1");
+}
+
+test("没有 IntersectionObserver 时保留全局入口", () => {
+	vi.stubGlobal("IntersectionObserver", undefined);
+	renderMascots(["页面角色"]);
+	expect(mascotButton("页面角色")).toBeTruthy();
+	expect(frame().dataset.yield).toBeUndefined();
+	expect(globalButton()).toBeTruthy();
+});
+
+test("等待观察结果，角色被固定导航遮挡时保留全局入口，命中角色子元素时让位并转移焦点", () => {
+	const observer = mockMascotObserver();
+	renderMascots(["页面角色"]);
+	const mascot = mascotButton("页面角色");
+	const navigation = document.createElement("nav");
+	navigation.style.position = "fixed";
+
+	const opener = globalButton();
+	expect(frame().dataset.yield).toBeUndefined();
+	opener.focus();
+	observer.report(mascot, navigation);
+	expect(observer.hitTest).toHaveBeenCalledWith(30, 40);
+	expect(frame().dataset.yield).toBeUndefined();
+	expect(document.activeElement).toBe(opener);
+
+	observer.report(mascot, mascot.firstElementChild);
+	expect(frame().dataset.yield).toBe("page-mascot");
+	expect(frame().style.visibility).toBe("hidden");
+	expect(frame().style.pointerEvents).toBe("none");
+	expect(document.activeElement).toBe(mascot);
+
+	observer.report(mascot, null, 0);
+	expect(frame().dataset.yield).toBeUndefined();
+	expect(globalButton()).toBe(opener);
+});
+
+test("角色从固定导航后滑出时，可见比例增加后全局入口让位", () => {
+	const observer = mockMascotObserver();
+	renderMascots(["页面角色"]);
+	const mascot = mascotButton("页面角色");
+	const navigation = document.createElement("nav");
+	navigation.style.position = "fixed";
+	const opener = globalButton();
+
+	expect(observer.configure).toHaveBeenCalledWith({
+		threshold: [0, 0.25, 0.5, 0.75, 1],
+	});
+	observer.report(mascot, navigation, 0.25);
+	expect(frame().dataset.yield).toBeUndefined();
+	expect(globalButton()).toBe(opener);
+
+	observer.report(mascot, mascot, 0.75);
+	expect(frame().dataset.yield).toBe("page-mascot");
+	expect(frame().style.visibility).toBe("hidden");
+});
+
+test("全局按钮没有焦点时，让位不抢焦点", () => {
+	const observer = mockMascotObserver();
+	renderMascots(["页面角色"]);
+	const mascot = mascotButton("页面角色");
+	observer.report(mascot, mascot);
+	expect(frame().dataset.yield).toBe("page-mascot");
+	expect(document.activeElement).toBe(document.body);
+});
+
+test.each([
+	"可见",
+	"离开视口",
+	"被遮挡",
+	"无法聚焦",
+	"已卸载",
+])("收起时根据原触发角色的状态恢复焦点（%s）", async (sourceState) => {
+	const observer = mockMascotObserver();
+	const update = renderMascots(["先登记的角色", "打开对话的角色"]);
+	const alternative = mascotButton("先登记的角色");
+	const opener = mascotButton("打开对话的角色");
+	observer.report(opener, opener);
+	opener.focus();
+	fireEvent.click(opener);
+	expect(screen.getByTestId("global-ai-widget-shell").dataset.widgetState).toBe(
+		"EXPANDED",
+	);
+	expect(document.activeElement).not.toBe(opener);
+
+	observer.report(alternative, alternative);
+	if (sourceState === "离开视口") observer.report(opener, null, 0);
+	if (sourceState === "被遮挡") observer.report(opener, alternative);
+	if (sourceState === "无法聚焦") opener.setAttribute("disabled", "");
+	if (sourceState === "已卸载") update(["先登记的角色"]);
+
+	await collapseWidget();
+	expect(frame().dataset.yield).toBe("page-mascot");
+	expect(document.activeElement).toBe(
+		sourceState === "可见" ? opener : alternative,
+	);
+});
+
+test("打开对话的页面角色卸载且没有其他可见角色时，焦点回到全局入口", async () => {
+	const observer = mockMascotObserver();
+	const update = renderMascots(["页面角色"]);
+	const opener = mascotButton("页面角色");
+	observer.report(opener, opener);
+	opener.focus();
+	fireEvent.click(opener);
+	update([]);
+
+	await collapseWidget();
+	expect(frame().dataset.yield).toBeUndefined();
+	expect(document.activeElement).toBe(globalButton());
 });

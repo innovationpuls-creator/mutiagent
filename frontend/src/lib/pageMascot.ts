@@ -4,12 +4,11 @@ import { useSyncExternalStore } from "react";
  * 每屏一个 AI 角色（文档 16「混合稿系统规则」）：页面里放了作为 AI 入口的角色时，
  * 它在视口里的那段时间，右下角的全局 AI 小部件把自己的角色藏起来，点页面角色打开同一个对话。
  *
- * 这里只记“现在有没有一个看得见的页面角色、是哪一个”。可见性用 IntersectionObserver 量，
- * 不在滚动时读布局。没有 IntersectionObserver 的环境（测试）一律当作看得见。
+ * 在 IntersectionObserver 回调中确认页面角色可点击，再让全局入口让位。
  */
 interface Entry {
 	el: HTMLElement;
-	visible: boolean;
+	visible?: boolean;
 }
 
 const entries = new Set<Entry>();
@@ -28,39 +27,49 @@ function publish() {
 	for (const listener of listeners) listener();
 }
 
-/** 登记时先量一次，避免第一帧右下角的角色闪一下再藏起来（或反过来）。 */
-function initiallyVisible(el: HTMLElement): boolean {
-	if (typeof IntersectionObserver === "undefined") return true;
-	const box = el.getBoundingClientRect();
-	return (
-		box.width > 0 &&
-		box.bottom > 0 &&
-		box.top < window.innerHeight &&
-		box.right > 0 &&
-		box.left < window.innerWidth
+function isClickable(
+	el: HTMLElement,
+	record: IntersectionObserverEntry,
+): boolean {
+	const { x, y, width, height } = record.intersectionRect;
+	if (!record.isIntersecting || width <= 0 || height <= 0) return false;
+	if (el.matches(":disabled") || el.closest("[inert]")) return false;
+	const hit = el.ownerDocument.elementFromPoint?.(
+		x + width / 2,
+		y + height / 2,
 	);
+	return Boolean(hit && el.contains(hit));
 }
 
 /** 登记一个页面角色；返回注销函数（组件卸载时调用）。 */
 export function registerPageMascot(el: HTMLElement): () => void {
-	const entry: Entry = { el, visible: initiallyVisible(el) };
+	const entry: Entry = { el };
 	entries.add(entry);
 	const observer =
 		typeof IntersectionObserver === "undefined"
 			? null
-			: new IntersectionObserver((records) => {
-					const last = records.at(-1);
-					if (!last) return;
-					entry.visible = last.isIntersecting;
-					publish();
-				});
+			: new IntersectionObserver(
+					(records) => {
+						const last = records.at(-1);
+						if (!last) return;
+						entry.visible = isClickable(el, last);
+						publish();
+					},
+					{ threshold: [0, 0.25, 0.5, 0.75, 1] },
+				);
 	observer?.observe(el);
-	publish();
 	return () => {
 		observer?.disconnect();
 		entries.delete(entry);
 		publish();
 	};
+}
+
+/** 指定角色最近一次观察结果，尚未收到结果时为 undefined。 */
+export function pageMascotVisibility(el: HTMLElement): boolean | undefined {
+	for (const entry of entries) {
+		if (entry.el === el) return entry.visible;
+	}
 }
 
 /** 现在看得见的页面角色；没有时为 null。 */
