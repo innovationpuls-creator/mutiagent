@@ -505,7 +505,7 @@
 	}
 }
 
-/* Very small screens: horizontal scroll for tabs */
+/* 很窄的屏幕：logo 字号再缩一档（标签栏在 <1024 时已是底部五等分网格） */
 @media (max-width: 480px) {
 	.logoBrand {
 		font-size: 1rem;
