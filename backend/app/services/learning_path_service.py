@@ -604,7 +604,9 @@ def get_canopy_overview(session: Session, user_uid: str) -> dict[str, object]:
         "avg_score": avg_score,
         "quiz_attempts": int(attempts_count or 0),
         "milestones": milestones,
-        "focus_course_id": _canopy_focus_course_id(session, user_uid),
+        "focus_course_id": _canopy_focus_course_id(
+            session, user_uid, {str(course["id"]) for course in courses}
+        ),
     }
 
 
@@ -622,14 +624,19 @@ def _canopy_course_scores(session: Session, user_uid: str) -> dict[str, int]:
     return {course_id: round(float(avg)) for course_id, avg in rows}
 
 
-def _canopy_focus_course_id(session: Session, user_uid: str) -> str | None:
-    """最近一次章节通过（passed_at 最新）所属课程。"""
+def _canopy_focus_course_id(
+    session: Session, user_uid: str, course_ids: set[str]
+) -> str | None:
+    """返回课程列表中最近一次通过章节所属的课程。"""
+    if not course_ids:
+        return None
     return session.exec(
         select(ChapterProgress.course_node_id)
         .where(
             ChapterProgress.user_uid == user_uid,
             ChapterProgress.state == "passed",
             ChapterProgress.passed_at.is_not(None),
+            ChapterProgress.course_node_id.in_(course_ids),
         )
         .order_by(
             ChapterProgress.passed_at.desc(), ChapterProgress.course_node_id.asc()

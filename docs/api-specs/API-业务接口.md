@@ -127,7 +127,7 @@
 
   * `avg_score`：已通过章节最高分的平均值，不是全部测验的平均分。
   * `courses[].score`：这门课已通过章节 `best_score` 的平均值（四舍五入，只计 `best_score > 0`）；这门课还没有通过的章节时为 `null`。
-  * `focus_course_id`：最近一次章节通过（`ChapterProgress.passed_at` 最新）所属的课程；从未通过任何章节时为 `null`。最后一章通过后 `current_learning_course` 会立刻推进到下一门课，前端用这个字段认出刚学完的那门课。
+  * `focus_course_id`：最近一次章节通过（`ChapterProgress.passed_at` 最新）所属的课程，只在本响应 `courses` 列表里的课程中选；列表中的课程都没有通过记录时为 `null`。最后一章通过后 `current_learning_course` 会立刻推进到下一门课，前端用这个字段认出刚学完的那门课。
   * `quiz_attempts`：章节测验交卷次数（含重复作答）。系统不记录学习时长，不提供"专注时长"。
   * 资源质量分只用于路径调整和管理端数据页，不在成森图谱上展示给学生。
 
