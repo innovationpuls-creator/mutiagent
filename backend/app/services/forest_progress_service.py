@@ -234,27 +234,34 @@ def _weak_point_counts_by_source(
     return counts
 
 
-def weak_point_counts(questions: list, grading_result: dict) -> dict[str, int]:
-    """失分题涉及的知识点及失分题数，按题目顺序。"""
+def _sum_weak_point_counts(
+    counts_by_source: dict[tuple[str, str], int],
+) -> dict[str, int]:
     counts: dict[str, int] = {}
-    for (key, _), count in _weak_point_counts_by_source(
-        questions, grading_result
-    ).items():
+    for (key, _), count in counts_by_source.items():
         counts[key] = counts.get(key, 0) + count
     return counts
 
 
+def weak_point_counts(questions: list, grading_result: dict) -> dict[str, int]:
+    """失分题涉及的知识点及失分题数，按题目顺序。"""
+    return _sum_weak_point_counts(
+        _weak_point_counts_by_source(questions, grading_result)
+    )
+
+
 def graded_weak_points(questions: list, grading_result: dict) -> list[dict]:
+    """按来源小节列出薄弱点，严重度按本次作答的知识点失分题数计算。"""
+    counts_by_source = _weak_point_counts_by_source(questions, grading_result)
+    counts = _sum_weak_point_counts(counts_by_source)
     return [
         {
             "knowledge_point_id": key,
             "knowledge_point_name": "",
             "source_section_id": source,
-            "severity": min(3, count),
+            "severity": min(3, counts[key]),
         }
-        for (key, source), count in _weak_point_counts_by_source(
-            questions, grading_result
-        ).items()
+        for key, source in counts_by_source
     ]
 
 

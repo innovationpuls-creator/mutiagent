@@ -28,6 +28,7 @@ from app.orchestration.agents.quiz import normalize_grading_result
 from app.services.forest_progress_service import (
     attempt_weak_points,
     chapter_summary,
+    graded_weak_points,
     knowledge_point_section_map,
     quiz_version,
     weak_point_counts,
@@ -267,6 +268,41 @@ def test_attempt_without_quiz_version_does_not_recompute_weak_points() -> None:
     attempt = ChapterQuizAttempt(grading_result=FAIL_GRADING)
 
     assert attempt_weak_points(attempt, quiz) == []
+
+
+@pytest.mark.parametrize(("missed_count", "severity"), [(2, 2), (4, 3)])
+def test_graded_weak_points_share_severity_across_sections(
+    missed_count: int, severity: int
+) -> None:
+    questions = [
+        {
+            "question_id": f"q{i}",
+            "knowledge_point_ids": ["功能边界"],
+            "source_section_id": "1.1" if i % 2 == 0 else "1.2",
+        }
+        for i in range(missed_count + 1)
+    ]
+    grading = {
+        "question_results": [
+            {
+                "question_id": f"q{i}",
+                "score": 1 if i < missed_count else 2,
+                "max_score": 2,
+            }
+            for i in range(len(questions))
+        ]
+    }
+
+    assert weak_point_counts(questions, grading) == {"功能边界": missed_count}
+    assert graded_weak_points(questions, grading) == [
+        {
+            "knowledge_point_id": "功能边界",
+            "knowledge_point_name": "",
+            "source_section_id": source,
+            "severity": severity,
+        }
+        for source in ("1.1", "1.2")
+    ]
 
 
 def test_ambiguous_weak_point_from_versioned_quiz_or_legacy_snapshot() -> None:
