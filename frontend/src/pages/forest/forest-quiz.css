@@ -850,6 +850,7 @@
 	--fq-ink-note: oklch(92% 0.02 75 / 0.08);
 	--fq-ink-level: oklch(72% 0.14 42 / 0.24);
 	--fq-ink-ember: oklch(74% 0.15 38 / 0.16);
+	--fq-ink-review: oklch(74% 0.09 145 / 0.16);
 }
 .forest-ai-column {
 	position: sticky;
@@ -979,4 +980,31 @@
 		min-block-size: 0;
 		overflow-y: auto;
 	}
+}
+
+/* 逐题批改：哑光纸面，默认收起，展开后正文按阅读宽度排版 */
+.forest-grading {
+	border-radius: var(--radius-lg);
+	background: var(--matte-tint);
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+}
+.forest-grading summary {
+	padding: var(--space-16) var(--space-24);
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+}
+.forest-grading-body {
+	padding: 0 var(--space-24) var(--space-24);
+}
+.forest-grading-body .markdown-renderer {
+	max-inline-size: 40rem;
+	font-size: var(--text-body-sm);
+}
+
+/* 深墨面板里的复盘提示：浅绿底在深墨上看不清字，改成低透明度的绿 */
+.forest-ai-column .forest-ai-starter-mode[data-mode="review"],
+.forest-ai-disclosure .forest-ai-starter-mode[data-mode="review"] {
+	background: var(--fq-ink-review);
 }

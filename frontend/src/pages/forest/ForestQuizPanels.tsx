@@ -138,6 +138,26 @@ export function getResultText(attempt: ForestAttempt | null): string {
 	return attempt.passed ? "本次测验已通过。" : "本次测验还需要继续打磨。";
 }
 
+/** 提交区左侧只放一行结论；长篇批改放到下面的“逐题批改”里，按 Markdown 渲染。 */
+export function getResultHeadline(attempt: ForestAttempt | null): string {
+	if (!attempt) return getResultText(null);
+	return `本次 ${attempt.score} 分 · ${attempt.passed ? "已通过" : "还差一点"}`;
+}
+
+/** 判题给出的逐题批改：哑光纸面上的可折叠段落，正文按 Markdown 渲染（不再把原文塞进窄栏）。 */
+function GradingSummary({ attempt }: { attempt: ForestAttempt | null }) {
+	const summary = attempt?.grading_result.summary;
+	if (typeof summary !== "string" || !summary.trim()) return null;
+	return (
+		<details className="forest-grading">
+			<summary>逐题批改</summary>
+			<div className="forest-grading-body">
+				<MarkdownRenderer content={summary} />
+			</div>
+		</details>
+	);
+}
+
 export function getUploadedFileName(answer: unknown): string {
 	if (answer === null || typeof answer !== "object" || !("file_name" in answer))
 		return "";
@@ -397,7 +417,7 @@ export function ForestQuestionPanel({
 					<div className="forest-actions">
 						{/* 未答完时只在滑块里说一次“还有 N 题未作答”，这里不再重复 */}
 						{(attempt || unansweredCount === 0) && (
-							<p>{getResultText(attempt)}</p>
+							<p>{getResultHeadline(attempt)}</p>
 						)}
 						<div
 							className="forest-submit-anchor"
@@ -419,6 +439,7 @@ export function ForestQuestionPanel({
 							/>
 						</div>
 					</div>
+					<GradingSummary attempt={attempt} />
 				</>
 			) : (
 				<div className="forest-empty-quiz">
