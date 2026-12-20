@@ -318,6 +318,19 @@
 	.today-step[data-state="current"] .today-step-actions {
 		margin-inline-end: calc(var(--space-48) * -1.5);
 	}
+	/* 窄屏首屏要露出“现在”的按钮：日期行收起，做完的那步只留一行标题 */
+	.sprout-v2 .hero-whisper {
+		display: none;
+	}
+	.today-step[data-state="done"] .today-step-meta,
+	.today-step[data-state="done"] .today-step-art,
+	.today-step[data-state="done"] .today-step-kicker {
+		display: none;
+	}
+	.today-step[data-state="done"] .today-step-card {
+		padding-block: var(--space-4);
+		min-block-size: 0;
+	}
 }
 
 /* ── 侧栏 ── */

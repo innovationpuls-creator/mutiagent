@@ -8,7 +8,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { fetchLeafCourse } from "../../api/leaf";
 import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
@@ -230,9 +230,11 @@ function useRememberedSection(
 function LeafPageStatus({
 	loading,
 	message,
+	onRetry,
 }: {
 	loading: boolean;
 	message: string | null;
+	onRetry?: () => void;
 }) {
 	return (
 		<section
@@ -251,8 +253,20 @@ function LeafPageStatus({
 				<FeedbackState
 					className="relative z-10"
 					variant="error"
-					title="叶茂数据加载失败"
+					title="这门课暂时打不开"
 					description={message ?? "请稍后再试。"}
+					actions={
+						<>
+							{onRetry ? (
+								<Button size="sm" onClick={onRetry}>
+									重新加载
+								</Button>
+							) : null}
+							<Link className="button button-ghost button-sm" to="/leaf">
+								回到课程列表
+							</Link>
+						</>
+					}
 				/>
 			)}
 		</section>
@@ -270,7 +284,13 @@ export function LeafPage() {
 	if (status === "loading" || status === "idle")
 		return <LeafPageStatus loading message={null} />;
 	if (status === "error" || !response)
-		return <LeafPageStatus loading={false} message={errorMessage} />;
+		return (
+			<LeafPageStatus
+				loading={false}
+				message={errorMessage}
+				onRetry={() => void load()}
+			/>
+		);
 	return (
 		<LeafReadyPage
 			token={token}
