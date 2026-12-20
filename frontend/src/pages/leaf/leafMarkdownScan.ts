@@ -14,6 +14,7 @@ type ScanBlock =
 	| (LineRange & { kind: "heading"; level: number; text: string })
 	| (LineRange & { kind: "paragraph"; text: string })
 	| (LineRange & { kind: "formula"; tex: string })
+	| (LineRange & { kind: "label" })
 	| (LineRange & { kind: "other" });
 
 const HEADING = /^(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
@@ -156,7 +157,7 @@ function scanBlockAt(lines: string[], start: number): ScanBlock {
 	if (line.startsWith("$$")) return scanFormula(lines, start);
 	if (line.startsWith("<!--")) return scanComment(lines, start);
 	// 整行只有粗体（“**1. 指数运算法则**”）当作小标题，只跳过这一行。
-	if (BOLD_LINE.test(line)) return { kind: "other", start, end: start + 1 };
+	if (BOLD_LINE.test(line)) return { kind: "label", start, end: start + 1 };
 	if (BULLET.test(line) || ORDERED_ANY.test(line) || OTHER_START.test(line))
 		return scanOther(lines, start);
 	return scanParagraph(lines, start);
@@ -230,16 +231,26 @@ export function extractDisplayFormula(markdown: string): string | null {
 }
 
 /**
+ * 这一段从正文里拿掉后，正文还读得通吗：它得紧跟在真正的标题（或文首）后面，
+ * 自己也不以粗体小标题开头。否则拿掉会留下没有内容的小标题，或让“1. 2. 3.”缺一项，
+ * 这时宁可首屏和正文各出现一次。
+ */
+function canRemove(blocks: ScanBlock[], match: ParagraphBlock): boolean {
+	const before = blocks[blocks.indexOf(match) - 1];
+	const afterHeading = !before || before.kind === "heading";
+	return afterHeading && !/^(?:\*\*|__)/.test(match.text);
+}
+
+/**
  * 删掉和首屏那一段相同的段落（首屏已经显示，正文里跳过它）：优先删核心概念里的，
- * 这一块里没有核心概念标题时删第一个相同的段；删掉后不留多余空行，找不到原样返回。
+ * 这一块里没有核心概念标题时删第一个相同的段；删掉后不留多余空行。
+ * 找不到，或删掉后正文读不通（见 canRemove）时原样返回。
  */
 export function removeParagraph(markdown: string, paragraph: string): string {
 	const lines = splitLines(markdown);
-	const match = pickParagraph(
-		scanBlocks(lines),
-		(block) => block.text === paragraph,
-	);
-	if (!match) return markdown;
+	const blocks = scanBlocks(lines);
+	const match = pickParagraph(blocks, (block) => block.text === paragraph);
+	if (!match || !canRemove(blocks, match)) return markdown;
 	let { start, end } = match;
 	while (start > 0 && !lines[start - 1].trim()) start--;
 	while (end < lines.length && !lines[end].trim()) end++;

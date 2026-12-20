@@ -12,6 +12,7 @@
 	--leaf-tick-ready: oklch(42% 0.04 50 / 0.42);
 	--leaf-tick-empty: oklch(42% 0.04 50 / 0.16);
 	--leaf-scrim: oklch(30% 0.03 50 / 0.16);
+	--leaf-marker: oklch(58% 0.08 45);
 
 	isolation: isolate;
 }
@@ -277,10 +278,73 @@
 	margin-inline-start: auto;
 }
 
-/* ── 正文区（单栏，宽内容另行放宽） ── */
+/* ── 正文区：文字单栏（约 38 字、行高 1.9），表格、代码、Mermaid、动画放宽到两栏宽 ── */
+.leaf-page {
+	--leaf-wide: calc(var(--leaf-measure) + var(--leaf-aside) + var(--space-64));
+}
+
 .leaf-page .leaf-read {
-	max-inline-size: calc(var(--leaf-measure) + var(--space-64));
+	max-inline-size: var(--leaf-wide);
 	margin-block-start: var(--space-96);
+}
+
+/* 通用 Markdown 样式把整块限在 65ch：这里放开，改由每种块自己定宽 */
+.leaf-page .leaf-read .markdown-renderer {
+	max-inline-size: none;
+}
+
+.leaf-read .markdown-renderer > :is(p, ul, ol, h2, h3, h4, blockquote, hr),
+.leaf-read .leaf-media-missing,
+.leaf-read .leaf-recommendation-reason {
+	max-inline-size: var(--leaf-measure);
+}
+
+.leaf-read .markdown-renderer :is(p, li) {
+	font-size: var(--text-stage-body);
+	line-height: 1.9;
+}
+
+.leaf-page .leaf-read .markdown-renderer h2 {
+	margin-block: var(--space-64) var(--space-16);
+	font-size: var(--text-stage-lead);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.5;
+}
+
+.leaf-page .leaf-read .markdown-renderer > h2:first-child {
+	margin-block-start: 0;
+}
+
+.leaf-page .leaf-read .markdown-renderer h3 {
+	margin-block: var(--space-32) var(--space-8);
+	color: var(--color-text-primary);
+	font-size: var(--text-stage-body);
+	font-weight: var(--font-weight-bold);
+	line-height: 1.6;
+}
+
+.leaf-read .leaf-animation {
+	margin-block: var(--space-24);
+}
+
+.leaf-read .markdown-renderer ul > li::marker {
+	color: var(--leaf-marker);
+}
+
+/* 表格：表头与单元格同一组内边距（通用样式里表头用了不存在的间距令牌，会和数据错开） */
+.leaf-read .markdown-renderer :is(th, td) {
+	padding: var(--space-12) var(--space-16);
+	font-size: var(--text-stage-body);
+}
+
+.leaf-read .markdown-renderer th {
+	color: var(--stage-ink-quiet);
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.06em;
+}
+
+.leaf-read .markdown-renderer td {
+	color: var(--color-text-primary);
 }
 
 .leaf-empty {

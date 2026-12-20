@@ -27,6 +27,21 @@ describe("自然段边界", () => {
 	});
 });
 
+describe("拿掉首段后正文要读得通", () => {
+	it("紧跟粗体小标题的段不删，免得留下空的小标题", () => {
+		const markdown =
+			"## 核心概念\n\n**2. 对数的定义**\n\n定义句。\n\n**3. 下一条**";
+		expect(extractFirstParagraph(markdown)).toBe("定义句。");
+		expect(removeParagraph(markdown, "定义句。")).toBe(markdown);
+	});
+
+	it("以粗体编号开头的段不删，免得编号缺一项", () => {
+		const markdown =
+			"## 核心概念\n\n**1. 定义。** 正文。\n\n**2. 性质。** 正文。";
+		expect(removeParagraph(markdown, "**1. 定义。** 正文。")).toBe(markdown);
+	});
+});
+
 describe("引出列表的段", () => {
 	it("以冒号结尾的段不放首屏，取下一个自然段", () => {
 		expect(

@@ -238,7 +238,19 @@ function sanitizeMarkdown(markdown: string): string {
 		return line;
 	});
 
-	return finalLines.join("\n").trim();
+	return boldLinesToHeadings(finalLines).join("\n").trim();
+}
+
+const BOLD_ONLY_LINE = /^\s*\*\*([^*]+)\*\*\s*[:：]?\s*$/;
+
+/** 整行只有粗体（“**2. 对数的定义**”）是小标题：排成三级标题，和正文的粗体强调分开。代码块里的不动。 */
+function boldLinesToHeadings(lines: string[]): string[] {
+	let inFence = false;
+	return lines.map((line) => {
+		if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+		const match = inFence ? null : line.match(BOLD_ONLY_LINE);
+		return match ? `### ${match[1].trim()}` : line;
+	});
 }
 
 function bodyMarkdown(markdown: string, skip: string | null): string {
