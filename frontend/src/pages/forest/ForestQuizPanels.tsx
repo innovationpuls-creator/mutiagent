@@ -507,6 +507,12 @@ export function ForestAiPanel({
 					</div>
 				</div>
 			)}
+			{/* 还没有题目：深墨面板不空着，先说清题目生成后助教能做什么 */}
+			{!quiz && (
+				<p className="forest-ai-waiting">
+					题目生成后，我会陪你逐题作答：讲清考点、给提示，但不会直接告诉你答案。
+				</p>
+			)}
 			{messages.length === 0 && quiz && (
 				<ForestAiStarter
 					quiz={quiz}

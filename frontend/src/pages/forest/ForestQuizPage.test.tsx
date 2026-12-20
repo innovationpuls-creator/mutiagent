@@ -216,6 +216,10 @@ describe("ForestQuizPage", () => {
 
 		renderForest();
 
+		// 还没有题目时，AI 助教面板先说明题目生成后能帮什么，不空着
+		expect(
+			await screen.findByText(/题目生成后，我会陪你逐题作答/),
+		).toBeTruthy();
 		fireEvent.click(await screen.findByRole("button", { name: "生成测验" }));
 		await screen.findByRole("heading", {
 			name: "本章首要目标是什么？",

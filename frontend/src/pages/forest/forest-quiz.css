@@ -933,3 +933,11 @@
 .forest-ai-disclosure .forest-ai-header span {
 	color: var(--ink-kicker);
 }
+
+.forest-ai-waiting {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body);
+	line-height: 1.7;
+	text-wrap: pretty;
+}
