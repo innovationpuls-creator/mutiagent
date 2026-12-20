@@ -558,7 +558,7 @@ test("a chapter without questions offers an enabled generation action", async ({
 	await install(page, { noQuiz: true });
 	await page.goto("/forest/c1?chapter_id=1");
 	await expect(
-		page.getByRole("heading", { name: "这一章还没有题目" }),
+		page.getByRole("heading", { name: "这一章还没有测验题" }),
 	).toBeVisible();
 	await expect(page.getByRole("button", { name: "生成测验" })).toBeEnabled();
 });

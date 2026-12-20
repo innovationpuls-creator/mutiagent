@@ -46,10 +46,28 @@ export function getResultText(attempt: ForestAttempt | null): string {
 	return attempt.passed ? "本次测验已通过。" : "本次测验还需要继续打磨。";
 }
 
-/** 提交区左侧只放一行结论；长篇批改放到下面的“逐题批改”里，按 Markdown 渲染。 */
+/** 复盘时作答面底部的一行结论；长篇批改放到“查看完整批改”里，按 Markdown 渲染。 */
 export function getResultHeadline(attempt: ForestAttempt | null): string {
 	if (!attempt) return getResultText(null);
-	return `本次 ${attempt.score} 分 · ${attempt.passed ? "已通过" : "还差一点"}`;
+	return `本次 ${attempt.score} 分 · ${attempt.passed ? "已通过" : "未通过"}`;
+}
+
+/** 题眉里的题型名。 */
+export const QUESTION_TYPE_LABELS: Record<ForestQuizQuestion["type"], string> =
+	{
+		single_choice: "单选",
+		code: "代码",
+		image_upload: "图片",
+	};
+
+/** 题干末尾的“评分要点”是给批改用的，不应展示给作答的学生。 */
+export function stripRubric(prompt: string): string {
+	const match = prompt.match(
+		/\n?\s*[（(【[]?\s*(评分要点|评分标准|评分细则)\s*[:：）)】\]]/,
+	);
+	return (
+		match?.index === undefined ? prompt : prompt.slice(0, match.index)
+	).trim();
 }
 
 export function getUploadedFileName(answer: unknown): string {

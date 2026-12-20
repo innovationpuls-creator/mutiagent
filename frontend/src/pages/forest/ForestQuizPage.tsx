@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import {
 	ForestSubmissionError,
 	fetchForestQuizSession,
@@ -8,41 +8,43 @@ import {
 	streamForestAi,
 	submitForestQuizAttemptStream,
 } from "../../api/forest";
-import { Mascot } from "../../components/brand/Mascot";
 import { ForestQuizOverlay } from "../../components/forest/ForestQuizOverlay";
 import {
 	type ModelErrorInfo,
 	modelErrorInfo,
 } from "../../components/models/ModelGuidanceCard";
-import { Button } from "../../components/ui/Button";
-import { FeedbackState } from "../../components/ui/FeedbackState";
-import { StatusBadge } from "../../components/ui/StatusBadge";
 import { useAuth } from "../../contexts/AuthContext";
 import { FOREST_SUBMIT_ANCHOR } from "../../lib/ai-action";
 import { useMotionTier } from "../../lib/motion";
 import { DraftNavigationGuard } from "../../lib/quizDraft/DraftNavigationGuard";
 import type { PendingSubmission, QuizDraft } from "../../lib/quizDraft/store";
 import { useQuizDraft } from "../../lib/quizDraft/useQuizDraft";
-import { useMediaQuery } from "../../lib/useMediaQuery";
 import type {
 	ForestAttempt,
 	ForestQuiz,
 	ForestQuizSession,
 	ForestSubmitStreamDonePayload,
 } from "../../types/forest";
+import { ForestQuestionPanel } from "./ForestAnswerPane";
+import { ForestDraftActions, ForestSaveStatus } from "./ForestDraftStatus";
+import {
+	ForestBackLink,
+	ForestPaneMessage,
+	ForestQuizAbsent,
+} from "./ForestPaneStates";
 import {
 	buildAiContext,
-	EmptyForestState,
 	ForestAiPanel,
 	type ForestAiStatus,
 	type ForestAnswerDraft,
 	type ForestMessage,
 	type ForestPageStatus,
-	ForestQuestionPanel,
 	getAnswerValue,
 	initAnswers,
 	toAnswerRecord,
 } from "./ForestQuizPanels";
+import { ForestReviewLine } from "./ForestReview";
+import { ForestSheet } from "./ForestSheet";
 import { useForestGrade } from "./useForestGrade";
 import "./forest-quiz.css";
 
@@ -52,7 +54,6 @@ export function ForestQuizPage() {
 	const { token, user } = useAuth();
 	// 只有“减少动效”档才收掉位移；低配档仍由框架内的动词自己降级。
 	const reduceMotion = useMotionTier() === "minimal";
-	const isWideLayout = useMediaQuery("(min-width: 1024px)");
 	const chapterId = searchParams.get("chapter_id");
 
 	const routeIdentity = `${user?.uid}/${courseNodeId}/${chapterId}`;
@@ -70,6 +71,7 @@ export function ForestQuizPage() {
 	const [answers, setAnswers] = useState<ForestAnswerDraft[]>([]);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [isGenerating, setIsGenerating] = useState(false);
+	const [submissionInvalid, setSubmissionInvalid] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const grade = useForestGrade(quiz?.quiz_id ?? null);
 	const [submitStatusMessage, setSubmitStatusMessage] = useState<string | null>(
@@ -118,6 +120,9 @@ export function ForestQuizPage() {
 		setStatus("loading");
 		setImageReading(false);
 		setErrorMessage(null);
+		// 换章节时上一章还在进行的出题、提交失效状态不能带过来。
+		setIsGenerating(false);
+		setSubmissionInvalid(false);
 		try {
 			const nextSession = await fetchForestQuizSession(
 				token,
@@ -162,6 +167,10 @@ export function ForestQuizPage() {
 	}, [loadSession]);
 
 	const draftAnswers = useMemo(() => toAnswerRecord(answers), [answers]);
+	const answeredIds = useMemo(
+		() => new Set(Object.keys(draftAnswers)),
+		[draftAnswers],
+	);
 	const scope = useMemo(
 		() =>
 			loadedIdentity === routeIdentity &&
@@ -211,7 +220,6 @@ export function ForestQuizPage() {
 	const scopeIdentityRef = useRef(scopeIdentity);
 	scopeIdentityRef.current = scopeIdentity;
 	const submissionBusyRef = useRef(false);
-	const [submissionInvalid, setSubmissionInvalid] = useState(false);
 
 	const updateAnswer = useCallback(
 		(questionId: string, value: unknown) => {
@@ -234,32 +242,36 @@ export function ForestQuizPage() {
 		[draft.pending, draft.markDirty],
 	);
 
-	const handleGenerateQuiz = useCallback(async () => {
-		if (!token || !courseNodeId || !chapterId) return;
-		const requestIdentity = routeIdentity;
-		setIsGenerating(true);
-		setErrorMessage(null);
-		try {
-			const nextQuiz = await generateForestQuiz(
-				token,
-				courseNodeId,
-				chapterId,
-				false,
-			);
-			if (requestIdentity !== routeIdentityRef.current) return;
-			setQuiz(nextQuiz);
-			selectQuestion(nextQuiz.questions[0]?.question_id ?? null);
-			setAnswers(initAnswers(nextQuiz.questions));
-			setAttempt(null);
-		} catch (error) {
-			if (requestIdentity !== routeIdentityRef.current) return;
-			setErrorMessage(
-				error instanceof Error ? error.message : "章节测验生成失败",
-			);
-		} finally {
-			if (requestIdentity === routeIdentityRef.current) setIsGenerating(false);
-		}
-	}, [chapterId, courseNodeId, selectQuestion, token, routeIdentity]);
+	const handleGenerateQuiz = useCallback(
+		async (regenerate = false) => {
+			if (!token || !courseNodeId || !chapterId) return;
+			const requestIdentity = routeIdentity;
+			setIsGenerating(true);
+			setErrorMessage(null);
+			try {
+				const nextQuiz = await generateForestQuiz(
+					token,
+					courseNodeId,
+					chapterId,
+					regenerate,
+				);
+				if (requestIdentity !== routeIdentityRef.current) return;
+				setQuiz(nextQuiz);
+				selectQuestion(nextQuiz.questions[0]?.question_id ?? null);
+				setAnswers(initAnswers(nextQuiz.questions));
+				setAttempt(null);
+			} catch (error) {
+				if (requestIdentity !== routeIdentityRef.current) return;
+				setErrorMessage(
+					error instanceof Error ? error.message : "章节测验生成失败",
+				);
+			} finally {
+				if (requestIdentity === routeIdentityRef.current)
+					setIsGenerating(false);
+			}
+		},
+		[chapterId, courseNodeId, selectQuestion, token, routeIdentity],
+	);
 
 	const askForestAi = useCallback(
 		async (
@@ -545,195 +557,146 @@ export function ForestQuizPage() {
 		(status === "ready" && loadedIdentity !== routeIdentity)
 	) {
 		return (
-			<EmptyForestState
-				ariaLabel="成林测验加载中"
-				variant="loading"
-				title="正在准备章节测验"
-				message="AI 助教会在题目旁边陪你作答。"
-			/>
+			<ForestSheet label="成林测验加载中">
+				<ForestPaneMessage
+					label="成林测验加载中"
+					title="正在加载测验"
+					busy
+					reduceMotion={reduceMotion}
+				/>
+			</ForestSheet>
 		);
 	}
 
 	if (status === "error" || !session) {
 		return (
-			<EmptyForestState
-				ariaLabel="成林测验加载失败"
-				variant="error"
-				title="测验加载失败"
-				message={errorMessage ?? "请稍后再试。"}
-			/>
+			<ForestSheet label="成林测验加载失败">
+				<ForestPaneMessage
+					label="成林测验加载失败"
+					title="测验加载失败"
+					note={errorMessage ?? "请稍后再试。"}
+					tone="error"
+					reduceMotion={reduceMotion}
+				>
+					<button
+						type="button"
+						className="forest-cream-button"
+						onClick={() => void loadSession()}
+					>
+						重新加载
+					</button>
+					<ForestBackLink />
+				</ForestPaneMessage>
+			</ForestSheet>
 		);
 	}
 
+	const absent = (
+		<ForestQuizAbsent
+			session={session}
+			quiz={quiz}
+			isGenerating={isGenerating}
+			errorMessage={errorMessage}
+			reduceMotion={reduceMotion}
+			onGenerate={(regenerate) => void handleGenerateQuiz(regenerate)}
+			onReload={() => void loadSession()}
+		/>
+	);
+	const answering =
+		quiz !== null &&
+		quiz.status === "ready" &&
+		quiz.questions.length > 0 &&
+		!isGenerating &&
+		session.progress.state !== "locked";
+
 	return (
-		<section
-			className="forest-quiz-page"
-			aria-label={`${session.chapter.title}章节测验`}
+		<ForestSheet
+			label={`${session.chapter.title}章节测验`}
+			session={session}
+			aside={
+				<details className="forest-ai-disclosure">
+					<summary>AI 解析与帮助</summary>
+					<ForestAiPanel
+						quiz={quiz}
+						attempt={attempt}
+						selectedQuestion={selectedQuestion}
+						aiStatus={aiStatus}
+						aiGuidance={aiGuidance}
+						messages={messages}
+						reduceMotion={reduceMotion}
+						onAskForestAi={handleAskForestAi}
+					/>
+				</details>
+			}
 		>
 			<DraftNavigationGuard
 				dirty={draft.dirty || imageReading}
 				save={saveBeforeLeaving}
 			/>
-			{submissionInvalid && (
-				<FeedbackState
-					variant="error"
+			{submissionInvalid ? (
+				<ForestPaneMessage
+					label="提交结果无法确认"
 					title="提交结果无法确认"
-					description={errorMessage}
-					actions={
-						<>
-							<Button size="sm" onClick={() => window.location.reload()}>
-								重新加载题目
-							</Button>
-							<Link className="button button-ghost button-sm" to="/forest">
-								返回章节列表
-							</Link>
-						</>
-					}
-				/>
-			)}
-			<div className="forest-quiz-shell">
-				<div className="forest-draft-status" aria-live="polite">
-					{draft.message && (
-						<StatusBadge
-							tone={draft.dirty || draft.conflict ? "warning" : "success"}
-						>
-							{draft.message}
-						</StatusBadge>
-					)}
-					{draft.notice && <p>{draft.notice}</p>}
-					<div className="forest-draft-actions">
-						{(draft.dirty || draft.conflict) && (
-							<Button
-								variant="secondary"
-								size="sm"
-								onClick={() => {
-									void draft.save().catch(() => {});
-								}}
-							>
-								重试保存
-							</Button>
-						)}
-						{draft.conflict && (
-							<>
-								<Button
-									variant="secondary"
-									size="sm"
-									onClick={() => {
-										void draft
-											.reload()
-											.catch(() => setErrorMessage("草稿读取失败，请重试"));
-									}}
-								>
-									读取已保存草稿
-								</Button>
-								<Button
-									variant="secondary"
-									size="sm"
-									onClick={() => {
-										void draft.save(true).catch(() => {});
-									}}
-								>
-									保留当前输入
-								</Button>
-							</>
-						)}
-						{draft.pending && !isSubmitting && !submissionInvalid && (
-							<>
-								<Button
-									variant="secondary"
-									size="sm"
-									onClick={() => {
-										if (draft.pending) void confirmSubmission(draft.pending);
-									}}
-								>
-									重新查询提交结果
-								</Button>
-								<Button
-									variant="secondary"
-									size="sm"
-									onClick={() => {
-										void handleSubmit();
-									}}
-								>
-									使用原答案重试
-								</Button>
-								<Link className="button button-ghost button-sm" to="/forest">
-									返回章节列表
-								</Link>
-							</>
-						)}
-					</div>
-				</div>
-				<fieldset
-					className="forest-answer-fieldset"
-					disabled={
-						(Boolean(quiz) && !draft.ready) ||
+					note={errorMessage}
+					tone="error"
+					reduceMotion={reduceMotion}
+				>
+					<button
+						type="button"
+						className="forest-cream-button"
+						onClick={() => window.location.reload()}
+					>
+						重新加载题目
+					</button>
+					<ForestBackLink />
+				</ForestPaneMessage>
+			) : answering ? (
+				<ForestQuestionPanel
+					quiz={quiz}
+					attempt={attempt}
+					selectedQuestion={selectedQuestion}
+					selectedAnswer={selectedAnswer}
+					answeredIds={answeredIds}
+					canSubmit={canSubmit && draft.ready && !draft.conflict}
+					unansweredCount={unansweredCount}
+					isSubmitting={isSubmitting}
+					submitProgress={submitStatusMessage ?? grade.stepText}
+					submitFailureKey={grade.failureKey}
+					errorMessage={errorMessage}
+					reduceMotion={reduceMotion}
+					locked={
+						!draft.ready ||
 						imageReading ||
 						isSubmitting ||
 						Boolean(draft.pending)
 					}
-				>
-					<ForestQuestionPanel
-						session={session}
-						quiz={quiz}
-						attempt={attempt}
-						selectedQuestion={selectedQuestion}
-						selectedAnswer={selectedAnswer}
-						canSubmit={canSubmit && draft.ready && !draft.conflict}
-						unansweredCount={unansweredCount}
-						isSubmitting={isSubmitting}
-						submitProgress={submitStatusMessage ?? grade.stepText}
-						submitFailureKey={grade.failureKey}
-						isGenerating={isGenerating}
-						errorMessage={errorMessage}
-						reduceMotion={reduceMotion}
-						onSelectQuestion={(id) => {
-							draft.markDirty();
-							selectQuestion(id);
-						}}
-						onUpdateAnswer={updateAnswer}
-						onImageReading={setImageReading}
-						onGenerateQuiz={handleGenerateQuiz}
-						onSubmit={handleSubmit}
-					/>
-				</fieldset>
-				{isWideLayout ? (
-					<aside
-						className={`forest-ai-column${overlayOpen ? " is-away" : ""}`}
-						aria-label="AI 解析与帮助"
-					>
-						{/* 和登录卡一样：AI 角色坐在深墨面板的上沿（样板链路 R2 / R4）。
-						    结果卡打开时整列隐去（不做淡出，升起期间不多开合成层），
-						    画面里只留结果卡这一块深墨、一个角色。 */}
-						{!overlayOpen && <Mascot className="forest-ai-mascot" size="md" />}
-						<ForestAiPanel
-							quiz={quiz}
-							attempt={attempt}
-							selectedQuestion={selectedQuestion}
-							aiStatus={aiStatus}
-							aiGuidance={aiGuidance}
-							messages={messages}
-							reduceMotion={reduceMotion}
-							onAskForestAi={handleAskForestAi}
-						/>
-					</aside>
-				) : (
-					<details className="forest-ai-disclosure">
-						<summary>AI 解析与帮助</summary>
-						{!overlayOpen && <Mascot className="forest-ai-mascot" size="md" />}
-						<ForestAiPanel
-							quiz={quiz}
-							attempt={attempt}
-							selectedQuestion={selectedQuestion}
-							aiStatus={aiStatus}
-							aiGuidance={aiGuidance}
-							messages={messages}
-							reduceMotion={reduceMotion}
-							onAskForestAi={handleAskForestAi}
-						/>
-					</details>
-				)}
-			</div>
+					saveStatus={<ForestSaveStatus draft={draft} />}
+					footer={
+						<>
+							<ForestReviewLine attempt={attempt} />
+							<ForestDraftActions
+								draft={draft}
+								isSubmitting={isSubmitting}
+								submissionInvalid={submissionInvalid}
+								onReloadFailed={() => setErrorMessage("草稿读取失败，请重试")}
+								onConfirm={() => {
+									if (draft.pending) void confirmSubmission(draft.pending);
+								}}
+								onRetrySubmit={() => void handleSubmit()}
+							/>
+						</>
+					}
+					onSelectQuestion={(id) => {
+						draft.markDirty();
+						selectQuestion(id);
+					}}
+					onUpdateAnswer={updateAnswer}
+					onImageReading={setImageReading}
+					onSubmit={handleSubmit}
+				/>
+			) : (
+				absent
+			)}
 
 			{doneDataRef.current && attempt && (
 				<ForestQuizOverlay
@@ -748,6 +711,6 @@ export function ForestQuizPage() {
 					origin={FOREST_SUBMIT_ANCHOR}
 				/>
 			)}
-		</section>
+		</ForestSheet>
 	);
 }

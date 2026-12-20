@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+import { type ReactNode, useId, useRef } from "react";
 import { MarkdownRenderer } from "../../components/markdown/MarkdownRenderer";
-import { Button } from "../../components/ui/Button";
 import { SlideToSubmit } from "../../components/ui/SlideToSubmit";
-import { StatusBadge } from "../../components/ui/StatusBadge";
 import { FOREST_SUBMIT_ANCHOR } from "../../lib/ai-action";
 import { anchorProps } from "../../lib/presence";
 import { motionTokens } from "../../styles/motion-tokens";
@@ -10,19 +10,19 @@ import type {
 	ForestAttempt,
 	ForestQuiz,
 	ForestQuizQuestion,
-	ForestQuizSession,
 } from "../../types/forest";
 import { ForestChoiceList } from "./ForestChoiceList";
 import { ForestCodeAnswer } from "./ForestCodeAnswer";
 import { ForestImageAnswer } from "./ForestImageAnswer";
-import { getResultHeadline } from "./forestAnswers";
+import { QUESTION_TYPE_LABELS, stripRubric } from "./forestAnswers";
 
 export interface ForestQuestionPanelProps {
-	session: ForestQuizSession;
-	quiz: ForestQuiz | null;
+	quiz: ForestQuiz;
 	attempt: ForestAttempt | null;
 	selectedQuestion: ForestQuizQuestion | null;
 	selectedAnswer: unknown;
+	/** 已作答的题目 id：题号短条据此显示“已答”。 */
+	answeredIds: ReadonlySet<string>;
 	canSubmit: boolean;
 	unansweredCount?: number;
 	isSubmitting: boolean;
@@ -30,13 +30,17 @@ export interface ForestQuestionPanelProps {
 	submitProgress?: string | null;
 	/** 每次提交失败加一：滑块回位并轻摇。 */
 	submitFailureKey?: number;
-	isGenerating: boolean;
 	errorMessage: string | null;
 	reduceMotion: boolean;
+	/** 底栏左侧的保存状态（已保存到本机 · 14:31）。 */
+	saveStatus?: ReactNode;
+	/** 作答面最下面一行：草稿冲突、待确认提交时的操作按钮，以及复盘结论（不随作答区禁用）。 */
+	footer?: ReactNode;
+	/** 草稿未就绪、图片读取中、提交中、有待确认提交时整块作答区禁用。 */
+	locked: boolean;
 	onSelectQuestion(questionId: string): void;
 	onUpdateAnswer(questionId: string, value: unknown): void;
 	onImageReading?(reading: boolean): void;
-	onGenerateQuiz(): void;
 	onSubmit(): void;
 }
 
@@ -46,22 +50,6 @@ export interface ForestQuestionCardProps {
 	reduceMotion: boolean;
 	onUpdateAnswer(questionId: string, value: unknown): void;
 	onImageReading?(reading: boolean): void;
-}
-
-const QUESTION_TYPE_LABELS: Record<ForestQuizQuestion["type"], string> = {
-	single_choice: "单选题",
-	code: "代码题",
-	image_upload: "图片题",
-};
-
-/** 题干末尾的“评分要点”是给批改用的，不应展示给作答的学生。 */
-function stripRubric(prompt: string): string {
-	const match = prompt.match(
-		/\n?\s*[（(【[]?\s*(评分要点|评分标准|评分细则)\s*[:：）)】\]]/,
-	);
-	return (
-		match?.index === undefined ? prompt : prompt.slice(0, match.index)
-	).trim();
 }
 
 function ForestAnswerInput({
@@ -81,6 +69,7 @@ function ForestAnswerInput({
 	return <ForestCodeAnswer {...answerProps} />;
 }
 
+/** 一道题：左题干、右作答。换题时只淡入淡出加 8px 位移（减少动效时只淡入淡出）。 */
 export function ForestQuestionCard({
 	question,
 	selectedAnswer,
@@ -92,55 +81,86 @@ export function ForestQuestionCard({
 		<motion.article
 			key={question.question_id}
 			className="forest-question-card"
+			data-type={question.type}
 			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
 			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
 			exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
 			transition={motionTokens.fast}
 		>
-			<div className="forest-question-meta">
-				<StatusBadge variant="pill" tone="neutral" showDot={false}>
-					{QUESTION_TYPE_LABELS[question.type]}
-				</StatusBadge>
-				<StatusBadge variant="pill" tone="accent" showDot={false}>
-					{question.points} 分
-				</StatusBadge>
+			<div className="forest-question-stem">
+				{/* biome-ignore lint/a11y/useSemanticElements: 题干是 Markdown 块级内容，不能放进 <h2> */}
+				<div className="forest-question-prompt" role="heading" aria-level={2}>
+					<MarkdownRenderer
+						content={stripRubric(question.prompt)}
+						enableMath={true}
+						enableSyntaxHighlight={true}
+					/>
+				</div>
+				{question.type === "image_upload" && question.image_prompt && (
+					<p className="stage-note forest-question-hint">
+						{question.image_prompt}
+					</p>
+				)}
 			</div>
-			{/* biome-ignore lint/a11y/useSemanticElements: 题干是 Markdown 块级内容，不能放进 <h2> */}
-			<div className="forest-question-prompt" role="heading" aria-level={2}>
-				<MarkdownRenderer
-					content={stripRubric(question.prompt)}
-					enableMath={true}
-					enableSyntaxHighlight={true}
+			<div className="forest-question-answer">
+				<ForestAnswerInput
+					question={question}
+					selectedAnswer={selectedAnswer}
+					onUpdateAnswer={onUpdateAnswer}
+					onImageReading={onImageReading}
 				/>
 			</div>
-
-			<ForestAnswerInput
-				question={question}
-				selectedAnswer={selectedAnswer}
-				onUpdateAnswer={onUpdateAnswer}
-				onImageReading={onImageReading}
-			/>
 		</motion.article>
 	);
 }
 
-/** 判题给出的逐题批改：哑光纸面上的可折叠段落，正文按 Markdown 渲染（不再把原文塞进窄栏）。 */
-function GradingSummary({ attempt }: { attempt: ForestAttempt | null }) {
-	const summary = attempt?.grading_result.summary;
-	if (typeof summary !== "string" || !summary.trim()) return null;
+type StepsProps = Pick<
+	ForestQuestionPanelProps,
+	"quiz" | "selectedQuestion" | "answeredIds" | "onSelectQuestion"
+>;
+
+/** 题号进度：每题一段短条（读屏名是题号），当前题拉长并铺珊瑚，已答的提亮。 */
+function ForestQuestionSteps({
+	quiz,
+	selectedQuestion,
+	answeredIds,
+	onSelectQuestion,
+}: StepsProps) {
+	const current = quiz.questions.findIndex(
+		(question) => question.question_id === selectedQuestion?.question_id,
+	);
+	const doneId = useId();
 	return (
-		<details className="forest-grading">
-			<summary>逐题批改</summary>
-			<div className="forest-grading-body">
-				<MarkdownRenderer content={summary} />
-			</div>
-		</details>
+		<nav className="forest-steps" aria-label="题目列表">
+			<span id={doneId} hidden>
+				已答
+			</span>
+			{quiz.questions.map((question, index) => (
+				<button
+					key={question.question_id}
+					type="button"
+					className="forest-step"
+					aria-current={index === current ? "step" : undefined}
+					data-done={answeredIds.has(question.question_id) || undefined}
+					aria-describedby={
+						answeredIds.has(question.question_id) ? doneId : undefined
+					}
+					onClick={() => onSelectQuestion(question.question_id)}
+				>
+					<span className="sr-only">{index + 1}</span>
+				</button>
+			))}
+			<span className="stage-note forest-steps-count" aria-hidden="true">
+				<span className="forest-wide">第 </span>
+				{current + 1} / {quiz.questions.length}
+				<span className="forest-wide"> 题</span>
+			</span>
+		</nav>
 	);
 }
 
-type ForestSubmitActionsProps = Pick<
+type SubmitProps = Pick<
 	ForestQuestionPanelProps,
-	| "attempt"
 	| "unansweredCount"
 	| "canSubmit"
 	| "isSubmitting"
@@ -149,165 +169,138 @@ type ForestSubmitActionsProps = Pick<
 	| "onSubmit"
 >;
 
-function ForestSubmitActions({
-	attempt,
+function ForestSubmit({
 	unansweredCount = 0,
 	canSubmit,
 	isSubmitting,
 	submitProgress = null,
 	submitFailureKey = 0,
 	onSubmit,
-}: ForestSubmitActionsProps) {
+}: SubmitProps) {
 	return (
-		<div className="forest-actions">
-			{/* 未答完时只在滑块里说一次“还有 N 题未作答”，这里不再重复 */}
-			{(attempt || unansweredCount === 0) && (
-				<p>{getResultHeadline(attempt)}</p>
-			)}
-			<div
-				className="forest-submit-anchor"
-				{...anchorProps(FOREST_SUBMIT_ANCHOR)}
-			>
-				<SlideToSubmit
-					label="提交测验"
-					origin={FOREST_SUBMIT_ANCHOR}
-					onSubmit={onSubmit}
-					disabled={!canSubmit}
-					disabledText={
-						unansweredCount > 0
-							? `还有 ${unansweredCount} 题未作答`
-							: "暂时不能提交"
-					}
-					busy={isSubmitting || Boolean(submitProgress)}
-					busyText={submitProgress ?? "正在提交…"}
-					failureKey={submitFailureKey}
-				/>
+		<div
+			className="forest-submit-anchor"
+			{...anchorProps(FOREST_SUBMIT_ANCHOR)}
+		>
+			<SlideToSubmit
+				label="提交测验"
+				origin={FOREST_SUBMIT_ANCHOR}
+				onSubmit={onSubmit}
+				disabled={!canSubmit}
+				disabledText={
+					unansweredCount > 0
+						? `还有 ${unansweredCount} 题未答`
+						: "暂时不能提交"
+				}
+				busy={isSubmitting || Boolean(submitProgress)}
+				busyText={submitProgress ?? "正在提交…"}
+				failureKey={submitFailureKey}
+			/>
+		</div>
+	);
+}
+
+/** 底栏：左边上一题和保存状态，右边下一题和滑动提交。 */
+function ForestPaneFoot(props: ForestQuestionPanelProps) {
+	const { quiz, selectedQuestion, saveStatus, onSelectQuestion } = props;
+	const index = quiz.questions.findIndex(
+		(question) => question.question_id === selectedQuestion?.question_id,
+	);
+	const previous = index > 0 ? quiz.questions[index - 1] : null;
+	const next = quiz.questions[index + 1] ?? null;
+	const foot = useRef<HTMLDivElement>(null);
+	// 用“下一题”走到末题（或“上一题”到首题）时，被点的按钮会消失：焦点落到另一个方向的按钮上。
+	const moveTo = (questionId: string) => {
+		onSelectQuestion(questionId);
+		requestAnimationFrame(() => {
+			if (document.activeElement && document.activeElement !== document.body)
+				return;
+			foot.current?.querySelector<HTMLElement>("[data-step-button]")?.focus();
+		});
+	};
+	return (
+		<div className="forest-pane-foot" ref={foot}>
+			<div className="forest-pane-foot-start">
+				{previous && (
+					<button
+						type="button"
+						className="forest-text-button"
+						data-step-button=""
+						onClick={() => moveTo(previous.question_id)}
+					>
+						上一题
+					</button>
+				)}
+				{saveStatus}
+			</div>
+			<div className="forest-actions">
+				{next && (
+					<button
+						type="button"
+						className="forest-next-button"
+						data-step-button=""
+						onClick={() => moveTo(next.question_id)}
+					>
+						下一题
+						<ArrowRight aria-hidden="true" />
+					</button>
+				)}
+				<ForestSubmit {...props} />
 			</div>
 		</div>
 	);
 }
 
-function ForestQuestionTabs({
-	quiz,
-	selectedQuestion,
-	onSelectQuestion,
-}: Pick<ForestQuestionPanelProps, "selectedQuestion" | "onSelectQuestion"> & {
-	quiz: ForestQuiz;
-}) {
-	return (
-		<nav className="forest-question-tabs" aria-label="题目列表">
-			{quiz.questions.map((question, index) => (
-				<button
-					key={question.question_id}
-					type="button"
-					className={
-						question.question_id === selectedQuestion?.question_id
-							? "is-active"
-							: ""
-					}
-					onClick={() => onSelectQuestion(question.question_id)}
-				>
-					{index + 1}
-				</button>
-			))}
-		</nav>
-	);
+/** 题眉：第 2 题 · 单选 · 30 分。 */
+function questionEyebrow(quiz: ForestQuiz, question: ForestQuizQuestion) {
+	const index = quiz.questions.indexOf(question) + 1;
+	return `第 ${index} 题 · ${QUESTION_TYPE_LABELS[question.type]} · ${question.points} 分`;
 }
 
-function ForestEmptyQuiz({
-	isGenerating,
-	onGenerateQuiz,
-}: Pick<ForestQuestionPanelProps, "isGenerating" | "onGenerateQuiz">) {
-	return (
-		<div className="forest-empty-quiz">
-			<h2>这一章还没有题目</h2>
-			<p>生成后即可开始作答，AI 助教会结合当前题目为你讲解。</p>
-			<Button onClick={onGenerateQuiz} disabled={isGenerating}>
-				{isGenerating ? "生成中" : "生成测验"}
-			</Button>
-			{isGenerating && (
-				<p role="status">
-					AI 正在根据本章内容出题，通常需要半分钟到一分钟，请先不要离开本页。
-				</p>
-			)}
-		</div>
-	);
-}
-
-function ForestQuizQuestions(
-	props: ForestQuestionPanelProps & { quiz: ForestQuiz },
-) {
-	const {
-		quiz,
-		selectedQuestion,
-		onSelectQuestion,
-		selectedAnswer,
-		reduceMotion,
-		onUpdateAnswer,
-		onImageReading,
-		attempt,
-	} = props;
-	return (
-		<>
-			<ForestQuestionTabs
-				quiz={quiz}
-				selectedQuestion={selectedQuestion}
-				onSelectQuestion={onSelectQuestion}
-			/>
-			<AnimatePresence mode="wait">
-				{selectedQuestion && (
-					<ForestQuestionCard
-						question={selectedQuestion}
-						selectedAnswer={selectedAnswer}
-						reduceMotion={reduceMotion}
-						onUpdateAnswer={onUpdateAnswer}
-						onImageReading={onImageReading}
-					/>
-				)}
-			</AnimatePresence>
-
-			<ForestSubmitActions {...props} />
-			<GradingSummary attempt={attempt} />
-		</>
-	);
-}
-
+/**
+ * 作答面：这一页唯一的深墨（文档 16 H3），随内容长高。
+ * 顶上一行题眉与题号进度，中间左题干右作答，底栏上一题 / 保存状态 / 下一题 / 滑动提交。
+ */
 export function ForestQuestionPanel(props: ForestQuestionPanelProps) {
-	const {
-		session,
-		quiz,
-		reduceMotion,
-		errorMessage,
-		isGenerating,
-		onGenerateQuiz,
-	} = props;
+	const { quiz, selectedQuestion, reduceMotion, errorMessage, footer, locked } =
+		props;
 	return (
 		<motion.div
-			className="forest-question-panel"
+			className="forest-question-panel brand-ink"
+			data-type={selectedQuestion?.type}
 			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
 			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
 			transition={motionTokens.editorial}
 		>
-			<header className="forest-panel-header">
-				<span>章节测验</span>
-				<h1>{session.chapter.title}</h1>
-				<p>{session.course.course_or_chapter_theme}</p>
-			</header>
-
-			{quiz ? (
-				<ForestQuizQuestions {...props} quiz={quiz} />
-			) : (
-				<ForestEmptyQuiz
-					isGenerating={isGenerating}
-					onGenerateQuiz={onGenerateQuiz}
-				/>
-			)}
-
+			<fieldset className="forest-answer-fieldset" disabled={locked}>
+				<legend className="sr-only">作答</legend>
+				<div className="forest-pane-top">
+					<p className="stage-eyebrow">
+						<em>
+							{selectedQuestion ? questionEyebrow(quiz, selectedQuestion) : ""}
+						</em>
+					</p>
+					<ForestQuestionSteps {...props} />
+				</div>
+				<AnimatePresence mode="wait">
+					{selectedQuestion && (
+						<ForestQuestionCard
+							question={selectedQuestion}
+							selectedAnswer={props.selectedAnswer}
+							reduceMotion={reduceMotion}
+							onUpdateAnswer={props.onUpdateAnswer}
+							onImageReading={props.onImageReading}
+						/>
+					)}
+				</AnimatePresence>
+				<ForestPaneFoot {...props} />
+			</fieldset>
 			{errorMessage && (
 				<p className="forest-inline-error" role="alert">
 					{errorMessage}
 				</p>
 			)}
+			{footer}
 		</motion.div>
 	);
 }

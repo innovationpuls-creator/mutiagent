@@ -1,0 +1,398 @@
+/* 旧版 AI 助教面板的样式（下一步改成入口与对话层时重写）。 */
+.forest-quiz-page {
+	--fq-option-hover: oklch(60% 0.06 50 / 0.35);
+	--fq-ink-chip: oklch(92% 0.02 75 / 0.06);
+	--fq-ink-note: oklch(92% 0.02 75 / 0.08);
+	--fq-ink-level: oklch(72% 0.14 42 / 0.24);
+	--fq-ink-ember: oklch(74% 0.15 38 / 0.16);
+	--fq-ink-review: oklch(74% 0.09 145 / 0.16);
+}
+
+.forest-ai-panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-md);
+	padding: var(--space-40);
+	block-size: calc(
+		100svh -
+		var(--space-80) -
+		var(--space-48) -
+		var(--space-64)
+	);
+	overflow-y: auto;
+}
+
+.forest-ai-header {
+	display: grid;
+	gap: var(--space-8);
+}
+
+.forest-ai-header span {
+	color: var(--color-primary-text);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.4;
+}
+
+.forest-ai-header h2 {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: 0;
+	text-wrap: pretty;
+}
+
+.forest-ai-panel {
+	position: sticky;
+	inset-block-start: calc(var(--space-80) + var(--space-32));
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+@media (max-width: 960px) {
+	.forest-ai-panel {
+		position: static;
+		min-block-size: auto;
+	}
+}
+
+@media (max-width: 767px) {
+	.forest-ai-panel {
+		padding: var(--space-24);
+	}
+}
+
+.forest-ai-messages-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap-md);
+	width: 100%;
+}
+
+.forest-message-bubble-user-container {
+	display: flex;
+	justify-content: flex-end;
+	width: 100%;
+}
+
+.forest-message-bubble-assistant {
+	color: var(--color-text-primary);
+	line-height: 1.6;
+}
+
+.forest-ai-messages-scroll {
+	flex: 1;
+	overflow-y: auto;
+	min-block-size: 0;
+}
+
+.forest-composer-container {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+	margin-block-start: auto;
+	width: 100%;
+	padding-block-start: var(--space-16);
+	border-block-start: 1px solid var(--color-border);
+}
+
+.forest-composer-container .image-preview-box {
+	position: relative;
+	inline-size: fit-content;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--color-border);
+	background: var(--color-surface);
+	padding: var(--space-4);
+	display: flex;
+	align-items: center;
+	margin-inline-start: var(--space-12);
+}
+
+.forest-composer-container .preview-thumbnail {
+	max-block-size: 80px;
+	max-inline-size: 120px;
+	border-radius: var(--radius-sm);
+	object-fit: contain;
+}
+
+.forest-composer-container .button.delete-preview-button {
+	position: absolute;
+	top: calc(var(--space-8) * -1);
+	right: calc(var(--space-8) * -1);
+	inline-size: var(--space-24);
+	block-size: var(--space-24);
+	min-inline-size: 0;
+	min-block-size: 0;
+	box-shadow: var(--shadow-sm);
+}
+
+.forest-composer-container .button.delete-preview-button svg {
+	inline-size: var(--space-12);
+	block-size: var(--space-12);
+}
+
+.forest-composer-container .chat-composer {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--space-8);
+	border-radius: var(--radius-lg);
+	padding: var(--space-8) var(--space-12);
+	background: var(--color-surface-inset);
+	border: 1px solid var(--color-border);
+}
+
+.forest-composer-container .chat-composer textarea {
+	flex: 1;
+	min-block-size: var(--space-32);
+	max-block-size: var(--space-96);
+	border: none;
+	outline: none;
+	resize: none;
+	background: transparent;
+	color: var(--color-text-primary);
+	font-family: var(--font-body);
+	font-size: var(--text-body-sm);
+	line-height: 1.5;
+	align-self: center;
+}
+
+.forest-composer-container .button.pen-button {
+	inline-size: var(--space-40);
+	block-size: var(--space-40);
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.forest-composer-container .button.submit-button {
+	min-block-size: var(--space-40);
+}
+
+.forest-ai-disclosure {
+	min-inline-size: 0;
+}
+
+.forest-ai-disclosure summary {
+	cursor: pointer;
+	padding: var(--space-16);
+	color: var(--color-text-primary);
+}
+
+.forest-ai-column {
+	min-inline-size: 0;
+}
+
+@media (max-width: 1023px) {
+	.forest-ai-disclosure {
+		border-inline-start: 0;
+		border-block-start: 1px solid var(--color-border);
+	}
+}
+
+@media (max-width: 1023px) {
+	.forest-ai-panel {
+		block-size: auto;
+		max-block-size: 80dvh;
+	}
+}
+
+/* AI 助教开场：当前题目、助教此刻能做什么、可以直接点的问题 */
+.forest-ai-starter {
+	display: grid;
+	gap: var(--space-12);
+}
+
+.forest-ai-starter-context {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+}
+
+.forest-ai-starter-index {
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+}
+
+.forest-ai-starter-mode {
+	margin: 0;
+	padding: var(--space-12) var(--space-16);
+	border-radius: var(--radius-md);
+	background: var(--color-secondary-soft);
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	line-height: 1.6;
+}
+
+.forest-ai-starter-mode[data-mode="review"] {
+	background: var(--color-success-bg);
+}
+
+.forest-ai-starter-list {
+	display: grid;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.forest-ai-starter-chip {
+	inline-size: 100%;
+	min-block-size: var(--space-44);
+	padding: var(--space-8) var(--space-16);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	color: var(--color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.forest-ai-starter-chip:hover:not(:disabled) {
+	border-color: var(--color-primary);
+	color: var(--color-primary-text);
+}
+
+.forest-ai-starter-chip:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
+.forest-ai-starter-chip:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.forest-ai-column {
+	position: sticky;
+	inset-block-start: calc(var(--space-80) + var(--space-16));
+	align-self: start;
+	display: grid;
+	justify-items: center;
+}
+
+.forest-ai-column.is-away {
+	visibility: hidden;
+}
+
+.forest-ai-mascot {
+	--m: 4.5rem;
+	z-index: 1;
+	margin-block-end: calc(var(--m) * -0.22);
+}
+
+/* 窄屏：展开“AI 解析与帮助”后是同一套构图——角色坐在深墨上沿 */
+.forest-ai-disclosure[open] {
+	padding-block-end: var(--space-16);
+}
+
+/* details 的内容在浏览器内部插槽里，父级 grid 管不到；角色自己块级居中 */
+.forest-ai-disclosure .forest-ai-mascot {
+	display: grid;
+	inline-size: fit-content;
+	margin-inline: auto;
+}
+
+.forest-ai-column .forest-ai-panel,
+.forest-ai-disclosure .forest-ai-panel {
+	position: relative;
+	inset: auto;
+	inline-size: 100%;
+	block-size: calc(
+		100svh -
+		var(--space-80) -
+		var(--space-16) -
+		var(--space-64) -
+		4.5rem
+	);
+	padding-block-start: var(--space-48);
+	border-radius: var(--radius-xl);
+	background:
+		radial-gradient(
+			40% 40% at 108% 108%,
+			var(--fq-ink-ember),
+			var(--ink-ember-0) 72%
+		),
+		var(--gradient-night);
+	box-shadow: var(--shadow-xl);
+	color: var(--dark-text-primary);
+	--color-text-primary: var(--dark-text-primary);
+	--color-text-secondary: var(--dark-text-secondary);
+	--color-text-muted: var(--dark-text-muted);
+	--color-text-whisper: var(--dark-text-muted);
+	--color-border: var(--dark-border);
+	--color-surface: var(--dark-surface);
+	--color-surface-raised: var(--fq-ink-chip);
+	--color-surface-inset: var(--dark-surface-inset);
+	--color-secondary-soft: var(--fq-ink-note);
+	--color-hover-wash: var(--dark-highlight);
+	--color-primary-soft: var(--fq-ink-level);
+}
+
+/* 模型切换的弹层浮在深墨上，要一块实底 */
+.forest-ai-column .mqs-popover,
+.forest-ai-disclosure .mqs-popover {
+	background: var(--dark-surface-raised);
+}
+
+/* 还没对话时按内容定高；有消息后才用视口限高与内部滚动 */
+.forest-ai-column .forest-ai-panel[data-empty="true"],
+.forest-ai-disclosure .forest-ai-panel {
+	block-size: auto;
+}
+
+.forest-ai-disclosure .forest-ai-panel {
+	max-block-size: 80dvh;
+	padding: var(--space-48) var(--space-24) var(--space-24);
+}
+
+.forest-ai-column
+	.forest-ai-panel[data-empty="true"]
+	.forest-composer-container {
+	margin-block-start: var(--space-24);
+}
+
+.forest-ai-column .forest-ai-header span,
+.forest-ai-disclosure .forest-ai-header span {
+	color: var(--ink-kicker);
+}
+
+.forest-ai-waiting {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body);
+	line-height: 1.7;
+	text-wrap: pretty;
+}
+
+@media (min-width: 1024px) {
+	.forest-ai-column {
+		--fq-col-max: calc(
+			100svh -
+			var(--space-80) -
+			var(--space-16) -
+			var(--space-120) -
+			var(--space-16)
+		);
+		grid-template-rows: auto minmax(0, 1fr);
+		max-block-size: var(--fq-col-max);
+	}
+	.forest-ai-column:has(.forest-ai-panel[data-empty="false"]) {
+		block-size: var(--fq-col-max);
+	}
+	.forest-ai-column .forest-ai-panel {
+		block-size: auto;
+		min-block-size: 0;
+		overflow-y: auto;
+	}
+}
+
+/* 深墨面板里的复盘提示：浅绿底在深墨上看不清字，改成低透明度的绿 */
+.forest-ai-column .forest-ai-starter-mode[data-mode="review"],
+.forest-ai-disclosure .forest-ai-starter-mode[data-mode="review"] {
+	background: var(--fq-ink-review);
+}

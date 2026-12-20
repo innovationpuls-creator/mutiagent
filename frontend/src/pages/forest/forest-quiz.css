@@ -1,249 +1,306 @@
+/*
+ * 成林 · 章节测验（混合稿，文档 16 H3）。
+ * 焦点物是这一页唯一的深墨：作答面，960 居中、四周露出光场、随内容长高。
+ * 作答面里不再分卡：选项、代码、上传都是整行热区 + 分隔线，只有选中态铺珊瑚。
+ * 字号只用舞台五档（--text-stage-*），颜色只用令牌；页内补的几种颜色写成下面的自定义属性。
+ */
 .forest-quiz-page {
+	--forest-pane-width: 60rem;
+	/* 角色被作答面上沿遮住的高度 */
+	--forest-perch: var(--space-24);
+	--forest-coral-a: oklch(82% 0.11 60);
+	--forest-coral-b: oklch(75% 0.13 34);
+	--forest-on-coral: oklch(24% 0.06 40);
+	--forest-step-idle: oklch(95% 0.02 75 / 0.18);
+	--forest-step-done: oklch(95% 0.02 75 / 0.62);
+	--forest-underline: oklch(95% 0.02 75 / 0.32);
+	--forest-ok: oklch(76% 0.11 145);
+	--forest-error-text: oklch(82% 0.1 35);
+	--shadow-forest-pick:
+		0 10px 34px oklch(70% 0.14 40 / 0.3), inset 0 1px 0 oklch(100% 0 0 / 0.35);
+
 	position: relative;
+	isolation: isolate;
 	min-block-size: 100svh;
-	/* clip 而不是 hidden：hidden 会让页面变成滚动容器，助教列的 sticky 失效、跟着页面滚走 */
 	overflow-x: clip;
-	padding-block: calc(var(--space-80) + var(--space-48)) var(--space-64);
-	padding-inline: var(--section-padding-x, var(--space-64));
+	padding-block: var(--space-96) var(--space-96);
+	padding-inline: var(--space-24);
 	color: var(--color-text-primary);
 }
 
-.forest-quiz-shell {
+.forest-sheet {
 	position: relative;
-	z-index: 10;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
-	inline-size: min(1180px, 100%);
+	max-inline-size: var(--forest-pane-width);
 	margin-inline: auto;
 }
 
-/*
- * 答题页（样板链路 R2）：题目落在纸面上，不再套一个大外框；
- * AI 助教是这一页唯一的一块深墨，AI 角色像登录卡那样坐在它的上沿。
- */
-.forest-quiz-shell {
-	column-gap: var(--space-64);
-}
-.forest-empty-state {
-	border-radius: var(--radius-lg);
-	background: var(--matte-tint);
-	outline: 1px solid var(--matte-edge);
-	outline-offset: -1px;
-}
-
-.forest-question-panel,
-.forest-ai-panel {
+/* 作答面上方只有一行眉题；右边是 AI 入口，角色下沿藏进作答面背后 */
+.forest-sheet-head {
+	position: relative;
 	display: flex;
-	flex-direction: column;
-	gap: var(--gap-md);
-	padding: var(--space-40);
-	block-size: calc(
-		100svh -
-		var(--space-80) -
-		var(--space-48) -
-		var(--space-64)
-	);
-	overflow-y: auto;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--space-24);
+	min-block-size: calc(var(--space-48) + var(--space-16));
+	padding-inline: var(--space-48) var(--space-40);
 }
 
-.forest-panel-header,
-.forest-ai-header {
-	display: grid;
+.forest-sheet-title {
+	margin: 0;
+	padding-block-end: var(--space-24);
+	font-weight: var(--font-weight-regular);
+}
+
+/* ── 深墨作答面 ── */
+.forest-question-panel {
+	position: relative;
+	z-index: 1;
+	padding: var(--space-32) var(--space-48) var(--space-40);
+}
+
+.forest-answer-fieldset {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.forest-pane-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-24);
+	margin-block-end: var(--space-24);
+}
+
+.forest-pane-top .stage-eyebrow {
+	margin: 0;
+	white-space: nowrap;
+}
+
+/* 题号进度：每题一段短条，点击区 28px */
+.forest-steps {
+	display: flex;
+	align-items: center;
 	gap: var(--space-8);
 }
 
-.forest-panel-header span,
-.forest-ai-header span {
-	color: var(--color-primary-text);
-	font-size: var(--text-caption);
-	font-weight: var(--font-weight-medium);
-	line-height: 1.4;
-}
-
-.forest-panel-header h1,
-.forest-ai-header h2,
-.forest-empty-quiz h2,
-.forest-question-card h2 {
-	margin: 0;
-	color: var(--color-text-primary);
-	font-weight: var(--font-weight-medium);
-	letter-spacing: 0;
-	text-wrap: pretty;
-}
-
-.forest-panel-header h1 {
-	font-family: var(--font-heading);
-	font-size: var(--type-feature-title);
-	line-height: 1.2;
-	letter-spacing: -0.02em;
-}
-
-.forest-panel-header p,
-.forest-empty-quiz p,
-.forest-actions p,
-.forest-inline-error {
-	margin: 0;
-	color: var(--color-text-secondary);
-	text-wrap: pretty;
-}
-
-.forest-question-tabs {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-4);
-	padding: var(--space-4);
-	background: var(--color-surface-inset);
-	border-radius: var(--radius-full);
-	box-shadow: var(--shadow-inset);
-	width: fit-content;
-}
-
-.forest-question-tabs button {
-	min-block-size: calc(var(--space-40) + var(--space-8));
-	border-radius: var(--radius-full);
-	font-weight: var(--font-weight-medium);
-	cursor: pointer;
-	border: none;
-	transition:
-		opacity var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
-}
-
-.forest-question-tabs button {
-	inline-size: calc(var(--space-40) + var(--space-8));
-	min-inline-size: calc(var(--space-40) + var(--space-8));
-	background: transparent;
-	color: var(--color-text-secondary);
-	box-shadow: none;
-}
-
-.forest-question-tabs button:hover:not(.is-active) {
-	background: var(--color-hover-wash);
-	color: var(--color-text-primary);
-	transform: none; /* No vertical shifting inside tab bar on hover */
-}
-
-.forest-question-tabs button.is-active {
-	background: var(--gradient-coral);
-	color: var(--color-on-primary);
-	box-shadow: var(--shadow-sm);
-}
-
-.forest-question-tabs button.is-active:hover {
-	transform: none; /* No vertical shifting for active tab */
-}
-
-/* 题目本身不再包卡片：外层答题面板是唯一的表面 */
-.forest-question-card {
-	display: grid;
-	gap: var(--gap-md);
-	padding-block-start: var(--space-8);
-}
-
-.forest-question-meta {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--gap-xs);
-}
-
-.forest-question-card h2 {
-	font-size: var(--text-h4);
-	line-height: 1.6;
-}
-
-.forest-options {
-	display: grid;
-	gap: var(--gap-sm);
-}
-
-/* 选项：哑光奶白 + 细边，选中是一圈珊瑚（和“正在学”同一种描边） */
-.forest-option {
-	display: grid;
-	grid-template-columns: var(--space-24) minmax(0, 1fr);
-	gap: var(--gap-sm);
-	align-items: start;
-	padding: var(--space-16) var(--space-20);
-	border: 0;
-	border-radius: var(--radius-md);
-	outline: 1px solid var(--matte-edge);
-	outline-offset: -1px;
-	background: var(--matte-tint);
-	color: var(--color-text-primary);
-	cursor: pointer;
-	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		outline-color var(--duration-lazy-hover) var(--ease-lazy);
-}
-
-.forest-option:hover {
-	outline-color: var(--fq-option-hover);
-}
-
-.forest-option:has(input:checked) {
-	outline: 2px solid var(--ink-kicker);
-	outline-offset: -2px;
-}
-
-.forest-option input {
-	accent-color: var(--ink-kicker);
-	margin-block-start: var(--space-8);
-}
-
-.forest-answer-box,
-.forest-upload-box {
-	min-block-size: calc(var(--space-120) + var(--space-80));
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-md);
-	padding: var(--space-24);
-	background: var(--color-surface);
-	color: var(--color-text-primary);
-	box-shadow: var(--shadow-inset);
-}
-
-.forest-answer-box {
-	resize: vertical;
-}
-
-.forest-upload-box {
+.forest-step {
 	display: grid;
 	place-items: center;
-	gap: var(--gap-sm);
-	cursor: pointer;
-	text-align: center;
-}
-
-.forest-upload-box input {
-	position: absolute;
-	width: 1px;
-	height: 1px;
+	inline-size: var(--space-28);
+	block-size: var(--space-28);
 	padding: 0;
-	margin: -1px;
-	overflow: hidden;
-	clip: rect(0, 0, 0, 0);
 	border: 0;
+	background: none;
+	cursor: pointer;
 }
 
-.forest-upload-box span {
-	color: var(--color-secondary);
+.forest-step::after {
+	content: "";
+	inline-size: 100%;
+	block-size: var(--space-4);
+	border-radius: var(--radius-full);
+	background: var(--forest-step-idle);
+}
+
+.forest-step[data-done]::after {
+	background: var(--forest-step-done);
+}
+
+.forest-step[aria-current] {
+	inline-size: var(--space-44);
+}
+
+.forest-step[aria-current]::after {
+	background: var(--ink-kicker);
+}
+
+.forest-step:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+.forest-steps-count {
+	margin-inline-start: var(--space-8);
+	white-space: nowrap;
+}
+
+/* ── 左题干 / 右作答：题干略宽，长题干少折几行；代码题反过来给代码更多宽度 ── */
+.forest-question-card {
+	display: grid;
+	grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+	column-gap: var(--space-48);
+}
+
+.forest-question-card[data-type="code"] {
+	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+}
+
+.forest-question-prompt .markdown-renderer {
+	max-width: none;
+	font-size: var(--text-stage-lead);
+	line-height: 1.72;
+	color: var(--ink-text);
+	text-wrap: pretty;
+}
+
+.forest-question-prompt .markdown-renderer p {
+	margin-block-end: var(--space-12);
+	font-size: inherit;
+	line-height: inherit;
+	color: inherit;
+}
+
+.forest-question-prompt .markdown-renderer p:last-child {
+	margin-block-end: 0;
+}
+
+.forest-question-prompt .markdown-renderer strong {
+	color: inherit;
+	text-shadow: none;
+}
+
+.forest-question-prompt .markdown-renderer :not(pre) > code {
+	background: var(--ink-raise);
+	color: var(--ink-text);
+	font-size: inherit;
+}
+
+.forest-question-hint {
+	margin: var(--space-16) 0 0;
+}
+
+/* ── 单选：整行热区（≥72px），行间分隔线，只有选中态铺珊瑚 ── */
+.forest-options {
+	display: grid;
+	align-content: start;
+	margin-block-start: calc(var(--space-12) * -1);
+}
+
+.forest-option {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--space-24) minmax(0, 1fr) var(--space-20);
+	align-items: start;
+	gap: var(--space-12);
+	min-block-size: calc(var(--space-64) + var(--space-8));
+	padding: var(--space-16) var(--space-16) var(--space-16) var(--space-12);
+	border-block-start: 1px solid var(--ink-line);
+	font-size: var(--text-stage-body);
+	line-height: 1.6;
+	color: var(--ink-text);
+	cursor: pointer;
+	transition: transform var(--duration-fast) var(--ease-editorial);
+}
+
+.forest-option:first-child {
+	border-block-start-color: transparent;
+}
+
+/* radio 铺满整行（透明），点哪里都直接点在它上面，键盘焦点也在它身上 */
+.forest-option-input {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: inherit;
+}
+
+.forest-option-key::before {
+	content: attr(data-key);
 	font-weight: var(--font-weight-medium);
+	color: var(--ink-muted);
+}
+
+.forest-option-mark {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+	margin-block-start: var(--space-4);
+	opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.forest-option:hover:not([data-checked]) {
+		background: var(--ink-raise);
+		border-radius: var(--radius-sm);
+	}
+}
+
+.forest-option:has(.forest-option-input:focus-visible) {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+.forest-option[data-checked] {
+	border-radius: var(--radius-sm);
+	border-block-start-color: transparent;
+	color: var(--forest-on-coral);
+	background: linear-gradient(
+		135deg,
+		var(--forest-coral-a),
+		var(--forest-coral-b)
+	);
+	box-shadow: var(--shadow-forest-pick);
+}
+
+.forest-option[data-checked] + .forest-option {
+	border-block-start-color: transparent;
+}
+
+.forest-option[data-checked] .forest-option-key::before {
+	color: var(--forest-on-coral);
+}
+
+.forest-option[data-checked] .forest-option-mark {
+	opacity: 1;
+}
+
+.forest-answer-fieldset:disabled .forest-option {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
+/* ── 底栏：左“上一题 / 已保存”，右“下一题 + 滑动提交” ── */
+.forest-pane-foot {
+	display: grid;
+	grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+	column-gap: var(--space-48);
+	align-items: center;
+	margin-block-start: var(--space-20);
+	padding-block-start: var(--space-20);
+	border-block-start: 1px solid var(--ink-line);
+}
+
+.forest-question-panel[data-type="code"] .forest-pane-foot {
+	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+}
+
+.forest-pane-foot-start {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8) var(--space-24);
+	min-inline-size: 0;
 }
 
 .forest-actions {
 	display: flex;
-	/* 顶部对齐：说明换行数变化时滑块不上下挪 */
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--gap-md);
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-16);
+	min-inline-size: 0;
 }
 
-/* 滑块的宽度要明确给出：放在自适应宽度的容器里，百分比宽度会塌成只剩滑块。 */
-/* 滑块定宽：左侧说明由长变短（判题前后）时滑块不挪位置，结果卡从它原地升起 */
 .forest-submit-anchor {
-	flex: 0 0 calc(var(--space-120) * 2.6);
-	margin-inline-start: auto;
-}
-.forest-actions p {
-	flex: 1 1 0;
+	display: flex;
+	flex: 1 1 auto;
+	justify-content: flex-end;
 	min-inline-size: 0;
 }
 
@@ -251,760 +308,347 @@
 	inline-size: 100%;
 }
 
-.forest-question-tabs button:hover {
-	transform: translateY(calc(var(--space-4) * -1));
+.forest-text-button {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--space-44);
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--text-stage-body);
+	color: var(--ink-text);
+	text-decoration: underline;
+	text-decoration-color: var(--forest-underline);
+	text-underline-offset: 0.35em;
+	cursor: pointer;
 }
 
-.forest-empty-quiz {
-	display: grid;
-	gap: var(--gap-sm);
-	padding-block: var(--space-16);
+.forest-text-button:hover {
+	text-decoration-color: currentColor;
+}
+
+.forest-next-button,
+.forest-cream-button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-12);
+	min-block-size: calc(var(--space-48) + var(--space-8));
+	padding-inline: var(--space-32);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--ink-text);
+	color: var(--color-text-primary);
+	font: inherit;
+	font-size: var(--text-stage-body);
+	white-space: nowrap;
+	box-shadow: var(--shadow-md);
+	cursor: pointer;
+	transition: transform var(--duration-fast) var(--ease-editorial);
+}
+
+.forest-next-button svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+
+.forest-text-button:focus-visible,
+.forest-next-button:focus-visible,
+.forest-cream-button:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+}
+
+.forest-answer-fieldset:disabled .forest-next-button,
+.forest-answer-fieldset:disabled .forest-text-button {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
+.forest-save-status {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	margin: 0;
+}
+
+.forest-save-status::before {
+	content: "";
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: var(--radius-full);
+	background: var(--forest-ok);
+}
+
+.forest-save-status:empty::before {
+	content: none;
+}
+
+.forest-save-status[data-tone="warn"]::before {
+	background: var(--ink-kicker);
 }
 
 .forest-inline-error {
-	padding: var(--space-16) var(--space-24);
-	border-radius: var(--radius-md);
-	background: var(--color-error-bg);
-	color: var(--color-error);
+	margin: var(--space-16) 0 0;
+	font-size: var(--text-stage-body);
+	color: var(--forest-error-text);
 }
 
-.forest-ai-panel {
-	position: sticky;
-	inset-block-start: calc(var(--space-80) + var(--space-32));
-	align-self: stretch;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-}
-
-.forest-empty-state {
-	position: relative;
-	z-index: 1;
-	display: grid;
-	gap: var(--gap-sm);
-	inline-size: min(var(--container-narrow), 100%);
-	margin: var(--space-120) auto 0;
-	padding: var(--space-40);
-	text-align: center;
-}
-
-@keyframes forest-breathe {
-	from {
-		opacity: 0.58;
-		transform: scale(0.96);
-	}
-	to {
-		opacity: 0.78;
-		transform: scale(1.04);
-	}
-}
-
-@media (max-width: 960px) {
-	.forest-quiz-shell {
-		grid-template-columns: 1fr;
-	}
-
-	.forest-ai-panel {
-		position: static;
-		min-block-size: auto;
-	}
-}
-
-@media (max-width: 767px) {
-	.forest-quiz-page {
-		padding-block: calc(var(--space-80) + var(--space-24)) var(--space-48);
-	}
-
-	.forest-question-panel,
-	.forest-ai-panel,
-	.forest-empty-state {
-		padding: var(--space-24);
-	}
-
-	.forest-panel-header h1 {
-		font-size: var(--text-h2-mobile);
-	}
-
-	.forest-actions {
-		align-items: stretch;
-		flex-direction: column;
-	}
-
-	.forest-actions .forest-submit-anchor,
-	.forest-actions .slide-submit {
-		inline-size: 100%;
-	}
-}
-
-.forest-ai-messages-list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--gap-md);
-	width: 100%;
-}
-
-.forest-message-bubble-user-container {
-	display: flex;
-	justify-content: flex-end;
-	width: 100%;
-}
-
-.forest-message-bubble-assistant {
-	color: var(--color-text-primary);
-	line-height: 1.6;
-}
-
-.forest-ai-messages-scroll {
-	flex: 1;
-	overflow-y: auto;
-	min-block-size: 0;
-}
-
-.forest-composer-container {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-8);
-	margin-block-start: auto;
-	width: 100%;
-	padding-block-start: var(--space-16);
-	border-block-start: 1px solid var(--color-border);
-}
-
-.forest-composer-container .image-preview-box {
-	position: relative;
-	inline-size: fit-content;
-	border-radius: var(--radius-md);
-	border: 1px solid var(--color-border);
-	background: var(--color-surface);
-	padding: var(--space-4);
-	display: flex;
-	align-items: center;
-	margin-inline-start: var(--space-12);
-}
-
-.forest-composer-container .preview-thumbnail {
-	max-block-size: 80px;
-	max-inline-size: 120px;
-	border-radius: var(--radius-sm);
-	object-fit: contain;
-}
-
-.forest-composer-container .button.delete-preview-button {
-	position: absolute;
-	top: calc(var(--space-8) * -1);
-	right: calc(var(--space-8) * -1);
-	inline-size: var(--space-24);
-	block-size: var(--space-24);
-	min-inline-size: 0;
-	min-block-size: 0;
-	box-shadow: var(--shadow-sm);
-}
-
-.forest-composer-container .button.delete-preview-button svg {
-	inline-size: var(--space-12);
-	block-size: var(--space-12);
-}
-
-.forest-composer-container .chat-composer {
-	display: flex;
-	align-items: flex-end;
-	gap: var(--space-8);
-	border-radius: var(--radius-lg);
-	padding: var(--space-8) var(--space-12);
-	background: var(--color-surface-inset);
-	border: 1px solid var(--color-border);
-}
-
-.forest-composer-container .chat-composer textarea {
-	flex: 1;
-	min-block-size: var(--space-32);
-	max-block-size: var(--space-96);
-	border: none;
-	outline: none;
-	resize: none;
-	background: transparent;
-	color: var(--color-text-primary);
-	font-family: var(--font-body);
-	font-size: var(--text-body-sm);
-	line-height: 1.5;
-	align-self: center;
-}
-
-.forest-composer-container .button.pen-button {
-	inline-size: var(--space-40);
-	block-size: var(--space-40);
-	min-inline-size: 0;
-	min-block-size: 0;
-}
-
-.forest-composer-container .button.submit-button {
-	min-block-size: var(--space-40);
-}
-
-/* ==============================
-   ForestQuizOverlay
-   ============================== */
-
-.forest-overlay-backdrop {
-	position: fixed;
-	inset: 0;
-	z-index: 9999;
-	display: grid;
-	place-items: center;
-	/* 不用 filter：打开期间页面层自己略缩（wait），遮罩只改透明度。 */
-	/* 暖墨遮罩：纸面压暗而不发灰（结果卡可能挂在 body 下，变量就地定义） */
-	--fq-scrim: oklch(32% 0.04 50 / 0.3);
-	background: var(--fq-scrim);
-	padding: var(--space-24);
-	/* 上沿给坐着的角色留出位置 */
-	padding-block-start: calc(var(--space-24) + var(--space-48));
-}
-
-/* 结果：一块深墨卡（brand-ink 的材质），AI 角色坐在上沿，像登录卡 */
-.forest-overlay-panel {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-24);
-	max-inline-size: 34rem;
-	inline-size: 100%;
-	padding: var(--space-64) var(--space-40) var(--space-40);
-	border-radius: var(--radius-xl);
-	background:
-		radial-gradient(
-			48% 60% at 106% 108%,
-			var(--ink-ember),
-			var(--ink-ember-0) 72%
-		),
-		var(--gradient-night);
-	box-shadow: var(--shadow-xl);
-	color: var(--dark-text-primary);
-	text-align: center;
-}
-/* 结果卡上的角色是静止的笑眯眼：卡片升起期间不再多开呼吸、眨眼与磨砂层（PF-5） */
-.forest-overlay-mascot .lp-mascot-glow,
-.forest-overlay-mascot .lp-mascot-body,
-.forest-overlay-mascot .lp-mascot-eye i {
-	animation: none;
-}
-.forest-overlay-mascot .lp-mascot-body {
-	backdrop-filter: none;
-}
-.forest-overlay-mascot {
-	--m: 5rem;
-	position: absolute;
-	inset-block-start: calc(var(--m) * -0.72);
-	inset-inline-start: 50%;
-	translate: -50% 0;
-}
-.forest-overlay-close-btn {
-	position: absolute;
-	inset-block-start: var(--space-16);
-	inset-inline-end: var(--space-16);
-	display: grid;
-	place-items: center;
-	inline-size: var(--space-32);
-	block-size: var(--space-32);
-	border: 1px solid var(--dark-border);
-	border-radius: var(--radius-full);
-	background: none;
-	color: var(--dark-text-secondary);
-	cursor: pointer;
-	transition: opacity var(--duration-lazy-hover) var(--ease-lazy);
-}
-.forest-overlay-close-btn:hover {
-	opacity: 0.8;
-}
-.forest-overlay-header {
-	display: grid;
-	justify-items: center;
-	gap: var(--space-8);
-}
-.forest-overlay-kicker {
-	margin: 0;
-	color: var(--ink-kicker);
-	font-size: var(--text-caption);
-	letter-spacing: 0.08em;
-}
-.forest-overlay-score-title {
-	margin: 0;
-	display: flex;
-	align-items: baseline;
-	gap: var(--space-8);
-}
-.forest-overlay-score-title .score-num {
-	font-family: var(--font-heading);
-	font-size: clamp(4rem, 9vw, 5.5rem);
-	font-weight: var(--font-weight-medium);
-	letter-spacing: -0.04em;
-	line-height: 1;
-	color: var(--dark-text-primary);
-}
-.forest-overlay-score-title .score-unit {
-	font-size: var(--text-h4);
-	color: var(--dark-text-muted);
-}
-.forest-overlay-status-desc {
-	margin: 0;
-	color: var(--dark-text-secondary);
-}
-.forest-overlay-stats {
-	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	inline-size: 100%;
-	margin: 0;
-	padding-block: var(--space-20);
-	border-block: 1px solid var(--dark-border);
-}
-.forest-overlay-stats .stat-item {
-	display: grid;
-	gap: var(--space-4);
-	padding-inline: var(--space-8);
-}
-.forest-overlay-stats .stat-item + .stat-item {
-	border-inline-start: 1px solid var(--dark-border);
-}
-.stat-label {
-	color: var(--dark-text-muted);
-	font-size: var(--text-caption);
-}
-.stat-value {
-	margin: 0;
-	color: var(--dark-text-primary);
-	font-size: var(--text-h4);
-	font-variant-numeric: tabular-nums;
-}
-.forest-overlay-stage {
-	margin: 0;
-	color: var(--dark-text-muted);
-	font-size: var(--text-body-sm);
-}
-.forest-weaknesses {
-	display: grid;
-	gap: var(--space-8);
-	inline-size: 100%;
-	text-align: start;
-}
-.forest-weaknesses h2 {
-	margin: 0;
-	color: var(--ink-kicker);
-	font-size: var(--text-caption);
-	font-weight: var(--font-weight-medium);
-}
-.forest-weaknesses p {
-	margin: 0;
-	color: var(--dark-text-secondary);
-	font-size: var(--text-body-sm);
-}
-.weakness-tag-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-8);
-}
-.weakness-tag {
-	padding: var(--space-4) var(--space-12);
-	border: 1px solid var(--dark-border);
-	border-radius: var(--radius-full);
-	color: var(--dark-text-primary);
-	font-size: var(--text-caption);
-}
-.weakness-tag[data-severe="true"] {
-	border-color: var(--ink-kicker);
-}
-.forest-overlay-footer-actions {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--space-12);
-}
-@media (max-width: 640px) {
-	.forest-overlay-panel {
-		padding: var(--space-48) var(--space-24) var(--space-24);
-	}
-
-	.forest-overlay-stats {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		row-gap: var(--space-16);
-	}
-
-	.forest-overlay-stats .stat-item:nth-child(3) {
-		border-inline-start: 0;
-	}
-
-	.forest-overlay-panel {
-		gap: var(--space-16);
-	}
-
-	.forest-overlay-stats {
-		padding-block: var(--space-16);
-	}
-
-	/* 窄屏竖排：主操作“解锁下一章”在上 */
-	.forest-overlay-footer-actions {
-		flex-direction: column-reverse;
-		inline-size: 100%;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.forest-question-tabs button:hover {
-		transform: none;
-		transition: none;
-	}
-
-	.forest-overlay-close-btn:hover {
-		transform: none;
-		transition: none;
-	}
-}
-.forest-answer-fieldset {
-	border: 0;
-	padding: 0;
-	margin: 0;
-	min-inline-size: 0;
-}
-.forest-ai-disclosure {
-	min-inline-size: 0;
-}
-.forest-ai-disclosure summary {
-	cursor: pointer;
-	padding: var(--space-16);
-	color: var(--color-text-primary);
-}
-.forest-draft-status {
-	grid-column: 1 / -1;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-8) var(--space-16);
-	min-block-size: var(--space-24);
-	padding: 0 0 var(--space-8);
-	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
-}
-.forest-draft-status p {
-	margin: 0;
-}
 .forest-draft-actions {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-8);
+	gap: 0 var(--space-24);
+	margin-block-start: var(--space-16);
+	padding-block-start: var(--space-8);
+	border-block-start: 1px solid var(--ink-line);
 }
-.forest-draft-actions:empty {
-	display: none;
+
+.forest-draft-actions p {
+	flex: 1 1 100%;
+	margin: var(--space-8) 0 0;
 }
-.forest-ai-column {
-	min-inline-size: 0;
+
+/* ── 复盘行：一行结论 + 可展开的完整批改 ── */
+.forest-review {
+	margin-block-start: var(--space-20);
+	padding-block-start: var(--space-16);
+	border-block-start: 1px solid var(--ink-line);
 }
+
+.forest-review-headline {
+	margin: 0;
+	font-size: var(--text-stage-body);
+	color: var(--ink-text);
+}
+
+.forest-grading summary {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--space-44);
+	font-size: var(--text-stage-note);
+	color: var(--ink-text);
+	text-decoration: underline;
+	text-decoration-color: var(--forest-underline);
+	text-underline-offset: 0.35em;
+	cursor: pointer;
+}
+
+.forest-grading-body .markdown-renderer {
+	max-width: 44em;
+	font-size: var(--text-stage-body);
+	color: var(--ink-muted);
+}
+
+.forest-grading-body .markdown-renderer p,
+.forest-grading-body .markdown-renderer li,
+.forest-grading-body .markdown-renderer strong {
+	font-size: inherit;
+	color: inherit;
+	text-shadow: none;
+}
+
+/* ── 状态版：加载、出错、未解锁、没有题、出题中，同一块深墨 ── */
+.forest-pane-message {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-16);
+	padding: var(--space-64) var(--space-48);
+}
+
+.forest-pane-say {
+	margin: 0;
+	font-size: var(--text-stage-head);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.25;
+	color: var(--ink-text);
+	text-wrap: balance;
+}
+
+.forest-pane-note {
+	max-inline-size: 36em;
+	margin: 0;
+	font-size: var(--text-stage-body);
+	line-height: 1.7;
+	color: var(--ink-muted);
+}
+
+.forest-pane-message[data-tone="error"] .forest-pane-note {
+	color: var(--forest-error-text);
+}
+
+.forest-pane-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-16) var(--space-28);
+	margin-block-start: var(--space-16);
+}
+
+/* 临时：AI 助教还在作答面下方的折叠里（下一步改成入口） */
+.forest-ai-disclosure {
+	margin-block-start: var(--space-32);
+}
+
+/* ── 离开拦截（DraftNavigationGuard） ── */
 .draft-navigation-warning {
 	position: fixed;
 	inset: var(--space-24);
-	margin: auto;
-	max-inline-size: var(--container-narrow);
-	block-size: fit-content;
 	z-index: 100000;
+	block-size: fit-content;
+	max-inline-size: var(--container-narrow);
+	margin: auto;
 	padding: var(--space-32);
+	border-radius: var(--radius-lg);
 	background: var(--color-surface-raised);
 	box-shadow: var(--shadow-lg);
-	border-radius: var(--radius-lg);
-}
-@media (max-width: 1023px) {
-	.forest-quiz-shell {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.forest-ai-disclosure {
-		border-inline-start: 0;
-		border-block-start: 1px solid var(--color-border);
-	}
-	.forest-draft-status {
-		justify-content: flex-start;
-	}
-	.forest-question-panel {
-		padding: var(--space-16);
-	}
 }
 
 .draft-navigation-backdrop {
 	position: fixed;
 	inset: 0;
 	z-index: 100000;
-	background: var(--color-overlay);
-	backdrop-filter: var(--overlay-blur);
-	-webkit-backdrop-filter: var(--overlay-blur);
 	display: grid;
 	place-items: center;
 	padding: var(--space-24);
+	background: var(--color-overlay);
 }
+
 .draft-navigation-backdrop .draft-navigation-warning {
 	position: relative;
 	inset: auto;
 	inline-size: 100%;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+	html[data-motion-tier="full"] .forest-option:active,
+	html[data-motion-tier="full"] .forest-next-button:active,
+	html[data-motion-tier="full"] .forest-cream-button:active {
+		transform: scale(0.98);
+	}
+}
+
+/* 平板：底栏两组各占一行，滑轨不被“下一题”挤窄 */
 @media (max-width: 1023px) {
+	.forest-pane-foot,
+	.forest-question-panel[data-type="code"] .forest-pane-foot {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: var(--space-12);
+	}
+}
+
+/* ── 窄屏：单列，作答面贴边留 12；操作区在内容流里 ── */
+@media (max-width: 767px) {
 	.forest-quiz-page {
-		padding-inline: var(--space-16);
-		padding-block-end: calc(var(--space-96) + env(safe-area-inset-bottom));
+		--forest-perch: var(--space-16);
+		padding-block: var(--space-48) var(--space-24);
+		padding-inline: var(--space-12);
 	}
-	.forest-question-panel {
-		block-size: auto;
-		overflow: visible;
-	}
-	.forest-ai-panel {
-		block-size: auto;
-		max-block-size: 80dvh;
-	}
-}
 
-/* 题干走统一 Markdown 渲染，这里只收紧排版 */
-.forest-question-prompt .markdown-renderer {
-	max-width: none;
-	color: var(--color-text-primary);
-	line-height: 1.7;
-}
-
-.forest-question-prompt .markdown-renderer p {
-	margin-bottom: var(--space-8);
-	color: inherit;
-	font-size: var(--text-h5);
-	line-height: 1.7;
-}
-
-/* AI 助教开场：当前题目、助教此刻能做什么、可以直接点的问题 */
-.forest-ai-starter {
-	display: grid;
-	gap: var(--space-12);
-}
-
-.forest-ai-starter-context {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-8);
-	margin: 0;
-	color: var(--color-text-secondary);
-	font-size: var(--text-body-sm);
-}
-
-.forest-ai-starter-index {
-	color: var(--color-text-primary);
-	font-weight: var(--font-weight-medium);
-}
-
-.forest-ai-starter-mode {
-	margin: 0;
-	padding: var(--space-12) var(--space-16);
-	border-radius: var(--radius-md);
-	background: var(--color-secondary-soft);
-	color: var(--color-text-primary);
-	font-size: var(--text-body-sm);
-	line-height: 1.6;
-}
-
-.forest-ai-starter-mode[data-mode="review"] {
-	background: var(--color-success-bg);
-}
-
-.forest-ai-starter-list {
-	display: grid;
-	gap: var(--space-8);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.forest-ai-starter-chip {
-	inline-size: 100%;
-	min-block-size: var(--space-44);
-	padding: var(--space-8) var(--space-16);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-full);
-	background: var(--color-surface-raised);
-	color: var(--color-text-primary);
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
-}
-
-.forest-ai-starter-chip:hover:not(:disabled) {
-	border-color: var(--color-primary);
-	color: var(--color-primary-text);
-}
-
-.forest-ai-starter-chip:focus-visible {
-	outline: 2px solid var(--color-primary);
-	outline-offset: 2px;
-}
-
-.forest-ai-starter-chip:disabled {
-	opacity: 0.5;
-	cursor: default;
-}
-
-/* ── AI 助教：深墨面板（brand-ink 的材质），里面的组件沿用语义令牌，换成深色一套就跟着变 ── */
-.forest-quiz-page {
-	--fq-option-hover: oklch(60% 0.06 50 / 0.35);
-	--fq-ink-chip: oklch(92% 0.02 75 / 0.06);
-	--fq-ink-note: oklch(92% 0.02 75 / 0.08);
-	--fq-ink-level: oklch(72% 0.14 42 / 0.24);
-	--fq-ink-ember: oklch(74% 0.15 38 / 0.16);
-	--fq-ink-review: oklch(74% 0.09 145 / 0.16);
-}
-.forest-ai-column {
-	position: sticky;
-	inset-block-start: calc(var(--space-80) + var(--space-16));
-	align-self: start;
-	display: grid;
-	justify-items: center;
-}
-.forest-ai-column.is-away {
-	visibility: hidden;
-}
-.forest-ai-mascot {
-	--m: 4.5rem;
-	z-index: 1;
-	margin-block-end: calc(var(--m) * -0.22);
-}
-/* 窄屏：展开“AI 解析与帮助”后是同一套构图——角色坐在深墨上沿 */
-.forest-ai-disclosure[open] {
-	padding-block-end: var(--space-16);
-}
-/* details 的内容在浏览器内部插槽里，父级 grid 管不到；角色自己块级居中 */
-.forest-ai-disclosure .forest-ai-mascot {
-	display: grid;
-	inline-size: fit-content;
-	margin-inline: auto;
-}
-.forest-ai-column .forest-ai-panel,
-.forest-ai-disclosure .forest-ai-panel {
-	position: relative;
-	inset: auto;
-	inline-size: 100%;
-	block-size: calc(
-		100svh -
-		var(--space-80) -
-		var(--space-16) -
-		var(--space-64) -
-		4.5rem
-	);
-	padding-block-start: var(--space-48);
-	border-radius: var(--radius-xl);
-	background:
-		radial-gradient(
-			40% 40% at 108% 108%,
-			var(--fq-ink-ember),
-			var(--ink-ember-0) 72%
-		),
-		var(--gradient-night);
-	box-shadow: var(--shadow-xl);
-	color: var(--dark-text-primary);
-	--color-text-primary: var(--dark-text-primary);
-	--color-text-secondary: var(--dark-text-secondary);
-	--color-text-muted: var(--dark-text-muted);
-	--color-text-whisper: var(--dark-text-muted);
-	--color-border: var(--dark-border);
-	--color-surface: var(--dark-surface);
-	--color-surface-raised: var(--fq-ink-chip);
-	--color-surface-inset: var(--dark-surface-inset);
-	--color-secondary-soft: var(--fq-ink-note);
-	--color-hover-wash: var(--dark-highlight);
-	--color-primary-soft: var(--fq-ink-level);
-}
-/* 模型切换的弹层浮在深墨上，要一块实底 */
-.forest-ai-column .mqs-popover,
-.forest-ai-disclosure .mqs-popover {
-	background: var(--dark-surface-raised);
-}
-/* 还没对话时按内容定高；有消息后才用视口限高与内部滚动 */
-.forest-ai-column .forest-ai-panel[data-empty="true"],
-.forest-ai-disclosure .forest-ai-panel {
-	block-size: auto;
-}
-.forest-ai-disclosure .forest-ai-panel {
-	max-block-size: 80dvh;
-	padding: var(--space-48) var(--space-24) var(--space-24);
-}
-.forest-ai-column
-	.forest-ai-panel[data-empty="true"]
-	.forest-composer-container {
-	margin-block-start: var(--space-24);
-}
-.forest-ai-column .forest-ai-header span,
-.forest-ai-disclosure .forest-ai-header span {
-	color: var(--ink-kicker);
-}
-
-.forest-ai-waiting {
-	margin: 0;
-	color: var(--color-text-secondary);
-	font-size: var(--text-body);
-	line-height: 1.7;
-	text-wrap: pretty;
-}
-
-/* 题目区去掉外框后不再是一个内部滚动的窗格：随页面自然滚动，右侧助教列钉在视口里 */
-.forest-question-panel {
-	block-size: auto;
-	overflow: visible;
-	padding-inline: 0;
-	padding-block-end: var(--space-24);
-}
-
-/*
- * 助教列钉在导航下方：外层布局已为浮动角色留了 120px 底部安全区，测验页自己不再加底部留白；
- * 列最高不超过视口剩余高度（顶 96 + 底 120 + 16 余量），内容多时在面板里滚动——
- * 这样滚到最底也不会被题目区的下沿顶上去。
- */
-@media (min-width: 1024px) {
-	.forest-quiz-page {
-		padding-block-end: 0;
-	}
-	.forest-ai-column {
-		--fq-col-max: calc(
-			100svh -
-			var(--space-80) -
-			var(--space-16) -
-			var(--space-120) -
-			var(--space-16)
-		);
-		grid-template-rows: auto minmax(0, 1fr);
-		max-block-size: var(--fq-col-max);
-	}
-	.forest-ai-column:has(.forest-ai-panel[data-empty="false"]) {
-		block-size: var(--fq-col-max);
-	}
-	.forest-ai-column .forest-ai-panel {
-		block-size: auto;
+	.forest-sheet-head {
 		min-block-size: 0;
-		overflow-y: auto;
+		flex-wrap: wrap;
+		gap: var(--space-8) var(--space-12);
+		padding-inline: var(--space-12) var(--space-16);
 	}
-}
 
-/* 逐题批改：哑光纸面，默认收起，展开后正文按阅读宽度排版 */
-.forest-grading {
-	border-radius: var(--radius-lg);
-	background: var(--matte-tint);
-	outline: 1px solid var(--matte-edge);
-	outline-offset: -1px;
-}
-.forest-grading summary {
-	padding: var(--space-16) var(--space-24);
-	color: var(--color-text-primary);
-	font-weight: var(--font-weight-medium);
-	cursor: pointer;
-}
-.forest-grading-body {
-	padding: 0 var(--space-24) var(--space-24);
-}
-.forest-grading-body .markdown-renderer {
-	max-inline-size: 40rem;
-	font-size: var(--text-body-sm);
-}
+	.forest-sheet-title {
+		flex: 1 1 100%;
+		padding-block-end: var(--space-12);
+		letter-spacing: 0.08em;
+	}
 
-/* 深墨面板里的复盘提示：浅绿底在深墨上看不清字，改成低透明度的绿 */
-.forest-ai-column .forest-ai-starter-mode[data-mode="review"],
-.forest-ai-disclosure .forest-ai-starter-mode[data-mode="review"] {
-	background: var(--fq-ink-review);
+	.forest-question-panel {
+		border-radius: var(--radius-lg);
+		padding: var(--space-24) var(--space-20);
+	}
+
+	.forest-pane-top {
+		gap: var(--space-12);
+		margin-block: calc(var(--space-8) * -1) var(--space-8);
+	}
+
+	.forest-pane-top .stage-eyebrow {
+		letter-spacing: 0.1em;
+	}
+
+	.forest-steps {
+		gap: var(--space-4);
+	}
+
+	/* 画出来 18 / 28px，点击区 32 × 44px */
+	.forest-step {
+		inline-size: var(--space-32);
+		block-size: var(--space-44);
+	}
+
+	.forest-step::after {
+		inline-size: 18px;
+	}
+
+	.forest-step[aria-current] {
+		inline-size: var(--space-32);
+	}
+
+	.forest-step[aria-current]::after {
+		inline-size: var(--space-28);
+	}
+
+	.forest-steps-count {
+		margin-inline-start: var(--space-4);
+	}
+
+	.forest-wide {
+		display: none;
+	}
+
+	.forest-question-card,
+	.forest-question-card[data-type="code"],
+	.forest-pane-foot,
+	.forest-question-panel[data-type="code"] .forest-pane-foot {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.forest-question-answer {
+		margin-block-start: var(--space-20);
+	}
+
+	.forest-question-prompt .markdown-renderer {
+		line-height: 1.7;
+	}
+
+	.forest-option {
+		grid-template-columns: var(--space-20) minmax(0, 1fr) var(--space-16);
+		gap: var(--space-8);
+		padding: var(--space-12) var(--space-12) var(--space-12) var(--space-8);
+	}
+
+	.forest-option-mark {
+		inline-size: var(--space-16);
+		block-size: var(--space-16);
+	}
+
+	.forest-pane-foot {
+		row-gap: var(--space-12);
+		margin-block-start: var(--space-16);
+	}
+
+	.forest-actions {
+		flex-wrap: wrap;
+	}
+
+	.forest-submit-anchor {
+		flex-basis: 100%;
+	}
+
+	.forest-next-button {
+		flex: 1 1 auto;
+		justify-content: center;
+	}
+
+	.forest-pane-message {
+		padding: var(--space-40) var(--space-20);
+	}
 }

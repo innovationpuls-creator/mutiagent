@@ -1,0 +1,230 @@
+/* ==============================
+   ForestQuizOverlay
+   ============================== */
+.forest-overlay-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	display: grid;
+	place-items: center;
+	/* 不用 filter：打开期间页面层自己略缩（wait），遮罩只改透明度。 */
+	/* 暖墨遮罩：纸面压暗而不发灰（结果卡可能挂在 body 下，变量就地定义） */
+	--fq-scrim: oklch(32% 0.04 50 / 0.3);
+	background: var(--fq-scrim);
+	padding: var(--space-24);
+	/* 上沿给坐着的角色留出位置 */
+	padding-block-start: calc(var(--space-24) + var(--space-48));
+}
+
+/* 结果：一块深墨卡（brand-ink 的材质），AI 角色坐在上沿，像登录卡 */
+.forest-overlay-panel {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-24);
+	max-inline-size: 34rem;
+	inline-size: 100%;
+	padding: var(--space-64) var(--space-40) var(--space-40);
+	border-radius: var(--radius-xl);
+	background:
+		radial-gradient(
+			48% 60% at 106% 108%,
+			var(--ink-ember),
+			var(--ink-ember-0) 72%
+		),
+		var(--gradient-night);
+	box-shadow: var(--shadow-xl);
+	color: var(--dark-text-primary);
+	text-align: center;
+}
+
+/* 结果卡上的角色是静止的笑眯眼：卡片升起期间不再多开呼吸、眨眼与磨砂层（PF-5） */
+.forest-overlay-mascot .lp-mascot-glow,
+.forest-overlay-mascot .lp-mascot-body,
+.forest-overlay-mascot .lp-mascot-eye i {
+	animation: none;
+}
+
+.forest-overlay-mascot .lp-mascot-body {
+	backdrop-filter: none;
+}
+
+.forest-overlay-mascot {
+	--m: 5rem;
+	position: absolute;
+	inset-block-start: calc(var(--m) * -0.72);
+	inset-inline-start: 50%;
+	translate: -50% 0;
+}
+
+.forest-overlay-close-btn {
+	position: absolute;
+	inset-block-start: var(--space-16);
+	inset-inline-end: var(--space-16);
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
+	border: 1px solid var(--dark-border);
+	border-radius: var(--radius-full);
+	background: none;
+	color: var(--dark-text-secondary);
+	cursor: pointer;
+	transition: opacity var(--duration-lazy-hover) var(--ease-lazy);
+}
+
+.forest-overlay-close-btn:hover {
+	opacity: 0.8;
+}
+
+.forest-overlay-header {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-8);
+}
+
+.forest-overlay-kicker {
+	margin: 0;
+	color: var(--ink-kicker);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+
+.forest-overlay-score-title {
+	margin: 0;
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-8);
+}
+
+.forest-overlay-score-title .score-num {
+	font-family: var(--font-heading);
+	font-size: clamp(4rem, 9vw, 5.5rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.04em;
+	line-height: 1;
+	color: var(--dark-text-primary);
+}
+
+.forest-overlay-score-title .score-unit {
+	font-size: var(--text-h4);
+	color: var(--dark-text-muted);
+}
+
+.forest-overlay-status-desc {
+	margin: 0;
+	color: var(--dark-text-secondary);
+}
+
+.forest-overlay-stats {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	inline-size: 100%;
+	margin: 0;
+	padding-block: var(--space-20);
+	border-block: 1px solid var(--dark-border);
+}
+
+.forest-overlay-stats .stat-item {
+	display: grid;
+	gap: var(--space-4);
+	padding-inline: var(--space-8);
+}
+
+.forest-overlay-stats .stat-item + .stat-item {
+	border-inline-start: 1px solid var(--dark-border);
+}
+
+.stat-label {
+	color: var(--dark-text-muted);
+	font-size: var(--text-caption);
+}
+
+.stat-value {
+	margin: 0;
+	color: var(--dark-text-primary);
+	font-size: var(--text-h4);
+	font-variant-numeric: tabular-nums;
+}
+
+.forest-overlay-stage {
+	margin: 0;
+	color: var(--dark-text-muted);
+	font-size: var(--text-body-sm);
+}
+
+.forest-weaknesses {
+	display: grid;
+	gap: var(--space-8);
+	inline-size: 100%;
+	text-align: start;
+}
+
+.forest-weaknesses h2 {
+	margin: 0;
+	color: var(--ink-kicker);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+}
+
+.forest-weaknesses p {
+	margin: 0;
+	color: var(--dark-text-secondary);
+	font-size: var(--text-body-sm);
+}
+
+.weakness-tag-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+}
+
+.weakness-tag {
+	padding: var(--space-4) var(--space-12);
+	border: 1px solid var(--dark-border);
+	border-radius: var(--radius-full);
+	color: var(--dark-text-primary);
+	font-size: var(--text-caption);
+}
+
+.weakness-tag[data-severe="true"] {
+	border-color: var(--ink-kicker);
+}
+
+.forest-overlay-footer-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--space-12);
+}
+
+@media (max-width: 640px) {
+	.forest-overlay-panel {
+		padding: var(--space-48) var(--space-24) var(--space-24);
+	}
+	.forest-overlay-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		row-gap: var(--space-16);
+	}
+	.forest-overlay-stats .stat-item:nth-child(3) {
+		border-inline-start: 0;
+	}
+	.forest-overlay-panel {
+		gap: var(--space-16);
+	}
+	.forest-overlay-stats {
+		padding-block: var(--space-16);
+	}
+	.forest-overlay-footer-actions {
+		flex-direction: column-reverse;
+		inline-size: 100%;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.forest-overlay-close-btn:hover {
+		transform: none;
+		transition: none;
+	}
+}

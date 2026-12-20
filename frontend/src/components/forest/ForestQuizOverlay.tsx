@@ -10,6 +10,7 @@ import type {
 import { Mascot } from "../brand/Mascot";
 import { Button } from "../ui/Button";
 import { useDialogAccessibility } from "../ui/useDialogAccessibility";
+import "./forest-overlay.css";
 
 interface ForestQuizOverlayProps {
 	isOpen: boolean;

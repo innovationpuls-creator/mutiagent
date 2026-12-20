@@ -19,6 +19,7 @@ import type {
 } from "../../types/forest";
 import { ForestAiStarter } from "./ForestAiStarter";
 import type { ForestAiStatus, ForestMessage } from "./forestAnswers";
+import "./forest-ai.css";
 
 export interface ForestAiPanelProps {
 	quiz: ForestQuiz | null;
