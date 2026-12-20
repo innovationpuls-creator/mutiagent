@@ -234,7 +234,7 @@ test("MQ-4 往里走：卡片长成新页面、课程标题飞到新标题处，
 	await expect(page).toHaveURL(/\/leaf\/year_3_course_2$/);
 	const stageBox = await page.locator("main [data-page-stage]").boundingBox();
 	if (!stageBox) throw new Error("没有页面层");
-	const to = await page.locator(".leaf-topbar-title").boundingBox();
+	const to = await page.locator(".leaf-op-course").boundingBox();
 	if (!to) throw new Error("没有叶茂标题");
 	expect(vt.loadingAtStart).toBe(false);
 	expect(vt.pseudos.some((p) => /app-nav|app-tabs|app-ai/.test(p))).toBe(false);
@@ -283,7 +283,7 @@ test("MQ-4 往回走：课程页缩回它在路径上的那张卡片，列表等
 	await installStudentMocks(page);
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto("/leaf/year_3_course_2");
-	await expect(page.locator(".leaf-topbar-title")).toBeVisible();
+	await expect(page.locator(".leaf-op-course")).toBeVisible();
 	await page.waitForTimeout(600);
 	const vt = await captureTravel(
 		page,

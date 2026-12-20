@@ -28,7 +28,6 @@ import {
 	hasLeafComposedContent,
 } from "./leafContentParser";
 
-const MARKMAP_COLLAPSED_STORAGE_KEY = "mutiagent-leaf-markmap-collapsed";
 const SECTION_COLLAPSED_STORAGE_KEY =
 	"mutiagent-leaf-markmap-section-collapsed";
 
@@ -53,18 +52,9 @@ function writeCollapsedSections(collapsedSectionIds: Set<string>) {
 	);
 }
 
-function readMarkmapCollapsed(): boolean {
-	return localStorage.getItem(MARKMAP_COLLAPSED_STORAGE_KEY) === "true";
-}
-
-function writeMarkmapCollapsed(collapsed: boolean) {
-	localStorage.setItem(MARKMAP_COLLAPSED_STORAGE_KEY, String(collapsed));
-}
-
 interface LeafMarkmapProps {
 	response: LeafCourseResponse;
 	selectedSectionId: string | null;
-	markmapCollapsed: boolean;
 	collapsedSectionIds: Set<string>;
 	onToggleMarkmapCollapsed: () => void;
 	onCollapsedSectionIdsChange: (collapsedSectionIds: Set<string>) => void;
@@ -95,14 +85,6 @@ interface LeafMarkmapNodeProps {
 
 export function createInitialCollapsedLeafSections(): Set<string> {
 	return readCollapsedSections();
-}
-
-export function createInitialLeafMarkmapCollapsed(): boolean {
-	return readMarkmapCollapsed();
-}
-
-export function persistLeafMarkmapCollapsed(collapsed: boolean) {
-	writeMarkmapCollapsed(collapsed);
 }
 
 function toggleCollapsedSection(

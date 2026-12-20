@@ -60,7 +60,9 @@ test("RT-1 生成：原位生长、逐节刷新、完成播报一次", async ({ 
 	);
 	await pushFrames(page, frames.slice(0, markdownRunning + 1));
 	await expect(page.getByText("AI 正在生成这一节")).toBeVisible();
+	await page.getByRole("button", { name: "本章目录" }).click();
 	await expect(ring(page, "1.1", 0)).toHaveAttribute("data-state", "growing");
+	await page.getByRole("button", { name: "收起章节导航" }).click();
 	await expect(page.locator(".leaf-gen-status")).toHaveText("生成中 · 0/2 节");
 
 	// 推到 1.1 拼装完成：只这一次静默刷新数据，内容就地出现。
@@ -101,7 +103,9 @@ test("RT-5/RT-7 暂停即停、已完成的保留；刷新后如实显示已暂�
 			f.data.status === "completed",
 	);
 	await pushFrames(page, frames.slice(0, markdownDone + 1));
+	await page.getByRole("button", { name: "本章目录" }).click();
 	await expect(ring(page, "1.1", 0)).toHaveAttribute("data-state", "ready");
+	await page.getByRole("button", { name: "收起章节导航" }).click();
 
 	// 真人不会在按下“生成”的 400ms 内再点“暂停”（那是双击保护的窗口）。
 	await page.waitForTimeout(450);
@@ -111,7 +115,9 @@ test("RT-5/RT-7 暂停即停、已完成的保留；刷新后如实显示已暂�
 	await expect(
 		page.getByText("这一节已暂停，已完成的部分都保存好了"),
 	).toBeVisible();
+	await page.getByRole("button", { name: "本章目录" }).click();
 	await expect(ring(page, "1.1", 0)).toHaveAttribute("data-state", "ready");
+	await page.getByRole("button", { name: "收起章节导航" }).click();
 	await expect(page.getByTestId("leaf-announcer")).toHaveText(
 		"已暂停生成，已完成的部分都保存好了",
 	);
@@ -129,7 +135,9 @@ test("RT-5/RT-7 暂停即停、已完成的保留；刷新后如实显示已暂�
 	});
 	await page.reload();
 	await expect(page.locator(".leaf-gen-status")).toHaveText("已暂停 · 0/2 节");
+	await page.getByRole("button", { name: "本章目录" }).click();
 	await expect(ring(page, "1.1", 0)).toHaveAttribute("data-state", "ready");
+	await page.getByRole("button", { name: "收起章节导航" }).click();
 	await page.getByRole("button", { name: "继续生成" }).click();
 	const requests = await streamRequests(page);
 	expect(JSON.parse(requests.at(-1)?.body ?? "{}")).toEqual({

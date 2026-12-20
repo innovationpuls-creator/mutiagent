@@ -1,0 +1,449 @@
+/*
+ * 叶茂编辑版式（混合稿 C，文档 16「混合稿系统规则」）。
+ * 首屏：一行眉题，左栏小节标题 + 简介 + 正文第一段，右栏一块深墨“本节要点”，下沿一行本章定位。
+ * 本章目录平时收起，从定位行或窄屏眉题打开，浮在正文上。
+ * 字号只用舞台五档（--text-stage-*），颜色只在自定义属性里写字面量。
+ */
+.leaf-page {
+	--leaf-measure: 38em; /* 正文行长：16px 下约 38 个字 */
+	--leaf-aside: 24rem;
+	--leaf-rule: oklch(42% 0.04 50 / 0.16);
+	--leaf-link-rule: oklch(42% 0.04 50 / 0.35);
+	--leaf-tick-ready: oklch(42% 0.04 50 / 0.42);
+	--leaf-tick-empty: oklch(42% 0.04 50 / 0.16);
+	--leaf-scrim: oklch(30% 0.03 50 / 0.16);
+
+	isolation: isolate;
+}
+
+/* 版心：1440 下左右各留 120 */
+.leaf-page .leaf-page-main {
+	padding-block-start: var(--space-80);
+	padding-inline: var(--space-40);
+}
+
+.leaf-page .leaf-page-main-inner {
+	max-inline-size: calc(var(--container-wide) + var(--space-80));
+	gap: 0;
+}
+
+/* 文字链接：下划一道细线，13px 以上，不做胶囊 */
+.leaf-link {
+	padding: var(--space-4) 0;
+	border: 0;
+	border-block-end: 1px solid var(--leaf-link-rule);
+	background: none;
+	color: var(--color-text-primary);
+	font: inherit;
+	font-size: var(--text-stage-body);
+	white-space: nowrap;
+	cursor: pointer;
+	transition: border-color var(--duration-fast) var(--ease-editorial);
+}
+
+.leaf-link:hover {
+	border-block-end-color: var(--color-text-primary);
+}
+
+.leaf-link:focus-visible,
+.leaf-bar-back:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+/* ── 眉题行 ── */
+.leaf-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8) var(--space-24);
+	min-block-size: var(--space-40);
+}
+
+.leaf-bar-back {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-4);
+	padding: var(--space-4) 0;
+	border: 0;
+	background: none;
+	color: var(--stage-ink-quiet);
+	font: inherit;
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.06em;
+	cursor: pointer;
+}
+
+.leaf-bar-back svg {
+	inline-size: 1em;
+	block-size: 1em;
+}
+
+.leaf-bar-back:hover {
+	color: var(--color-text-primary);
+}
+
+.leaf-bar-eyebrow {
+	display: flex;
+	flex-wrap: wrap;
+	min-inline-size: 0;
+	margin: 0;
+}
+
+.leaf-bar-chapter::before {
+	content: "·";
+	margin-inline: 0.6em;
+}
+
+.leaf-bar-toc:not([data-wide]) {
+	display: none;
+}
+
+.leaf-bar-actions {
+	margin-inline-start: auto;
+}
+
+/* ── 首屏 ── */
+.leaf-op-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	margin-block-start: var(--space-24);
+}
+
+.leaf-op-title {
+	grid-column: 1 / -1;
+}
+
+.leaf-op-text {
+	margin-block-start: var(--space-24);
+}
+
+.leaf-bar-num {
+	font-style: normal;
+	color: var(--stage-coral-text);
+}
+
+.leaf-bar-num::before {
+	content: "·";
+	margin-inline: 0.6em;
+	color: var(--stage-ink-quiet);
+}
+
+.leaf-op-title {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-family: var(--font-heading);
+	font-size: var(--text-stage-head);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.25;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+.leaf-op-title[data-tier="display"] {
+	font-size: var(--text-stage-display);
+	line-height: 1.08;
+	letter-spacing: -0.02em;
+}
+
+.leaf-op-lead {
+	max-inline-size: 30em;
+	margin: 0;
+	color: var(--color-text-primary);
+}
+
+.leaf-op-first {
+	max-inline-size: var(--leaf-measure);
+}
+
+.leaf-op-lead + .leaf-op-first {
+	margin-block-start: var(--space-24);
+}
+
+.leaf-op-first .markdown-renderer p {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-stage-body);
+	line-height: 1.9;
+}
+
+/* 右栏深墨：本节要点 */
+.leaf-op-points {
+	align-self: start;
+	margin-block-start: var(--space-32);
+	padding: var(--space-40);
+}
+
+.leaf-op-points .stage-eyebrow {
+	margin: 0;
+	color: var(--ink-kicker);
+}
+
+.leaf-op-list {
+	display: grid;
+	margin: var(--space-16) 0 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: leaf-point;
+}
+
+.leaf-op-list li {
+	display: grid;
+	grid-template-columns: var(--space-32) minmax(0, 1fr);
+	align-items: baseline;
+	padding-block: var(--space-16);
+	border-block-start: 1px solid var(--ink-line);
+	color: var(--ink-text);
+	font-size: var(--text-stage-lead);
+	line-height: 1.45;
+	counter-increment: leaf-point;
+}
+
+.leaf-op-list li:first-child {
+	border-block-start: 0;
+}
+
+.leaf-op-list li::before {
+	content: counter(leaf-point);
+	color: var(--ink-muted);
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.06em;
+}
+
+.leaf-op-formula {
+	margin-block-start: var(--space-16);
+	padding-block-start: var(--space-24);
+	border-block-start: 1px solid var(--ink-line);
+	color: var(--ink-text);
+	font-size: var(--text-stage-lead);
+}
+
+.leaf-op-formula .katex-display {
+	margin: 0;
+	text-align: start;
+}
+
+.leaf-op-formula .katex-display > .katex {
+	text-align: start;
+}
+
+/* ── 本章定位 ── */
+.leaf-loc {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	align-self: end;
+	gap: var(--space-12) var(--space-24);
+	max-inline-size: var(--leaf-measure);
+	margin-block-start: var(--space-48);
+}
+
+.leaf-loc-n {
+	color: var(--stage-ink-quiet);
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.06em;
+	white-space: nowrap;
+}
+
+.leaf-loc-ticks {
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.leaf-loc-ticks li {
+	inline-size: var(--space-16);
+	block-size: 2px;
+	border-radius: var(--radius-full);
+	background: var(--leaf-tick-empty);
+}
+
+.leaf-loc-ticks li[data-state="ready"] {
+	background: var(--leaf-tick-ready);
+}
+
+.leaf-loc-ticks li[data-state="current"] {
+	inline-size: var(--space-40);
+	block-size: 3px;
+	background: var(--color-text-primary);
+}
+
+.leaf-loc-next {
+	margin-inline-start: auto;
+}
+
+/* ── 正文区（单栏，宽内容另行放宽） ── */
+.leaf-page .leaf-read {
+	max-inline-size: calc(var(--leaf-measure) + var(--space-64));
+	margin-block-start: var(--space-96);
+}
+
+.leaf-empty {
+	display: grid;
+	gap: var(--space-8);
+}
+
+.leaf-empty-title {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-size: var(--text-stage-lead);
+	line-height: 1.5;
+}
+
+.leaf-empty .stage-note {
+	margin: 0;
+}
+
+/* ── 本章目录：浮层 ── */
+.leaf-toc-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 39;
+	border: 0;
+	background: var(--leaf-scrim);
+	cursor: default;
+}
+
+@media (min-width: 768px) {
+	.leaf-page .leaf-floating-markmap {
+		border: 1px solid var(--matte-edge);
+		background: var(--color-surface);
+		box-shadow: var(--shadow-lg);
+	}
+}
+
+/* 宽屏：标题横跨两栏，下面左栏简介与第一段、右栏本节要点（上沿和简介对齐），定位行落在首屏下沿 */
+@media (min-width: 1024px) {
+	.leaf-op-body {
+		grid-template-rows: auto auto 1fr auto;
+		min-block-size: calc(100dvh - var(--space-120) - var(--space-96));
+	}
+
+	.leaf-op-body[data-aside] {
+		grid-template-columns: minmax(0, 36rem) minmax(18rem, 1fr);
+		column-gap: var(--space-48);
+	}
+
+	.leaf-op-text {
+		grid-row: 2;
+		grid-column: 1;
+	}
+
+	.leaf-op-body[data-aside] .leaf-op-points {
+		grid-row: 2 / span 2;
+		grid-column: 2;
+		margin-block-start: var(--space-24);
+	}
+
+	.leaf-loc {
+		grid-row: 4;
+		grid-column: 1;
+	}
+}
+
+@media (min-width: 1280px) {
+	.leaf-op-body[data-aside] {
+		column-gap: var(--space-64);
+	}
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+	.leaf-op-points {
+		max-inline-size: calc(var(--leaf-measure) + var(--space-64));
+	}
+}
+
+/* 窄屏：眉题一行（右端“目录 ›”），标题、简介、第一段、要点、定位依次排下 */
+@media (max-width: 767px) {
+	.leaf-page {
+		--leaf-section-padding-y: var(--space-8);
+	}
+
+	.leaf-page .leaf-page-main {
+		padding-block-start: 0;
+		padding-inline: 0;
+	}
+
+	.leaf-bar {
+		gap: var(--space-8) var(--space-16);
+	}
+
+	/* 第一行返回与目录，第二行眉题（课程名留着：它是繁枝卡片标题飞过来的落点） */
+	.leaf-bar-eyebrow {
+		flex: 1 1 100%;
+		order: 3;
+	}
+
+	.leaf-bar-toc,
+	.leaf-bar-toc:not([data-wide]) {
+		margin-inline-start: auto;
+	}
+
+	.leaf-bar-toc,
+	.leaf-bar-toc:not([data-wide]) {
+		display: inline;
+		padding: 0;
+		font-size: var(--text-stage-note);
+		letter-spacing: 0.06em;
+	}
+
+	.leaf-bar-actions {
+		flex: 1 1 100%;
+		order: 4;
+		margin-inline-start: 0;
+	}
+
+	.leaf-bar-actions .leaf-gen-control {
+		align-items: stretch;
+	}
+
+	.leaf-op-body {
+		margin-block-start: var(--space-16);
+	}
+
+	.leaf-op-points {
+		margin-block-start: var(--space-24);
+	}
+
+	.leaf-op-points {
+		padding: var(--space-32) var(--space-24) var(--space-24);
+		border-radius: var(--radius-lg);
+	}
+
+	.leaf-op-list li {
+		font-size: var(--text-stage-body);
+	}
+
+	.leaf-loc {
+		row-gap: var(--space-12);
+	}
+
+	.leaf-loc-next {
+		margin-inline-start: 0;
+	}
+
+	/* 窄屏的目录入口在眉题行右端，定位行不再放第二个 */
+	.leaf-loc-toc {
+		display: none;
+	}
+
+	.leaf-page .leaf-read {
+		margin-block-start: var(--space-64);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.leaf-link {
+		transition: none;
+	}
+}
+
+/* 换节后焦点交给标题（tabindex=-1，只为读屏和键盘接着读），不画焦点框 */
+.leaf-op-title:focus {
+	outline: none;
+}

@@ -24,7 +24,7 @@ test("branch opens current courses and explains locked courses", async ({
 	await currentCourseButton.click();
 	await expect(page).toHaveURL(/\/leaf\/year_3_course_2$/);
 	await expect(
-		page.getByRole("heading", { name: "AI Agent 开发", level: 1 }),
+		page.locator(".leaf-op-course").filter({ hasText: "AI Agent 开发" }),
 	).toBeVisible();
 });
 
@@ -35,7 +35,7 @@ test("leaf renders generated resources and regenerates in place with a focus", a
 	await page.goto("/leaf/year_3_course_2");
 
 	await expect(
-		page.getByRole("heading", { name: "AI Agent 开发", level: 1 }),
+		page.locator(".leaf-op-course").filter({ hasText: "AI Agent 开发" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("heading", { name: "1.1 学习目标", exact: true }),
@@ -44,18 +44,18 @@ test("leaf renders generated resources and regenerates in place with a focus", a
 	await expect(page.getByText(/这一节暂时没有找到合适的视频/)).toBeVisible();
 	await expect(page.getByText("动画生成失败")).toBeVisible();
 
+	await page.getByRole("button", { name: "本章目录" }).click();
 	await page.getByRole("button", { name: "收起章节导航" }).click();
-	await expect(
-		page.getByRole("button", { name: "展开章节导航" }),
-	).toBeVisible();
-	await page.getByRole("button", { name: "展开章节导航" }).click();
+	await expect(page.getByRole("button", { name: "本章目录" })).toBeVisible();
+	await page.getByRole("button", { name: "本章目录" }).click();
 
-	await page.getByRole("button", { name: "章节测验" }).click();
+	await page.getByRole("button", { name: "收起章节导航" }).click();
+	await page.getByRole("button", { name: "第一章测验 ›" }).click();
 	await expect(page).toHaveURL(/\/forest\/year_3_course_2\?chapter_id=1$/);
 
 	await page.goto("/leaf/year_3_course_2");
 	await expect(
-		page.getByRole("heading", { name: "AI Agent 开发", level: 1 }),
+		page.locator(".leaf-op-course").filter({ hasText: "AI Agent 开发" }),
 	).toBeVisible();
 	// 已生成的章节：重新生成前先问侧重点，然后直接请求章节生成接口（不再绕道聊天）
 	const generationRequest = page.waitForRequest(
@@ -80,6 +80,7 @@ test("leaf nav selection block sits on the section being read and slides to a ne
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await installMocks(page);
 	await page.goto("/leaf/year_3_course_2");
+	await page.getByRole("button", { name: "本章目录" }).click();
 	const block = page.locator(".leaf-markmap-current");
 	const running = page.locator('.leaf-markmap-card[data-status="running"]');
 	await expect(block).toBeVisible();
@@ -95,6 +96,7 @@ test("leaf nav selection block sits on the section being read and slides to a ne
 	const cards = page.locator(".leaf-markmap-card");
 	const target = cards.nth((await cards.count()) - 1);
 	await target.click();
+	await page.getByRole("button", { name: "本章目录" }).click();
 	await expect(target).toHaveAttribute("data-status", "running");
 	await expect.poll(near).toBe(true);
 });

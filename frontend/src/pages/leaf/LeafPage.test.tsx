@@ -987,30 +987,49 @@ describe("LeafPage 窄屏章节导航", () => {
 
 	it("手机上章节导航默认收起成抽屉，展开后选章节会收起并切到该章节", async () => {
 		stubNarrowScreen();
-		fetchLeafCourseMock.mockResolvedValue(leafPayload());
+		const base = leafPayload();
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				sections: [
+					...base.sections,
+					{
+						...base.sections[1],
+						section_id: "1.2",
+						title: "实践",
+						order_index: 3,
+					},
+				],
+				chapter_progress: [{ chapter_id: "1", state: "available" }],
+				section_progress: {},
+			}),
+		);
 		renderLeaf();
 
 		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
 		expect(screen.queryByLabelText("收起章节导航")).toBeNull();
 
-		// 入口在顶栏里占一行，写明当前小节；不再浮在正文上挡内容。
-		const entry = screen.getByRole("button", { name: "展开章节导航" });
-		expect(entry.closest(".leaf-topbar")).not.toBeNull();
-		expect(entry.textContent).toContain("学习目标");
-		expect(document.querySelector(".leaf-markmap-expand")).toBeNull();
-
+		const entry = screen.getAllByRole("button", { name: "本章目录" })[0];
+		entry.focus();
 		fireEvent.click(entry);
 		expect(await screen.findByLabelText("收起章节导航")).toBeTruthy();
-
-		const card = screen
-			.getAllByRole("button")
-			.find((button) => button.textContent?.includes("第一章：需求拆解"));
+		fireEvent.keyDown(window, { key: "Escape" });
+		await waitFor(() =>
+			expect(screen.queryByLabelText("收起章节导航")).toBeNull(),
+		);
+		expect(document.activeElement).toBe(entry);
+		fireEvent.click(entry);
+		const card = (await screen.findAllByRole("button")).find((button) =>
+			button.textContent?.includes("实践"),
+		);
 		if (!card) throw new Error("drawer should list the chapter");
 		fireEvent.click(card);
 		await waitFor(() =>
 			expect(screen.queryByLabelText("收起章节导航")).toBeNull(),
 		);
-		expect(await findSelectedLeafHeading("第一章：需求拆解")).toBeTruthy();
+		expect(await findSelectedLeafHeading("1.2 实践")).toBeTruthy();
+		expect(
+			screen.getByRole("navigation", { name: "本章小节" }).textContent,
+		).toContain("第一章测验 ›");
 	});
 
 	it("手机上没有大纲时不用打开抽屉，正文里就能发起生成大纲", async () => {

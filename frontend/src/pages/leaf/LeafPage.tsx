@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronRight, ListTree } from "lucide-react";
+import { ListTree } from "lucide-react";
 import {
 	startTransition,
 	useCallback,
@@ -7,7 +7,6 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { createPortal } from "react-dom";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { fetchLeafCourse } from "../../api/leaf";
 import { Button } from "../../components/ui/Button";
@@ -16,36 +15,34 @@ import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { type ActionState, isActive, leafUnitId } from "../../lib/ai-action";
 import { shareEqual } from "../../lib/data/shareEqual";
-import { useMotionTier, verbMotion } from "../../lib/motion";
+import { useVerb } from "../../lib/motion";
 import { useRememberedSection } from "../../lib/readingPosition";
-import { useMediaQuery } from "../../lib/useMediaQuery";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafContent } from "./LeafContent";
 import { LeafGenerateControl } from "./LeafGenerateControl";
-import {
-	createInitialCollapsedLeafSections,
-	createInitialLeafMarkmapCollapsed,
-	LeafMarkmap,
-	persistLeafMarkmapCollapsed,
-} from "./LeafMarkmap";
+import { createInitialCollapsedLeafSections, LeafMarkmap } from "./LeafMarkmap";
 import { LeafNextStep } from "./LeafNextStep";
-import { LeafTopBar } from "./LeafTopBar";
+import { LeafBar, LeafOpener } from "./LeafOpener";
 import {
 	findLeafSectionById,
 	getDefaultLeafSectionId,
 	getLeafComposedSection,
 	getLeafSectionHeading,
+	getLeafSectionLabel,
 	getTopLevelSectionForLeaf,
 } from "./leafContentParser";
 import { onLeafDataChanged } from "./leafDataEvents";
+import { buildLeafOpener } from "./leafOpenerModel";
 import { buildCourseOutlineGenerationPrompt } from "./leafPrompt";
 import { useLeafAnnouncer } from "./useLeafAnnouncer";
 import { useCoalescedRefresh, useLeafGeneration } from "./useLeafGeneration";
+import { useLeafToc } from "./useLeafToc";
 import "../../styles/leaf.css";
 import "../../styles/leaf-generation.css";
 // 导航去卡片化，覆盖 leaf.css，所以放在它后面
 import "../../styles/leaf-nav-v2.css";
 import "../../styles/leaf-reading.css";
+import "../../styles/leaf-editorial.css";
 
 type LeafPageStatus = "idle" | "loading" | "ready" | "error";
 
@@ -335,81 +332,6 @@ function useSectionSelection(
 	return { selectedSectionId, select };
 }
 
-function MarkmapExpandButton({
-	visible,
-	onExpand,
-}: {
-	visible: boolean;
-	onExpand: () => void;
-}) {
-	const tier = useMotionTier();
-	const { transition, allowTransform } = verbMotion("reveal", tier);
-	const hidden = allowTransform ? { opacity: 0, x: -20 } : { opacity: 0 };
-	if (typeof document === "undefined") return null;
-	return createPortal(
-		<AnimatePresence>
-			{visible && (
-				<motion.button
-					key="markmap-toggle-button"
-					initial={hidden}
-					animate={{ opacity: 1, x: 0 }}
-					exit={hidden}
-					transition={transition}
-					aria-label="展开章节导航"
-					type="button"
-					onClick={onExpand}
-					className="leaf-markmap-expand"
-				>
-					<ChevronRight aria-hidden="true" />
-					<span className="leaf-markmap-expand-label" aria-hidden="true">
-						章节
-					</span>
-				</motion.button>
-			)}
-		</AnimatePresence>,
-		document.body,
-	);
-}
-
-/** 窄屏下章节导航是浮在内容上的抽屉：默认收起，选完章节自动收起，不写入偏好。 */
-const NARROW_LEAF = "(max-width: 767px)";
-
-function useMarkmapLayout() {
-	const narrow = useMediaQuery(NARROW_LEAF);
-	const [wideCollapsed, setWideCollapsed] = useState(
-		createInitialLeafMarkmapCollapsed,
-	);
-	const [drawerOpen, setDrawerOpen] = useState(false);
-	const [collapsedSectionIds, setCollapsedSectionIds] = useState<Set<string>>(
-		createInitialCollapsedLeafSections,
-	);
-	const setCollapsed = useCallback(
-		(next: boolean) => {
-			if (narrow) {
-				setDrawerOpen(!next);
-				return;
-			}
-			persistLeafMarkmapCollapsed(next);
-			setWideCollapsed(next);
-		},
-		[narrow],
-	);
-	const collapse = useCallback(() => setCollapsed(true), [setCollapsed]);
-	/** 窄屏上抽屉盖住正文：选了章节或发起生成后收起，让学生看到结果。 */
-	const afterPick = useCallback(() => {
-		if (narrow) setDrawerOpen(false);
-	}, [narrow]);
-	return {
-		narrow,
-		collapsed: narrow ? !drawerOpen : wideCollapsed,
-		setCollapsed,
-		collapse,
-		afterPick,
-		collapsedSectionIds,
-		setCollapsedSectionIds,
-	};
-}
-
 /** 页面里与生成有关的一切：运行时、静默刷新、读屏播报、导航进度环。 */
 function useLeafPageGeneration(
 	token: string,
@@ -460,6 +382,22 @@ function useLeafPageGeneration(
 	return { generation, announcement, ringSet, start, askOutline };
 }
 
+/**
+ * 换一节：首屏随小节整块换掉，点下的按钮（目录里的小节、“下一节 ›”）跟着卸载，
+ * 焦点交给新小节的标题，键盘和读屏从新小节的开头接着读。
+ */
+function useSelectAndFocus(select: (sectionId: string) => void) {
+	return useCallback(
+		(sectionId: string) => {
+			select(sectionId);
+			requestAnimationFrame(() =>
+				document.querySelector<HTMLElement>(".leaf-op-title")?.focus(),
+			);
+		},
+		[select],
+	);
+}
+
 function LeafReadyPage({
 	token,
 	userUid,
@@ -467,7 +405,11 @@ function LeafReadyPage({
 	reload,
 }: LeafReadyPageProps) {
 	const { selectedSectionId, select } = useSectionSelection(response, userUid);
-	const layout = useMarkmapLayout();
+	const toc = useLeafToc();
+	const goTo = useSelectAndFocus(select);
+	const [collapsedSectionIds, setCollapsedSectionIds] = useState<Set<string>>(
+		createInitialCollapsedLeafSections,
+	);
 	const selectedSection = useMemo(
 		() => findLeafSectionById(response.sections, selectedSectionId),
 		[response, selectedSectionId],
@@ -484,45 +426,50 @@ function LeafReadyPage({
 			className="leaf-page"
 			aria-label={`${response.course.course_or_chapter_theme}课程内容`}
 		>
-			<MarkmapExpandButton
-				visible={layout.collapsed && !layout.narrow}
-				onExpand={() => layout.setCollapsed(false)}
-			/>
 			<p className="sr-only" aria-live="polite" data-testid="leaf-announcer">
 				{page.announcement}
 			</p>
-			<AnimatePresence mode="wait">
-				{!layout.collapsed && (
+			<AnimatePresence>
+				{toc.open ? (
+					<motion.button
+						key="toc-scrim"
+						type="button"
+						tabIndex={-1}
+						aria-label="关闭目录"
+						className="leaf-toc-scrim"
+						initial={{ opacity: 0 }}
+						animate={{ opacity: 1 }}
+						exit={{ opacity: 0 }}
+						onClick={() => toc.close()}
+					/>
+				) : null}
+				{toc.open ? (
 					<LeafMarkmap
-						key="expanded-layout"
+						key="toc"
 						response={response}
 						selectedSectionId={selectedSectionId}
-						markmapCollapsed={layout.collapsed}
-						collapsedSectionIds={layout.collapsedSectionIds}
+						collapsedSectionIds={collapsedSectionIds}
 						progressKey={generation.key}
 						progressSectionIds={page.ringSet}
-						onToggleMarkmapCollapsed={layout.collapse}
-						onCollapsedSectionIdsChange={layout.setCollapsedSectionIds}
+						onToggleMarkmapCollapsed={() => toc.close()}
+						onCollapsedSectionIdsChange={setCollapsedSectionIds}
 						onSelectSection={(sectionId) => {
-							select(sectionId);
-							layout.afterPick();
+							toc.close(false);
+							goTo(sectionId);
 						}}
 					/>
-				)}
+				) : null}
 			</AnimatePresence>
 			<LeafMain
 				response={response}
-				collapsed={layout.collapsed}
 				selectedSection={selectedSection}
 				selectedSectionId={selectedSectionId}
 				canGenerate={canGenerateChapter(response, chapter)}
 				generation={generation}
 				onStart={page.start}
 				onGenerateOutline={page.askOutline}
-				onOpenChapters={
-					layout.narrow ? () => layout.setCollapsed(false) : undefined
-				}
-				onSelectSection={select}
+				onOpenToc={toc.show}
+				onSelectSection={goTo}
 			/>
 		</section>
 	);
@@ -530,15 +477,13 @@ function LeafReadyPage({
 
 interface LeafMainProps {
 	response: LeafCourseResponse;
-	collapsed: boolean;
-	/** 窄屏：章节导航入口放在顶栏里（不再浮在正文上） */
-	onOpenChapters?: () => void;
 	selectedSection: LeafSection | null;
 	selectedSectionId: string | null;
 	canGenerate: boolean;
 	generation: ReturnType<typeof useLeafGeneration>;
 	onStart: (mode: "generate" | "regenerate", focus?: string) => void;
 	onGenerateOutline: () => void;
+	onOpenToc: () => void;
 	onSelectSection: (sectionId: string) => void;
 }
 
@@ -559,38 +504,101 @@ function OutlineMissing({ onGenerate }: { onGenerate: () => void }) {
 	);
 }
 
-function LeafMain({
+/** 没有章节（课程未解锁或大纲还没排好章节）。 */
+function NoSections({ lockedReason }: { lockedReason: string | null }) {
+	return (
+		<FeedbackState
+			variant="empty"
+			title="课程章节还没有准备好"
+			description={lockedReason ?? "章节结构生成后会显示在这里。"}
+		/>
+	);
+}
+
+/** 小节没有内容时的一句说明：能生成就说生成后显示在这里，否则说先生成哪一章。 */
+function emptyNoteFor(
+	response: LeafCourseResponse,
+	canGenerate: boolean,
+): string | null {
+	if (canGenerate) return "生成本章内容后，这一节会显示在这里。";
+	const first = response.first_generatable_chapter_id;
+	if (!first || response.course.status === "completed") return null;
+	return `先生成${getLeafSectionLabel(first)}的内容。`;
+}
+
+interface LeafSectionViewProps extends LeafMainProps {
+	section: LeafSection;
+}
+
+function LeafSectionView({
 	response,
-	collapsed,
-	selectedSection,
-	selectedSectionId,
+	section,
 	canGenerate,
 	generation,
-	onStart,
-	onGenerateOutline,
-	onOpenChapters,
+	onOpenToc,
 	onSelectSection,
-}: LeafMainProps) {
-	const needsOutline =
-		response.sections.length === 0 && !response.locked_reason;
-	const composedSection = getLeafComposedSection(response, selectedSectionId);
+}: LeafSectionViewProps) {
+	const reveal = useVerb("reveal");
+	const composed = getLeafComposedSection(response, section.section_id);
 	const panel = growingPanel(
 		generation.state,
-		selectedSectionId,
-		Boolean(composedSection),
+		section.section_id,
+		Boolean(composed),
 	);
-	const resourceError = selectedSectionId
-		? (response.section_resource_errors?.[selectedSectionId] ?? null)
-		: null;
+	const resourceError =
+		response.section_resource_errors?.[section.section_id] ?? null;
+	const skip = useMemo(
+		() => buildLeafOpener(section, composed).firstParagraph,
+		[section, composed],
+	);
 	return (
-		<div
-			className={`leaf-page-main ${collapsed ? "leaf-page-main-collapsed" : "leaf-page-main-with-map"}`}
-		>
+		<>
+			<motion.article
+				key={section.section_id}
+				className="leaf-section"
+				initial={reveal.pose({ opacity: 0, y: 8 })}
+				animate={{ opacity: 1, y: 0, transition: reveal.enter }}
+			>
+				<LeafOpener
+					response={response}
+					section={section}
+					composed={composed}
+					onOpenToc={onOpenToc}
+					onSelectSection={onSelectSection}
+				/>
+				<LeafContent
+					section={section}
+					composedSection={composed}
+					sectionResourceError={panel ? null : resourceError}
+					skipParagraph={skip}
+					emptyNote={emptyNoteFor(response, canGenerate)}
+					growingActionKey={panel && generation.key ? generation.key : null}
+					growingPaused={panel === "paused"}
+				/>
+			</motion.article>
+			{composed && !panel && section.parent_section_id ? (
+				<LeafNextStep
+					courseNodeId={response.course.course_node_id}
+					sections={response.sections}
+					section={section}
+					onSelect={onSelectSection}
+				/>
+			) : null}
+		</>
+	);
+}
+
+function LeafMain(props: LeafMainProps) {
+	const { response, selectedSection, canGenerate, generation, onStart } = props;
+	const needsOutline =
+		response.sections.length === 0 && !response.locked_reason;
+	return (
+		<div className="leaf-page-main">
 			<div className="leaf-page-main-inner" data-travel-part="">
-				<LeafTopBar
+				<LeafBar
 					course={response.course}
-					selectedSection={selectedSection}
-					onOpenChapters={onOpenChapters}
+					section={selectedSection}
+					onOpenToc={selectedSection ? props.onOpenToc : undefined}
 				>
 					{canGenerate && !needsOutline ? (
 						<LeafGenerateControl
@@ -600,29 +608,14 @@ function LeafMain({
 							onPause={generation.pause}
 						/>
 					) : null}
-				</LeafTopBar>
-				<div className={collapsed ? "mt-8" : "mt-0"}>
-					{needsOutline ? (
-						<OutlineMissing onGenerate={onGenerateOutline} />
-					) : (
-						<LeafContent
-							section={selectedSection}
-							composedSection={composedSection}
-							sectionResourceError={panel ? null : resourceError}
-							lockedReason={response.locked_reason}
-							growingActionKey={panel && generation.key ? generation.key : null}
-							growingPaused={panel === "paused"}
-						/>
-					)}
-					{composedSection && !panel && selectedSection?.parent_section_id ? (
-						<LeafNextStep
-							courseNodeId={response.course.course_node_id}
-							sections={response.sections}
-							section={selectedSection}
-							onSelect={onSelectSection}
-						/>
-					) : null}
-				</div>
+				</LeafBar>
+				{needsOutline ? (
+					<OutlineMissing onGenerate={props.onGenerateOutline} />
+				) : selectedSection ? (
+					<LeafSectionView {...props} section={selectedSection} />
+				) : (
+					<NoSections lockedReason={response.locked_reason} />
+				)}
 			</div>
 		</div>
 	);

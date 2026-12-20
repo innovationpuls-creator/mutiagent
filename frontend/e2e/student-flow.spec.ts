@@ -370,7 +370,10 @@ for (const width of [375, 768, 1280])
 		}
 		await page.getByRole("button", { name: "开始学习" }).click();
 		await expect(page).toHaveURL(/\/leaf\/c1/);
-		await page.getByRole("link", { name: /章节测验/ }).click();
+		await expect(page.getByRole("button", { name: /第一章测验/ })).toHaveCount(
+			0,
+		);
+		await page.goto("/forest/c1?chapter_id=1");
 		await expect(page.getByText("尚未解锁")).toBeVisible();
 		await page.getByRole("button", { name: "查看章节" }).click();
 		await page.getByRole("link", { name: "开始测验" }).click();

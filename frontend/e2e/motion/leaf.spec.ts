@@ -248,20 +248,20 @@ test("MQ grow / reveal / press / gaze：时长、过冲、只动 transform 与 o
 
 	// reveal：章节导航收起 / 展开
 	const nav = ".leaf-floating-markmap";
+	let tEnter = 0;
+	const enter = await recordMotion(page, nav, {
+		durationMs: 800,
+		during: async () => {
+			tEnter = await page.evaluate(() => performance.now());
+			await page.getByRole("button", { name: "本章目录" }).click();
+		},
+	});
 	let tExit = 0;
 	const exit = await recordMotion(page, nav, {
 		durationMs: 700,
 		during: async () => {
 			tExit = await page.evaluate(() => performance.now());
 			await page.getByRole("button", { name: "收起章节导航" }).click();
-		},
-	});
-	let tEnter = 0;
-	const enter = await recordMotion(page, nav, {
-		durationMs: 800,
-		during: async () => {
-			tEnter = await page.evaluate(() => performance.now());
-			await page.getByRole("button", { name: "展开章节导航" }).click();
 		},
 	});
 	const enterSettle = settleTime(enter.samples, tEnter);
@@ -410,17 +410,15 @@ async function measureRun(browser: Browser) {
 	const session = await cdp(page);
 	const leaf = await openEmptyChapter(page);
 
+	// 默认收起时测量目录入口的按压反馈。
 	record(
 		"PF-1 press feedback ms (no throttle)",
-		await pressFeedback(page, "收起章节导航"),
+		await pressFeedback(page, "本章目录"),
 	);
 	// pressFeedback 按下后把指针移开再松开，不会真的触发点击。
 	await page.waitForTimeout(600);
 	await throttleCpu(session, RATE);
-	record(
-		"PF-1 press feedback ms (6x)",
-		await pressFeedback(page, "收起章节导航"),
-	);
+	record("PF-1 press feedback ms (6x)", await pressFeedback(page, "本章目录"));
 	// pressFeedback 按下后把指针移开再松开，不会真的触发点击。
 	await page.waitForTimeout(800);
 	record(
