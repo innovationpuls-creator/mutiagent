@@ -229,15 +229,21 @@
 
 .forest-actions {
 	display: flex;
-	align-items: center;
+	/* 顶部对齐：说明换行数变化时滑块不上下挪 */
+	align-items: flex-start;
 	justify-content: space-between;
 	gap: var(--gap-md);
 }
 
 /* 滑块的宽度要明确给出：放在自适应宽度的容器里，百分比宽度会塌成只剩滑块。 */
+/* 滑块定宽：左侧说明由长变短（判题前后）时滑块不挪位置，结果卡从它原地升起 */
 .forest-submit-anchor {
-	flex: 0 1 calc(var(--space-120) * 2.6);
-	min-inline-size: calc(var(--space-120) * 2);
+	flex: 0 0 calc(var(--space-120) * 2.6);
+	margin-inline-start: auto;
+}
+.forest-actions p {
+	flex: 1 1 0;
+	min-inline-size: 0;
 }
 
 .forest-submit-anchor .slide-submit {
@@ -449,6 +455,8 @@
 	--fq-scrim: oklch(32% 0.04 50 / 0.3);
 	background: var(--fq-scrim);
 	padding: var(--space-24);
+	/* 上沿给坐着的角色留出位置 */
+	padding-block-start: calc(var(--space-24) + var(--space-48));
 }
 
 /* 结果：一块深墨卡（brand-ink 的材质），AI 角色坐在上沿，像登录卡 */
@@ -460,7 +468,6 @@
 	gap: var(--space-24);
 	max-inline-size: 34rem;
 	inline-size: 100%;
-	margin-block-start: var(--space-48);
 	padding: var(--space-64) var(--space-40) var(--space-40);
 	border-radius: var(--radius-xl);
 	background:
@@ -473,6 +480,15 @@
 	box-shadow: var(--shadow-xl);
 	color: var(--dark-text-primary);
 	text-align: center;
+}
+/* 结果卡上的角色是静止的笑眯眼：卡片升起期间不再多开呼吸、眨眼与磨砂层（PF-5） */
+.forest-overlay-mascot .lp-mascot-glow,
+.forest-overlay-mascot .lp-mascot-body,
+.forest-overlay-mascot .lp-mascot-eye i {
+	animation: none;
+}
+.forest-overlay-mascot .lp-mascot-body {
+	backdrop-filter: none;
 }
 .forest-overlay-mascot {
 	--m: 5rem;
@@ -841,11 +857,8 @@
 	display: grid;
 	justify-items: center;
 }
-.forest-ai-column {
-	transition: opacity var(--duration-fast) var(--ease-lazy);
-}
 .forest-ai-column.is-away {
-	opacity: 0;
+	visibility: hidden;
 }
 .forest-ai-mascot {
 	--m: 4.5rem;

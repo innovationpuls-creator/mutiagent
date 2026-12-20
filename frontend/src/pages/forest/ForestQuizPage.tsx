@@ -703,8 +703,9 @@ export function ForestQuizPage() {
 						aria-label="AI 解析与帮助"
 					>
 						{/* 和登录卡一样：AI 角色坐在深墨面板的上沿（样板链路 R2 / R4）。
-						    结果卡打开时整列淡出，画面里只留结果卡这一块深墨、一个角色。 */}
-						<Mascot className="forest-ai-mascot" size="md" />
+						    结果卡打开时整列隐去（不做淡出，升起期间不多开合成层），
+						    画面里只留结果卡这一块深墨、一个角色。 */}
+						{!overlayOpen && <Mascot className="forest-ai-mascot" size="md" />}
 						<ForestAiPanel
 							quiz={quiz}
 							attempt={attempt}
@@ -719,7 +720,7 @@ export function ForestQuizPage() {
 				) : (
 					<details className="forest-ai-disclosure">
 						<summary>AI 解析与帮助</summary>
-						<Mascot className="forest-ai-mascot" size="md" />
+						{!overlayOpen && <Mascot className="forest-ai-mascot" size="md" />}
 						<ForestAiPanel
 							quiz={quiz}
 							attempt={attempt}
