@@ -176,7 +176,7 @@ describe("SproutHero", () => {
 				screen.getByRole("heading", { level: 1, name: "开始学这门课。" }),
 			).toBeTruthy();
 		});
-		expect(screen.getByText("最新路径课程")).toBeTruthy();
+		expect(screen.getByText("最新路径课程", { selector: "em" })).toBeTruthy();
 
 		fireEvent.click(screen.getByRole("button", { name: "开始学习" }));
 

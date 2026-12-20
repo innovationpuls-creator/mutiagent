@@ -355,7 +355,8 @@ for (const width of [375, 768, 1280])
 			fullPage: true,
 		});
 		if (width < 1024) {
-			const profileCard = page.getByRole("button", { name: /今天.*你的画像/ });
+			// 折下的学习画像：入口要能完整滚进视口，不被底栏挡住。
+			const profileCard = page.getByRole("button", { name: "查看完整画像" });
 			await profileCard.scrollIntoViewIfNeeded();
 			await expect(profileCard).toBeInViewport({ ratio: 1 });
 			const card = await profileCard.boundingBox();

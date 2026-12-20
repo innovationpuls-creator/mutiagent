@@ -1,41 +1,21 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import {
 	branchPathKey,
-	SPROUT_PROFILE_ANCHOR,
 	sproutProfileKey,
 	useActionSucceeded,
 } from "../../lib/ai-action";
-import { Grow } from "../../lib/motion";
-import { anchorProps } from "../../lib/presence";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
-import { ProfileCard } from "./ProfileCard";
 import { ProfileDetailOverlay } from "./ProfileDetailOverlay";
+import { SproutFoot } from "./SproutFoot";
+import { SproutQuiet } from "./SproutQuiet";
 import { SproutStage } from "./SproutStage";
+import { buildSproutFoot, buildSproutQuiet } from "./sproutStageModel";
 import { TodayLearningDetailOverlay } from "./TodayLearningDetailOverlay";
 import { useSproutData } from "./useSproutData";
-import { YearPathStrip } from "./YearPathStrip";
-import "./SproutHero.css";
-import "./sprout-v2.css";
 import "./sprout-stage.css";
-
-/** 画像卡：对话里更新画像后在原位长出一次（grow），首屏不播放。 */
-function ProfileSlot({
-	grown,
-	children,
-}: {
-	grown: number;
-	children: ReactNode;
-}) {
-	if (grown === 0) return <>{children}</>;
-	return (
-		<Grow key={grown} className="hero-profile-grow">
-			{children}
-		</Grow>
-	);
-}
 
 /** 加载态：舞台形状的静态占位（不跑循环动画，不常驻合成图层）。 */
 function SproutLoading() {
@@ -94,7 +74,7 @@ function useProfilePanel(ready: boolean) {
 }
 
 /**
- * 萌芽：首屏一句“现在做什么”（舞台），下面是画像与这一学年的路径。
+ * 萌芽：首屏一句“现在做什么”（舞台）和底边旁注，折下是学习画像与当前课程、下一门。
  * 对话里画像或学习路径生成成功后重新取数，画像在原位长出一次。
  */
 export function SproutHero() {
@@ -133,25 +113,14 @@ export function SproutHero() {
 			<div className="sprout-ring" aria-hidden="true" />
 			<div className="sprout-first">
 				<SproutStage stage={stage} onOutline={() => setOutlineOpen(true)} />
+				<SproutFoot foot={buildSproutFoot(data.canopy)} />
 			</div>
 
-			<aside className="sprout-v2-rail" aria-label="学习画像">
-				<div
-					className="hero-profile-slot"
-					data-travel-part=""
-					{...anchorProps(SPROUT_PROFILE_ANCHOR)}
-				>
-					<ProfileSlot grown={grown}>
-						<ProfileCard
-							profile={dashboard.profile}
-							completeness={dashboard.profileCompleteness}
-							summaryText={dashboard.profileSummaryText}
-							onClick={profilePanel.show}
-						/>
-					</ProfileSlot>
-				</div>
-			</aside>
-			<YearPathStrip data={dashboard.todayLearning} />
+			<SproutQuiet
+				quiet={buildSproutQuiet(dashboard, stage)}
+				grown={grown}
+				onOpenProfile={profilePanel.show}
+			/>
 
 			{/* 两个详情都从各自的起点升起；常驻挂载，关闭时才能飞回去。 */}
 			<ProfileDetailOverlay
