@@ -71,6 +71,21 @@ function normalizeCourse(value: unknown): LeafCourse {
 	return value as unknown as LeafCourse;
 }
 
+function normalizeKnowledgePoints(value: unknown[]): string[] {
+	return value.flatMap((point) => {
+		const candidates =
+			typeof point === "string"
+				? [point]
+				: isRecord(point)
+					? [point.name, point.title, point.id, point.knowledge_point_id]
+					: [];
+		const name = candidates.find(
+			(candidate) => typeof candidate === "string" && candidate.trim() !== "",
+		);
+		return typeof name === "string" ? [name.trim()] : [];
+	});
+}
+
 function normalizeSection(value: unknown): LeafSection {
 	if (!isRecord(value)) throw new Error("叶茂数据格式不正确");
 	if (
@@ -83,7 +98,7 @@ function normalizeSection(value: unknown): LeafSection {
 		typeof value.title !== "string" ||
 		typeof value.order_index !== "number" ||
 		typeof value.description !== "string" ||
-		!isStringArray(value.key_knowledge_points) ||
+		!Array.isArray(value.key_knowledge_points) ||
 		typeof value.source_textbook_id !== "string" ||
 		typeof value.source_textbook_title !== "string" ||
 		!isStringArray(value.source_section_ids) ||
@@ -92,7 +107,10 @@ function normalizeSection(value: unknown): LeafSection {
 	) {
 		throw new Error("叶茂数据格式不正确");
 	}
-	return value as unknown as LeafSection;
+	return {
+		...value,
+		key_knowledge_points: normalizeKnowledgePoints(value.key_knowledge_points),
+	} as unknown as LeafSection;
 }
 
 function normalizeVideoItem(value: unknown): LeafVideoBlock["videos"][number] {
