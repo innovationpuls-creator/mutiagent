@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import {
@@ -8,6 +8,7 @@ import {
 	useMotionTier,
 	useVerb,
 } from "../../lib/motion";
+import { useVisiblePageMascot, visiblePageMascot } from "../../lib/pageMascot";
 import { AiGreetingInput } from "./AiGreetingInput";
 
 const CENTER_INPUT_OFFSET =
@@ -21,6 +22,35 @@ function getExpandedLayout(): ExpandedLayout {
 		return "centered";
 	}
 	return window.location.pathname === "/sprout" ? "docked" : "centered";
+}
+
+/**
+ * 页面角色在视口里时，右下角的角色让位（每屏一个角色，文档 16）。只在收起态让位；
+ * 只有一直停在收起态时才淡入淡出，从对话收起回来时直接藏起（对话已缩回页面角色）。
+ */
+function useYieldToPage(widgetState: string) {
+	const pageMascot = useVisiblePageMascot();
+	const previous = useRef(widgetState);
+	const stayed = previous.current === widgetState;
+	const yielded = widgetState === "WIDGET" && pageMascot !== null;
+	useLayoutEffect(() => {
+		const wasExpanded = previous.current === "EXPANDED";
+		previous.current = widgetState;
+		// 收起后焦点回到打开它的页面角色，而不是藏起来的右下角角色。
+		if (wasExpanded && widgetState !== "EXPANDED") pageMascot?.focus();
+	}, [widgetState, pageMascot]);
+	return { yielded, fade: stayed };
+}
+
+function yieldStyle(yielded: boolean, fade: boolean, minimal: boolean) {
+	const fadeMs = fade && !minimal ? "var(--duration-fast)" : "0s";
+	return {
+		opacity: yielded ? 0 : 1,
+		visibility: yielded ? ("hidden" as const) : ("visible" as const),
+		transition: minimal
+			? "none"
+			: `transform var(--duration-route) var(--ease-editorial), opacity ${fadeMs} var(--ease-editorial), visibility 0s linear ${yielded ? fadeMs : "0s"}`,
+	};
 }
 
 function getCurrentUrl(): URL | null {
@@ -45,7 +75,9 @@ export function GlobalAiWidget() {
 		ghostHost: () => document.querySelector(SHELL),
 		backdrop: () => document.querySelector(OVERLAY),
 		registerCollapse,
+		origin: visiblePageMascot,
 	});
+	const { yielded, fade } = useYieldToPage(widgetState);
 	const expandedLayout = getExpandedLayout();
 	const isDockedExpanded =
 		widgetState === "EXPANDED" && expandedLayout === "docked";
@@ -137,16 +169,14 @@ export function GlobalAiWidget() {
 						<div
 							data-testid="global-ai-widget-frame"
 							data-expanded-layout={isDockedExpanded ? "docked" : "centered"}
+							data-yield={yielded ? "page-mascot" : undefined}
 							style={{
-								pointerEvents: "auto",
+								pointerEvents: yielded ? "none" : "auto",
 								transform:
 									widgetState === "CENTER_INPUT"
 										? `translateY(${CENTER_INPUT_OFFSET})`
 										: "translateY(0)",
-								transition:
-									tier === "minimal"
-										? "none"
-										: "transform var(--duration-route) var(--ease-editorial)",
+								...yieldStyle(yielded, fade, tier === "minimal"),
 							}}
 						>
 							{/* 升起只动这一层：外层的 CSS transition 会盖过合成线程上的动画。 */}

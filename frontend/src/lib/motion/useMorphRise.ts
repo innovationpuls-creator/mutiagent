@@ -38,6 +38,17 @@ export interface MorphRiseOptions {
 	backdrop: () => HTMLElement | null;
 	/** 登记收起动画（AiWidgetContext.registerCollapse）。 */
 	registerCollapse: (animate: CollapseAnimator) => () => void;
+	/**
+	 * 换一个起点：返回元素时从它长出、收起时缩回它（例如页面里作为 AI 入口的角色，
+	 * 此时右下角的角色让位隐藏）。返回 null 时用元素自己收起时的样子。
+	 */
+	origin?: () => HTMLElement | null;
+}
+
+/** 起点：页面给了别的入口就用它此刻的位置和样子，否则用记下的收起形态。 */
+function originOf(m: Shared): Collapsed | null {
+	const alt = m.options.origin?.();
+	return alt?.isConnected ? remember(alt) : m.collapsed;
 }
 
 function remember(el: HTMLElement): Collapsed {
@@ -94,7 +105,7 @@ function finish(m: Shared) {
 
 /** 展开：从记下的收起形态长出来；不能变形时对话框和遮罩只淡入（MQ-8）。 */
 function expand(m: Shared, el: HTMLElement) {
-	const from = m.collapsed;
+	const from = originOf(m);
 	const major =
 		verbMotion("rise", m.tier).allowTransform && supportsMorph()
 			? motionBudget.acquireMajor("rise")
@@ -119,7 +130,7 @@ function expand(m: Shared, el: HTMLElement) {
 
 /** 收起：先缩回 AI 角色，播完再 commit（真正切换状态）。 */
 function collapse(m: Shared, el: HTMLElement | null, commit: () => void) {
-	const to = m.collapsed;
+	const to = originOf(m);
 	const parts = el && to && partsOf(el, to, m.options);
 	const allowed =
 		verbMotion("rise", m.tier, "exit").allowTransform && supportsMorph();

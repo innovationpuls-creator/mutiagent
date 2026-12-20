@@ -29,10 +29,17 @@ const RECTS = {
 	EXPANDED: { x: 340, y: 120, left: 340, top: 120, width: 600, height: 560 },
 } as const;
 
-function Widget({ state }: { state: keyof typeof RECTS }) {
+function Widget({
+	state,
+	origin,
+}: {
+	state: keyof typeof RECTS;
+	origin?: HTMLElement | null;
+}) {
 	const ref = useRef<HTMLDivElement>(null);
 	const host = useRef<HTMLDivElement>(null);
 	useMorphRise(ref, state, "EXPANDED", {
+		origin: origin === undefined ? undefined : () => origin,
 		contentSelector: ".content",
 		ghostHost: () => host.current,
 		backdrop: () => null,
@@ -115,6 +122,36 @@ describe("useMorphRise：对话由 AI 角色长成、收起缩回 AI 角色", ()
 		});
 		await frames(1);
 		expect(committed).toBe(true);
+	});
+
+	it("页面给了别的入口（页面角色）：从它长出、收起缩回它", async () => {
+		const mascot = document.createElement("button");
+		mascot.textContent = "页面角色";
+		mascot.getBoundingClientRect = () =>
+			({
+				x: 100,
+				y: 100,
+				left: 100,
+				top: 100,
+				width: 112,
+				height: 112,
+			}) as DOMRect;
+		document.body.appendChild(mascot);
+		const { getByTestId, rerender, container } = render(
+			<Widget state="WIDGET" origin={mascot} />,
+		);
+		rerender(<Widget state="EXPANDED" origin={mascot} />);
+		const el = getByTestId("morph");
+		const at = `translate(-484px, -244px) scale(${112 / 600}, ${112 / 560})`;
+		expect(waapi.transformsOf(el)[0].keyframes[0].transform).toBe(at);
+		expect(container.querySelector("[data-morph-ghost]")?.textContent).toBe(
+			"页面角色",
+		);
+		waapi.finishAll();
+		await frames(1);
+		act(() => collapseWith?.(() => {}));
+		expect(waapi.transformsOf(el).at(-1)?.keyframes.at(-1)?.transform).toBe(at);
+		mascot.remove();
 	});
 
 	it("首屏就是展开态（刷新后恢复对话）：不播放", () => {

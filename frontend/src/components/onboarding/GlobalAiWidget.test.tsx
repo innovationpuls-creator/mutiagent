@@ -9,6 +9,7 @@ import React from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AiWidgetProvider, useAiWidget } from "../../contexts/AiWidgetContext";
 import { AuthProvider, useAuth } from "../../contexts/AuthContext";
+import { PageAiMascot } from "../brand/PageAiMascot";
 import { GlobalAiWidget } from "./GlobalAiWidget";
 
 // 空对话会读一次画像概览决定开场白；这里的用例按顺序排好了 fetch 回包，
@@ -429,4 +430,44 @@ test("docks the expanded sprout recovery panel to the right edge", async () => {
 		(screen.getByTestId("global-ai-widget-shell") as HTMLDivElement).style
 			.justifyContent,
 	).toBe("flex-end");
+});
+
+test("页面角色在场时右下角的角色让位，点页面角色打开同一个对话；页面角色离开后回来", async () => {
+	stubLoggedInAuth();
+	window.sessionStorage.setItem("mutiagent-ai-widget-state", "WIDGET");
+	function Page({ withMascot }: { withMascot: boolean }) {
+		return withMascot ? <PageAiMascot size="stage" look="left" /> : null;
+	}
+	const tree = (withMascot: boolean) => (
+		<AuthProvider>
+			<AiWidgetProvider>
+				<Page withMascot={withMascot} />
+				<GlobalAiWidget />
+			</AiWidgetProvider>
+		</AuthProvider>
+	);
+	const { rerender } = render(tree(true));
+	const frame = await screen.findByTestId("global-ai-widget-frame");
+	expect(frame.dataset.yield).toBe("page-mascot");
+	expect(frame.style.visibility).toBe("hidden");
+	expect(frame.style.pointerEvents).toBe("none");
+
+	fireEvent.click(screen.getByRole("button", { name: "问 AI 助教" }));
+	await waitFor(() =>
+		expect(
+			screen.getByTestId("global-ai-widget-shell").dataset.widgetState,
+		).toBe("EXPANDED"),
+	);
+	expect(frame.dataset.yield).toBeUndefined();
+	expect(frame.style.visibility).toBe("visible");
+
+	rerender(tree(false));
+	fireEvent.keyDown(window, { key: "Escape" });
+	await waitFor(() =>
+		expect(
+			screen.getByTestId("global-ai-widget-shell").dataset.widgetState,
+		).toBe("WIDGET"),
+	);
+	expect(frame.dataset.yield).toBeUndefined();
+	expect(frame.style.opacity).toBe("1");
 });

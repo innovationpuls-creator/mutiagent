@@ -24,6 +24,37 @@
 	--m: 5.5rem;
 }
 
+/* 学生端两档（文档 16「混合稿系统规则」）：舞台位 112px、栖息位 88px；窄屏统一 64px */
+.lp-mascot--stage {
+	--m: 7rem;
+}
+
+.lp-mascot--perch {
+	--m: 5.5rem;
+}
+
+@media (max-width: 767px) {
+	.lp-mascot--stage,
+	.lp-mascot--perch {
+		--m: 4rem;
+	}
+}
+
+/* 静态朝向：眼睛偏向焦点一侧，偏移量与跟指针时的上限相同（身体边长的 9%） */
+.lp-mascot[data-look] .lp-mascot-eyes {
+	transform: translate(
+		calc(var(--m) * 0.09 * var(--look-dx, 0)),
+		calc(var(--m) * 0.09 * var(--look-dy, 0))
+	);
+}
+
+/* 不做循环动画：眨眼、浮动、光晕呼吸都停下，停在静止的那一帧 */
+.lp-mascot[data-still] .lp-mascot-glow,
+.lp-mascot[data-still] .lp-mascot-body,
+.lp-mascot[data-still] .lp-mascot-eye i {
+	animation: none;
+}
+
 .lp-mascot-glow {
 	position: absolute;
 	inline-size: calc(var(--m) * 2.1);
@@ -180,4 +211,47 @@ html:not([data-motion-tier="full"]) .lp-mascot-eye i {
 		animation: none;
 		transition: none;
 	}
+}
+
+/* 页面里作为 AI 入口的角色（PageAiMascot）：按钮本身不画任何东西，只留焦点环和一点悬停 */
+.page-ai-mascot {
+	display: inline-grid;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.page-ai-mascot:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: var(--space-4);
+}
+
+.page-ai-mascot .lp-mascot-body {
+	transition: transform var(--duration-fast) var(--ease-editorial);
+}
+
+.page-ai-mascot:hover .lp-mascot-body {
+	transform: translateY(-4%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.page-ai-mascot .lp-mascot-body {
+		transition: none;
+	}
+
+	.page-ai-mascot:hover .lp-mascot-body {
+		transform: none;
+	}
+}
+
+/*
+ * 对话从页面角色长出时，起点是角色的一张“照片”（containerMorph 的副本会去掉所有变换），
+ * 藏在身体下沿外面的小爪子会露出来；不捂眼时把它们藏起来。
+ */
+[data-morph-ghost] .lp-mascot:not([data-mode="cover"]) .lp-mascot-paw {
+	visibility: hidden;
 }
