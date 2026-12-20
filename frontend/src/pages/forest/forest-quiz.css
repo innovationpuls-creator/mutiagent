@@ -266,6 +266,79 @@
 	opacity: 0.6;
 }
 
+/* ── 代码题：不加底色，上下两条分隔线框出编辑区，左边一列行号 ── */
+.forest-quiz-page {
+	--forest-code-line: calc(var(--text-stage-body) * 1.75);
+	--forest-code-gutter-text: oklch(72% 0.025 235);
+}
+
+.forest-code-bar {
+	display: block;
+	padding-block-end: var(--space-8);
+}
+
+/* 框线只框真正可编辑的区域；聚焦时整块（行号 + 代码）一圈焦点环 */
+.forest-code-editor {
+	display: grid;
+	grid-template-columns: var(--space-24) minmax(0, 1fr);
+	column-gap: var(--space-16);
+	padding-block: var(--space-12);
+	border-block: 1px solid var(--ink-line);
+}
+
+.forest-code-editor:focus-within {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: var(--space-4);
+	border-radius: var(--radius-sm);
+}
+
+.forest-code-gutter {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-family: var(--font-mono);
+	font-size: var(--text-stage-note);
+	line-height: var(--forest-code-line);
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+	color: var(--forest-code-gutter-text);
+	user-select: none;
+}
+
+.forest-code-input {
+	display: block;
+	inline-size: 100%;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: var(--font-mono);
+	font-size: var(--text-stage-body);
+	line-height: var(--forest-code-line);
+	color: var(--ink-text);
+	caret-color: var(--ink-kicker);
+	tab-size: 4;
+	white-space: pre;
+	overflow-x: auto;
+	overflow-y: hidden;
+	resize: none;
+}
+
+.forest-code-input::placeholder {
+	color: var(--ink-muted);
+	opacity: 1;
+}
+
+.forest-code-input:focus {
+	outline: none;
+}
+
+.forest-answer-fieldset:disabled .forest-code-input {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
 /* ── 底栏：左“上一题 / 已保存”，右“下一题 + 滑动提交” ── */
 .forest-pane-foot {
 	display: grid;
@@ -566,8 +639,14 @@
 	}
 
 	.forest-pane-top {
-		gap: var(--space-12);
+		flex-wrap: wrap;
+		gap: 0 var(--space-12);
 		margin-block: calc(var(--space-8) * -1) var(--space-8);
+	}
+
+	.forest-steps {
+		flex-wrap: wrap;
+		margin-inline-start: auto;
 	}
 
 	.forest-pane-top .stage-eyebrow {
@@ -575,12 +654,12 @@
 	}
 
 	.forest-steps {
-		gap: var(--space-4);
+		gap: 0;
 	}
 
-	/* 画出来 18 / 28px，点击区 32 × 44px */
+	/* 画出来 18 / 28px，点击区 28 × 44px（相邻两段的条之间留 10px 空） */
 	.forest-step {
-		inline-size: var(--space-32);
+		inline-size: var(--space-28);
 		block-size: var(--space-44);
 	}
 
@@ -593,7 +672,7 @@
 	}
 
 	.forest-step[aria-current]::after {
-		inline-size: var(--space-28);
+		inline-size: var(--space-24);
 	}
 
 	.forest-steps-count {
@@ -612,7 +691,7 @@
 	}
 
 	.forest-question-answer {
-		margin-block-start: var(--space-20);
+		margin-block-start: var(--space-16);
 	}
 
 	.forest-question-prompt .markdown-renderer {
@@ -650,5 +729,15 @@
 
 	.forest-pane-message {
 		padding: var(--space-40) var(--space-20);
+	}
+
+	/* 输入框不小于 16px，iOS 聚焦时不放大页面 */
+	.forest-quiz-page {
+		--forest-code-line: calc(var(--text-stage-body) * 1.5);
+	}
+
+	.forest-code-editor {
+		grid-template-columns: var(--space-20) minmax(0, 1fr);
+		column-gap: var(--space-8);
 	}
 }
