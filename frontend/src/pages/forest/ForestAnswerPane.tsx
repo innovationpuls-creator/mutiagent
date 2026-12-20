@@ -184,6 +184,7 @@ function ForestSubmit({
 		>
 			<SlideToSubmit
 				label="提交测验"
+				tone="ink"
 				origin={FOREST_SUBMIT_ANCHOR}
 				onSubmit={onSubmit}
 				disabled={!canSubmit}

@@ -41,6 +41,8 @@ interface SlideToSubmitProps {
 	busyText?: string;
 	/** 每次变化表示一次失败：滑块回到起点并轻摇一次。 */
 	failureKey?: number;
+	/** 放在什么面上：纸面（默认）或深墨面（凹槽轨道、可提交时珊瑚旋钮）。 */
+	tone?: "paper" | "ink";
 }
 
 interface Drag {
@@ -124,6 +126,7 @@ export function SlideToSubmit({
 	busy = false,
 	busyText,
 	failureKey = 0,
+	tone = "paper",
 }: SlideToSubmitProps) {
 	const hintId = useId();
 	const track = useRef<HTMLDivElement>(null);
@@ -154,12 +157,13 @@ export function SlideToSubmit({
 		? (busyText ?? "正在提交…")
 		: disabled
 			? disabledText
-			: "向右滑动，提交测验";
+			: "向右滑动提交";
 	return (
 		<div
 			ref={track}
 			className="slide-submit"
 			data-state={busy ? "busy" : disabled ? "disabled" : "idle"}
+			data-tone={tone}
 		>
 			<motion.span
 				className="slide-submit-fill"

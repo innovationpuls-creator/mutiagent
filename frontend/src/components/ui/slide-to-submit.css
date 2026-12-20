@@ -86,6 +86,55 @@
 	}
 }
 
+/*
+ * 深墨面上的变体（成林作答面）：轨道是凹槽，不可提交时旋钮是暗的半透明圆，
+ * 可提交时旋钮铺珊瑚、轨道文字提亮一档。DOM 与读屏名不变。
+ */
+.slide-submit[data-tone="ink"] {
+	--slide-ink-knob: oklch(95% 0.02 75 / 0.1);
+	--slide-ink-coral-a: oklch(82% 0.11 60);
+	--slide-ink-coral-b: oklch(75% 0.13 34);
+	--slide-ink-on-coral: oklch(24% 0.06 40);
+	block-size: calc(var(--space-48) + var(--space-8));
+	background: var(--ink-well);
+	box-shadow: var(--shadow-inset);
+}
+
+.slide-submit[data-tone="ink"] .slide-submit-fill {
+	background: var(--ink-raise);
+}
+
+.slide-submit[data-tone="ink"] .slide-submit-text {
+	inset-inline: var(--space-48) var(--space-16);
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.08em;
+	color: var(--ink-muted);
+}
+
+.slide-submit[data-tone="ink"][data-state="idle"] .slide-submit-text {
+	font-size: var(--text-stage-body);
+	letter-spacing: 0.12em;
+	color: var(--ink-text);
+}
+
+.slide-submit[data-tone="ink"] .slide-submit-thumb {
+	inline-size: var(--space-48);
+	block-size: var(--space-48);
+	background: linear-gradient(
+		135deg,
+		var(--slide-ink-coral-a),
+		var(--slide-ink-coral-b)
+	);
+	color: var(--slide-ink-on-coral);
+	box-shadow: var(--shadow-md);
+}
+
+.slide-submit[data-tone="ink"][data-state="disabled"] .slide-submit-thumb {
+	background: var(--slide-ink-knob);
+	color: var(--ink-muted);
+	box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.slide-submit-spin {
 		animation: none;
