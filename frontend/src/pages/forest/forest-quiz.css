@@ -16,18 +16,18 @@
 	margin-inline: auto;
 }
 
-/* 答题页是一个工作台：外壳是唯一的表面，题目与 AI 助教两栏用竖线分隔 */
-.forest-quiz-shell,
-.forest-empty-state {
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
-	box-shadow: var(--shadow-sm);
+/*
+ * 答题页（样板链路 R2）：题目落在纸面上，不再套一个大外框；
+ * AI 助教是这一页唯一的一块深墨，AI 角色像登录卡那样坐在它的上沿。
+ */
+.forest-quiz-shell {
+	column-gap: var(--space-64);
 }
-
-.forest-ai-column,
-.forest-ai-disclosure {
-	border-inline-start: 1px solid var(--color-border);
+.forest-empty-state {
+	border-radius: var(--radius-lg);
+	background: var(--matte-tint);
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
 }
 
 .forest-question-panel,
@@ -64,15 +64,17 @@
 .forest-empty-quiz h2,
 .forest-question-card h2 {
 	margin: 0;
-	color: var(--color-secondary);
+	color: var(--color-text-primary);
 	font-weight: var(--font-weight-medium);
 	letter-spacing: 0;
 	text-wrap: pretty;
 }
 
 .forest-panel-header h1 {
-	font-size: var(--text-h2);
-	line-height: 1.3;
+	font-family: var(--font-heading);
+	font-size: var(--type-feature-title);
+	line-height: 1.2;
+	letter-spacing: -0.02em;
 }
 
 .forest-panel-header p,
@@ -153,33 +155,36 @@
 	gap: var(--gap-sm);
 }
 
+/* 选项：哑光奶白 + 细边，选中是一圈珊瑚（和“正在学”同一种描边） */
 .forest-option {
 	display: grid;
 	grid-template-columns: var(--space-24) minmax(0, 1fr);
 	gap: var(--gap-sm);
 	align-items: start;
 	padding: var(--space-16) var(--space-20);
-	border: 1px solid var(--color-border);
+	border: 0;
 	border-radius: var(--radius-md);
-	background: transparent;
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+	background: var(--matte-tint);
 	color: var(--color-text-primary);
 	cursor: pointer;
 	transition:
 		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		border-color var(--duration-lazy-hover) var(--ease-lazy);
+		outline-color var(--duration-lazy-hover) var(--ease-lazy);
 }
 
 .forest-option:hover {
-	background: var(--color-hover-wash);
+	outline-color: var(--fq-option-hover);
 }
 
 .forest-option:has(input:checked) {
-	border-color: var(--color-secondary);
-	background: var(--color-hover-wash);
+	outline: 2px solid var(--ink-kicker);
+	outline-offset: -2px;
 }
 
 .forest-option input {
-	accent-color: var(--color-primary);
+	accent-color: var(--ink-kicker);
 	margin-block-start: var(--space-8);
 }
 
@@ -440,26 +445,42 @@
 	display: grid;
 	place-items: center;
 	/* 不用 filter：打开期间页面层自己略缩（wait），遮罩只改透明度。 */
-	background: var(--color-overlay);
+	/* 暖墨遮罩：纸面压暗而不发灰（结果卡可能挂在 body 下，变量就地定义） */
+	--fq-scrim: oklch(32% 0.04 50 / 0.3);
+	background: var(--fq-scrim);
 	padding: var(--space-24);
 }
 
+/* 结果：一块深墨卡（brand-ink 的材质），AI 角色坐在上沿，像登录卡 */
 .forest-overlay-panel {
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: var(--gap-md);
-	max-inline-size: 720px;
+	align-items: center;
+	gap: var(--space-24);
+	max-inline-size: 34rem;
 	inline-size: 100%;
-	max-block-size: calc(100svh - var(--space-48));
-	overflow-y: auto;
-	padding: var(--space-40);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
-	border: 1px solid var(--color-border);
-	box-shadow: var(--shadow-lg);
+	margin-block-start: var(--space-48);
+	padding: var(--space-64) var(--space-40) var(--space-40);
+	border-radius: var(--radius-xl);
+	background:
+		radial-gradient(
+			48% 60% at 106% 108%,
+			var(--ink-ember),
+			var(--ink-ember-0) 72%
+		),
+		var(--gradient-night);
+	box-shadow: var(--shadow-xl);
+	color: var(--dark-text-primary);
+	text-align: center;
 }
-
+.forest-overlay-mascot {
+	--m: 5rem;
+	position: absolute;
+	inset-block-start: calc(var(--m) * -0.72);
+	inset-inline-start: 50%;
+	translate: -50% 0;
+}
 .forest-overlay-close-btn {
 	position: absolute;
 	inset-block-start: var(--space-16);
@@ -468,171 +489,144 @@
 	place-items: center;
 	inline-size: var(--space-32);
 	block-size: var(--space-32);
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--dark-border);
 	border-radius: var(--radius-full);
-	background: var(--color-surface);
-	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
+	background: none;
+	color: var(--dark-text-secondary);
 	cursor: pointer;
-	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		opacity var(--duration-lazy-hover) var(--ease-lazy);
+	transition: opacity var(--duration-lazy-hover) var(--ease-lazy);
 }
-
 .forest-overlay-close-btn:hover {
-	transform: scale(1.1);
-	opacity: 0.85;
+	opacity: 0.8;
 }
-
 .forest-overlay-header {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
+	display: grid;
+	justify-items: center;
 	gap: var(--space-8);
-	text-align: center;
 }
-
+.forest-overlay-kicker {
+	margin: 0;
+	color: var(--ink-kicker);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
 .forest-overlay-score-title {
 	margin: 0;
 	display: flex;
 	align-items: baseline;
-	gap: var(--space-4);
+	gap: var(--space-8);
 }
-
 .forest-overlay-score-title .score-num {
-	font-size: 3.5rem;
+	font-family: var(--font-heading);
+	font-size: clamp(4rem, 9vw, 5.5rem);
 	font-weight: var(--font-weight-medium);
-	color: var(--color-secondary);
+	letter-spacing: -0.04em;
 	line-height: 1;
+	color: var(--dark-text-primary);
 }
-
 .forest-overlay-score-title .score-unit {
 	font-size: var(--text-h4);
-	color: var(--color-text-whisper);
-	font-weight: var(--font-weight-regular);
+	color: var(--dark-text-muted);
 }
-
 .forest-overlay-status-desc {
 	margin: 0;
-	color: var(--color-text-secondary);
-	font-size: var(--text-body);
+	color: var(--dark-text-secondary);
 }
-
-.forest-overlay-content-grid {
+.forest-overlay-stats {
 	display: grid;
-	grid-template-columns: auto 1fr;
-	gap: var(--gap-lg);
-	align-items: start;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	inline-size: 100%;
+	margin: 0;
+	padding-block: var(--space-20);
+	border-block: 1px solid var(--dark-border);
 }
-
-.forest-overlay-tree-section {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-12);
-}
-
-.forest-overlay-tree-section .tree-container {
+.forest-overlay-stats .stat-item {
 	display: grid;
-	place-items: center;
-	inline-size: calc(var(--space-120) * 1.6);
-	aspect-ratio: 1;
-}
-
-.forest-overlay-stats-section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--gap-sm);
-}
-
-.forest-stats-summary-card {
-	padding: var(--space-24);
-	border-radius: var(--radius-md);
-	background: var(--color-surface-raised);
-	border: 1px solid var(--color-border);
-	box-shadow: var(--shadow-sm);
-}
-
-.forest-stats-summary-card h2 {
-	margin: 0 0 var(--space-16);
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-primary);
-}
-
-.stats-row {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: var(--gap-sm);
-}
-
-.stat-item {
-	display: flex;
-	flex-direction: column;
 	gap: var(--space-4);
+	padding-inline: var(--space-8);
 }
-
+.forest-overlay-stats .stat-item + .stat-item {
+	border-inline-start: 1px solid var(--dark-border);
+}
 .stat-label {
+	color: var(--dark-text-muted);
 	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
-	text-transform: uppercase;
-	letter-spacing: var(--font-whisper-spacing);
 }
-
 .stat-value {
+	margin: 0;
+	color: var(--dark-text-primary);
 	font-size: var(--text-h4);
-	font-weight: var(--font-weight-medium);
-	color: var(--color-secondary);
+	font-variant-numeric: tabular-nums;
 }
-
-.forest-weaknesses-card {
-	padding: var(--space-24);
-	border-radius: var(--radius-md);
-	background: var(--color-warning-bg);
-	border: 1px solid oklch(76% 0.1 70 / 0.3);
+.forest-overlay-stage {
+	margin: 0;
+	color: var(--dark-text-muted);
+	font-size: var(--text-body-sm);
 }
-
-.forest-weaknesses-card h3 {
-	margin: 0 0 var(--space-8);
+.forest-weaknesses {
+	display: grid;
+	gap: var(--space-8);
+	inline-size: 100%;
+	text-align: start;
+}
+.forest-weaknesses h2 {
+	margin: 0;
+	color: var(--ink-kicker);
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-medium);
-	color: var(--color-intent-warning);
 }
-
-.forest-weaknesses-card p {
-	margin: 0 0 var(--space-12);
+.forest-weaknesses p {
+	margin: 0;
+	color: var(--dark-text-secondary);
 	font-size: var(--text-body-sm);
-	color: var(--color-text-secondary);
 }
-
 .weakness-tag-list {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-8);
 }
-
+.weakness-tag {
+	padding: var(--space-4) var(--space-12);
+	border: 1px solid var(--dark-border);
+	border-radius: var(--radius-full);
+	color: var(--dark-text-primary);
+	font-size: var(--text-caption);
+}
+.weakness-tag[data-severe="true"] {
+	border-color: var(--ink-kicker);
+}
 .forest-overlay-footer-actions {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: center;
-	gap: var(--gap-sm);
-	padding-block-start: var(--space-8);
+	gap: var(--space-12);
 }
-
 @media (max-width: 640px) {
-	.forest-overlay-content-grid {
-		grid-template-columns: 1fr;
+	.forest-overlay-panel {
+		padding: var(--space-48) var(--space-24) var(--space-24);
+	}
+
+	.forest-overlay-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		row-gap: var(--space-16);
+	}
+
+	.forest-overlay-stats .stat-item:nth-child(3) {
+		border-inline-start: 0;
 	}
 
 	.forest-overlay-panel {
-		padding: var(--space-24);
+		gap: var(--space-16);
 	}
 
-	.forest-overlay-score-title .score-num {
-		font-size: 2.5rem;
+	.forest-overlay-stats {
+		padding-block: var(--space-16);
 	}
 
+	/* 窄屏竖排：主操作“解锁下一章”在上 */
 	.forest-overlay-footer-actions {
-		flex-direction: column;
+		flex-direction: column-reverse;
+		inline-size: 100%;
 	}
 }
 
@@ -669,8 +663,7 @@
 	justify-content: flex-end;
 	gap: var(--space-8) var(--space-16);
 	min-block-size: var(--space-24);
-	padding: var(--space-12) var(--space-24);
-	border-block-end: 1px solid var(--color-border);
+	padding: 0 0 var(--space-8);
 	color: var(--color-text-secondary);
 	font-size: var(--text-caption);
 }
@@ -752,7 +745,7 @@
 /* 题干走统一 Markdown 渲染，这里只收紧排版 */
 .forest-question-prompt .markdown-renderer {
 	max-width: none;
-	color: var(--color-secondary);
+	color: var(--color-text-primary);
 	line-height: 1.7;
 }
 
@@ -831,4 +824,99 @@
 .forest-ai-starter-chip:disabled {
 	opacity: 0.5;
 	cursor: default;
+}
+
+/* ── AI 助教：深墨面板（brand-ink 的材质），里面的组件沿用语义令牌，换成深色一套就跟着变 ── */
+.forest-quiz-page {
+	--fq-option-hover: oklch(60% 0.06 50 / 0.35);
+	--fq-ink-chip: oklch(92% 0.02 75 / 0.06);
+	--fq-ink-note: oklch(92% 0.02 75 / 0.08);
+	--fq-ink-level: oklch(72% 0.14 42 / 0.24);
+	--fq-ink-ember: oklch(74% 0.15 38 / 0.16);
+}
+.forest-ai-column {
+	position: sticky;
+	inset-block-start: calc(var(--space-80) + var(--space-16));
+	align-self: start;
+	display: grid;
+	justify-items: center;
+}
+.forest-ai-column {
+	transition: opacity var(--duration-fast) var(--ease-lazy);
+}
+.forest-ai-column.is-away {
+	opacity: 0;
+}
+.forest-ai-mascot {
+	--m: 4.5rem;
+	z-index: 1;
+	margin-block-end: calc(var(--m) * -0.22);
+}
+/* 窄屏：展开“AI 解析与帮助”后是同一套构图——角色坐在深墨上沿 */
+.forest-ai-disclosure[open] {
+	padding-block-end: var(--space-16);
+}
+/* details 的内容在浏览器内部插槽里，父级 grid 管不到；角色自己块级居中 */
+.forest-ai-disclosure .forest-ai-mascot {
+	display: grid;
+	inline-size: fit-content;
+	margin-inline: auto;
+}
+.forest-ai-column .forest-ai-panel,
+.forest-ai-disclosure .forest-ai-panel {
+	position: relative;
+	inset: auto;
+	inline-size: 100%;
+	block-size: calc(
+		100svh -
+		var(--space-80) -
+		var(--space-16) -
+		var(--space-64) -
+		4.5rem
+	);
+	padding-block-start: var(--space-48);
+	border-radius: var(--radius-xl);
+	background:
+		radial-gradient(
+			40% 40% at 108% 108%,
+			var(--fq-ink-ember),
+			var(--ink-ember-0) 72%
+		),
+		var(--gradient-night);
+	box-shadow: var(--shadow-xl);
+	color: var(--dark-text-primary);
+	--color-text-primary: var(--dark-text-primary);
+	--color-text-secondary: var(--dark-text-secondary);
+	--color-text-muted: var(--dark-text-muted);
+	--color-text-whisper: var(--dark-text-muted);
+	--color-border: var(--dark-border);
+	--color-surface: var(--dark-surface);
+	--color-surface-raised: var(--fq-ink-chip);
+	--color-surface-inset: var(--dark-surface-inset);
+	--color-secondary-soft: var(--fq-ink-note);
+	--color-hover-wash: var(--dark-highlight);
+	--color-primary-soft: var(--fq-ink-level);
+}
+/* 模型切换的弹层浮在深墨上，要一块实底 */
+.forest-ai-column .mqs-popover,
+.forest-ai-disclosure .mqs-popover {
+	background: var(--dark-surface-raised);
+}
+/* 还没对话时按内容定高；有消息后才用视口限高与内部滚动 */
+.forest-ai-column .forest-ai-panel[data-empty="true"],
+.forest-ai-disclosure .forest-ai-panel {
+	block-size: auto;
+}
+.forest-ai-disclosure .forest-ai-panel {
+	max-block-size: 80dvh;
+	padding: var(--space-48) var(--space-24) var(--space-24);
+}
+.forest-ai-column
+	.forest-ai-panel[data-empty="true"]
+	.forest-composer-container {
+	margin-block-start: var(--space-24);
+}
+.forest-ai-column .forest-ai-header span,
+.forest-ai-disclosure .forest-ai-header span {
+	color: var(--ink-kicker);
 }

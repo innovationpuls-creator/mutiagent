@@ -124,7 +124,7 @@ test("拖不到 80% 不提交，松手弹回；键盘回车直接提交", async 
 	await expect.poll(() => streamRequests(page, GRADE_STREAM)).toHaveLength(1);
 });
 
-test("通关后“返回雨林”进入成森，成长树只长一次新叶", async ({ page }) => {
+test("通关后“去成森看点亮”进入成森，成长树只长一次新叶", async ({ page }) => {
 	await page.goto(QUIZ_URL);
 	await submitAndWaitForStream(page);
 	await pushFrames(page, gradeFrames("pass"), GRADE_STREAM);
@@ -133,7 +133,7 @@ test("通关后“返回雨林”进入成森，成长树只长一次新叶", as
 	await page.evaluate(() =>
 		localStorage.setItem("onetree.canopy.seen-stage:e2e-user", "1"),
 	);
-	await page.getByRole("button", { name: "返回雨林" }).click();
+	await page.getByRole("button", { name: "去成森看点亮" }).click();
 	await expect(page).toHaveURL(/\/canopy$/);
 	const tree = page.getByRole("img", { name: "成森成长阶段 2" });
 	await expect(tree).toBeVisible();

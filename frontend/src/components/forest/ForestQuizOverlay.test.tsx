@@ -95,7 +95,7 @@ describe("ForestQuizOverlay", () => {
 		expect(screen.getByText("85")).toBeTruthy();
 		expect(screen.getByText("分")).toBeTruthy();
 		expect(screen.getByText("测验通过")).toBeTruthy();
-		expect(screen.getByText("恭喜通关！本次测验表现优异。")).toBeTruthy();
+		expect(screen.getByText("这一章在成森里点亮了。")).toBeTruthy();
 	});
 
 	it("displays failure status when not passed", () => {
@@ -115,11 +115,10 @@ describe("ForestQuizOverlay", () => {
 		expect(screen.getByText("3 次")).toBeTruthy();
 	});
 
-	it("displays growth stage badge", () => {
+	it("displays growth stage line", () => {
 		renderOverlay();
-		// 与成森页同一棵树（不再各画一份）。
-		expect(screen.getByRole("img", { name: "成森成长阶段 3" })).toBeTruthy();
-		expect(screen.getByText("繁枝期 — 分叉成长")).toBeTruthy();
+		// 成长阶段落在一行文字里；那棵树留在成森页（结果卡只给数字和下一步）。
+		expect(screen.getByText("成森 · 繁枝期 — 分叉成长")).toBeTruthy();
 	});
 
 	it("displays weakness tags when present", () => {
@@ -155,10 +154,10 @@ describe("ForestQuizOverlay", () => {
 		expect(screen.queryByText("解锁下一章 →")).toBeNull();
 	});
 
-	it('navigates to canopy on "返回雨林" click', () => {
+	it('navigates to canopy on "去成森看点亮" click', () => {
 		const onClose = vi.fn();
 		renderOverlay({ onClose });
-		fireEvent.click(screen.getByText("返回雨林"));
+		fireEvent.click(screen.getByText("去成森看点亮"));
 		expect(onClose).toHaveBeenCalled();
 		expect(navigateMock).toHaveBeenCalledWith("/canopy");
 	});
@@ -180,15 +179,15 @@ describe("ForestQuizOverlay", () => {
 		expect(onClose).toHaveBeenCalled();
 	});
 
-	it("通关后“返回雨林”请求一次翻页；未通关不翻页", () => {
+	it("通关后“去成森看点亮”请求一次翻页；未通关“去成森”不翻页", () => {
 		resetStageForTest();
 		motionBudget.reset();
 		renderOverlay();
-		fireEvent.click(screen.getByText("返回雨林"));
+		fireEvent.click(screen.getByText("去成森看点亮"));
 		expect(takeTurn()).toBe("chapter-complete");
 		cleanup();
 		renderOverlay({ attempt: baseAttempt({ passed: false, score: 40 }) });
-		fireEvent.click(screen.getByText("返回雨林"));
+		fireEvent.click(screen.getByText("去成森"));
 		expect(takeTurn()).toBeNull();
 	});
 

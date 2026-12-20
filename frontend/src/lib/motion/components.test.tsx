@@ -205,7 +205,7 @@ describe("PageStage", () => {
 		).toBe(true);
 	});
 
-	it("等待中换页（结果面板里点“返回雨林”）：等待结束不去动新页面，翻页不被盖掉", async () => {
+	it("等待中换页（结果面板里点“去成森看点亮”）：等待结束不去动新页面，翻页不被盖掉", async () => {
 		const { container, rerender } = render(
 			<PageStage routeKey="/forest">
 				<p>测验</p>

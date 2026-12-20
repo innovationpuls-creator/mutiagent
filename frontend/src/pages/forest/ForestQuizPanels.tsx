@@ -267,7 +267,7 @@ export function ForestQuestionCard({
 			transition={motionTokens.fast}
 		>
 			<div className="forest-question-meta">
-				<StatusBadge variant="pill" tone="info" showDot={false}>
+				<StatusBadge variant="pill" tone="neutral" showDot={false}>
 					{QUESTION_TYPE_LABELS[question.type]}
 				</StatusBadge>
 				<StatusBadge variant="pill" tone="accent" showDot={false}>
@@ -395,11 +395,10 @@ export function ForestQuestionPanel({
 					</AnimatePresence>
 
 					<div className="forest-actions">
-						<p>
-							{!attempt && unansweredCount > 0
-								? `还有 ${unansweredCount} 题没有作答，答完全部题目后才能提交。`
-								: getResultText(attempt)}
-						</p>
+						{/* 未答完时只在滑块里说一次“还有 N 题未作答”，这里不再重复 */}
+						{(attempt || unansweredCount === 0) && (
+							<p>{getResultText(attempt)}</p>
+						)}
 						<div
 							className="forest-submit-anchor"
 							{...anchorProps(FOREST_SUBMIT_ANCHOR)}
@@ -463,6 +462,7 @@ export function ForestAiPanel({
 	return (
 		<motion.aside
 			className="forest-ai-panel"
+			data-empty={messages.length === 0}
 			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
 			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
 			transition={motionTokens.routeStudent}

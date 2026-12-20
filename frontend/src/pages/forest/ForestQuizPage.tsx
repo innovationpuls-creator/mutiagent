@@ -8,6 +8,7 @@ import {
 	streamForestAi,
 	submitForestQuizAttemptStream,
 } from "../../api/forest";
+import { Mascot } from "../../components/brand/Mascot";
 import { ForestQuizOverlay } from "../../components/forest/ForestQuizOverlay";
 import {
 	type ModelErrorInfo,
@@ -697,7 +698,13 @@ export function ForestQuizPage() {
 					/>
 				</fieldset>
 				{isWideLayout ? (
-					<aside className="forest-ai-column" aria-label="AI 解析与帮助">
+					<aside
+						className={`forest-ai-column${overlayOpen ? " is-away" : ""}`}
+						aria-label="AI 解析与帮助"
+					>
+						{/* 和登录卡一样：AI 角色坐在深墨面板的上沿（样板链路 R2 / R4）。
+						    结果卡打开时整列淡出，画面里只留结果卡这一块深墨、一个角色。 */}
+						<Mascot className="forest-ai-mascot" size="md" />
 						<ForestAiPanel
 							quiz={quiz}
 							attempt={attempt}
@@ -712,6 +719,7 @@ export function ForestQuizPage() {
 				) : (
 					<details className="forest-ai-disclosure">
 						<summary>AI 解析与帮助</summary>
+						<Mascot className="forest-ai-mascot" size="md" />
 						<ForestAiPanel
 							quiz={quiz}
 							attempt={attempt}

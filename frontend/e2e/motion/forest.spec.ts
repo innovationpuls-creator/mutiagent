@@ -262,7 +262,7 @@ test("MQ turn：通关后翻页进入成森 ≤1000ms、无过冲；MQ-6 只在�
 		durationMs: 1400,
 		during: async () => {
 			clickedAt = await page.evaluate(() => performance.now());
-			await page.getByRole("button", { name: "返回雨林" }).click();
+			await page.getByRole("button", { name: "去成森看点亮" }).click();
 		},
 	});
 	const first = firstVisible(turn.samples.filter((s) => s.t >= clickedAt));
@@ -322,7 +322,7 @@ test("MQ-8 减少动效：rise 与 turn 都不动 transform，透明度 ≤120ms
 
 	const turn = await recordMotion(page, CANOPY_STAGE, {
 		durationMs: 700,
-		during: () => page.getByRole("button", { name: "返回雨林" }).click(),
+		during: () => page.getByRole("button", { name: "去成森看点亮" }).click(),
 	});
 	const page2 = turn.samples.filter((s) => s.present);
 	const widthChange = Math.max(
@@ -418,7 +418,7 @@ async function measureRun(browser: Browser) {
 	await page.waitForTimeout(500);
 	const turnIntervals = await frameIntervals(
 		page,
-		() => page.getByRole("button", { name: "返回雨林" }).click(),
+		() => page.getByRole("button", { name: "去成森看点亮" }).click(),
 		1100,
 	);
 	record(
