@@ -226,7 +226,14 @@ export function Navbar() {
 							aria-label="切换个人菜单"
 							aria-haspopup="menu"
 						>
-							<span aria-hidden="true">{avatarLabel}</span>
+							{isLoggedIn && (
+								<span className={styles.avatarName} aria-hidden="true">
+									{auth.user?.username}
+								</span>
+							)}
+							<span className={styles.avatarMark} aria-hidden="true">
+								{avatarLabel}
+							</span>
 							{needsSetup && (
 								<span
 									className={styles.setupDot}
