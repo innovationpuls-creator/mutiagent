@@ -4,7 +4,7 @@ import { useGrowthReport } from "../../components/canopy/useGrowthReport";
 import { useSeenStage } from "../../components/canopy/useSeenStage";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAuth } from "../../contexts/AuthContext";
-import { PageWrapper } from "./CanopyPage.styles";
+import "./canopy.css";
 import { CanopyStats, MilestoneTimeline } from "./CanopySections";
 import { mapCoursesToSlots, STAGE_LABELS } from "./canopyLayout";
 import { KnowledgeNetwork } from "./KnowledgeNetwork";
@@ -50,7 +50,7 @@ export function CanopyPage() {
 	usePauseOffscreen(networkRef, ".course-node-in_progress", positionedCourses);
 
 	return (
-		<PageWrapper aria-label="成森知识雨林页面">
+		<section className="canopy-page" aria-label="成森知识雨林页面">
 			{/* 整页进入由页面层负责（普通进入或翻页），这里不再自己动。 */}
 			<div className="canopy-layout">
 				<section
@@ -127,6 +127,6 @@ export function CanopyPage() {
 				/>
 				<MilestoneTimeline milestones={overview.milestones} />
 			</div>
-		</PageWrapper>
+		</section>
 	);
 }

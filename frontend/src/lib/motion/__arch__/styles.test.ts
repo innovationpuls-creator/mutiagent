@@ -24,6 +24,7 @@ const FILES = [
 	"styles/progress-ring.css",
 	"styles/stat-figures.css",
 	"pages/canopy/milestone-trail.css",
+	"pages/canopy/canopy.css",
 ];
 const SRC = resolve(process.cwd(), "src");
 

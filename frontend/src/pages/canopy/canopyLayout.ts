@@ -47,11 +47,11 @@ export const STAGE_COUNT = Object.keys(STAGE_LABELS).length;
 export function statusLabel(status: CanopyCourseStatus): string {
 	switch (status) {
 		case "completed":
-			return "已点亮";
+			return "已学完";
 		case "in_progress":
-			return "生长中";
+			return "在学";
 		default:
-			return "锁定中";
+			return "未开始";
 	}
 }
 
@@ -145,4 +145,113 @@ export function milestoneState(
 	}
 	const nextMilestone = milestones[index + 1];
 	return !nextMilestone?.reached ? "active" : "reached";
+}
+
+/** 每门课的先修深度；有环时返回 null。 */
+export function prerequisiteDepths(
+	courses: CanopyCourseNode[],
+): Map<string, number> | null {
+	const byId = new Map(courses.map((c) => [c.id, c]));
+	const depths = new Map<string, number>();
+	const visiting = new Set<string>();
+	function visit(id: string): number | null {
+		const known = depths.get(id);
+		if (known !== undefined) return known;
+		if (visiting.has(id)) return null;
+		visiting.add(id);
+		let depth = 0;
+		for (const prerequisite of byId.get(id)?.prerequisite_ids ?? []) {
+			if (!byId.has(prerequisite)) continue;
+			const parent = visit(prerequisite);
+			if (parent === null) return null;
+			depth = Math.max(depth, parent + 1);
+		}
+		visiting.delete(id);
+		depths.set(id, depth);
+		return depth;
+	}
+	for (const c of courses) if (visit(c.id) === null) return null;
+	return depths;
+}
+
+/** 按先修深度分列，有环时按年级分列。 */
+export function depthColumns(
+	courses: CanopyCourseNode[],
+): CanopyCourseNode[][] {
+	const depths = prerequisiteDepths(courses);
+	if (!depths) {
+		const grades = [
+			...GRADE_ORDER,
+			...new Set(
+				courses.map((c) => c.grade).filter((g) => !GRADE_ORDER.includes(g)),
+			),
+		];
+		return grades
+			.map((g) => courses.filter((c) => c.grade === g))
+			.filter((group) => group.length > 0);
+	}
+	const columns: CanopyCourseNode[][] = [];
+	for (const c of courses) {
+		const depth = depths.get(c.id) ?? 0;
+		if (!columns[depth]) columns[depth] = [];
+		columns[depth].push(c);
+	}
+	return columns;
+}
+
+/** 先修已学完且自己未开始的课程。 */
+export function nextAvailableIds(courses: CanopyCourseNode[]): Set<string> {
+	const byId = new Map(courses.map((c) => [c.id, c]));
+	return new Set(
+		courses
+			.filter(
+				(c) =>
+					c.status === "locked" &&
+					c.prerequisite_ids.every(
+						(id) => !byId.has(id) || byId.get(id)?.status === "completed",
+					),
+			)
+			.map((c) => c.id),
+	);
+}
+
+/** 在学且互不依赖的课程对。 */
+export function parallelPairs(
+	courses: CanopyCourseNode[],
+): Array<[string, string]> {
+	const byId = new Map(courses.map((c) => [c.id, c]));
+	function depends(a: CanopyCourseNode, target: string): boolean {
+		const seen = new Set<string>();
+		const pending = [...a.prerequisite_ids];
+		while (pending.length) {
+			const id = pending.pop();
+			if (!id || seen.has(id) || !byId.has(id)) continue;
+			if (id === target) return true;
+			seen.add(id);
+			pending.push(...(byId.get(id)?.prerequisite_ids ?? []));
+		}
+		return false;
+	}
+	const active = courses.filter((c) => c.status === "in_progress");
+	const pairs: Array<[string, string]> = [];
+	for (const [i, a] of active.entries())
+		for (const b of active.slice(i + 1))
+			if (!depends(a, b.id) && !depends(b, a.id)) pairs.push([a.id, b.id]);
+	return pairs;
+}
+
+/** 先修课程名称摘要。 */
+export function prerequisiteText(
+	course: CanopyCourseNode,
+	courses: CanopyCourseNode[],
+): string | null {
+	const byId = new Map(courses.map((c) => [c.id, c]));
+	const names = [...new Set(course.prerequisite_ids)].flatMap((id) => {
+		const c = byId.get(id);
+		return c ? [c.title] : [];
+	});
+	if (!names.length) return null;
+	return names.length > 2
+		? `先修：${names[0]} 等 ${names.length} 门`
+		: `先修：${names.join("、")}`;
 }
