@@ -2,7 +2,6 @@ import { ArrowRight, Check } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { TodayLearning } from "../../types/profile";
-import { CoverArt, coverSeed } from "../brand/CoverArt";
 import { courseMarkOf } from "../brand/courseMark";
 import "./YearPathStrip.css";
 import "./year-path-lane.css";
@@ -70,7 +69,6 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
 							<span className="year-path-puck" aria-hidden="true">
 								<LanePuckFace
 									theme={course.course_or_chapter_theme}
-									seedKey={course.course_node_id}
 									current={step === "current"}
 								/>
 								{step === "done" && (
@@ -119,25 +117,12 @@ export function YearPathStrip({ data }: { data: TodayLearning }) {
  * 关卡的脸：正在学的那门是一块课程色调的网格渐变封面加白色线条图标（整排唯一有颜色的），
  * 其余是单色线条图标，颜色只表示学完 / 没解锁。
  */
-function LanePuckFace({
-	theme,
-	seedKey,
-	current,
-}: {
-	theme: string;
-	seedKey: string;
-	current: boolean;
-}) {
+function LanePuckFace({ theme, current }: { theme: string; current: boolean }) {
 	const mark = courseMarkOf(theme);
 	if (!current) return <mark.icon className="year-path-icon" />;
 	return (
-		<CoverArt
-			className="year-path-cover"
-			size="mark"
-			tone={mark.tone}
-			seed={coverSeed(seedKey)}
-		>
+		<span className="year-path-cover brand-matte">
 			<mark.icon className="year-path-cover-icon" />
-		</CoverArt>
+		</span>
 	);
 }

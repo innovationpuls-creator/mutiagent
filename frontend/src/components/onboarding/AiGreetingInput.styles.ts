@@ -20,8 +20,12 @@ export const StyledWrapper = styled.div`
     overflow: hidden;
   }
 
+  /* 收起时与首页的 AI 角色同一块玻璃：圆角方块（边长的 0.32）、亮边、左上暖光右下鼠尾草 */
   .card.initial,
   .card.WIDGET {
+    border-radius: calc(var(--space-80) * 0.32);
+    outline: 1px solid var(--glass-border);
+    outline-offset: -1px;
     background:
       radial-gradient(circle at 24% 24%, oklch(84% 0.12 63 / 0.36), transparent 36%),
       radial-gradient(circle at 78% 70%, oklch(75% 0.09 135 / 0.24), transparent 34%),
@@ -93,6 +97,7 @@ export const StyledWrapper = styled.div`
     border: 1px solid var(--glass-border);
     box-shadow: var(--shadow-sm);
     overflow: hidden;
+    --eyes-m: var(--space-40);
   }
 
   .agent-face-glow {

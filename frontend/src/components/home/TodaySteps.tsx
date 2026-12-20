@@ -1,10 +1,8 @@
 import { Check, Play } from "lucide-react";
 import { originProps } from "../../lib/motion";
-import { CoverArt, coverSeed } from "../brand/CoverArt";
 import { courseMarkOf } from "../brand/courseMark";
 import { Button } from "../ui/Button";
 import type { CourseProgress } from "./courseProgress";
-import { STEP_ICONS } from "./stepMark";
 import { TODAY_CARD_ORIGIN } from "./TodayLearningCard";
 import { buildTodaySteps, type TodayStep } from "./todayStepsModel";
 
@@ -63,8 +61,8 @@ function StepActions({
 
 /**
  * 萌芽主任务：今天这几步（借鉴 Headspace Today 的时间线）。
- * 左边一条竖线串起三步，做完的打勾，正在做的那步是深色主卡、带按钮，后面的淡一些。
- * 每步一个单色线条图标；正在做的那步右侧是一团网格渐变的光，大号白色图标落在光里。
+ * 左边一条竖线串起三步，做完的打勾，正在做的那步是全页唯一的一块深墨、带按钮，后面的淡一些。
+ * 每步只有文字，不配图标；深墨块只在右下角透进一点珊瑚光。
  */
 export function TodaySteps({
 	course,
@@ -86,14 +84,9 @@ export function TodaySteps({
 			{...originProps(TODAY_CARD_ORIGIN)}
 		>
 			<header className="today-steps-head">
-				<CoverArt
-					className="today-steps-cover"
-					size="mark"
-					tone={mark.tone}
-					seed={coverSeed(course?.course_node_id ?? courseName)}
-				>
-					<mark.icon className="today-steps-cover-icon" aria-hidden="true" />
-				</CoverArt>
+				<span className="today-steps-glyph brand-matte" aria-hidden="true">
+					<mark.icon className="today-steps-glyph-icon" />
+				</span>
 				<div>
 					<p className="today-steps-kicker">今天在学</p>
 					<h2
@@ -149,7 +142,6 @@ export function TodaySteps({
 									</div>
 								)}
 							</div>
-							<StepArt step={step} />
 						</div>
 					</li>
 				))}
@@ -176,26 +168,5 @@ function ChapterMeter({
 				{passed} / {chapters.length} 章已通过
 			</span>
 		</div>
-	);
-}
-
-/** 普通一步是小图标格；正在做的那步是深色卡里的一团暖色网格渐变（总用品牌的珊瑚色）。 */
-function StepArt({ step }: { step: TodayStep }) {
-	const Icon = STEP_ICONS[step.icon];
-	if (step.state !== "current")
-		return (
-			<span className="today-step-art">
-				<Icon className="today-step-icon" aria-hidden="true" />
-			</span>
-		);
-	return (
-		<CoverArt
-			className="today-step-art today-step-glow"
-			size="mark"
-			tone="coral"
-			seed={coverSeed(step.id)}
-		>
-			<Icon className="today-step-glow-icon" aria-hidden="true" />
-		</CoverArt>
 	);
 }

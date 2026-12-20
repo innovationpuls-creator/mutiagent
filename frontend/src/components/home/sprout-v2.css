@@ -12,10 +12,9 @@
 	--sv-current-halo: oklch(72% 0.14 42 / 0.22);
 	--sv-card: oklch(99% 0.012 78 / 0.62);
 	--sv-card-border: oklch(100% 0 0 / 0.6);
-	--sv-art: oklch(93% 0.05 62 / 0.85);
-	--sv-art-ink: oklch(45% 0.1 42);
-	--sv-glow: oklch(70% 0.15 40 / 0.35);
-	--sv-glow-ink: oklch(74% 0.12 42 / 0.42);
+	/* 深墨块里的暖光：与登录卡、首页同一组珊瑚与晨光 */
+	--sv-ember: oklch(74% 0.15 38 / 0.4);
+	--sv-ember-0: oklch(72% 0.15 40 / 0);
 	--sv-seg: oklch(55% 0.04 55 / 0.16);
 	--sv-seg-open: oklch(72% 0.14 42 / 0.55);
 	--sv-night-ink: oklch(95% 0.02 75);
@@ -70,18 +69,18 @@
 	line-height: 1.25;
 	letter-spacing: -0.02em;
 }
-/* 课程小封面：网格渐变 + 白色线条图标 */
-.today-steps-cover {
+/* 课程字形：哑光奶白（brand-matte），和 AI 角色同一种圆角，墨色字形，不再用学科色的彩盘 */
+.today-steps-glyph {
 	display: grid;
 	place-items: center;
 	inline-size: 3.75rem;
 	block-size: 3.75rem;
-	border-radius: var(--radius-md);
-	box-shadow: var(--shadow-sm);
-	--cover-mark-size: 1.9rem;
+	border-radius: calc(3.75rem * 0.32);
 }
-.today-steps-cover-icon {
-	stroke-width: 1.6;
+.today-steps-glyph-icon {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	stroke-width: 1.5;
 }
 .today-steps-meter {
 	display: flex;
@@ -175,28 +174,11 @@
 	outline: 3px solid var(--sv-current-halo);
 }
 
-/* 落在背景上的一行 */
+/* 落在背景上的一行：只有文字 */
 .today-step-card {
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: center;
-	gap: var(--space-16);
+	grid-template-columns: minmax(0, 1fr);
 	padding: var(--space-12) var(--space-8);
-}
-.today-step-art {
-	order: -1;
-	display: grid;
-	place-items: center;
-	inline-size: 3.25rem;
-	block-size: 3.25rem;
-	border-radius: var(--radius-md);
-	background: var(--sv-art);
-	color: var(--sv-art-ink);
-}
-.today-step-icon {
-	inline-size: 1.5rem;
-	block-size: 1.5rem;
-	stroke-width: 1.6;
 }
 .today-step[data-state="later"] .today-step-card {
 	opacity: 0.7;
@@ -221,44 +203,24 @@
 	line-height: 1.6;
 }
 
-/* 正在做的那步：唯一的卡片 */
+/* 正在做的那步：全页唯一的一块深墨。只在右下角透进一点珊瑚光，文字和按钮区保持纯深墨 */
 .today-step[data-state="current"] {
-	/* 光团随卡片宽度缩放，文字右侧留出的位置跟着它算：中间宽度下文字不会钻进光团底下 */
-	--sv-glow-size: clamp(12rem, 46cqi, 19rem);
-	container-type: inline-size;
 	margin-block: var(--space-12);
 }
 .today-step[data-state="current"] .today-step-card {
 	position: relative;
-	isolation: isolate;
-	grid-template-columns: minmax(0, 1fr);
 	min-block-size: 15rem;
-	padding: var(--space-40)
-		calc(var(--sv-glow-size) - var(--space-48) + var(--space-24))
-		var(--space-40) var(--space-40);
+	padding: var(--space-40);
 	overflow: hidden;
 	border-radius: var(--radius-xl);
-	background: var(--gradient-night);
+	background:
+		radial-gradient(
+			48% 80% at 106% 110%,
+			var(--sv-ember),
+			var(--sv-ember-0) 72%
+		),
+		var(--gradient-night);
 	box-shadow: var(--shadow-xl);
-}
-/* 右侧不再放发光的珊瑚球：只留一枚放大裁切的单色线条图标，压低对比，任务文字是第一眼 */
-.today-step[data-state="current"] .today-step-glow {
-	position: absolute;
-	z-index: -1;
-	inset-block: 10% auto;
-	inset-inline-end: calc(var(--space-48) * -1);
-	inline-size: var(--sv-glow-size);
-	block-size: var(--sv-glow-size);
-	background: none;
-	color: var(--sv-glow-ink);
-	--cover-mark-size: calc(var(--sv-glow-size) * 0.9);
-}
-.today-step-glow .cover-art-mark {
-	color: inherit;
-	transform: translate(-6%, 4%) rotate(-10deg);
-}
-.today-step-glow-icon {
-	stroke-width: 0.9;
 }
 .today-step[data-state="current"] .today-step-kicker {
 	color: var(--sv-current);
@@ -296,36 +258,23 @@
 		padding: var(--space-24);
 		padding-inline-end: var(--space-24);
 	}
-	/* 窄屏：光团缩小，从卡片右上角伸出，不压标题和按钮 */
-	/* 窄屏：剪贴板 5.5rem，离上沿 12，只从右缘裁出去，不切顶边 */
-	.today-step[data-state="current"] .today-step-glow {
-		inset-block: var(--space-12) auto;
-		inset-inline-end: calc(var(--space-12) * -1);
-		inline-size: 5.5rem;
-		block-size: 5.5rem;
-		--cover-mark-size: 5.5rem;
-		--sv-glow-ink: oklch(76% 0.11 45 / 0.28);
-	}
-	.today-step-glow .cover-art-mark {
-		transform: rotate(-10deg);
-	}
-	.today-step-glow-icon {
-		stroke-width: 1.1;
-	}
-	.today-step[data-state="current"] .today-step-text {
-		padding-inline-end: calc(var(--space-48) * 1.5);
-	}
-	.today-step[data-state="current"] .today-step-actions {
-		margin-inline-end: calc(var(--space-48) * -1.5);
-	}
 	/* 窄屏首屏要露出“现在”的按钮：日期行收起，做完的那步只留一行标题 */
 	.sprout-v2 .hero-whisper {
 		display: none;
 	}
-	.today-step[data-state="done"] .today-step-meta,
-	.today-step[data-state="done"] .today-step-art,
-	.today-step[data-state="done"] .today-step-kicker {
+	.today-step[data-state="done"] .today-step-meta {
 		display: none;
+	}
+	/* 做完的那步收成一行：标题在前，小号“已完成”跟在同一行 */
+	.today-step[data-state="done"] .today-step-text {
+		display: flex;
+		flex-direction: row-reverse;
+		justify-content: flex-end;
+		align-items: baseline;
+		gap: var(--space-8);
+	}
+	.today-step[data-state="done"] .today-step-title {
+		margin: 0;
 	}
 	.today-step[data-state="done"] .today-step-card {
 		padding-block: var(--space-4);
@@ -380,8 +329,7 @@
 	gap: var(--space-20);
 	padding: var(--space-24);
 	border-radius: var(--radius-xl);
-	background: var(--sv-card);
-	box-shadow: var(--shadow-sm);
+	/* 材质见 brand-matte：哑光奶白 + 细边，完整玻璃只留给 AI 角色 */
 }
 .profile-rail--interactive {
 	cursor: pointer;

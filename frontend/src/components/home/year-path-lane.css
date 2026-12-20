@@ -101,16 +101,17 @@
 	stroke-width: 1.6;
 	color: var(--yl-ink);
 }
-/* 正在学：封面铺满整个关卡 */
+/* 正在学：哑光奶白铺满整个关卡（brand-matte），墨色字形，状态靠珊瑚描边 */
 .year-path-cover {
 	display: grid;
 	place-items: center;
 	inline-size: 100%;
 	block-size: 100%;
 	border-radius: var(--radius-full);
-	--cover-mark-size: 2.5rem;
 }
 .year-path-cover-icon {
+	inline-size: 2.25rem;
+	block-size: 2.25rem;
 	stroke-width: 1.5;
 }
 .year-path--lane .year-path-dot {

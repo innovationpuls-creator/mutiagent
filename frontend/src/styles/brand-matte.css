@@ -1,0 +1,16 @@
+/*
+ * 品牌哑光面（样板链路规则 R3，文档 16）：完整的玻璃只留给 AI 角色；
+ * 课程字形、画像面板这些“品牌物件”用哑光奶白 + 一圈细边，和角色同一种圆角语言，
+ * 但不抢角色的高光。正在学的关卡另靠珊瑚描边表示状态。
+ */
+:root {
+	--matte-tint: oklch(98.5% 0.014 80 / 0.86);
+	--matte-edge: oklch(60% 0.04 60 / 0.16);
+}
+
+.brand-matte {
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+	background: var(--matte-tint);
+	color: var(--color-text-primary);
+}

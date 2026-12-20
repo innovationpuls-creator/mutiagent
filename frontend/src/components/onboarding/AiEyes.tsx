@@ -109,27 +109,30 @@ export function AiEyes({ layoutId, isHappy, hoverFace = false }: Props) {
 }
 
 const EyesWrapper = styled.div`
+  /* 眼睛按所在玻璃块的边长等比（与首页、登录页的 AI 角色同一比例）：
+   * 眼宽 0.15、眼高 0.3、间距 0.2 个边长。--eyes-m 由外壳给，默认右下角 80px 的那块。 */
+  --m: var(--eyes-m, var(--space-80));
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 52px;
+  height: calc(var(--m) * 0.5);
 
-  &.happy { gap: 0; svg { width: 60px; color: var(--color-text-primary); } }
+  &.happy { gap: 0; svg { width: calc(var(--m) * 0.42); color: var(--color-text-primary); } }
 
   & .eyes-gaze {
     display: flex;
     align-items: center;
-    gap: 2rem;
+    gap: calc(var(--m) * 0.2);
   }
 
   & .eye-shape { display: block; }
 
   & .eye {
     display: block;
-    width: 26px;
-    height: 52px;
+    width: calc(var(--m) * 0.15);
+    height: calc(var(--m) * 0.3);
     background-color: var(--color-text-primary);
-    border-radius: var(--radius-sm);
+    border-radius: calc(var(--m) * 0.075);
     transform-origin: center;
     animation: ai-eyes-blink 10s infinite linear;
   }

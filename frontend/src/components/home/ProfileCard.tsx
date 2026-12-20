@@ -73,7 +73,7 @@ export function ProfileCard({
 	].filter((row): row is [string, string] => filled(row[1]));
 	return (
 		<div
-			className={`profile-rail ${onClick ? "profile-rail--interactive" : ""}`}
+			className={`profile-rail brand-matte ${onClick ? "profile-rail--interactive" : ""}`}
 			{...(onClick ? interactiveProps(onClick) : {})}
 		>
 			<div className="profile-rail-head">

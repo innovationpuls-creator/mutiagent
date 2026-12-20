@@ -89,16 +89,33 @@
 	/* 暖纸底：彩雾只留在视口上沿一带（页首、顶栏后面），往下压成一张安静的纸，
 	 * 正文、表格、表单都落在同一种底色上读，不再一段黄一段粉。 */
 	--lp-field-app-paper: oklch(96.5% 0.022 78);
-	--lp-field-app-veil-top: oklch(96.5% 0.022 78 / 0.5);
-	--lp-field-app-veil-mid: oklch(96.5% 0.022 78 / 0.9);
+	--lp-field-app-veil-top: oklch(96.5% 0.022 78 / 0.28);
+	--lp-field-app-veil-mid: oklch(96.5% 0.022 78 / 0.86);
 	view-transition-name: app-field;
+	/* 与首页同一种材质：首页着色器的一帧（同一组暖色、同一层颗粒）预先烘焙成图，
+	 * 学生端不跑 WebGL、不多合成层，但纸面上的晨光和颗粒与首页一致。 */
+	background:
+		url("../assets/brand/app-field.webp") center top / cover no-repeat
+		var(--lp-field-app-paper);
 }
 
 .lp-field--app .lp-field-veil {
 	background: linear-gradient(
 		to bottom,
 		var(--lp-field-app-veil-top) 0,
-		var(--lp-field-app-veil-mid) 300px,
-		var(--lp-field-app-paper) 440px
+		var(--lp-field-app-veil-mid) 360px,
+		var(--lp-field-app-paper) 520px
 	);
+}
+
+/* 窄屏：彩雾在问候之后就淡回暖纸，课程区落在纸上 */
+@media (max-width: 640px) {
+	.lp-field--app .lp-field-veil {
+		background: linear-gradient(
+			to bottom,
+			var(--lp-field-app-veil-top) 0,
+			var(--lp-field-app-veil-mid) 200px,
+			var(--lp-field-app-paper) 300px
+		);
+	}
 }
