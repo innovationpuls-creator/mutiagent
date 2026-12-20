@@ -5,6 +5,9 @@ export type ForestQuestionType = "single_choice" | "code" | "image_upload";
 export type ForestProgressState = "locked" | "available" | "passed";
 export type ForestQuizStatus = "generating" | "ready" | "error";
 
+/** 后端没返回 passing_score（旧数据）时的通过线；判定为 score > passing_score。 */
+export const DEFAULT_PASSING_SCORE = 70;
+
 export interface ForestQuizQuestion {
 	question_id: string;
 	type: ForestQuestionType;
@@ -48,14 +51,27 @@ export interface ForestChapterProgress {
 	updated_at: string;
 }
 
+/** 下一章摘要：section_count 是该章下的小节数。 */
+export interface ForestNextChapter {
+	section_id: string;
+	title: string;
+	section_count: number;
+}
+
 export interface ForestQuizSession {
 	course: LeafCourse;
 	chapter: LeafSection;
 	quiz: ForestQuiz | null;
 	latest_attempt: ForestAttempt | null;
 	progress: ForestChapterProgress;
+	/** 通过判定为 score > passing_score。 */
+	passing_score: number;
+	/** 本章已通过时的下一步，和提交结果同一算法。 */
 	next_unlocked_chapter_id: string | null;
 	next_course_id: string | null;
+	next_chapter: ForestNextChapter | null;
+	/** 最近一次作答的失分知识点。 */
+	weaknesses: ChapterWeaknessData[];
 }
 
 export interface ForestQuizAttemptCreateRequest {
@@ -90,14 +106,19 @@ export interface ChapterWeaknessData {
 	knowledge_point_id: string;
 	knowledge_point_name: string;
 	severity: number;
+	/** 知识点所在的本章小节；不在任何小节里时为 null。 */
+	section_id: string | null;
+	section_title: string | null;
 }
 
 export interface ForestSubmitStreamDonePayload {
 	attempt: ForestAttempt;
 	weaknesses: ChapterWeaknessData[];
 	canopy_overview: CanopyOverview;
+	passing_score: number;
 	next_unlocked_chapter_id: string | null;
 	next_course_id: string | null;
+	next_chapter: ForestNextChapter | null;
 }
 
 export interface ForestSubmitStreamEvent {

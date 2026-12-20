@@ -10,6 +10,7 @@ const EMPTY: CanopyOverview = {
 	activeRate: 0,
 	avgScore: 0,
 	quizAttempts: 0,
+	focusCourseId: null,
 };
 
 /** 成森总览：登录就绪后加载；未登录给出提示；失败时清空课程与里程。 */

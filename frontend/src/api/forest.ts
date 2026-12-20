@@ -1,13 +1,16 @@
 import { frameJson, readSseFrames } from "../lib/sse";
-import type {
-	ForestAiContext,
-	ForestAiEvent,
-	ForestAttempt,
-	ForestQuiz,
-	ForestQuizAttemptCreateRequest,
-	ForestQuizSession,
-	ForestSubmitStreamDonePayload,
-	ForestSubmitStreamEvent,
+import {
+	type ChapterWeaknessData,
+	DEFAULT_PASSING_SCORE,
+	type ForestAiContext,
+	type ForestAiEvent,
+	type ForestAttempt,
+	type ForestNextChapter,
+	type ForestQuiz,
+	type ForestQuizAttemptCreateRequest,
+	type ForestQuizSession,
+	type ForestSubmitStreamDonePayload,
+	type ForestSubmitStreamEvent,
 } from "../types/forest";
 import {
 	API_BASE_URL,
@@ -37,7 +40,37 @@ function requireString(value: unknown, message: string): string {
 	return value;
 }
 
-function normalizeForestQuizSession(value: unknown): ForestQuizSession {
+function stringOrNull(value: unknown): string | null {
+	return typeof value === "string" ? value : null;
+}
+
+function passingScoreOf(value: unknown): number {
+	return typeof value === "number" ? value : DEFAULT_PASSING_SCORE;
+}
+
+function normalizeNextChapter(value: unknown): ForestNextChapter | null {
+	if (!isRecord(value) || typeof value.section_id !== "string") return null;
+	return {
+		section_id: value.section_id,
+		title: typeof value.title === "string" ? value.title : value.section_id,
+		section_count:
+			typeof value.section_count === "number" ? value.section_count : 0,
+	};
+}
+
+/** 失分知识点：旧记录没有小节字段时 section_id / section_title 为 null。 */
+export function normalizeWeaknesses(value: unknown): ChapterWeaknessData[] {
+	if (!Array.isArray(value)) return [];
+	return value.filter(isRecord).map((item) => ({
+		knowledge_point_id: String(item.knowledge_point_id ?? ""),
+		knowledge_point_name: String(item.knowledge_point_name ?? ""),
+		severity: typeof item.severity === "number" ? item.severity : 1,
+		section_id: stringOrNull(item.section_id),
+		section_title: stringOrNull(item.section_title),
+	}));
+}
+
+export function normalizeForestQuizSession(value: unknown): ForestQuizSession {
 	if (
 		!isRecord(value) ||
 		!isRecord(value.course) ||
@@ -46,7 +79,30 @@ function normalizeForestQuizSession(value: unknown): ForestQuizSession {
 	) {
 		throw new Error("成林测验数据格式不正确");
 	}
-	return value as unknown as ForestQuizSession;
+	const session = value as unknown as ForestQuizSession;
+	return {
+		...session,
+		passing_score: passingScoreOf(value.passing_score),
+		next_unlocked_chapter_id: stringOrNull(value.next_unlocked_chapter_id),
+		next_course_id: stringOrNull(value.next_course_id),
+		next_chapter: normalizeNextChapter(value.next_chapter),
+		weaknesses: normalizeWeaknesses(value.weaknesses),
+	};
+}
+
+/** SSE done 与提交恢复查询共用：旧快照缺少的新字段给安全默认。 */
+export function normalizeSubmitDonePayload(
+	value: Record<string, unknown>,
+): ForestSubmitStreamDonePayload {
+	const payload = value as unknown as ForestSubmitStreamDonePayload;
+	return {
+		...payload,
+		weaknesses: normalizeWeaknesses(value.weaknesses),
+		passing_score: passingScoreOf(value.passing_score),
+		next_unlocked_chapter_id: stringOrNull(value.next_unlocked_chapter_id),
+		next_course_id: stringOrNull(value.next_course_id),
+		next_chapter: normalizeNextChapter(value.next_chapter),
+	};
 }
 
 function normalizeForestQuiz(value: unknown): ForestQuiz {
@@ -211,7 +267,7 @@ export async function submitForestQuizAttemptStream(
 			receivedDone = true;
 			onEvent({
 				event: "done",
-				doneData: data as unknown as ForestSubmitStreamDonePayload,
+				doneData: normalizeSubmitDonePayload(data),
 			});
 		} else if (eventName === "error") {
 			const message =
@@ -245,5 +301,5 @@ export async function fetchForestSubmission(
 		!isRecord(data.canopy_overview)
 	)
 		throw new Error("提交结果格式不正确，请重新查询");
-	return data as unknown as ForestSubmitStreamDonePayload;
+	return normalizeSubmitDonePayload(data);
 }

@@ -1,5 +1,7 @@
+import { DEFAULT_PASSING_SCORE } from "../types/forest";
 import type {
 	LeafAnimationBlock,
+	LeafChapterProgress,
 	LeafComposedSection,
 	LeafContentBlock,
 	LeafCourse,
@@ -21,6 +23,37 @@ function isStringArray(value: unknown): value is string[] {
 	return (
 		Array.isArray(value) && value.every((item) => typeof item === "string")
 	);
+}
+
+function normalizeChapterState(value: unknown): LeafChapterProgress["state"] {
+	return value === "available" || value === "passed" ? value : "locked";
+}
+
+/** 章节进度：旧接口缺少最近一次分数、通过线和薄弱小节时给安全默认。 */
+export function normalizeChapterProgress(value: unknown): LeafChapterProgress {
+	if (!isRecord(value) || typeof value.chapter_id !== "string") {
+		throw new Error("叶茂章节进度格式不正确");
+	}
+	return {
+		chapter_id: value.chapter_id,
+		state: normalizeChapterState(value.state),
+		best_score: typeof value.best_score === "number" ? value.best_score : 0,
+		latest_attempt_id:
+			typeof value.latest_attempt_id === "string"
+				? value.latest_attempt_id
+				: null,
+		latest_score:
+			typeof value.latest_score === "number" ? value.latest_score : null,
+		latest_passed:
+			typeof value.latest_passed === "boolean" ? value.latest_passed : null,
+		passing_score:
+			typeof value.passing_score === "number"
+				? value.passing_score
+				: DEFAULT_PASSING_SCORE,
+		weak_section_ids: isStringArray(value.weak_section_ids)
+			? value.weak_section_ids
+			: [],
+	};
 }
 
 function normalizeCourse(value: unknown): LeafCourse {
@@ -264,7 +297,7 @@ export async function fetchLeafCourse(
 	return {
 		access_state: payload.access_state,
 		chapter_progress: Array.isArray(payload.chapter_progress)
-			? (payload.chapter_progress as import("../types/leaf").LeafChapterProgress[])
+			? payload.chapter_progress.map(normalizeChapterProgress)
 			: [],
 		course: normalizeCourse(payload.course),
 		outline: isRecord(payload.outline) ? payload.outline : null,

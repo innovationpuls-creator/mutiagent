@@ -1233,6 +1233,8 @@ export interface components {
 			quiz_attempts: number;
 			/** Milestones */
 			milestones?: components["schemas"]["CanopyMilestone"][];
+			/** Focus Course Id */
+			focus_course_id?: string | null;
 		};
 		/** ChatResponse */
 		ChatResponse: {
@@ -1465,6 +1467,15 @@ export interface components {
 			 */
 			updated_at: string;
 		};
+		/** ForestNextChapterRead */
+		ForestNextChapterRead: {
+			/** Section Id */
+			section_id: string;
+			/** Title */
+			title: string;
+			/** Section Count */
+			section_count: number;
+		};
 		/** ForestQuizAttemptCreateRequest */
 		ForestQuizAttemptCreateRequest: {
 			/** Answers */
@@ -1558,23 +1569,54 @@ export interface components {
 			quiz?: components["schemas"]["ForestQuizRead"] | null;
 			latest_attempt?: components["schemas"]["ForestAttemptRead"] | null;
 			progress: components["schemas"]["ForestChapterProgressRead"];
+			/**
+			 * Passing Score
+			 * @default 70
+			 */
+			passing_score: number;
 			/** Next Unlocked Chapter Id */
 			next_unlocked_chapter_id?: string | null;
 			/** Next Course Id */
 			next_course_id?: string | null;
+			next_chapter?: components["schemas"]["ForestNextChapterRead"] | null;
+			/** Weaknesses */
+			weaknesses?: components["schemas"]["ForestWeaknessRead"][];
 		};
 		/** ForestSubmissionRead */
 		ForestSubmissionRead: {
 			attempt: components["schemas"]["ForestAttemptRead"];
 			/** Weaknesses */
-			weaknesses: {
-				[key: string]: unknown;
-			}[];
+			weaknesses: components["schemas"]["ForestWeaknessRead"][];
 			canopy_overview: components["schemas"]["CanopyOverviewResponse"];
+			/**
+			 * Passing Score
+			 * @default 70
+			 */
+			passing_score: number;
 			/** Next Unlocked Chapter Id */
 			next_unlocked_chapter_id?: string | null;
 			/** Next Course Id */
 			next_course_id?: string | null;
+			next_chapter?: components["schemas"]["ForestNextChapterRead"] | null;
+		};
+		/** ForestWeaknessRead */
+		ForestWeaknessRead: {
+			/** Knowledge Point Id */
+			knowledge_point_id: string;
+			/**
+			 * Knowledge Point Name
+			 * @default
+			 */
+			knowledge_point_name: string;
+			/**
+			 * Severity
+			 * @default 1
+			 */
+			severity: number;
+			/** Section Id */
+			section_id?: string | null;
+			/** Section Title */
+			section_title?: string | null;
 		};
 		/** HTTPValidationError */
 		HTTPValidationError: {
@@ -1965,6 +2007,17 @@ export interface components {
 			best_score: number;
 			/** Latest Attempt Id */
 			latest_attempt_id?: string | null;
+			/** Latest Score */
+			latest_score?: number | null;
+			/** Latest Passed */
+			latest_passed?: boolean | null;
+			/**
+			 * Passing Score
+			 * @default 70
+			 */
+			passing_score: number;
+			/** Weak Section Ids */
+			weak_section_ids?: string[];
 		};
 		/** LeafCourseRead */
 		LeafCourseRead: {

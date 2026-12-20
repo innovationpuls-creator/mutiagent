@@ -3173,6 +3173,17 @@
 						},
 						"type": "array",
 						"title": "Milestones"
+					},
+					"focus_course_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Focus Course Id"
 					}
 				},
 				"type": "object",
@@ -3730,6 +3741,25 @@
 				],
 				"title": "ForestChapterProgressRead"
 			},
+			"ForestNextChapterRead": {
+				"properties": {
+					"section_id": {
+						"type": "string",
+						"title": "Section Id"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"section_count": {
+						"type": "integer",
+						"title": "Section Count"
+					}
+				},
+				"type": "object",
+				"required": ["section_id", "title", "section_count"],
+				"title": "ForestNextChapterRead"
+			},
 			"ForestQuizAttemptCreateRequest": {
 				"properties": {
 					"answers": {
@@ -3911,6 +3941,11 @@
 					"progress": {
 						"$ref": "#/components/schemas/ForestChapterProgressRead"
 					},
+					"passing_score": {
+						"type": "integer",
+						"title": "Passing Score",
+						"default": 70
+					},
 					"next_unlocked_chapter_id": {
 						"anyOf": [
 							{
@@ -3932,6 +3967,23 @@
 							}
 						],
 						"title": "Next Course Id"
+					},
+					"next_chapter": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ForestNextChapterRead"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"weaknesses": {
+						"items": {
+							"$ref": "#/components/schemas/ForestWeaknessRead"
+						},
+						"type": "array",
+						"title": "Weaknesses"
 					}
 				},
 				"type": "object",
@@ -3945,14 +3997,18 @@
 					},
 					"weaknesses": {
 						"items": {
-							"additionalProperties": true,
-							"type": "object"
+							"$ref": "#/components/schemas/ForestWeaknessRead"
 						},
 						"type": "array",
 						"title": "Weaknesses"
 					},
 					"canopy_overview": {
 						"$ref": "#/components/schemas/CanopyOverviewResponse"
+					},
+					"passing_score": {
+						"type": "integer",
+						"title": "Passing Score",
+						"default": 70
 					},
 					"next_unlocked_chapter_id": {
 						"anyOf": [
@@ -3975,11 +4031,64 @@
 							}
 						],
 						"title": "Next Course Id"
+					},
+					"next_chapter": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ForestNextChapterRead"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
 				"required": ["attempt", "weaknesses", "canopy_overview"],
 				"title": "ForestSubmissionRead"
+			},
+			"ForestWeaknessRead": {
+				"properties": {
+					"knowledge_point_id": {
+						"type": "string",
+						"title": "Knowledge Point Id"
+					},
+					"knowledge_point_name": {
+						"type": "string",
+						"title": "Knowledge Point Name",
+						"default": ""
+					},
+					"severity": {
+						"type": "integer",
+						"title": "Severity",
+						"default": 1
+					},
+					"section_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Section Id"
+					},
+					"section_title": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Section Title"
+					}
+				},
+				"type": "object",
+				"required": ["knowledge_point_id"],
+				"title": "ForestWeaknessRead"
 			},
 			"HTTPValidationError": {
 				"properties": {
@@ -4758,6 +4867,40 @@
 							}
 						],
 						"title": "Latest Attempt Id"
+					},
+					"latest_score": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Latest Score"
+					},
+					"latest_passed": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Latest Passed"
+					},
+					"passing_score": {
+						"type": "integer",
+						"title": "Passing Score",
+						"default": 70
+					},
+					"weak_section_ids": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Weak Section Ids"
 					}
 				},
 				"type": "object",

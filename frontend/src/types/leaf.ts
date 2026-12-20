@@ -99,6 +99,13 @@ export interface LeafChapterProgress {
 	state: "locked" | "available" | "passed";
 	best_score: number;
 	latest_attempt_id: string | null;
+	/** 最近一次作答；没有作答为 null。 */
+	latest_score: number | null;
+	latest_passed: boolean | null;
+	/** 通过判定为 score > passing_score。 */
+	passing_score: number;
+	/** 最近一次作答未通过时，失分知识点所在的本章小节 id。 */
+	weak_section_ids: string[];
 }
 
 export interface LeafCourseResponse {

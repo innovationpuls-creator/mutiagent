@@ -262,6 +262,7 @@ export async function fetchCanopyOverview(
 		avg_score: unknown;
 		quiz_attempts: unknown;
 		milestones: unknown;
+		focus_course_id?: unknown;
 	};
 
 	if (
@@ -284,5 +285,9 @@ export async function fetchCanopyOverview(
 		avgScore: payload.avg_score,
 		quizAttempts: payload.quiz_attempts,
 		milestones: payload.milestones.map(normalizeCanopyMilestone),
+		focusCourseId:
+			typeof payload.focus_course_id === "string"
+				? payload.focus_course_id
+				: null,
 	};
 }
