@@ -13,6 +13,25 @@
 	--ink-text: oklch(95% 0.02 75);
 	--ink-muted: oklch(78% 0.03 235);
 	--ink-kicker: oklch(72% 0.14 42);
+	/*
+	 * 混合稿深墨面上的其余几种颜色（文档 16「混合稿系统规则」）。深墨上的次要字用 --ink-muted，
+	 * 13px 珊瑚字用 --ink-kicker（两者在深墨上都 ≥4.5:1），这里只补没有的。
+	 */
+	--ink-line: var(--dark-border); /* 深墨上的分隔线 */
+	--ink-raise: var(--dark-highlight); /* 深墨上抬起一档的行（选中、悬停） */
+	--ink-well: var(
+		--dark-surface-inset
+	); /* 深墨上的凹槽（代码框、作答框、滑块轨道） */
+
+	/*
+	 * 光场（学生端暖色背景）上的字。13px 小字必须 ≥4.5:1：次要字用 --color-text-secondary，
+	 * 珊瑚小字用 --stage-coral-text（--color-primary-text 在蜜桃色光斑上只有约 4:1）。
+	 * --stage-ink-whisper 只给 ≥16px 的字或装饰。
+	 */
+	--stage-ink-quiet: var(--color-text-secondary);
+	--stage-ink-whisper: oklch(46% 0.03 235);
+	--stage-coral-text: oklch(45% 0.13 38);
+	--stage-rule: oklch(42% 0.04 50 / 0.12);
 }
 
 .brand-matte {

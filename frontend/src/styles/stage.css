@@ -1,0 +1,94 @@
+/*
+ * 学生端舞台的公共层（混合稿，文档 16「混合稿系统规则」）。萌芽、叶茂、成林、成森共用，各页不另写一份。
+ *
+ * 状态色调层 .stage-tint：叠在常驻背景（app-field.webp，规则 R1）之上的一层静态渐变，
+ * 用来按状态改一点色温：warm 是默认的暖，cool 是测验没过时偏冷（降饱和，不引入天蓝），
+ * gold 是全部学完时偏金。它不替换背景、不做动画、不用 filter / backdrop-filter，
+ * 只是一层普通绘制，不新增合成层。
+ *
+ * 用法：页面根元素设 position: relative 和 isolation: isolate，第一个子元素放
+ * <div class="stage-tint" data-tone="cool" aria-hidden="true"></div>。
+ */
+.stage-tint {
+	--stage-tint-a: transparent;
+	--stage-tint-b: transparent;
+	--stage-tint-c: transparent;
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: -1;
+	block-size: min(100%, 100dvh);
+	pointer-events: none;
+	background:
+		radial-gradient(58% 62% at 16% 6%, var(--stage-tint-a), transparent 72%),
+		radial-gradient(46% 54% at 88% 14%, var(--stage-tint-b), transparent 70%),
+		radial-gradient(60% 46% at 64% 64%, var(--stage-tint-c), transparent 72%);
+}
+
+.stage-tint[data-tone="warm"] {
+	--stage-tint-a: oklch(84% 0.11 48 / 0.32);
+	--stage-tint-b: oklch(88% 0.07 18 / 0.26);
+	--stage-tint-c: oklch(92% 0.08 88 / 0.22);
+}
+
+/* 偏冷：压低暖色的饱和度，透一点灰青，读起来更安静，不用冷色强调 */
+.stage-tint[data-tone="cool"] {
+	--stage-tint-a: oklch(95% 0.012 215 / 0.55);
+	--stage-tint-b: oklch(93% 0.02 290 / 0.32);
+	--stage-tint-c: oklch(95% 0.015 200 / 0.4);
+}
+
+.stage-tint[data-tone="gold"] {
+	--stage-tint-a: oklch(88% 0.11 78 / 0.38);
+	--stage-tint-b: oklch(90% 0.12 92 / 0.32);
+	--stage-tint-c: oklch(86% 0.1 62 / 0.24);
+}
+
+/* 舞台排印：五档字号之外不另起字号 */
+.stage-eyebrow {
+	font-size: var(--text-stage-note);
+	letter-spacing: var(--tracking-stage-eyebrow);
+	line-height: 1.6;
+	color: var(--stage-ink-quiet);
+}
+
+.stage-eyebrow em {
+	font-style: normal;
+	color: var(--stage-coral-text);
+}
+
+.stage-say {
+	font-size: var(--text-stage-display);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.12;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+	color: var(--color-text-primary);
+}
+
+.stage-lead {
+	font-size: var(--text-stage-lead);
+	line-height: 1.6;
+	text-wrap: pretty;
+	color: var(--color-text-secondary);
+}
+
+.stage-note {
+	font-size: var(--text-stage-note);
+	line-height: 1.7;
+	color: var(--stage-ink-quiet);
+}
+
+/* 深墨面上的同几种字 */
+.brand-ink .stage-eyebrow,
+.brand-ink .stage-note {
+	color: var(--ink-muted);
+}
+
+.brand-ink .stage-eyebrow em {
+	color: var(--ink-kicker);
+}
+
+.brand-ink .stage-say,
+.brand-ink .stage-lead {
+	color: var(--ink-text);
+}

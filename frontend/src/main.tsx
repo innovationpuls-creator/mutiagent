@@ -9,6 +9,7 @@ import "@fontsource/caveat/600.css";
 import "./styles/tokens.css";
 import "./styles/global.css";
 import "./styles/brand-surfaces.css";
+import "./styles/stage.css";
 import "./styles/auth.css";
 
 // AI 角色只听运行时的（docs/ui-design/12 §6）。

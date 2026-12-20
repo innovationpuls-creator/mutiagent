@@ -272,6 +272,20 @@
 	--text-overline: 0.75rem;
 	--text-button: 0.95rem;
 
+	/*
+	 * 学生端舞台字号（混合稿，文档 16「混合稿系统规则」）：萌芽、叶茂、成林、成森的新版式只用这五档，
+	 * 不再新增档位。窄屏（<768）换成 13 / 16 / 18 / 28 / 44。只有用到这些令牌的页面受影响，
+	 * 首页、登录页仍用上面的 --text-display 等令牌。
+	 */
+	--text-stage-note: 0.8125rem; /* 13 旁注、眉题、导航 */
+	--text-stage-body: 1rem; /* 16 正文、按钮 */
+	--text-stage-lead: 1.375rem; /* 22 导语、原因行 */
+	--text-stage-head: 2.5rem; /* 40 次级标题、大数字 */
+	--text-stage-display: 6rem; /* 96 舞台大句 */
+	/* 眉题与导航的字距 */
+	--tracking-stage-eyebrow: 0.18em;
+	--tracking-stage-nav: 0.12em;
+
 	--text-h1-mobile: 2rem;
 	--text-h2-mobile: 1.625rem;
 	--text-h3-mobile: 1.25rem;
@@ -302,6 +316,9 @@
 		--text-h4: 1.125rem;
 		--text-h5: 1rem;
 		--text-h6: 0.875rem;
+		--text-stage-lead: 1.125rem;
+		--text-stage-head: 1.75rem;
+		--text-stage-display: 2.75rem;
 	}
 }
 

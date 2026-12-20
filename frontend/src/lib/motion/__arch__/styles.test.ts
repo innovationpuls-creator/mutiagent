@@ -20,6 +20,7 @@ const FILES = [
 	"styles/leaf-nav-v2.css",
 	"styles/leaf-reading.css",
 	"styles/mascot.css",
+	"styles/stage.css",
 	"styles/progress-ring.css",
 	"styles/stat-figures.css",
 	"pages/canopy/milestone-trail.css",
