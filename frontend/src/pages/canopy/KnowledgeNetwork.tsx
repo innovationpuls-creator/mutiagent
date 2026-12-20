@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { courseMarkOf } from "../../components/brand/courseMark";
-import "../../styles/cover-art.css";
 import {
 	type CourseConnection,
 	mapConnections,
@@ -78,16 +77,36 @@ function CourseNode({
 				onBlur={() => onHover(null)}
 			>
 				<title>{`${course.gradeLabel} · ${course.title}`}</title>
-				{/* 和繁枝关卡同一套状态：点亮的课程是课程色调的平涂圆盘 + 深墨图标，正在学多一圈珊瑚线，没解锁只剩轮廓 */}
-				<circle className="node-glow" r="40" />
-				<circle
-					className="node-shell cover-tone"
-					data-tone={mark.tone}
-					r="30"
+				{/* 样板链路 R3：和萌芽课程字形同一种哑光圆角块（圆角为边长的 0.32）。
+				    学完：绿边，背后透一圈暖光——“点亮”；正在学：珊瑚描边；没解锁：只留轮廓。 */}
+				{course.status === "completed" && (
+					<circle className="node-lit" r="58" fill="url(#cn-lit-glow)" />
+				)}
+				<rect
+					className="node-glow"
+					x="-38"
+					y="-38"
+					width="76"
+					height="76"
+					rx="24"
+				/>
+				<rect
+					className="node-shell"
+					x="-30"
+					y="-30"
+					width="60"
+					height="60"
+					rx="19"
 				/>
 				<g className="node-icon">
 					<mark.icon x={-15} y={-15} width={30} height={30} strokeWidth={1.6} />
 				</g>
+				{course.status === "completed" && (
+					<g className="node-done" transform="translate(24, -24)">
+						<circle r="10" />
+						<path d="M-4.5 0.5 L-1.2 3.6 L4.6 -3" />
+					</g>
+				)}
 				<text y="-44" textAnchor="middle" className="node-text">
 					{truncateLabel(course.title)}
 				</text>
@@ -114,6 +133,12 @@ export function KnowledgeNetwork({ courses }: { courses: PositionedCourse[] }) {
 			className="network-svg"
 		>
 			<title>课程知识关系图</title>
+			<defs>
+				<radialGradient id="cn-lit-glow">
+					<stop offset="0" className="cn-lit-stop-in" />
+					<stop offset="1" className="cn-lit-stop-out" />
+				</radialGradient>
+			</defs>
 			<NetworkLinks connections={connections} hoveredNode={hoveredNode} />
 			<g className="nodes">
 				{courses.map((course) => (

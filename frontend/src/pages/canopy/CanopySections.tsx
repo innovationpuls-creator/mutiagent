@@ -8,7 +8,6 @@ import {
 	TreeDeciduous,
 	Trees,
 } from "lucide-react";
-import { CoverArt } from "../../components/brand/CoverArt";
 import { GrowthTreeSVG } from "../../components/canopy/GrowthTreeSVG";
 import { ProgressRing } from "../../components/ui/ProgressRing";
 import { StatFigures } from "../../components/ui/StatFigures";
@@ -113,27 +112,14 @@ function splitTitle(title: string): { stage: string; event: string } {
 
 function MilestonePuck({
 	state,
-	index,
 	icon: Icon,
 }: {
 	state: string;
-	index: number;
 	icon: LucideIcon;
 }) {
 	return (
 		<span className="mt-puck" aria-hidden="true">
-			{state === "active" ? (
-				<CoverArt
-					className="mt-cover"
-					size="mark"
-					tone="coral"
-					seed={(index + 1) / 7}
-				>
-					<Icon className="mt-cover-icon" />
-				</CoverArt>
-			) : (
-				<Icon className="mt-icon" />
-			)}
+			<Icon className="mt-icon" />
 			{state === "reached" && (
 				<span className="mt-check">
 					<Check />
@@ -145,7 +131,7 @@ function MilestonePuck({
 
 /**
  * 成长里程（和萌芽学年路径、繁枝小路同一种关卡语言）：五个阶段关卡排成一条路，
- * 走过的是实线、没到的是圆点；到过的浅绿加勾，最近到达的是珊瑚色封面关卡，没到的灰掉。
+ * 走过的是细实线、没到的是圆点；关卡是哑光圆角块（样板链路 R3）：到过的绿边加勾，最近到达的是珊瑚描边，没到的灰掉。
  * 日期和上一站相同就不再写一遍。窄屏改为竖排。
  */
 export function MilestoneTimeline({
@@ -195,7 +181,6 @@ export function MilestoneTimeline({
 						>
 							<MilestonePuck
 								state={state}
-								index={index}
 								icon={STAGE_ICONS[index % STAGE_ICONS.length]}
 							/>
 							<div className="mt-text">

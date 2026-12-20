@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChartSpline, Leaf, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Leaf, RotateCcw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import type {
 	GrowthReport,
@@ -16,7 +16,6 @@ import {
 } from "../../lib/ai-action";
 import { Grow } from "../../lib/motion";
 import { anchorProps } from "../../lib/presence";
-import { CoverArt } from "../brand/CoverArt";
 import { Button } from "../ui/Button";
 import "./growth-report.css";
 
@@ -250,10 +249,14 @@ function ReportHeader({
 					{triggerLabel(report, busy)}
 				</Button>
 			</div>
-			{/* 封面（和课程卡同一种）：还没有报告时给这张卡一个视觉重心；成长用青绿色调 */}
-			<CoverArt className="growth-report-art" tone="sage" seed={0.42}>
-				<ChartSpline className="growth-report-art-icon" aria-hidden="true" />
-			</CoverArt>
+			{/* 还没有报告时，右侧说清这份报告会写什么（与正文三个分区同名） */}
+			{!report && (
+				<ul className="growth-report-preview" aria-label="报告会写">
+					<li>已表现出的优势</li>
+					<li>值得巩固的内容</li>
+					<li>下一步，继续生长</li>
+				</ul>
+			)}
 		</header>
 	);
 }
@@ -337,6 +340,7 @@ export function GrowthReportPanel({
 	return (
 		<section
 			className="growth-report"
+			data-has-report={Boolean(report)}
 			id="growth-report"
 			aria-label="AI 成长报告"
 			aria-busy={busy}

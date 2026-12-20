@@ -1,6 +1,7 @@
 /*
  * 成长里程（借鉴 Duolingo 路径，与萌芽学年路径、繁枝小路同一种关卡语言）：
- * 关卡之间画路，走过的实线、没到的圆点；到过的浅绿加勾，最近到达的是珊瑚色封面关卡并放大，没到的灰掉。
+ * 关卡之间画路，走过的细实线、没到的圆点；关卡和图谱节点同一种哑光圆角块（样板链路 R3）：
+ * 到过的绿边加勾，最近到达的是珊瑚描边并放大，没到的只留轮廓。
  */
 .milestone-trail {
 	--mt-puck: 4rem;
@@ -12,9 +13,9 @@
 	--mt-walked: oklch(74% 0.09 145);
 	--mt-ink: oklch(38% 0.05 45);
 	--mt-locked-ink: oklch(60% 0.01 75);
-	--mt-done-bg: oklch(93% 0.05 145);
-	--mt-done-ink: oklch(55% 0.09 145);
-	--mt-next-bg: oklch(95% 0.012 78);
+	--mt-done-ink: oklch(48% 0.09 150);
+	--mt-active-ink: oklch(52% 0.13 40);
+	--mt-puck-bg: oklch(98.5% 0.014 80);
 	--mt-ring: oklch(72% 0.14 42);
 	--mt-locked-line: oklch(80% 0.015 70);
 	--mt-paper: oklch(96.5% 0.022 78);
@@ -72,6 +73,7 @@
 	pointer-events: none;
 }
 .mt-step[data-state="reached"]::after {
+	block-size: 2px;
 	border-radius: var(--radius-full);
 	background: var(--mt-walked);
 }
@@ -87,9 +89,11 @@
 	place-items: center;
 	inline-size: var(--mt-puck);
 	block-size: var(--mt-puck);
-	border-radius: var(--radius-full);
-	background: var(--mt-next-bg);
-	box-shadow: var(--shadow-sm);
+	border-radius: calc(var(--mt-puck) * 0.32);
+	/* 不透明的奶白：路线在块边收口，不从块里透过去 */
+	background: var(--mt-puck-bg);
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
 }
 .mt-icon {
 	inline-size: 1.6rem;
@@ -103,11 +107,10 @@
 	inset-inline-end: calc(var(--space-4) * -1);
 	display: grid;
 	place-items: center;
-	inline-size: 1.4rem;
-	block-size: 1.4rem;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
 	border-radius: var(--radius-full);
 	background: var(--mt-done-ink);
-	box-shadow: var(--shadow-sm);
 	color: var(--mt-chip-ink);
 }
 .mt-check svg {
@@ -118,12 +121,12 @@
 /* 没到的站：一圈低对比轮廓（和繁枝、萌芽同一套状态） */
 [data-state="locked"] > .mt-puck {
 	background: var(--mt-paper);
-	box-shadow: none;
 	outline: 1.5px solid var(--mt-locked-line);
 	outline-offset: -1.5px;
 }
 [data-state="reached"] > .mt-puck {
-	background: var(--mt-done-bg);
+	outline: 2px solid var(--mt-walked);
+	outline-offset: -2px;
 }
 [data-state="reached"] .mt-icon {
 	color: var(--mt-done-ink);
@@ -131,22 +134,15 @@
 [data-state="active"] > .mt-puck {
 	inline-size: var(--mt-puck-active);
 	block-size: var(--mt-puck-active);
-	outline: 2px solid var(--mt-ring);
-	outline-offset: 3px;
-	box-shadow: none;
+	border-radius: calc(var(--mt-puck-active) * 0.32);
+	outline: 2.5px solid var(--mt-ring);
+	outline-offset: -2.5px;
 }
-.mt-cover {
-	display: grid;
-	place-items: center;
-	inline-size: 100%;
-	block-size: 100%;
-	border-radius: var(--radius-full);
-	--cover-mark-size: 2.25rem;
+[data-state="active"] .mt-icon {
+	inline-size: 2rem;
+	block-size: 2rem;
+	color: var(--mt-active-ink);
 }
-.mt-cover-icon {
-	stroke-width: 1.5;
-}
-
 .mt-text {
 	display: grid;
 	align-content: start;
@@ -219,6 +215,10 @@
 		background:
 			radial-gradient(circle, var(--mt-line) 0 45%, var(--mt-line-0) 50%) 50% 0
 			/ var(--mt-road) 0.875rem repeat-y;
+	}
+	.mt-step[data-state="reached"]::after {
+		inline-size: 2px;
+		block-size: auto;
 	}
 	.mt-text {
 		justify-items: start;
