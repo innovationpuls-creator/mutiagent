@@ -578,9 +578,9 @@ function LeafSectionView({
 			</motion.article>
 			{composed && !panel && section.parent_section_id ? (
 				<LeafNextStep
-					courseNodeId={response.course.course_node_id}
-					sections={response.sections}
+					response={response}
 					section={section}
+					canGenerate={canGenerate}
 					onSelect={onSelectSection}
 				/>
 			) : null}

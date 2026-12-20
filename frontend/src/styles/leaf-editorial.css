@@ -511,3 +511,77 @@
 .leaf-op-title:focus {
 	outline: none;
 }
+
+/* ── 页尾：读完这一节的下一步（暖色舞台，居中；不是深墨） ── */
+.leaf-page {
+	--leaf-next-a: oklch(84% 0.11 42 / 0.42);
+	--leaf-next-b: oklch(90% 0.09 80 / 0.5);
+	--leaf-next-c: oklch(96% 0.02 75 / 0.7);
+}
+
+.leaf-next {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	margin-block: var(--space-120) var(--space-80);
+	padding: var(--space-96) var(--space-40);
+	border-radius: var(--radius-xl);
+	background:
+		radial-gradient(48% 70% at 12% 18%, var(--leaf-next-a), transparent 72%),
+		radial-gradient(44% 64% at 92% 92%, var(--leaf-next-b), transparent 70%),
+		var(--leaf-next-c);
+	text-align: center;
+}
+
+.leaf-next-eyebrow {
+	margin: 0;
+}
+
+.leaf-next-say {
+	max-inline-size: 18em;
+	margin: var(--space-16) 0 0;
+	color: var(--color-text-primary);
+	font-family: var(--font-heading);
+	font-size: var(--text-stage-head);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.25;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+
+.leaf-next-say[data-tier="display"] {
+	font-size: var(--text-stage-display);
+	line-height: 1.08;
+	letter-spacing: -0.02em;
+}
+
+.leaf-next-lead {
+	max-inline-size: 30em;
+	margin: var(--space-24) 0 0;
+}
+
+.leaf-next-note {
+	margin: var(--space-12) 0 0;
+}
+
+.leaf-next-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-16) var(--space-32);
+	margin-block-start: var(--space-40);
+}
+
+@media (max-width: 767px) {
+	.leaf-next {
+		margin-block: var(--space-80) var(--space-48);
+		padding: var(--space-64) var(--space-20);
+		border-radius: var(--radius-lg);
+	}
+
+	.leaf-next-actions {
+		flex-direction: column;
+		gap: var(--space-24);
+	}
+}

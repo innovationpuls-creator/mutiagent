@@ -43,6 +43,12 @@ test("leaf renders generated resources and regenerates in place with a focus", a
 	await expect(page.getByText("正文内容")).toBeVisible();
 	await expect(page.getByText(/这一节暂时没有找到合适的视频/)).toBeVisible();
 	await expect(page.getByText("动画生成失败")).toBeVisible();
+	// 页尾：本章最后一节读完去做测验，按钮从页尾这块出发转场
+	const next = page.getByRole("complementary", { name: "读完这一节" });
+	await expect(next.getByRole("heading", { level: 2 })).toBeVisible();
+	await expect(
+		next.locator('button[data-nav-from=".leaf-next"]').first(),
+	).toBeVisible();
 
 	await page.getByRole("button", { name: "本章目录" }).click();
 	await page.getByRole("button", { name: "收起章节导航" }).click();
