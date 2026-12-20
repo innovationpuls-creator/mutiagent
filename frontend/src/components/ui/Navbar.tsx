@@ -227,7 +227,11 @@ export function Navbar() {
 							aria-haspopup="menu"
 						>
 							{isLoggedIn && (
-								<span className={styles.avatarName} aria-hidden="true">
+								<span
+									className={styles.avatarName}
+									aria-hidden="true"
+									title={auth.user?.username}
+								>
 									{auth.user?.username}
 								</span>
 							)}

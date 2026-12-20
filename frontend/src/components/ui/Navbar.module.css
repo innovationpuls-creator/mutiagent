@@ -183,7 +183,8 @@
 
 .menuArea {
 	position: relative;
-	flex-shrink: 0;
+	min-inline-size: 0;
+	flex-shrink: 1;
 }
 
 .avatarButton {
@@ -202,6 +203,10 @@
 }
 
 .avatarName {
+	min-inline-size: 0;
+	max-inline-size: var(--space-96);
+	overflow: hidden;
+	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
@@ -210,6 +215,7 @@
 	place-items: center;
 	inline-size: calc(var(--space-32) + var(--space-4));
 	block-size: calc(var(--space-32) + var(--space-4));
+	flex-shrink: 0;
 	border-radius: var(--radius-full);
 	background: var(--matte-tint);
 	outline: 1px solid var(--matte-edge);
