@@ -221,7 +221,8 @@ function outline(ctx: CourseContext): StageContent {
 	return {
 		kind: "outline",
 		eyebrow: courseEyebrow(ctx),
-		say: `开始学${ctx.name}。`,
+		// 课程名在眉题里；大句不放课程名，长课程名在 96px 下会折成两三行。
+		say: "开始学这门课。",
 		lead: "进入课程后先生成课程大纲，再逐节生成讲解。",
 		primary: link("开始学习", leafTo(ctx.id)),
 		secondary: link("查看学习路径", "/branch"),
@@ -445,7 +446,7 @@ function courseDone(
 	chapters: ChapterProgressRow[],
 	lit: SproutStageInput["lit"],
 ): StageContent {
-	const { name, following } = ctx;
+	const { following } = ctx;
 	const count = chapters.length;
 	const avg = count
 		? Math.round(
@@ -456,7 +457,7 @@ function courseDone(
 	return {
 		kind: "course-done",
 		eyebrow: courseEyebrow(ctx, `${count} / ${count} 章`, "已完成"),
-		say: `${name}已完成。`,
+		say: "这门课已完成。",
 		lead: `${count} 章测验全部通过，平均 ${avg} 分。${following ? `下一门：${courseName(following)}。` : ""}`,
 		primary: following
 			? link("开始下一门", leafTo(following.course_node_id))

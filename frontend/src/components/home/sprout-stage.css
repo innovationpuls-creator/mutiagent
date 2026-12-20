@@ -1,0 +1,451 @@
+/*
+ * 萌芽舞台（混合稿，文档 16「混合稿系统规则」）。
+ * 首屏一组：角色 → 眉题 → 96px 大句 → 一行原因 → 主按钮 → 次要链接 → 三节点短路径。
+ * 字号只用舞台五档（--text-stage-*），颜色字面量只写在本页自定义属性里。
+ * 路径固定 3 个节点，几何不跟章节数、句长或状态改变。
+ */
+.sprout-page {
+	--sprout-path-col: 15rem;
+	--sprout-path-done: oklch(46% 0.05 45);
+	--sprout-path-todo: oklch(38% 0.04 50 / 0.45);
+	--sprout-path-now: oklch(60% 0.16 32);
+	--sprout-path-now-glow: oklch(70% 0.15 36 / 0.45);
+	--sprout-now-text: var(--stage-coral-text);
+	--sprout-node-paper: oklch(97.5% 0.018 75);
+	--sprout-node-halo: oklch(97% 0.02 75 / 0.72);
+	--sprout-node-ring: oklch(42% 0.04 50 / 0.6);
+	--sprout-link-line: oklch(42% 0.04 50 / 0.35);
+	--sprout-skeleton: oklch(42% 0.04 50 / 0.08);
+	--sprout-ink-soft: oklch(38% 0.04 50);
+	--sprout-mask: oklch(0% 0 0);
+	--sprout-ring: oklch(82% 0.1 12 / 0.5);
+	--sprout-ring-side: oklch(80% 0.12 40 / 0.4);
+	--sprout-ring-low: transparent;
+
+	position: relative;
+	isolation: isolate;
+	inline-size: 100%;
+	max-inline-size: none;
+	padding: 0;
+	align-items: stretch;
+}
+
+/* 测验没过：光环退成灰紫，右下透一点雾青；“现在”是低饱和的灰蓝，不用天蓝，不用红 */
+.sprout-page[data-tone="cool"] {
+	--sprout-path-now: oklch(52% 0.06 255);
+	--sprout-path-now-glow: oklch(62% 0.05 250 / 0.35);
+	--sprout-now-text: oklch(42% 0.06 255);
+	--sprout-ring: oklch(86% 0.045 290 / 0.7);
+	--sprout-ring-side: oklch(88% 0.03 300 / 0.5);
+	--sprout-ring-low: oklch(90% 0.04 215 / 0.55);
+}
+
+/* 学完：光环转金，右下一束暖黄 */
+.sprout-page[data-tone="gold"] {
+	--sprout-path-now: oklch(62% 0.15 60);
+	--sprout-path-now-glow: oklch(78% 0.14 75 / 0.55);
+	--sprout-now-text: oklch(45% 0.11 60);
+	--sprout-ring: oklch(84% 0.11 70 / 0.55);
+	--sprout-ring-side: oklch(82% 0.12 55 / 0.4);
+	--sprout-ring-low: oklch(88% 0.13 92 / 0.55);
+}
+
+/*
+ * 舞台光环：两侧围住整组文字、中间留奶油色净区（混合稿的 f-ring）。
+ * 一层静态渐变，叠在常驻背景和状态色调层之上、文字之下；不做动画，不新增合成层。
+ */
+.sprout-ring {
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: -1;
+	block-size: min(100%, 100dvh);
+	pointer-events: none;
+	background:
+		radial-gradient(
+			ellipse 58% 82% at 50% 40%,
+			transparent 54%,
+			var(--sprout-ring) 78%,
+			transparent 100%
+		),
+		radial-gradient(36% 60% at 2% 40%, var(--sprout-ring-side), transparent 70%),
+		radial-gradient(32% 40% at 90% 78%, var(--sprout-ring-low), transparent 72%);
+}
+
+/* 首屏：舞台占满一屏，底边旁注贴底 */
+.sprout-first {
+	display: grid;
+	grid-template-rows: 1fr auto;
+	min-block-size: 100dvh;
+}
+
+.sprout-stage {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	padding: calc(var(--space-120) + var(--space-40)) var(--space-40)
+		var(--space-24);
+}
+
+.sprout-eyebrow {
+	margin-block-start: var(--space-32);
+	line-height: 1.4;
+}
+
+.sprout-say {
+	margin-block-start: var(--space-24);
+	max-inline-size: 10.5em;
+	overflow-wrap: anywhere;
+}
+
+.sprout-lead {
+	margin-block-start: var(--space-16);
+	max-inline-size: 36em;
+	color: var(--sprout-ink-soft);
+	text-wrap: balance;
+}
+
+.sprout-acts {
+	margin-block-start: var(--space-32);
+}
+
+.sprout-primary {
+	min-block-size: calc(var(--space-48) + var(--space-8));
+	padding-inline: var(--space-32);
+	font-size: var(--text-stage-body);
+}
+
+.sprout-primary-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-12);
+}
+
+.sprout-more {
+	display: flex;
+	justify-content: center;
+	margin-block-start: var(--space-8);
+}
+
+.sprout-more-link {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--space-44);
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--text-stage-body);
+	color: var(--sprout-ink-soft);
+	text-decoration: underline;
+	text-decoration-color: var(--sprout-link-line);
+	text-underline-offset: 0.375em;
+	cursor: pointer;
+}
+
+.sprout-more-link:hover {
+	color: var(--color-text-primary);
+}
+
+.sprout-more-link:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: var(--space-4);
+	border-radius: var(--radius-sm);
+}
+
+/* ── 三节点短路径 ── */
+.sprout-path {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(3, var(--sprout-path-col));
+	column-gap: var(--space-96);
+	margin: var(--space-40) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* 底线：整段虚线，两端淡出 */
+.sprout-path::after {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	top: 6px;
+	right: 0;
+	left: 0;
+	block-size: 2px;
+	background: repeating-linear-gradient(
+		90deg,
+		var(--sprout-path-todo) 0 3px,
+		transparent 3px 9px
+	);
+	mask-image: linear-gradient(
+		90deg,
+		transparent,
+		var(--sprout-mask) var(--space-120),
+		var(--sprout-mask) calc(100% - var(--space-120)),
+		transparent
+	);
+}
+
+/* 走过的一段：上一步 → 现在，实线渐入当前色 */
+.sprout-path::before {
+	content: "";
+	position: absolute;
+	top: 5px;
+	left: calc(var(--sprout-path-col) / 2);
+	inline-size: calc(var(--sprout-path-col) + var(--space-96));
+	block-size: 4px;
+	border-radius: 2px;
+	background: linear-gradient(
+		90deg,
+		var(--sprout-path-done),
+		var(--sprout-path-now)
+	);
+}
+
+.sprout-step {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	justify-items: center;
+	align-content: start;
+	gap: calc(var(--space-4) / 2);
+}
+
+.sprout-node {
+	position: relative;
+	display: block;
+	inline-size: 14px;
+	block-size: 14px;
+	margin-block-end: var(--space-12);
+	border-radius: 50%;
+	background: var(--sprout-node-paper);
+	outline: 5px solid var(--sprout-node-halo);
+}
+
+.sprout-step[data-mark="done"] .sprout-node {
+	background: var(--sprout-path-done);
+}
+
+.sprout-step[data-mark="todo"] .sprout-node {
+	border: 1.5px solid var(--sprout-node-ring);
+}
+
+/* 没过：空心圈里一个小点 */
+.sprout-step[data-mark="miss"] .sprout-node {
+	border: 2px solid var(--sprout-node-ring);
+}
+
+.sprout-step[data-mark="miss"] .sprout-node::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	inline-size: 4px;
+	block-size: 4px;
+	border-radius: 50%;
+	background: var(--sprout-node-ring);
+}
+
+.sprout-step[data-mark="now"] .sprout-node {
+	inline-size: 12px;
+	block-size: 12px;
+	margin-block: 1px calc(var(--space-12) + 1px);
+	background: var(--sprout-path-now);
+	outline-width: 4px;
+}
+
+/* “现在”背后一圈静态的光：一层放大的径向渐变，不做动画 */
+.sprout-step[data-mark="now"] .sprout-node::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	top: 0;
+	left: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: 50%;
+	background: radial-gradient(
+		circle,
+		var(--sprout-path-now-glow),
+		transparent 70%
+	);
+	transform: scale(3);
+}
+
+.sprout-step-key {
+	font-size: var(--text-stage-note);
+	line-height: 1.4;
+	letter-spacing: var(--tracking-stage-eyebrow);
+	color: var(--stage-ink-quiet);
+}
+
+.sprout-step-title {
+	font-size: var(--text-stage-body);
+	line-height: 1.5;
+	color: var(--color-text-primary);
+	text-wrap: balance;
+}
+
+.sprout-step-note {
+	font-size: var(--text-stage-note);
+	line-height: 1.4;
+	color: var(--stage-ink-quiet);
+}
+
+.sprout-step[data-mark="now"] .sprout-step-key {
+	color: var(--sprout-now-text);
+}
+
+/* 宽屏上大句已经说了“现在”是什么：这一格只留眉题，文字留给读屏 */
+@media (min-width: 768px) {
+	.sprout-step[data-mark="now"] .sprout-step-title,
+	.sprout-step[data-mark="now"] .sprout-step-note {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
+/* ── 加载占位：静态色块，不跑循环动画 ── */
+.sprout-skeleton {
+	display: block;
+	border-radius: var(--radius-md);
+	background: var(--sprout-skeleton);
+}
+
+.sprout-skeleton--mascot {
+	inline-size: 7rem;
+	block-size: 7rem;
+	border-radius: 32%;
+}
+
+.sprout-skeleton--eyebrow {
+	inline-size: 16rem;
+	block-size: 0.8125rem;
+	margin-block-start: var(--space-32);
+}
+
+.sprout-skeleton--say {
+	inline-size: min(40rem, 80%);
+	block-size: var(--text-stage-display);
+	margin-block-start: var(--space-24);
+}
+
+.sprout-skeleton--lead {
+	inline-size: min(28rem, 70%);
+	block-size: var(--text-stage-lead);
+	margin-block-start: var(--space-16);
+}
+
+/* ── 窄屏：路径提到大句下面，一行三格，“现在”格写全 ── */
+@media (max-width: 1023px) {
+	.sprout-first {
+		min-block-size: 0;
+	}
+
+	.sprout-stage {
+		padding: var(--space-48) var(--space-20) 0;
+	}
+}
+
+@media (max-width: 767px) {
+	.sprout-ring {
+		background:
+			radial-gradient(
+				ellipse 120% 46% at 50% 12%,
+				transparent 50%,
+				var(--sprout-ring) 80%,
+				transparent 100%
+			),
+			radial-gradient(
+				40% 30% at 100% 70%,
+				var(--sprout-ring-low),
+				transparent 72%
+			);
+	}
+
+	.sprout-stage {
+		padding: 0 var(--space-16);
+	}
+
+	.sprout-eyebrow {
+		margin-block-start: var(--space-24);
+	}
+
+	.sprout-say {
+		margin-block-start: var(--space-16);
+		max-inline-size: none;
+		line-height: 1.15;
+	}
+
+	.sprout-path {
+		order: 1;
+		inline-size: calc(100% + var(--space-40));
+		margin: var(--space-24) calc(var(--space-20) * -1) 0;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		column-gap: 0;
+	}
+
+	.sprout-path::after {
+		right: 0;
+		left: 0;
+		mask-image: linear-gradient(
+			90deg,
+			transparent,
+			var(--sprout-mask) 12%,
+			var(--sprout-mask) 88%,
+			transparent
+		);
+	}
+
+	.sprout-path::before {
+		left: calc(100% / 6);
+		inline-size: calc(100% / 3);
+	}
+
+	.sprout-lead,
+	.sprout-acts,
+	.sprout-more {
+		order: 2;
+	}
+
+	.sprout-step {
+		padding-inline: var(--space-8);
+	}
+
+	.sprout-node {
+		margin-block-end: var(--space-8);
+	}
+
+	.sprout-step[data-mark="now"] .sprout-node {
+		margin-block-end: calc(var(--space-8) + 1px);
+	}
+
+	.sprout-step-title {
+		font-size: var(--text-stage-note);
+	}
+
+	.sprout-lead {
+		margin-block-start: var(--space-24);
+		line-height: 1.5;
+		text-wrap: pretty;
+	}
+
+	.sprout-acts {
+		margin-block-start: var(--space-24);
+	}
+
+	.sprout-primary {
+		min-inline-size: 15rem;
+		justify-content: center;
+	}
+
+	.sprout-skeleton--mascot {
+		inline-size: 4rem;
+		block-size: 4rem;
+	}
+}

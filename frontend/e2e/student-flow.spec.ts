@@ -322,8 +322,11 @@ for (const width of [375, 768, 1280])
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		const server = await install(page);
 		await page.goto("/sprout");
-		await expect(page.getByRole("heading", { level: 1 })).toContainText("，");
-		await expect(page.locator(".hero-lede")).toBeVisible();
+		// 舞台大句说“现在做什么”；这门课的章下还没有小节，先进课程。
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+			"开始学这门课。",
+		);
+		await expect(page.locator(".sprout-lead")).toBeVisible();
 		for (const name of [
 			"学习首页",
 			"学习路径",
@@ -332,7 +335,9 @@ for (const width of [375, 768, 1280])
 			"学习成长",
 		])
 			await expect(
-				page.getByRole("link", { name: new RegExp(name) }),
+				page
+					.getByRole("navigation", { name: "学习阶段", exact: true })
+					.getByRole("link", { name: new RegExp(name) }),
 			).toBeVisible();
 		await page.getByRole("button", { name: "打开 AI 学习助手" }).focus();
 		await page.keyboard.press("Enter");
@@ -363,7 +368,7 @@ for (const width of [375, 768, 1280])
 				path: test.info().outputPath(`home-bottom-${width}.png`),
 			});
 		}
-		await page.getByRole("button", { name: "继续学习" }).click();
+		await page.getByRole("button", { name: "开始学习" }).click();
 		await expect(page).toHaveURL(/\/leaf\/c1/);
 		await page.getByRole("link", { name: /章节测验/ }).click();
 		await expect(page.getByText("尚未解锁")).toBeVisible();
@@ -563,7 +568,7 @@ test("no courses offers the learning path instead of a dead start action", async
 		page.getByRole("button", { name: "查看学习路径" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("button", { name: "继续学习", exact: true }),
+		page.getByRole("button", { name: "开始学习", exact: true }),
 	).not.toBeVisible();
 });
 

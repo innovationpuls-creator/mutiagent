@@ -312,7 +312,7 @@ it("outline 适用于缺少响应或大纲", () => {
 	const expected: Expected = {
 		kind: "outline",
 		tone: "warm",
-		say: "开始学高等数学。",
+		say: "开始学这门课。",
 		lead: "进入课程后先生成课程大纲，再逐节生成讲解。",
 		primary: link("开始学习", leafUrl),
 		secondary: link("查看学习路径", "/branch"),
@@ -558,7 +558,7 @@ it("course-done 显示四舍五入的章均分及下一门课的先修信息", (
 	expectStage(actual, {
 		kind: "course-done",
 		tone: "gold",
-		say: "高等数学已完成。",
+		say: "这门课已完成。",
 		lead: "2 章测验全部通过，平均 93 分。下一门：线性代数。",
 		primary: link("开始下一门", "/leaf/next%2F2"),
 		secondary: link("查看成长记录", "/canopy"),
