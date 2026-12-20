@@ -8,13 +8,16 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlmodel import Session, create_engine, select
 
 from app.api.forest import grade_quiz_answers
 from app.core.quiz_policy import PASSING_SCORE, is_passing_score
 from app.main import create_app
 from app.models import (
+    ChapterProgress,
     ChapterQuiz,
     ChapterQuizAttempt,
     User,
@@ -26,10 +29,15 @@ from app.services.forest_progress_service import (
     attempt_weak_points,
     chapter_summary,
     knowledge_point_section_map,
+    quiz_version,
     weak_point_counts,
     weak_section_ids,
 )
-from app.services.forest_service import generate_or_read_quiz, submit_quiz_attempt
+from app.services.forest_service import (
+    generate_or_read_quiz,
+    read_forest_quiz_session,
+    submit_quiz_attempt,
+)
 from tests.postgres import postgresql_test_url
 from tests.test_forest_api import _auth_headers, _path
 
@@ -254,6 +262,103 @@ def test_failed_attempt_exposes_latest_score_and_weak_sections(tmp_path: Path) -
     assert {w["section_id"] for w in session["weaknesses"]} == {"1.1", None}
 
 
+def test_attempt_without_quiz_version_does_not_recompute_weak_points() -> None:
+    quiz = ChapterQuiz(questions=CHAPTER_1_QUESTIONS)
+    attempt = ChapterQuizAttempt(grading_result=FAIL_GRADING)
+
+    assert attempt_weak_points(attempt, quiz) == []
+
+
+def test_ambiguous_weak_point_from_versioned_quiz_or_legacy_snapshot() -> None:
+    outline = _outline()
+    outline["sections"][1]["key_knowledge_points"].append("功能边界")
+    legacy = ChapterQuizAttempt(
+        recovery_snapshot={
+            "weaknesses": [{"knowledge_point_id": "功能边界", "section_id": "1.1"}]
+        }
+    )
+    assert weak_section_ids(outline, "1", attempt_weak_points(legacy, None)) == []
+
+    questions = [
+        {**CHAPTER_1_QUESTIONS[0], "source_section_id": "1.2"},
+        *CHAPTER_1_QUESTIONS[1:],
+    ]
+    quiz = ChapterQuiz(questions=questions)
+    attempt = ChapterQuizAttempt(
+        quiz_version=quiz_version(questions), grading_result=FAIL_GRADING
+    )
+    assert weak_section_ids(outline, "1", attempt_weak_points(attempt, quiz)) == ["1.2"]
+
+
+@pytest.mark.parametrize("source", [None, "1.2"])
+def test_duplicate_knowledge_point_uses_only_explicit_source(tmp_path, source) -> None:
+    client, database_url = _setup(tmp_path, "progress-duplicate-point")
+    outline = _outline()
+    outline["sections"][1]["key_knowledge_points"].append("功能边界")
+    with Session(create_engine(database_url)) as session:
+        row = session.exec(select(UserCourseKnowledgeOutline)).one()
+        row.outline_data = outline
+        session.add(row)
+        session.commit()
+
+    questions = [dict(q) for q in CHAPTER_1_QUESTIONS]
+    if source is not None:
+        questions[0]["source_section_id"] = source
+
+    async def fake_gateway(_path: str, material: dict) -> dict:
+        assert {s["section_id"] for s in material["sections"]} == {"1.1", "1.2"}
+        return {"questions": questions}
+
+    with patch("app.api.forest.acall_gateway_ai", fake_gateway):
+        response = client.post(
+            f"/api/forest/courses/{COURSE}/chapters/1/quiz/generate",
+            json={},
+            headers=_auth_headers(UID),
+        )
+    assert response.status_code == 200
+
+    done = _submit_stream(client, "1", FAIL_GRADING)
+    weakness = next(
+        w for w in done["weaknesses"] if w["knowledge_point_id"] == "功能边界"
+    )
+    assert weakness["section_id"] == source
+    assert weakness["section_title"] == ("1.2 验收标准" if source else None)
+    assert _session(client, "1")["weaknesses"] == done["weaknesses"]
+    assert _leaf_progress(client)["1"]["weak_section_ids"] == (
+        [source] if source else []
+    )
+
+
+def test_quiz_session_is_assembled_before_unlocking_student(tmp_path: Path) -> None:
+    _client, database_url = _setup(tmp_path, "progress-read-lock")
+    quiz_id = _quiz(database_url, "1", CHAPTER_1_QUESTIONS)
+    engine = create_engine(database_url)
+    with Session(engine) as reader:
+
+        @event.listens_for(reader, "after_commit", once=True)
+        def submit_after_unlock(_session):
+            with Session(engine) as writer:
+                submit_quiz_attempt(
+                    writer, UID, quiz_id, {}, _grading(PASSING_SCORE + 1)
+                )
+
+        initial = read_forest_quiz_session(reader, UID, COURSE, "1")
+
+    assert initial.progress.state == "available"
+    assert initial.latest_attempt is None
+    assert initial.next_unlocked_chapter_id is None
+    with Session(engine) as reader:
+        current = read_forest_quiz_session(reader, UID, COURSE, "1")
+        assert current.progress.state == "passed"
+        assert current.latest_attempt.attempt_id == current.progress.latest_attempt_id
+        assert current.next_unlocked_chapter_id == "2"
+
+        progress = reader.get(ChapterProgress, (UID, COURSE, "1"))
+        progress.latest_attempt_id = None
+        reader.commit()
+        assert read_forest_quiz_session(reader, UID, COURSE, "1").latest_attempt is None
+
+
 def test_weak_sections_recomputed_without_snapshot_only_for_same_quiz(
     tmp_path: Path,
 ) -> None:
@@ -292,9 +397,23 @@ def test_session_get_returns_next_steps_like_submission(tmp_path: Path) -> None:
     assert _leaf_progress(client)["1"]["latest_passed"] is True
     assert _leaf_progress(client)["1"]["weak_section_ids"] == []
 
+    retry = _submit_stream(client, "1", _grading(PASSING_SCORE))
+    assert retry["attempt"]["passed"] is False
+    assert retry["next_unlocked_chapter_id"] == "2"
+    assert retry["next_chapter"] == expected_next
+    session = _session(client, "1")
+    assert session["progress"]["state"] == "passed"
+    assert session["latest_attempt"]["attempt_id"] == retry["attempt"]["attempt_id"]
+    assert session["latest_attempt"]["passed"] is False
+    assert session["next_unlocked_chapter_id"] == retry["next_unlocked_chapter_id"]
+    assert session["next_chapter"] == retry["next_chapter"]
+
     _quiz(database_url, "2", CHAPTER_1_QUESTIONS[:1])
     done = _submit_stream(client, "2", _grading(91))
     assert done["next_course_id"] == "year_3_course_3"
+    retry = _submit_stream(client, "2", _grading(PASSING_SCORE))
+    assert retry["attempt"]["passed"] is False
+    assert retry["next_course_id"] == done["next_course_id"]
     session = _session(client, "2")
     assert session["next_unlocked_chapter_id"] is None
     assert session["next_chapter"] is None

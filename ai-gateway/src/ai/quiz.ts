@@ -35,6 +35,7 @@ export interface QuizQuestion {
 	image_prompt: string;
 	points: number;
 	knowledge_point_ids: string[];
+	source_section_id?: string;
 }
 
 const QUESTIONS_SCHEMA = obj({
@@ -48,6 +49,7 @@ const QUESTIONS_SCHEMA = obj({
 			image_prompt: opt(str()),
 			points: str(),
 			knowledge_point_ids: opt(arr(str())),
+			source_section_id: opt(str()),
 		}),
 	),
 });
@@ -58,6 +60,7 @@ const clean = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 export function validateQuiz(
 	raw: unknown,
 	allowedKnowledgePoints: string[],
+	allowedSections: string[] = [],
 ): { ok: true; questions: QuizQuestion[] } | { ok: false; issues: string[] } {
 	const issues: string[] = [];
 	const items = Array.isArray(raw) ? raw : [];
@@ -67,6 +70,7 @@ export function validateQuiz(
 		const options = (Array.isArray(item?.options) ? item.options : [])
 			.map((o: any) => ({ option_id: clean(o?.option_id).toUpperCase(), text: clean(o?.text) }))
 			.filter((o: { option_id: string; text: string }) => o.option_id && o.text);
+		const source = clean(item?.source_section_id);
 		const points = Number.parseInt(String(item?.points ?? ""), 10);
 		return {
 			question_id: `q${index + 1}`,
@@ -77,6 +81,7 @@ export function validateQuiz(
 			starter_code: clean(item?.starter_code),
 			image_prompt: clean(item?.image_prompt),
 			points: Number.isFinite(points) ? points : 0,
+			...(source && { source_section_id: source }),
 			knowledge_point_ids: (Array.isArray(item?.knowledge_point_ids) ? item.knowledge_point_ids : []).map(clean).filter(Boolean),
 		};
 	});
@@ -86,6 +91,9 @@ export function validateQuiz(
 	const total = questions.reduce((sum, q) => sum + q.points, 0);
 	if (total !== 100 || questions.some((q) => q.points <= 0)) issues.push(`三题分值之和必须严格等于 100（当前 ${total}）`);
 	for (const q of questions) {
+		if (allowedSections.length > 0 && !allowedSections.includes(q.source_section_id ?? "")) {
+			issues.push(`${q.question_id} 的 source_section_id 必须取自小节材料`);
+		}
 		if (q.type === "single_choice") {
 			const ids = new Set(q.options.map((o) => o.option_id));
 			if (q.options.length < 2 || ids.size !== q.options.length) issues.push("单选题至少 2 个选项且选项 ID 不能重复");
@@ -107,6 +115,7 @@ function text(value: string, extra: Partial<AgentToolResult<unknown>> = {}): Age
 
 function quizPrompt(material: QuizMaterial): string {
 	const sections = material.sections.map((s) => ({
+		section_id: s.section_id,
 		小节: s.title,
 		知识点: s.key_knowledge_points,
 		练习任务: s.practice_task || "（尚未生成正文，请依据小节标题与知识点出题）",
@@ -120,6 +129,7 @@ function quizPrompt(material: QuizMaterial): string {
 		"2a. 只考察「练习任务」不是“尚未生成正文”的小节；这些小节学生还没学到，不要出题。若所有小节都未生成，才依据标题与知识点出题。",
 		"2b. 这是一章的随堂小测，学生应在 10～15 分钟内做完：代码题只要求写一小段（约 30 行以内）即可验证的代码或伪代码，不要求运行脚本、实测耗时；图片题只要求一张图（运行截图或手绘思路图二选一），不要同时要求多项产出。",
 		"2c. 题干（prompt）只写题目本身，用 Markdown 排版即可；不要在题干里写「评分要点」「评分标准」「参考答案」，这些学生不应看到。",
+		"2d. 有小节材料时，每题的 source_section_id 填主要出题依据所在小节的 section_id。",
 		"3. 单选题 options 为 {option_id, text} 数组，correct_option_id 必须是其中一个 option_id；其它题型 options 传空数组。",
 		material.knowledge_point_ids.length > 0
 			? `4. 每题 knowledge_point_ids 只能从这些 ID 中选取：${material.knowledge_point_ids.join("、")}`
@@ -141,7 +151,11 @@ export async function generateQuiz(runtime: ModelRuntime, material: QuizMaterial
 		description: "提交本章 3 道测验题（单选、代码、图片上传各 1 道）。",
 		parameters: QUESTIONS_SCHEMA,
 		async execute(_id, params: any) {
-			const verdict = validateQuiz(params?.questions, material.knowledge_point_ids);
+			const verdict = validateQuiz(
+				params?.questions,
+				material.knowledge_point_ids,
+				material.sections.map((section) => section.section_id).filter(Boolean),
+			);
 			if (verdict.ok) {
 				result = verdict.questions;
 				return text("测验已提交。", { terminate: true });

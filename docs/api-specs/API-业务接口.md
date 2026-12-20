@@ -357,9 +357,9 @@
   ```
 
   * `passing_score`：通过线，判定为 `score > passing_score`（70 分不通过，71 分通过）。
-  * `next_unlocked_chapter_id` / `next_course_id`：本章 `progress.state == "passed"` 时给出下一步，算法与提交结果相同：有下一章只给下一章；本章是最后一章且学习路径的当前课程已推进到别的课程时给那门课；本章未通过时两者都为 `null`。
+  * `next_unlocked_chapter_id` / `next_course_id`：本章累计进度 `progress.state == "passed"` 时给出下一步（提交结果同样按累计进度，先通过后重考未过仍给下一步；`attempt.passed` 只表示本次作答），算法与提交结果相同：有下一章只给下一章；本章是最后一章且学习路径的当前课程已推进到别的课程时给那门课；本章未通过时两者都为 `null`。
   * `next_chapter`：`next_unlocked_chapter_id` 对应章节的 `{section_id, title, section_count}`，`section_count` 是该章下的小节数；没有下一章时为 `null`。
-  * `weaknesses`：最近一次作答的失分知识点，每项 `{knowledge_point_id, knowledge_point_name, severity, section_id, section_title}`。`section_id` / `section_title` 是该知识点所在的本章小节（按大纲 `sections[].key_knowledge_points` 匹配），知识点不在任何小节里时为 `null`。优先读提交时的恢复快照；没有快照时只在题目版本与作答一致时按批改结果重算，否则为空列表。
+  * `weaknesses`：最近一次作答的失分知识点，每项 `{knowledge_point_id, knowledge_point_name, severity, section_id, section_title}`。`section_id` / `section_title` 是失分题的来源小节：题目带 `source_section_id`（出题时由模型从本章小节中选填）就用它；旧题没有来源时按大纲 `sections[].key_knowledge_points` 匹配，知识点只出现在一个小节里才定位，不在任何小节或同名出现在多个小节时为 `null`。同一知识点来自不同来源小节时分开列出。优先读提交时的恢复快照；没有快照时只在作答记录了题目版本且与当前题目一致时按批改结果重算，作答缺少版本或版本不一致时为空列表。
 
 ### 4.2 POST `/forest/courses/{course_node_id}/chapters/{chapter_id}/quiz/generate` — 动态生成章节试卷
 请求智能体为特定章节动态组装出一套测验。

@@ -19,11 +19,10 @@ from app.services.course_knowledge_service import get_user_course_knowledge_outl
 from app.services.forest_progress_service import (
     attempt_weak_points,
     chapter_summary,
-    knowledge_point_section_map,
-    next_steps_after_pass,
+    next_steps_for_progress,
     quiz_version,
-    section_ref,
     weak_point_counts,
+    weak_point_section_refs,
 )
 from app.services.forest_progress_service import (
     chapter_ids_for_course as _chapter_ids_for_course,
@@ -64,21 +63,7 @@ def _read_quiz(
         ChapterQuiz.course_node_id == course_node_id,
         ChapterQuiz.chapter_id == chapter_id,
     )
-    return session.exec(stmt).first()
-
-
-def _latest_attempt(
-    session: Session, user_uid: str, quiz_id: str
-) -> ChapterQuizAttempt | None:
-    stmt = (
-        select(ChapterQuizAttempt)
-        .where(
-            ChapterQuizAttempt.user_uid == user_uid,
-            ChapterQuizAttempt.quiz_id == quiz_id,
-        )
-        .order_by(ChapterQuizAttempt.created_at.desc())
-    )
-    return session.exec(stmt).first()
+    return session.exec(stmt.execution_options(populate_existing=True)).first()
 
 
 def _progress_to_read(progress: ChapterProgress) -> ForestChapterProgressRead:
@@ -190,7 +175,9 @@ def _ensure_progress(
     chapter_id: str,
     initial_state: str,
 ) -> ChapterProgress:
-    progress = session.get(ChapterProgress, (user_uid, course_node_id, chapter_id))
+    progress = session.get(
+        ChapterProgress, (user_uid, course_node_id, chapter_id), populate_existing=True
+    )
     if progress is None:
         progress = ChapterProgress(
             user_uid=user_uid,
@@ -356,18 +343,20 @@ def read_forest_quiz_session(
         progress.updated_at = datetime.now(timezone.utc)
         session.add(progress)
 
-    session.commit()
-    session.refresh(progress)
     quiz = _read_quiz(session, user_uid, course_node_id, chapter_id)
     latest_attempt = (
-        _latest_attempt(session, user_uid, quiz.quiz_id) if quiz is not None else None
+        session.exec(
+            select(ChapterQuizAttempt).where(
+                ChapterQuizAttempt.attempt_id == progress.latest_attempt_id,
+                ChapterQuizAttempt.user_uid == user_uid,
+                ChapterQuizAttempt.quiz_id == quiz.quiz_id,
+            )
+        ).first()
+        if quiz is not None and progress.latest_attempt_id
+        else None
     )
 
-    next_chapter_id, next_course_id = (
-        next_steps_after_pass(session, user_uid, course_node_id, chapter_id)
-        if progress.state == "passed"
-        else (None, None)
-    )
+    next_chapter_id, next_course_id = next_steps_for_progress(session, progress)
     weaknesses = (
         weakness_reads(
             session,
@@ -380,7 +369,7 @@ def read_forest_quiz_session(
         if latest_attempt is not None
         else []
     )
-    return ForestQuizSessionReadResponse(
+    response = ForestQuizSessionReadResponse(
         course=_course_to_read_dict(course_node_id, grade_year, course),
         chapter=chapter,
         quiz=_quiz_to_read(quiz) if quiz is not None else None,
@@ -392,6 +381,8 @@ def read_forest_quiz_session(
         next_chapter=chapter_summary(outline, next_chapter_id),
         weaknesses=weaknesses,
     )
+    session.commit()
+    return response
 
 
 def generate_or_read_quiz(
@@ -587,10 +578,10 @@ def weakness_reads(
     """失分知识点补上名称和所在小节 section_id / section_title（找不到为 None）。"""
     if not weak_points:
         return []
-    mapping = knowledge_point_section_map(outline, chapter_id)
+    refs = weak_point_section_refs(outline, chapter_id, weak_points)
     year_paths: dict[str, dict] | None = None
     reads = []
-    for point in weak_points:
+    for point, ref in zip(weak_points, refs, strict=True):
         kp_id = _clean_text(point.get("knowledge_point_id"))
         name = _clean_text(point.get("knowledge_point_name"))
         if not name:
@@ -611,7 +602,7 @@ def weakness_reads(
                 "knowledge_point_id": kp_id,
                 "knowledge_point_name": name,
                 "severity": severity if isinstance(severity, int) else 1,
-                **section_ref(mapping, kp_id),
+                **ref,
             }
         )
     return reads

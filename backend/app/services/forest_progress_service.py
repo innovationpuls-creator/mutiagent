@@ -11,7 +11,7 @@ import json
 
 from sqlmodel import Session
 
-from app.models import ChapterQuiz, ChapterQuizAttempt
+from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.learning_path_service import (
     get_all_year_learning_paths,
@@ -110,14 +110,21 @@ def next_chapter_id(chapter_ids: list[str], chapter_id: str) -> str | None:
     return chapter_ids[index + 1]
 
 
-def next_steps_after_pass(
-    session: Session, user_uid: str, course_node_id: str, chapter_id: str
+def next_steps_for_progress(
+    session: Session, progress: ChapterProgress
 ) -> tuple[str | None, str | None]:
     """章节已通过后的下一步：(下一章 id, 下一门课 id)。
 
     有下一章就只给下一章；本章是最后一章时，学习路径的当前课程若已推进到别的
     课程，就给那门课。提交结果和再次进入测验页都用这一个算法。
     """
+    if progress.state != "passed":
+        return None, None
+    user_uid, course_node_id, chapter_id = (
+        progress.user_uid,
+        progress.course_node_id,
+        progress.chapter_id,
+    )
     _year, chapter_ids = chapter_ids_for_course(session, user_uid, course_node_id)
     next_chapter = next_chapter_id(chapter_ids, chapter_id)
     if next_chapter is not None:
@@ -156,49 +163,99 @@ def _knowledge_point_keys(point: object) -> list[str]:
     return [str(k).strip() for k in keys if k is not None and str(k).strip()]
 
 
-def knowledge_point_section_map(outline: dict | None, chapter_id: str) -> dict:
-    """知识点 -> 它所在的本章小节（第一个列出该知识点的小节）。"""
-    mapping: dict[str, dict] = {}
+def knowledge_point_section_map(
+    outline: dict | None, chapter_id: str
+) -> dict[str, dict]:
+    """只返回能唯一定位到本章小节的知识点。"""
+    candidates: dict[str, dict[str, dict]] = {}
     for section in chapter_child_sections(outline, chapter_id):
+        section_id = _clean_text(section.get("section_id"))
         points = section.get("key_knowledge_points")
-        for point in points if isinstance(points, list) else []:
+        if not section_id or not isinstance(points, list):
+            continue
+        for point in points:
             for key in _knowledge_point_keys(point):
-                mapping.setdefault(key, section)
-    return mapping
-
-
-def section_ref(mapping: dict, knowledge_point_id: str) -> dict:
-    """{section_id, section_title}，知识点不在本章小节里时两项都为 None。"""
-    section = mapping.get(knowledge_point_id.strip())
-    if section is None:
-        return {"section_id": None, "section_title": None}
+                candidates.setdefault(key, {})[section_id] = section
     return {
-        "section_id": _clean_text(section.get("section_id")) or None,
-        "section_title": _clean_text(section.get("title")) or None,
+        key: next(iter(sections.values()))
+        for key, sections in candidates.items()
+        if len(sections) == 1
     }
 
 
-def weak_point_counts(questions: list, grading_result: dict) -> dict[str, int]:
-    """失分题涉及的知识点及失分题数，按题目顺序。"""
+def weak_point_section_refs(
+    outline: dict | None, chapter_id: str, weak_points: list[dict]
+) -> list[dict]:
+    """按题目来源定位小节，旧题按能唯一匹配的知识点定位。"""
+    sections = {
+        _clean_text(section.get("section_id")): section
+        for section in chapter_child_sections(outline, chapter_id)
+    }
+    mapping = knowledge_point_section_map(outline, chapter_id)
+    refs = []
+    for point in weak_points:
+        source = _clean_text(point.get("source_section_id"))
+        section = (
+            sections.get(source)
+            if source
+            else mapping.get(_clean_text(point.get("knowledge_point_id")))
+        ) or {}
+        refs.append(
+            {
+                "section_id": _clean_text(section.get("section_id")) or None,
+                "section_title": _clean_text(section.get("title")) or None,
+            }
+        )
+    return refs
+
+
+def _weak_point_counts_by_source(
+    questions: list, grading_result: dict
+) -> dict[tuple[str, str], int]:
     results = grading_result.get("question_results", [])
     if not isinstance(results, list):
         return {}
     by_id = {q.get("question_id", ""): q for q in questions if isinstance(q, dict)}
-    counts: dict[str, int] = {}
+    counts: dict[tuple[str, str], int] = {}
     for result in results:
         if not isinstance(result, dict):
             continue
         max_score = result.get("max_score", 0)
         if not (max_score > 0 and result.get("score", 0) < max_score):
             continue
-        kp_ids = by_id.get(result.get("question_id", ""), {}).get(
-            "knowledge_point_ids", []
-        )
+        question = by_id.get(result.get("question_id", ""), {})
+        source = _clean_text(question.get("source_section_id"))
+        kp_ids = question.get("knowledge_point_ids", [])
         for kp_id in kp_ids if isinstance(kp_ids, list) else []:
             key = str(kp_id).strip()
             if key:
-                counts[key] = counts.get(key, 0) + 1
+                pair = (key, source)
+                counts[pair] = counts.get(pair, 0) + 1
     return counts
+
+
+def weak_point_counts(questions: list, grading_result: dict) -> dict[str, int]:
+    """失分题涉及的知识点及失分题数，按题目顺序。"""
+    counts: dict[str, int] = {}
+    for (key, _), count in _weak_point_counts_by_source(
+        questions, grading_result
+    ).items():
+        counts[key] = counts.get(key, 0) + count
+    return counts
+
+
+def graded_weak_points(questions: list, grading_result: dict) -> list[dict]:
+    return [
+        {
+            "knowledge_point_id": key,
+            "knowledge_point_name": "",
+            "source_section_id": source,
+            "severity": min(3, count),
+        }
+        for (key, source), count in _weak_point_counts_by_source(
+            questions, grading_result
+        ).items()
+    ]
 
 
 def attempt_weak_points(
@@ -210,33 +267,31 @@ def attempt_weak_points(
     重算（名称留空，由调用方决定是否解析）；都拿不到返回空列表。
     """
     snapshot = attempt.recovery_snapshot
-    stored = snapshot.get("weaknesses") if isinstance(snapshot, dict) else None
+    stored = (
+        snapshot.get("_weak_points", snapshot.get("weaknesses"))
+        if isinstance(snapshot, dict)
+        else None
+    )
     if isinstance(stored, list):
         return [
             w
             for w in stored
             if isinstance(w, dict) and _clean_text(w.get("knowledge_point_id"))
         ]
-    if quiz is None or not isinstance(quiz.questions, list):
+    if not attempt.quiz_version or quiz is None or not isinstance(quiz.questions, list):
         return []
-    if attempt.quiz_version and attempt.quiz_version != quiz_version(quiz.questions):
+    if attempt.quiz_version != quiz_version(quiz.questions):
         return []
-    counts = weak_point_counts(quiz.questions, attempt.grading_result or {})
-    return [
-        {"knowledge_point_id": kp, "knowledge_point_name": "", "severity": min(3, n)}
-        for kp, n in counts.items()
-    ]
+    return graded_weak_points(quiz.questions, attempt.grading_result or {})
 
 
 def weak_section_ids(
     outline: dict | None, chapter_id: str, weak_points: list[dict]
 ) -> list[str]:
-    mapping = knowledge_point_section_map(outline, chapter_id)
-    ids: list[str] = []
-    for point in weak_points:
-        section_id = section_ref(mapping, _clean_text(point.get("knowledge_point_id")))[
-            "section_id"
-        ]
-        if section_id and section_id not in ids:
-            ids.append(section_id)
-    return ids
+    return list(
+        dict.fromkeys(
+            ref["section_id"]
+            for ref in weak_point_section_refs(outline, chapter_id, weak_points)
+            if ref["section_id"]
+        )
+    )

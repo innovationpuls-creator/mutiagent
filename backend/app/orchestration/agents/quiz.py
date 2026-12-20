@@ -91,6 +91,7 @@ def normalize_quiz_questions(value: object) -> list[dict[str, Any]]:
         else:
             knowledge_point_ids = []
 
+        source_section_id = _clean_text(item.get("source_section_id"))
         normalized.append(
             {
                 "question_id": question_id,
@@ -102,6 +103,11 @@ def normalize_quiz_questions(value: object) -> list[dict[str, Any]]:
                 "image_prompt": _clean_text(item.get("image_prompt")),
                 "points": int(points) if isinstance(points, int) else 0,
                 "knowledge_point_ids": knowledge_point_ids,
+                **(
+                    {"source_section_id": source_section_id}
+                    if source_section_id
+                    else {}
+                ),
             }
         )
     return normalized

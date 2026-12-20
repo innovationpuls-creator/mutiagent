@@ -55,6 +55,32 @@ describe("AC-1 quiz generation", () => {
 		expect(res.json.questions.reduce((s: number, q: any) => s + q.points, 0)).toBe(100);
 		expect(h.primary.requests).toHaveLength(2);
 	});
+	it("validates and preserves the source section of generated questions", async () => {
+		const sourced = {
+			questions: GOOD.questions.map((q, index) => ({
+				...q,
+				source_section_id: index === 1 ? "1.2" : "1.1",
+			})),
+		};
+		const material = {
+			...MATERIAL,
+			sections: ["1.1", "1.2"].map((section_id) => ({
+				section_id,
+				title: section_id,
+				key_knowledge_points: ["kp1"],
+				practice_task: "验证进程状态",
+				check_criteria: "",
+			})),
+		};
+		h.primary.queue.push(
+			{ tool: "submit_quiz", args: bad({ source_section_id: "2.1" }) },
+			{ tool: "submit_quiz", args: sourced },
+		);
+		const res = await internal("/quiz/generate", material);
+		expect(res.status).toBe(200);
+		expect(res.json.questions.map((q: any) => q.source_section_id)).toEqual(["1.1", "1.2", "1.1"]);
+		expect(h.primary.requests).toHaveLength(2);
+	});
 	it("returns an explicit error, never filler questions, when the model keeps failing", async () => {
 		h.primary.queue.push({ tool: "submit_quiz", args: bad({ points: "50" }) }, { tool: "submit_quiz", args: bad({ points: "60" }) });
 		const res = await internal("/quiz/generate", MATERIAL);

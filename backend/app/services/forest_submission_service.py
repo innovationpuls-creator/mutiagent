@@ -6,12 +6,13 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.core.quiz_policy import PASSING_SCORE
-from app.models import ChapterQuiz, ChapterQuizAttempt
+from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt
 from app.schemas import ForestQuizAttemptCreateRequest
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.forest_progress_service import (
     chapter_summary,
-    next_steps_after_pass,
+    graded_weak_points,
+    next_steps_for_progress,
     quiz_version,
     top_level_sections,
 )
@@ -45,6 +46,7 @@ def read_submission(
         raise HTTPException(status_code=404, detail="尚未确认本次提交结果")
     snapshot = dict(attempt.recovery_snapshot)
     created_at = snapshot.pop("_attempt_created_at", None)
+    snapshot.pop("_weak_points", None)
     data = _attempt_to_read(attempt).model_dump(mode="json")
     if created_at:
         data["created_at"] = created_at
@@ -142,26 +144,21 @@ def persist_submission(
         version=version,
         commit=False,
     )
-    next_chapter, next_course = (
-        next_steps_after_pass(session, uid, quiz.course_node_id, quiz.chapter_id)
-        if attempt.passed
-        else (None, None)
-    )
+    progress = session.get(ChapterProgress, (uid, quiz.course_node_id, quiz.chapter_id))
+    assert progress is not None  # submit_quiz_attempt 已写入并 flush 章节进度。
+    next_chapter, next_course = next_steps_for_progress(session, progress)
     outline = get_user_course_knowledge_outline(session, uid, quiz.course_node_id)
+    names = {w.knowledge_point_id: w.knowledge_point_name for w in weaknesses}
+    weak_points = graded_weak_points(questions, grading)
+    for point in weak_points:
+        point["knowledge_point_name"] = names[point["knowledge_point_id"]]
     snapshot = {
         "weaknesses": weakness_reads(
             session,
             uid,
             quiz.course_node_id,
             quiz.chapter_id,
-            [
-                {
-                    "knowledge_point_id": w.knowledge_point_id,
-                    "knowledge_point_name": w.knowledge_point_name,
-                    "severity": w.severity,
-                }
-                for w in weaknesses
-            ],
+            weak_points,
             outline=outline,
         ),
         "canopy_overview": get_canopy_overview(session, uid),
@@ -173,6 +170,7 @@ def persist_submission(
     stored = session.get(ChapterQuizAttempt, attempt.attempt_id)
     stored.recovery_snapshot = {
         **snapshot,
+        "_weak_points": weak_points,
         "_attempt_created_at": attempt.model_dump(mode="json")["created_at"],
     }
     session.add(stored)
