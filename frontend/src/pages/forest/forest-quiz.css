@@ -1,7 +1,8 @@
 .forest-quiz-page {
 	position: relative;
 	min-block-size: 100svh;
-	overflow-x: hidden;
+	/* clip 而不是 hidden：hidden 会让页面变成滚动容器，助教列的 sticky 失效、跟着页面滚走 */
+	overflow-x: clip;
 	padding-block: calc(var(--space-80) + var(--space-48)) var(--space-64);
 	padding-inline: var(--section-padding-x, var(--space-64));
 	color: var(--color-text-primary);
@@ -940,4 +941,42 @@
 	font-size: var(--text-body);
 	line-height: 1.7;
 	text-wrap: pretty;
+}
+
+/* 题目区去掉外框后不再是一个内部滚动的窗格：随页面自然滚动，右侧助教列钉在视口里 */
+.forest-question-panel {
+	block-size: auto;
+	overflow: visible;
+	padding-inline: 0;
+	padding-block-end: var(--space-24);
+}
+
+/*
+ * 助教列钉在导航下方：外层布局已为浮动角色留了 120px 底部安全区，测验页自己不再加底部留白；
+ * 列最高不超过视口剩余高度（顶 96 + 底 120 + 16 余量），内容多时在面板里滚动——
+ * 这样滚到最底也不会被题目区的下沿顶上去。
+ */
+@media (min-width: 1024px) {
+	.forest-quiz-page {
+		padding-block-end: 0;
+	}
+	.forest-ai-column {
+		--fq-col-max: calc(
+			100svh -
+			var(--space-80) -
+			var(--space-16) -
+			var(--space-120) -
+			var(--space-16)
+		);
+		grid-template-rows: auto minmax(0, 1fr);
+		max-block-size: var(--fq-col-max);
+	}
+	.forest-ai-column:has(.forest-ai-panel[data-empty="false"]) {
+		block-size: var(--fq-col-max);
+	}
+	.forest-ai-column .forest-ai-panel {
+		block-size: auto;
+		min-block-size: 0;
+		overflow-y: auto;
+	}
 }
