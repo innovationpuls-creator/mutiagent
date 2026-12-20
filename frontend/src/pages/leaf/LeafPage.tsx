@@ -17,6 +17,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { type ActionState, isActive, leafUnitId } from "../../lib/ai-action";
 import { shareEqual } from "../../lib/data/shareEqual";
 import { useMotionTier, verbMotion } from "../../lib/motion";
+import { useRememberedSection } from "../../lib/readingPosition";
 import { useMediaQuery } from "../../lib/useMediaQuery";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafContent } from "./LeafContent";
@@ -201,31 +202,6 @@ function useLeafCourse(token: string | null, courseNodeId: string | undefined) {
 		void load();
 	}, [load]);
 	return { status, response, errorMessage, load };
-}
-
-function useRememberedSection(
-	userUid: string | undefined,
-	courseNodeId: string | undefined,
-) {
-	const readingKey = `onetree:reading:${userUid}:${courseNodeId}`;
-	const remembered = useMemo(() => {
-		try {
-			return localStorage.getItem(readingKey);
-		} catch {
-			return null;
-		}
-	}, [readingKey]);
-	const remember = useCallback(
-		(sectionId: string) => {
-			try {
-				localStorage.setItem(readingKey, sectionId);
-			} catch {
-				/* Reading remains available without local storage. */
-			}
-		},
-		[readingKey],
-	);
-	return { remembered, remember };
 }
 
 function LeafPageStatus({

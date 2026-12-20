@@ -94,6 +94,45 @@ describe("summarizeCourseProgress", () => {
 			)?.next.kind,
 		).toBe("done");
 	});
+
+	it("每章带上子节列表、第一个没生成的小节、测验提交记录和生成状态", () => {
+		const course = leaf(
+			["1.1"],
+			[{ ...available("1"), best_score: 54, latest_attempt_id: "a1" }],
+		);
+		course.generation_status = {
+			course_node_id: "c1",
+			chapter_section_id: "1",
+			status: "running",
+			message: "",
+		};
+		const [first, second] = summarizeCourseProgress(course)?.chapters ?? [];
+		expect(first).toMatchObject({
+			attempted: true,
+			latestAttemptId: "a1",
+			bestScore: 54,
+			generation: "running",
+			firstUngeneratedSectionId: "1.2",
+			sections: [
+				{ id: "1.1", label: "1.1", title: "大 O", ready: true },
+				{ id: "1.2", label: "1.2", title: "大 Θ", ready: false },
+			],
+		});
+		expect(second).toMatchObject({
+			attempted: false,
+			latestAttemptId: null,
+			generation: "idle",
+			firstUngeneratedSectionId: "2.1",
+		});
+	});
+
+	it("全部生成好了，第一个没生成的小节为 null", () => {
+		const [first] =
+			summarizeCourseProgress(leaf(["1.1", "1.2"], [available("1")]))
+				?.chapters ?? [];
+		expect(first.firstUngeneratedSectionId).toBeNull();
+		expect(first.generation).toBe("idle");
+	});
 });
 
 describe("TodayLearningCard progress", () => {

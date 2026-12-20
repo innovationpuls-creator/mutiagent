@@ -7,6 +7,20 @@ import {
 	stripTopLevelTitlePrefix,
 } from "../learning/courseKnowledgeHelpers";
 
+/** 章下的一节：id、编号（1.2）、标题，以及内容是否已生成（compose 完成）。 */
+export interface SectionRow {
+	id: string;
+	label: string;
+	title: string;
+	ready: boolean;
+}
+
+/**
+ * 这一章的内容生成情况：running 正在生成、error 上次生成出错（来自 generation_status，
+ * 只针对正在生成的那一章），其余为 idle。
+ */
+export type ChapterGeneration = "running" | "error" | "idle";
+
 export interface ChapterProgressRow {
 	chapterId: string;
 	label: string;
@@ -14,7 +28,15 @@ export interface ChapterProgressRow {
 	sectionsTotal: number;
 	sectionsReady: number;
 	state: LeafChapterProgress["state"];
+	/** 最高分，不是最近一次的分数。 */
 	bestScore: number;
+	/** 做过这一章的测验（有提交记录）。 */
+	attempted: boolean;
+	latestAttemptId: string | null;
+	generation: ChapterGeneration;
+	/** 第一个还没生成内容的小节；全部生成好了为 null。 */
+	firstUngeneratedSectionId: string | null;
+	sections: SectionRow[];
 }
 
 export type NextStep =
@@ -35,6 +57,48 @@ function isSection(value: unknown): value is CourseKnowledgeSection {
 	);
 }
 
+function generationOf(
+	course: LeafCourseResponse,
+	chapterId: string,
+): ChapterGeneration {
+	const status = course.generation_status;
+	if (!status || status.chapter_section_id !== chapterId) return "idle";
+	return status.status;
+}
+
+function chapterRow(
+	course: LeafCourseResponse,
+	chapter: CourseKnowledgeSection,
+	sections: CourseKnowledgeSection[],
+	record: LeafChapterProgress | undefined,
+): ChapterProgressRow {
+	const children: SectionRow[] = sections
+		.filter((section) => section.parent_section_id === chapter.section_id)
+		.map((section) => ({
+			id: section.section_id,
+			label: getSectionLabel(section.section_id),
+			title: section.title.trim(),
+			ready:
+				course.section_progress[section.section_id]?.compose === "completed",
+		}));
+	const latestAttemptId = record?.latest_attempt_id ?? null;
+	return {
+		chapterId: chapter.section_id,
+		label: getSectionLabel(chapter.section_id),
+		title: stripTopLevelTitlePrefix(chapter.title.trim()),
+		sectionsTotal: children.length,
+		sectionsReady: children.filter((section) => section.ready).length,
+		state: record?.state ?? "locked",
+		bestScore: record?.best_score ?? 0,
+		attempted: latestAttemptId !== null,
+		latestAttemptId,
+		generation: generationOf(course, chapter.section_id),
+		firstUngeneratedSectionId:
+			children.find((section) => !section.ready)?.id ?? null,
+		sections: children,
+	};
+}
+
 /**
  * 当前课程走到哪一章：每章的内容生成了几节、章节测验过没过，以及下一步该做什么——
  * 先生成还没生成完的那一章，生成完了就去做测验；没有进度记录的章视为未解锁。
@@ -50,25 +114,9 @@ export function summarizeCourseProgress(
 	);
 	const chapters = sections
 		.filter((section) => !section.section_id.includes("."))
-		.map((chapter): ChapterProgressRow => {
-			const children = sections.filter(
-				(section) => section.parent_section_id === chapter.section_id,
-			);
-			const record = progress.get(chapter.section_id);
-			return {
-				chapterId: chapter.section_id,
-				label: getSectionLabel(chapter.section_id),
-				title: stripTopLevelTitlePrefix(chapter.title.trim()),
-				sectionsTotal: children.length,
-				sectionsReady: children.filter(
-					(section) =>
-						course.section_progress[section.section_id]?.compose ===
-						"completed",
-				).length,
-				state: record?.state ?? "locked",
-				bestScore: record?.best_score ?? 0,
-			};
-		});
+		.map((chapter) =>
+			chapterRow(course, chapter, sections, progress.get(chapter.section_id)),
+		);
 	if (chapters.length === 0) return null;
 	const open = chapters.find((chapter) => chapter.state === "available");
 	const next: NextStep = !open
