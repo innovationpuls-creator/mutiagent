@@ -103,6 +103,13 @@ describe("AC-2 mixed grading", () => {
 		expect(res.json.passed).toBe(false);
 		expect(h.primary.requests).toHaveLength(0);
 	});
+	it("uses the passing_score sent by the backend: score must be strictly greater", async () => {
+		const atLine = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[0]], answers: { q1: "A" }, passing_score: 30 });
+		expect(atLine.json.score).toBe(30);
+		expect(atLine.json.passed).toBe(false);
+		const below = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[0]], answers: { q1: "A" }, passing_score: 29 });
+		expect(below.json.passed).toBe(true);
+	});
 	it("sends the real image to the vision model", async () => {
 		gradeModel();
 		const cfg = h.backend.runtimeConfigs.get(CHAT_USER)!;

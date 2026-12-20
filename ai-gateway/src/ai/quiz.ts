@@ -5,6 +5,7 @@ import type { AgentStreamHandle, ModelRuntime } from "../models/runtime.js";
 import { parseImageDataUrl, runAgent } from "../chat/agentRunner.js";
 import { mapWithConcurrency } from "../chat/outlineAgent.js";
 
+/** 后端未传 passing_score 时的默认通过线；后端 app/core/quiz_policy.py 是唯一来源。 */
 export const PASSING_SCORE = 70;
 export const MAX_QUIZ_CORRECTIONS = 1;
 const TYPES = ["single_choice", "code", "image_upload"] as const;
@@ -172,6 +173,13 @@ export interface GradeInput {
 	user_uid: string;
 	questions: QuizQuestion[];
 	answers: Record<string, unknown>;
+	/** 通过线，判定为 score > passing_score；后端每次判分都会传。 */
+	passing_score?: number;
+}
+
+function passingScoreOf(input: GradeInput): number {
+	const value = input.passing_score;
+	return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 100 ? (value as number) : PASSING_SCORE;
 }
 
 interface QuestionGrade {
@@ -309,7 +317,7 @@ export async function gradeQuiz(runtime: ModelRuntime, input: GradeInput, signal
 	});
 
 	const score = grades.reduce((sum, g) => sum + g.score, 0);
-	const passed = score > PASSING_SCORE;
+	const passed = score > passingScoreOf(input);
 	const summary = `本次测验得分 ${score}/100，${passed ? "已通过" : "未通过"}。${grades
 		.map((g, i) => `第 ${i + 1} 题 ${g.score}/${g.max_score}：${g.feedback}`)
 		.join(" ")}`;
