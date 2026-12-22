@@ -54,6 +54,12 @@ def test_audit_reports_only_unusable_courses(tmp_path: Path) -> None:
                                     source_outline_section_ids=["a"],
                                 ),
                                 _course("none"),
+                                _course("general", source_mode="general"),
+                                _course(
+                                    "general-leftover",
+                                    source_mode="general",
+                                    source_textbook_id="tb-ok",
+                                ),
                                 _course(
                                     "nosections",
                                     source_textbook_id="tb-ok",
@@ -75,6 +81,7 @@ def test_audit_reports_only_unusable_courses(tmp_path: Path) -> None:
 
     assert {p["course_node_id"]: p["reason"] for p in problems} == {
         "none": "没有教材绑定",
+        "general-leftover": "无教材课程残留了教材来源字段",
         "nosections": "没有绑定教材小节",
         "unpublished": "绑定的教材已不是已发布状态",
     }

@@ -8,7 +8,7 @@ from sqlalchemy import DateTime, cast
 from sqlmodel import Session, select
 
 from app.models import ConversationSession, UserYearLearningPath
-from app.services.course_identity import source_mode_of
+from app.orchestration.source_mode import source_mode_of
 from app.student_state_schemas import (
     UnfinishedDraftCourseRead,
     UnfinishedDraftRead,

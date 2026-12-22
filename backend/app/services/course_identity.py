@@ -11,6 +11,7 @@ import unicodedata
 from uuid import uuid4
 
 from app.orchestration.grade_contract import compare_grade_years
+from app.orchestration.source_mode import GENERAL, course_source_of
 
 COMPLETED = "completed"
 CURRENT = "current"
@@ -28,25 +29,17 @@ def course_title_of(course: dict) -> str:
     ).strip()
 
 
-def source_mode_of(course: dict) -> str:
-    return "general" if course.get("source_mode") == "general" else "textbook"
-
-
 def _normalized_title(course: dict) -> str:
     text = unicodedata.normalize("NFKC", course_title_of(course)).casefold()
     return "".join(char for char in text if char.isalnum())
 
 
 def source_identity(course: dict) -> tuple[str, ...]:
-    if source_mode_of(course) == "general":
-        return ("general", _normalized_title(course))
-    textbook_id = str(course.get("source_textbook_id") or "").strip()
-    raw_sections = course.get("source_outline_section_ids")
-    sections = sorted(
-        {str(item).strip() for item in raw_sections if str(item).strip()}
-        if isinstance(raw_sections, list)
-        else []
-    )
+    source = course_source_of(course)
+    if source["source_mode"] == GENERAL:
+        return (GENERAL, _normalized_title(course))
+    textbook_id = source["source_textbook_id"]
+    sections = sorted(set(source["source_outline_section_ids"]))
     if textbook_id and sections:
         return ("textbook", textbook_id, *sections)
     # 早期数据没有教材绑定：只能认同一个节点上的同名课。
