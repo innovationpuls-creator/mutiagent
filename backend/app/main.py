@@ -32,7 +32,7 @@ from app.core.crypto import (
     build_cipher,
 )
 from app.core.observability import RequestIdMiddleware, configure_json_logging
-from app.core.security import configure_jwt
+from app.core.security import AccountAccessError, configure_jwt
 from app.database import (
     DATABASE_URL,
     build_engine,
@@ -105,6 +105,13 @@ def create_app(
     app.include_router(create_leaf_router(create_session_dependency(engine)))
     app.include_router(create_forest_router(create_session_dependency(engine)))
     app.include_router(create_knowledge_base_router(create_session_dependency(engine)))
+
+    @app.exception_handler(AccountAccessError)
+    async def _account_access_error(_request, exc: AccountAccessError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail, "error_code": exc.error_code},
+        )
 
     @app.exception_handler(AiGatewayError)
     async def _ai_gateway_error(_request, exc: AiGatewayError) -> JSONResponse:

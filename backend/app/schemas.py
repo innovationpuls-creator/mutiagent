@@ -596,6 +596,7 @@ class YearLearningPathsReadResponse(BaseModel):
 
 
 BranchCourseStatus = Literal["completed", "current", "locked"]
+CourseSourceMode = Literal["textbook", "general"]
 
 
 class BranchCourseNodeRead(BaseModel):
@@ -604,6 +605,8 @@ class BranchCourseNodeRead(BaseModel):
     course_goal: str
     status: BranchCourseStatus
     has_outline: bool
+    # general 表示这门课没有合适教材，内容由 AI 编写。
+    source_mode: CourseSourceMode = "textbook"
 
 
 class BranchYearRead(BaseModel):
@@ -662,6 +665,8 @@ class LeafCourseRead(BaseModel):
     course_goal: str
     status: BranchCourseStatus
     has_outline: bool
+    # general 表示这门课没有合适教材，内容由 AI 编写。
+    source_mode: CourseSourceMode = "textbook"
 
 
 class LeafGenerationStatusRead(BaseModel):

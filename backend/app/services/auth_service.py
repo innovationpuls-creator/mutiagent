@@ -6,7 +6,12 @@ from uuid import uuid4
 from fastapi import HTTPException, status
 from sqlmodel import Session, select
 
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    ensure_account_active,
+    hash_password,
+    verify_password,
+)
 from app.models import User
 from app.schemas import (
     AuthResponse,
@@ -79,6 +84,8 @@ def login_user(session: Session, payload: LoginRequest) -> AuthResponse:
             detail="账号或密码不正确",
         )
 
+    # 密码正确后再说明被禁用，不向猜账号的人透露账号状态。
+    ensure_account_active(user)
     user.last_login_at = datetime.now(timezone.utc)
     session.add(user)
     session.commit()

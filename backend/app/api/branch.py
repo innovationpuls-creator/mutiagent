@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 from app.core.security import create_get_current_user
 from app.models import User, UserCourseKnowledgeOutline
 from app.orchestration.grade_contract import YEAR_ORDER, grade_display_name
+from app.orchestration.source_mode import source_mode_of
 from app.schemas import (
     BranchCourseNodeRead,
     BranchOverviewReadResponse,
@@ -152,6 +153,7 @@ def create_branch_router(session_dependency: SessionDependency) -> APIRouter:
                         else "继续沿着学习路径稳步推进。",
                         status=course_status,
                         has_outline=has_outline,
+                        source_mode=source_mode_of(course),
                     )
                 )
 

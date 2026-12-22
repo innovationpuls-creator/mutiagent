@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlmodel import Session
 
 from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt, User
+from app.orchestration.source_mode import source_mode_of
 from app.schemas import (
     LeafChapterProgressRead,
     LeafCourseRead,
@@ -248,6 +249,7 @@ def read_leaf_course(
         or "继续沿着学习路径稳步推进。",
         status=course_status,
         has_outline=has_outline,
+        source_mode=source_mode_of(course),
     )
 
     if course_status == "locked":

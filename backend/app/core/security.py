@@ -11,7 +11,25 @@ from sqlmodel import Session, select
 from app.models import User
 
 ALGORITHM = "HS256"
+AUTH_INVALID = "AUTH_INVALID"
+ACCOUNT_DISABLED = "ACCOUNT_DISABLED"
 ACCESS_TOKEN_EXPIRE_HOURS = 2
+
+
+class AccountAccessError(HTTPException):
+    """登录或鉴权被拒绝；error_code 供前端判断，不需要比对文案。"""
+
+    def __init__(self, status_code: int, detail: str, error_code: str) -> None:
+        super().__init__(status_code=status_code, detail=detail)
+        self.error_code = error_code
+
+
+def ensure_account_active(user: User) -> None:
+    if not user.is_active:
+        raise AccountAccessError(
+            status.HTTP_403_FORBIDDEN, "账号已被禁用", ACCOUNT_DISABLED
+        )
+
 
 bearer_scheme = HTTPBearer()
 _jwt_secret: str | None = None
@@ -47,9 +65,8 @@ def decode_access_token(token: str) -> dict:
     try:
         return jwt.decode(token, _get_jwt_secret(), algorithms=[ALGORITHM])
     except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="无效的认证凭证",
+        raise AccountAccessError(
+            status.HTTP_401_UNAUTHORIZED, "无效的认证凭证", AUTH_INVALID
         )
 
 
@@ -67,24 +84,18 @@ def create_get_current_user(session_dependency):
         payload = decode_access_token(credentials.credentials)
         uid: str | None = payload.get("sub")
         if uid is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="无效的认证凭证",
+            raise AccountAccessError(
+                status.HTTP_401_UNAUTHORIZED, "无效的认证凭证", AUTH_INVALID
             )
         with Session(session.get_bind()) as auth_session:
             user = auth_session.exec(select(User).where(User.uid == uid)).first()
             if user is not None:
                 auth_session.expunge(user)
         if user is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="用户不存在",
+            raise AccountAccessError(
+                status.HTTP_401_UNAUTHORIZED, "用户不存在", AUTH_INVALID
             )
-        if not user.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="账号已被禁用",
-            )
+        ensure_account_active(user)
         return user
 
     return get_current_user
