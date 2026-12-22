@@ -20,7 +20,8 @@
 /* 版心：1440 下左右各留 120 */
 .leaf-page .leaf-page-main {
 	padding-block-start: var(--space-80);
-	padding-inline: var(--space-40);
+	/* 外层 .leaf-page 已留 24px，这里补足到与导航相同的留白 */
+	padding-inline: calc(var(--page-gutter) - var(--space-24));
 }
 
 .leaf-page .leaf-page-main-inner {
