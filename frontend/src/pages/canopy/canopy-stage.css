@@ -209,7 +209,8 @@
 	);
 }
 
-.cn-tree svg {
+/* 只管年轮图本身，不能带到角色的笑眼（也是 svg） */
+.cn-tree > svg {
 	display: block;
 	inline-size: 100%;
 	block-size: 100%;

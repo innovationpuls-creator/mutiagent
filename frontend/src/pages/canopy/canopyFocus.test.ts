@@ -153,7 +153,10 @@ it.each([
 		eyebrow: { course: "计算理论", status },
 		lead: `第一章测验最高 83 分，已通过。第二章「计算模型」${suffix}`,
 		primary: { label, to: leaf },
-		secondary: { label: "查看第一章测验批改", to: `${forest}?chapter_id=1` },
+		secondary: {
+			label: "查看第一章测验批改",
+			to: `${forest}?chapter_id=1&review=1`,
+		},
 		figures: [
 			{ key: "best", label: "第一章最高分", value: 83, unit: "分" },
 			{ key: "chapters", label: "已通过", value: 1, unit: "/ 4 章" },
@@ -195,7 +198,7 @@ it("优先重做未通过的测验，并按有效小节给出重读建议", () =
 		primary: { label: "重做第二章测验", to: `${forest}?chapter_id=2%2F%3F` },
 		secondary: {
 			label: "查看第二章测验批改",
-			to: `${forest}?chapter_id=2%2F%3F`,
+			to: `${forest}?chapter_id=2%2F%3F&review=1`,
 		},
 		figures: [
 			{ key: "latest", label: "第二章上次得分", value: 60, unit: "分" },
@@ -311,68 +314,91 @@ it("合并已通过的章节图例", () => {
 it.each([
 	true,
 	false,
-])("展示学完态和四舍五入的平均分，存在下一门：%s", (hasNext) => {
+])("重测未通过时仍展示学完态和各章最高分平均，存在下一门：%s", (hasNext) => {
 	const completed = course(courseId, "completed");
 	const courses = hasNext
-		? [completed, course("后续/课", "locked", [courseId])]
-		: [completed];
+		? [completed, course("后续/课", "in_progress", [courseId])]
+		: [completed, course("后续/课", "locked", [courseId])];
 	expect(
-		focus({ progress: passedProgress(), courses, hasChapterReview: true }),
+		focus({
+			progress: passedProgress(),
+			courses,
+			hasChapterReview: true,
+			records: [
+				{
+					chapter_id: "1",
+					state: "passed",
+					best_score: 80,
+					latest_attempt_id: "attempt",
+					latest_score: 60,
+					latest_passed: false,
+					passing_score: 75,
+					weak_section_ids: [],
+				},
+			],
+		}),
 	).toMatchObject({
 		kind: "done",
 		tone: "gold",
 		say: ["4 章", "全部通过"],
 		chapterId: null,
 		eyebrow: { status: "已学完" },
-		lead: `4 次章节测验都已通过，平均 82 分。${hasNext ? "下一门：后续/课。" : ""}`,
+		lead: `4 章均已通过，各章最高分平均 82 分。${hasNext ? "下一门：后续/课。" : ""}`,
 		primary: hasNext
 			? { label: "开始学后续/课", to: "/leaf/%E5%90%8E%E7%BB%AD%2F%E8%AF%BE" }
 			: { label: "查看学习路径", to: "/branch" },
-		secondary: { label: "查看 4 次测验成绩", to: "#chapter-review" },
+		secondary: { label: "查看 4 章成绩", to: "#chapter-review" },
 		figures: [
 			{ key: "chapters", value: 4 },
 			{ key: "avg", value: 82 },
 			{ key: "courses", value: 1, unit: `/ ${courses.length} 门课` },
 		],
 		ringsTitle: "计算理论：4 章全部通过",
-		legend: [{ state: "done", label: "4 章已通过 · 平均 82 分" }],
+		legend: [{ state: "done", label: "4 章已通过 · 各章最高分平均 82 分" }],
 	});
 });
 
-it("采用显式传入的下一门课程", () => {
+it("优先采用总览标为在学的指定下一门课程", () => {
 	expect(
 		focus({
 			progress: passedProgress(),
+			courses: [
+				course(courseId, "completed"),
+				course("other", "in_progress"),
+				{ ...course("next", "in_progress"), title: "下一门" },
+			],
 			nextCourse: { id: "next", title: "下一门" },
 		}).primary,
 	).toEqual({ label: "开始学下一门", to: "/leaf/next" });
 });
 
-describe("课程选择", () => {
-	it("优先选择先修条件已满足的在学课程，其余按原顺序", () => {
-		const courses = [
-			course("已学完", "completed"),
-			course("锁定", "locked", [courseId, "已学完"]),
-			course("缺少先修", "in_progress", ["missing"]),
-			course("在学", "in_progress", [courseId]),
-			course("另一门"),
-		];
-		expect(nextCourseAfter(courses, courseId)).toEqual({
-			id: "在学",
-			title: "在学",
-		});
-		expect(nextCourseAfter(courses.slice(0, 3), courseId)).toEqual({
+it("下一门按总览在学状态选择，不从先修关系推断解锁", () => {
+	const courses = [
+		course("已学完", "completed"),
+		course("锁定", "locked", [courseId, "已学完"]),
+		course("缺少先修", "in_progress", ["missing"]),
+		course("在学", "in_progress", [courseId]),
+		course("另一门"),
+	];
+	expect(nextCourseAfter(courses, courseId)).toEqual({
+		id: "缺少先修",
+		title: "缺少先修",
+	});
+	expect(
+		nextCourseAfter(courses.slice(0, 2), courseId, {
 			id: "锁定",
 			title: "锁定",
-		});
-		expect(
-			nextCourseAfter(
-				[course(courseId), course("等待", "locked", ["missing"])],
-				courseId,
-			),
-		).toBeNull();
-	});
+		}),
+	).toBeNull();
+	expect(
+		nextCourseAfter(
+			[course(courseId), course("等待", "locked", ["missing"])],
+			courseId,
+		),
+	).toBeNull();
+});
 
+describe("课程选择", () => {
 	it.each([
 		[fixture(), false, "other", "current"],
 		[null, true, "other", "current"],
@@ -412,4 +438,19 @@ it("当前课生成过内容或做过测验时不回看上一门课", () => {
 			focusCourseId: "a",
 		}),
 	).toBe("current");
+});
+
+it("只有一章的课学完时，不说“各章”和“平均”", () => {
+	const progress = passedProgress();
+	const result = focus({
+		progress: { ...progress, chapters: progress.chapters.slice(0, 1) },
+		courses: [course(courseId, "completed")],
+		hasChapterReview: true,
+	});
+	expect(result.say).toEqual(["这门课", "已学完"]);
+	expect(result.lead).toBe("这门课的测验已通过，最高 80 分。");
+	expect(result.secondary?.label).toBe("查看测验成绩");
+	expect(result.legend).toEqual([
+		{ state: "done", label: "1 章已通过 · 最高 80 分" },
+	]);
 });

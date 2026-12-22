@@ -18,28 +18,44 @@ const PLACEHOLDER: CanopyFocus = deriveCanopyFocus({
 	nextCourse: null,
 });
 
-function useFocus(
+export interface PageFocus {
+	focus: CanopyFocus | null;
+	data: FocusCourseData | null;
+}
+
+/** 整页共用的聚焦课程：首屏、成绩区都从这一份取。 */
+export function usePageFocus(
+	token: string | null,
+	uid: string | undefined,
 	overview: CanopyOverview,
-	data: FocusCourseData | null,
-): CanopyFocus | null {
-	return useMemo(
+	ready: boolean,
+): PageFocus {
+	const [params] = useSearchParams();
+	const state = useCanopyFocus(
+		token,
+		uid,
+		overview,
+		ready,
+		params.get("course"),
+	);
+	const data = ready && state.status === "ready" ? state.data : null;
+	const focus = useMemo(
 		() =>
 			data
 				? deriveCanopyFocus({
 						courses: overview.courses,
 						quizAttempts: overview.quizAttempts,
+						hasChapterReview: true,
 						...data,
 					})
 				: null,
 		[overview, data],
 	);
+	return { focus, data };
 }
 
-interface FirstScreenProps {
-	token: string | null;
-	uid: string | undefined;
-	overview: CanopyOverview;
-	loading: boolean;
+interface FirstScreenProps extends PageFocus {
+	signedIn: boolean;
 	error: string | null;
 	onRetry: () => void;
 }
@@ -49,19 +65,12 @@ interface FirstScreenProps {
  * 状态色调层按状态改一点色温：测验没过偏冷、这门课学完偏金。
  */
 export function CanopyFirstScreen({
-	token,
-	uid,
-	overview,
-	loading,
+	focus,
+	data,
+	signedIn,
 	error,
 	onRetry,
 }: FirstScreenProps) {
-	const [params] = useSearchParams();
-	const override = params.get("course");
-	const ready = !loading && !error;
-	const state = useCanopyFocus(token, uid, overview, ready, override);
-	const data = ready && state.status === "ready" ? state.data : null;
-	const focus = useFocus(overview, data);
 	const shown = focus ?? PLACEHOLDER;
 	return (
 		<div className="cn-stage" data-travel-part="" data-kind={focus?.kind}>
@@ -74,7 +83,7 @@ export function CanopyFirstScreen({
 				{error ? (
 					<CanopyHeroError
 						message={error}
-						signedIn={Boolean(token)}
+						signedIn={signedIn}
 						onRetry={onRetry}
 					/>
 				) : focus ? (

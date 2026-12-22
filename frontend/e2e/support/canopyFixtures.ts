@@ -248,6 +248,15 @@ export async function installCanopyMocks(page: Page, scenario: CanopyScenario) {
 			});
 		return route.fulfill({ json: canopyFixture(scenario) });
 	});
+	await page.route("**/api/forest/courses/*/chapters/*/quiz", (route) => {
+		const parts = new URL(route.request().url()).pathname.split("/");
+		return route.fulfill({
+			json: forestSessionFixture(
+				decodeURIComponent(parts[4]),
+				decodeURIComponent(parts[6]),
+			),
+		});
+	});
 	await page.route("**/api/leaf/courses/*", (route) => {
 		const id = decodeURIComponent(route.request().url().split("/").pop() ?? "");
 		if (scenario.leafStatus)
@@ -272,6 +281,62 @@ export async function installCanopyMocks(page: Page, scenario: CanopyScenario) {
 			),
 		});
 	});
+}
+
+/** 成林测验会话：最近一次作答有两题扣分，失分知识点落在两个小节。 */
+export function forestSessionFixture(courseId: string, chapterId: string) {
+	const sections = CHAPTERS[(Number(chapterId) - 1) % CHAPTERS.length].sections;
+	return {
+		course: { course_node_id: courseId },
+		chapter: { section_id: chapterId },
+		quiz: {
+			quiz_id: "quiz-1",
+			questions: ["q1", "q2", "q3"].map((id) => ({ question_id: id })),
+		},
+		latest_attempt: {
+			attempt_id: `attempt-${chapterId}`,
+			quiz_id: "quiz-1",
+			score: 81,
+			passed: true,
+			answers: {},
+			grading_result: {
+				question_results: [
+					{ question_id: "q1", score: 30, max_score: 30, feedback: "正确。" },
+					{
+						question_id: "q2",
+						score: 23,
+						max_score: 35,
+						feedback: "换底时漏了分母，结果差了一个常数倍。",
+					},
+					{
+						question_id: "q3",
+						score: 28,
+						max_score: 35,
+						feedback: "主定理的三种情形判断错了一处。",
+					},
+				],
+			},
+			created_at: "2026-12-01T00:00:00Z",
+		},
+		progress: { state: "passed" },
+		passing_score: 70,
+		weaknesses: [
+			{
+				knowledge_point_id: "k1",
+				knowledge_point_name: "换底公式",
+				severity: 2,
+				section_id: `${chapterId}.3`,
+				section_title: sections[2],
+			},
+			{
+				knowledge_point_id: "k2",
+				knowledge_point_name: "主定理情形",
+				severity: 1,
+				section_id: `${chapterId}.6`,
+				section_title: sections[5],
+			},
+		],
+	};
 }
 
 /** 主状态：第一章 81 分通过，第二章全部生成、在读。 */

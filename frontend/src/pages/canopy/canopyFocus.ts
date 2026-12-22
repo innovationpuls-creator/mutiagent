@@ -7,6 +7,7 @@ import type {
 import type { CanopyCourseNode } from "../../types/canopy";
 import { DEFAULT_PASSING_SCORE } from "../../types/forest";
 import type { LeafChapterProgress } from "../../types/leaf";
+import { quizReviewUrl, quizUrl } from "./canopyQuizLinks";
 
 export type FocusKind =
 	| "no-path"
@@ -48,7 +49,7 @@ export interface CanopyFocusInput {
 	records: LeafChapterProgress[];
 	rememberedSectionId: string | null;
 	nextCourse: { id: string; title: string } | null;
-	/** 页面里有逐章成绩区（#chapter-review）时，学完态才给“查看测验成绩”。 */
+	/** 页面里有逐章成绩区（#chapter-review）时，学完态才给“查看各章成绩”。 */
 	hasChapterReview?: boolean;
 	/** 叶茂接口没拿到（失败），不是大纲没生成。 */
 	progressFailed?: boolean;
@@ -110,17 +111,13 @@ export function chooseFocusCourse(args: {
 export function nextCourseAfter(
 	courses: CanopyCourseNode[],
 	courseId: string,
+	preferred?: CourseLink | null,
 ): CourseLink | null {
-	const passed = new Set(
-		courses.filter(({ status }) => status === "completed").map(({ id }) => id),
-	);
-	passed.add(courseId);
-	const eligible = courses.filter(
-		({ id, prerequisite_ids }) =>
-			!passed.has(id) && prerequisite_ids.every((id) => passed.has(id)),
+	const accessible = courses.filter(
+		({ id, status }) => id !== courseId && status === "in_progress",
 	);
 	const next =
-		eligible.find(({ status }) => status === "in_progress") ?? eligible[0];
+		accessible.find(({ id }) => id === preferred?.id) ?? accessible[0];
 	return next ? { id: next.id, title: next.title } : null;
 }
 
@@ -129,8 +126,6 @@ const pathAction = (): FocusAction => ({
 	to: "/branch",
 });
 const leafUrl = (id: string) => `/leaf/${encodeURIComponent(id)}`;
-const quizUrl = (id: string, chapterId: string) =>
-	`/forest/${encodeURIComponent(id)}?chapter_id=${encodeURIComponent(chapterId)}`;
 const chapterFigure = (passed: number, total: number): FocusFigure => ({
 	key: "chapters",
 	label: "已通过",
@@ -142,7 +137,7 @@ const chapterReview = (
 	chapter: ChapterProgressRow,
 ): FocusAction => ({
 	label: `查看${chapter.label}测验批改`,
-	to: quizUrl(id, chapter.chapterId),
+	to: quizReviewUrl(id, chapter.chapterId),
 });
 
 function emptyCopy(
@@ -154,20 +149,30 @@ function emptyCopy(
 	return { kind, say, lead, primary, secondary: null, figures: [] };
 }
 
+/** 只有一章时不说“各章”“平均”。 */
+function passedScores(count: number, avg: number): string {
+	return count === 1 ? `最高 ${avg} 分` : `各章最高分平均 ${avg} 分`;
+}
+
 function doneCopy(
 	input: CanopyFocusInput,
 	id: string,
 	count: number,
 	avg: number,
 ): FocusCopy {
-	const next = input.nextCourse ?? nextCourseAfter(input.courses, id);
+	const next = nextCourseAfter(input.courses, id, input.nextCourse);
 	return {
 		kind: "done",
-		say: [`${count} 章`, "全部通过"],
-		lead: `${count} 次章节测验都已通过，平均 ${avg} 分。${next ? `下一门：${next.title}。` : ""}`,
+		say: count === 1 ? ["这门课", "已学完"] : [`${count} 章`, "全部通过"],
+		lead: `${count === 1 ? "这门课的测验已通过" : `${count} 章均已通过`}，${passedScores(count, avg)}。${next ? `下一门：${next.title}。` : ""}`,
 		figures: [
 			chapterFigure(count, count),
-			{ key: "avg", label: "章节测验平均", value: avg, unit: "分" },
+			{
+				key: "avg",
+				label: count === 1 ? "测验最高分" : "各章最高分平均",
+				value: avg,
+				unit: "分",
+			},
 			{
 				key: "courses",
 				label: "已学完",
@@ -180,7 +185,10 @@ function doneCopy(
 			? { label: `开始学${next.title}`, to: leafUrl(next.id) }
 			: pathAction(),
 		secondary: input.hasChapterReview
-			? { label: `查看 ${count} 次测验成绩`, to: "#chapter-review" }
+			? {
+					label: count === 1 ? "查看测验成绩" : `查看 ${count} 章成绩`,
+					to: "#chapter-review",
+				}
 			: null,
 	};
 }
@@ -493,7 +501,7 @@ function ringNotes(
 			legend: [
 				{
 					state: "done",
-					label: `${chapters.length} 章已通过 · 平均 ${avg} 分`,
+					label: `${chapters.length} 章已通过 · ${passedScores(chapters.length, avg)}`,
 				},
 			],
 		};
@@ -556,7 +564,7 @@ export function deriveCanopyFocus(input: CanopyFocusInput): CanopyFocus {
 	const copy = focusCopy(input, title, current, passed, section, avg);
 	const nextId =
 		copy.kind === "done" && courseId
-			? (input.nextCourse ?? nextCourseAfter(courses, courseId))?.id
+			? nextCourseAfter(courses, courseId, input.nextCourse)?.id
 			: null;
 	return {
 		...copy,

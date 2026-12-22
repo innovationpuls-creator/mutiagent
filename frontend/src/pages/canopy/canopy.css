@@ -1,387 +1,19 @@
 .canopy-page {
-	--canopy-ring-stage: oklch(72% 0.14 42);
-	--canopy-ring-track: oklch(55% 0.04 55 / 0.12);
-	--canopy-rule: oklch(55% 0.04 55 / 0.16);
-	--canopy-label-halo: oklch(96.5% 0.022 78);
-	--canopy-paper: oklch(96.5% 0.022 78);
-	--canopy-road: oklch(55% 0.04 55 / 0.35);
-	--canopy-road-walked: oklch(74% 0.09 145);
-	--canopy-locked-line: oklch(80% 0.015 70);
-	--canopy-locked-ink: oklch(60% 0.01 75);
-	--canopy-current: oklch(72% 0.14 42);
-	--canopy-current-ink: oklch(52% 0.13 40);
-	--canopy-done-ink: oklch(48% 0.09 150);
-	--canopy-done-check: oklch(99% 0.01 80);
-	--canopy-lit: oklch(86% 0.1 70 / 0.55);
-	--canopy-hover-ring: oklch(55% 0.04 55 / 0.35);
+	--cn-ring-stage: oklch(72% 0.14 42);
+	--cn-ring-track: oklch(55% 0.04 55 / 0.12);
+
 	position: relative;
 	isolation: isolate;
 	min-block-size: 100svh;
 	overflow-x: clip;
 	color: var(--color-text-primary);
 }
-.canopy-page .cn-legacy {
-	padding-block: var(--space-64) var(--ai-widget-safe-area);
-	padding-inline: var(--space-64);
-}
-.canopy-page .canopy-layout {
-	position: relative;
-	z-index: 10;
-	display: grid;
-	grid-template-columns: minmax(0, 1.72fr) minmax(
-			calc(var(--space-80) * 4),
-			0.88fr
-		);
-	grid-template-areas:
-		"graph stats"
-		"report report"
-		"timeline timeline";
-	align-items: stretch;
-	/* 与其它页面同宽，右侧留给 AI 浮球，避免遮挡统计数值 */
-	inline-size: min(var(--container-wide), 100%);
-	margin-inline: auto;
-	/* 整页是一个工作台：只有外层一个表面，图谱 / 成长树 / 报告 / 里程用分割线分区 */
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
-	box-shadow: var(--shadow-sm);
-}
-.canopy-page .canopy-layout > .growth-report {
-	border: none;
-	border-block-start: 1px solid var(--color-border);
-	border-radius: 0;
-	background: transparent;
-	box-shadow: none;
-}
-.canopy-page .graph-section {
-	grid-area: graph;
-	display: flex;
-	flex-direction: column;
-	gap: var(--gap-md);
-	padding: var(--space-40);
-	min-block-size: min(760px, calc(100svh - var(--space-120)));
-	border-inline-end: 1px solid var(--color-border);
-}
-.canopy-page .section-header,
-.canopy-page .card-header {
-	display: grid;
-	gap: var(--space-8);
-}
-.canopy-page .section-header h2,
-.canopy-page .card-header h3 {
-	margin: 0;
-	color: var(--color-secondary);
-	font-weight: var(--font-weight-medium);
-	letter-spacing: 0;
-}
-.canopy-page .section-header h2 {
-	font-size: var(--text-h2);
-	line-height: 1.3;
-}
-.canopy-page .section-header p,
-.canopy-page .card-header p {
-	margin: 0;
-	color: var(--color-text-secondary);
-	font-size: var(--text-body-sm);
-	line-height: 1.6;
-	text-wrap: pretty;
-}
-.canopy-page .network-container {
-	flex: 1;
-	position: relative;
-	width: 100%;
-	/* 与 SVG viewBox 同比例，图谱铺满容器，不留上下空带 */
-	aspect-ratio: 3 / 2;
-	border-block-start: 1px solid var(--color-border);
-	overflow: hidden;
-}
-.canopy-page .network-svg {
-	width: 100%;
-	height: 100%;
-}
-.canopy-page {
-	/* 连线：没走过的是点线，两头都学完的是实线（同繁枝小路） */
-}
-.canopy-page .network-link {
-	stroke: var(--cn-road);
-	stroke-width: 3;
-	stroke-linecap: round;
-	stroke-dasharray: 0.1 10;
-}
-.canopy-page .network-link.is-completed {
-	stroke: var(--cn-road-walked);
-	stroke-dasharray: none;
-}
-.canopy-page .network-link.is-highlighted {
-	stroke: var(--color-primary);
-}
-.canopy-page .course-node {
-	cursor: pointer;
-	outline: none;
-}
-.canopy-page .course-node .node-glow,
-.canopy-page .course-node .node-shell {
-	transform-box: fill-box;
-	transform-origin: center;
-	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		opacity var(--duration-lazy-hover) var(--ease-lazy);
-}
-.canopy-page {
-	/* 悬停 / 聚焦时才出现的一圈细线，平时没有光晕 */
-}
-.canopy-page .course-node .node-glow {
-	fill: none;
-	stroke: var(--cn-hover-ring);
-	stroke-width: 2;
-	opacity: 0;
-}
-.canopy-page .course-node .node-shell {
-	fill: var(--matte-tint);
-	stroke: var(--matte-edge);
-	stroke-width: 1;
-}
-.canopy-page .course-node-completed .node-shell {
-	stroke: var(--cn-road-walked);
-	stroke-width: 2;
-}
-.canopy-page .course-node-in_progress .node-shell {
-	stroke: var(--cn-current);
-	stroke-width: 2.5;
-}
-.canopy-page .course-node-locked .node-shell {
-	fill: var(--cn-paper);
-	stroke: var(--cn-locked-line);
-	stroke-width: 1.5;
-}
-.canopy-page {
-	/* 学完的课程背后一圈暖光：图谱里“亮着”的就是它们 */
-}
-.canopy-page .course-node .node-lit {
-	pointer-events: none;
-}
-.canopy-page {
-	/* 学完的小勾：静态图里也一眼认出“点亮” */
-}
-.canopy-page .course-node .node-done {
-	pointer-events: none;
-}
-.canopy-page .course-node .node-done circle {
-	fill: var(--cn-done-ink);
-}
-.canopy-page .course-node .node-done path {
-	fill: none;
-	stroke: var(--cn-done-check);
-	stroke-width: 2.2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-.canopy-page .cn-lit-stop-in {
-	stop-color: var(--cn-lit);
-}
-.canopy-page .cn-lit-stop-out {
-	stop-color: var(--cn-lit);
-	stop-opacity: 0;
-}
-.canopy-page .course-node .node-icon {
-	color: var(--color-text-primary);
-	pointer-events: none;
-	transform-box: fill-box;
-	transform-origin: center;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
-}
-.canopy-page .course-node-completed .node-icon {
-	color: var(--cn-done-ink);
-}
-.canopy-page .course-node-in_progress .node-icon {
-	color: var(--cn-current-ink);
-}
-.canopy-page .course-node-locked .node-icon {
-	color: var(--cn-locked-ink);
-}
-.canopy-page .course-node.is-hovered .node-glow,
-.canopy-page .course-node:focus-visible .node-glow {
-	opacity: 1;
-}
-.canopy-page .course-node.is-hovered .node-shell,
-.canopy-page .course-node:focus-visible .node-shell,
-.canopy-page .course-node.is-hovered .node-icon,
-.canopy-page .course-node:focus-visible .node-icon {
-	transform: scale(1.06);
-}
-.canopy-page .node-text,
-.canopy-page .node-meta {
-	fill: var(--color-text-primary);
-	font-family: var(--font-body);
-	letter-spacing: 0;
-	pointer-events: none;
-	transition: opacity var(--duration-lazy-hover) var(--ease-lazy);
-}
-.canopy-page {
-	/* SVG 里的字号是 viewBox 单位：图谱约按 0.75 倍缩放显示，这里放大到
-     显示出来约 14px / 11px，课程名能读清。 */
-	/* 课程名描一圈和背景同色的边：从上方进来的连线停在字外，不从字上穿过（同繁枝课程名的磨砂底） */
-}
-.canopy-page .node-text {
-	paint-order: stroke;
-	stroke: var(--cn-label-halo);
-	stroke-width: 6px;
-	stroke-linejoin: round;
-	font-size: 19px;
-	font-weight: var(--font-weight-medium);
-	opacity: 0.92;
-}
-.canopy-page .node-meta {
-	font-size: 15px;
-	fill: var(--color-text-muted);
-}
-.canopy-page .course-node.is-hovered .node-text,
-.canopy-page .course-node:focus-visible .node-text,
-.canopy-page .course-node.is-hovered .node-meta,
-.canopy-page .course-node:focus-visible .node-meta {
-	opacity: 1;
-}
-.canopy-page .network-container .canopy-feedback {
-	min-block-size: inherit;
-	align-content: center;
-}
-.canopy-page .stats-section {
-	grid-area: stats;
-	display: flex;
-	flex-direction: column;
-	gap: var(--gap-md);
-	padding: var(--space-40) var(--space-32);
-}
-.canopy-page .growth-tree-panel {
-	position: relative;
-	display: grid;
-	place-items: center;
-	inline-size: min(100%, calc(var(--space-120) * 3.2));
-	margin-inline: auto;
-	aspect-ratio: 1;
-	overflow: hidden;
-}
-.canopy-page .timeline-card {
-	grid-area: timeline;
-	display: grid;
-	gap: var(--gap-md);
-	padding: var(--space-32) var(--space-40) var(--space-40);
-	border-block-start: 1px solid var(--color-border);
-}
-@keyframes canopy-breathe {
-	from {
-		transform: scale(0.98);
-		opacity: 0.72;
-	}
-	to {
-		transform: scale(1.03);
-		opacity: 0.9;
-	}
-}
-@media (max-width: 960px) {
-	.canopy-page .canopy-layout {
-		grid-template-columns: 1fr;
-		grid-template-areas:
-			"graph"
-			"stats"
-			"report"
-			"timeline";
-	}
 
-	.canopy-page .graph-section {
-		min-block-size: auto;
-		border-inline-end: none;
-		border-block-end: 1px solid var(--color-border);
-	}
+.canopy-page :is(.stats-section, .timeline-card) {
+	padding-block-start: var(--space-40);
+	border-block-start: 1px solid var(--cn-rule);
+}
 
-	.canopy-page .network-container {
-		min-block-size: auto;
-		aspect-ratio: 3 / 2;
-	}
-}
-.canopy-page {
-	/* 1023 以下顶栏不浮在内容上（外壳已经让出它的高度），和其他页一样只留 32 */
-}
-@media (max-width: 1023px) {
-	.canopy-page .cn-legacy {
-		padding-block-start: var(--space-32);
-	}
-}
-@media (max-width: 767px) {
-	.canopy-page .cn-legacy {
-		/* 窄屏顶栏不浮在内容上（外壳已经让出它的高度），和其他页一样只留 32 */
-		padding-block: var(--space-32) var(--space-48);
-		padding-inline: var(--space-24);
-	}
-
-	.canopy-page .graph-section,
-	.canopy-page .stats-section,
-	.canopy-page .timeline-card {
-		padding: var(--space-24);
-	}
-	.canopy-page {
-		/* 手机上整张图谱缩到屏宽，课程名只剩五六个像素高；保持可读的尺寸，横向滑动查看。 */
-	}
-	.canopy-page .graph-section {
-		min-inline-size: 0;
-	}
-
-	.canopy-page .network-container {
-		aspect-ratio: auto;
-		overflow-x: auto;
-		overscroll-behavior-inline: contain;
-	}
-
-	.canopy-page .network-svg {
-		display: block;
-		min-inline-size: calc(var(--space-120) * 6);
-		block-size: auto;
-		aspect-ratio: 3 / 2;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.canopy-page .course-node .node-glow,
-	.canopy-page .course-node .node-shell,
-	.canopy-page .course-node .node-icon {
-		animation: none;
-		transition: opacity var(--duration-instant) ease;
-		transform: none;
-	}
-}
-.canopy-page {
-	/* ── 去卡片化（借鉴 Apple 健身摘要）：不再是一整块大面板。
-   * 顶部是标题 + 成长环 + 三个大数字，直接落在背景上；图谱没有外框；
-   * 只有成长报告是深色主任务卡。 */
-	--cn-ring-stage: var(--canopy-ring-stage);
-	--cn-ring-track: var(--canopy-ring-track);
-	/* 图例数字用同色相的深一档，浅底上读得清 */
-	--cn-rule: var(--canopy-rule);
-	--cn-label-halo: var(--canopy-label-halo);
-	--cn-paper: var(--canopy-paper);
-	--cn-road: var(--canopy-road);
-	--cn-road-walked: var(--canopy-road-walked);
-	--cn-locked-line: var(--canopy-locked-line);
-	--cn-locked-ink: var(--canopy-locked-ink);
-	--cn-current: var(--canopy-current);
-	--cn-current-ink: var(--canopy-current-ink);
-	--cn-done-ink: var(--canopy-done-ink);
-	--cn-done-check: var(--canopy-done-check);
-	--cn-lit: var(--canopy-lit);
-	--cn-hover-ring: var(--canopy-hover-ring);
-}
-.canopy-page .canopy-layout {
-	grid-template-columns: minmax(0, 1fr);
-	grid-template-areas:
-		"stats"
-		"graph"
-		"report"
-		"timeline";
-	gap: var(--space-48);
-	border: 0;
-	border-radius: 0;
-	background: none;
-	box-shadow: none;
-}
 .canopy-page .stats-section {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
@@ -398,7 +30,7 @@
 .canopy-page .canopy-hero h2 {
 	margin: 0;
 	color: var(--color-text-primary);
-	font-size: var(--type-page-title);
+	font-size: var(--text-stage-head);
 	font-weight: var(--font-weight-medium);
 	letter-spacing: -0.02em;
 	line-height: 1.05;
@@ -427,49 +59,17 @@
 .canopy-page .canopy-kicker {
 	margin: 0;
 	color: var(--color-text-secondary);
-	font-size: var(--text-body-sm);
+	font-size: var(--text-stage-note);
 	letter-spacing: 0.02em;
 	white-space: nowrap;
-}
-.canopy-page {
-	/* 图谱铺满整行时课程名被放得太大：限制宽度，居中 */
-	/* 图谱小标题和页面其他分区同一级：深色 display 字，不再用蓝灰 */
-}
-.canopy-page .graph-section .section-header {
-	align-items: end;
-	margin-block-end: var(--space-24);
-}
-.canopy-page .graph-section .section-header h2 {
-	color: var(--color-text-primary);
-	font-family: var(--font-heading);
-	font-size: var(--type-section-title);
-	letter-spacing: -0.02em;
-	line-height: 1.15;
-}
-.canopy-page .graph-section .network-container {
-	border-block-start: 0;
-	inline-size: min(100%, 58rem);
-	margin-inline: auto;
 }
 .canopy-page .canopy-facts {
 	grid-area: facts;
 	padding-block: 0;
 	gap: var(--space-24) var(--space-48);
 }
-.canopy-page .graph-section {
-	min-block-size: 0;
-	padding: 0;
-	border: 0;
-}
-.canopy-page .timeline-card {
-	padding: 0;
-	border: 0;
-}
-.canopy-page {
-	/* 成长报告（样板链路 R2）：还没生成时是这一页唯一的深墨块——“现在要做的那一件事”；
-     生成之后正文要长读，回到哑光纸面。 */
-}
-.canopy-page .canopy-layout > .growth-report {
+.canopy-page .cn-quiet > .growth-report {
+	grid-area: auto;
 	border: 0;
 	border-radius: var(--radius-xl);
 	background: var(--matte-tint);
@@ -477,7 +77,7 @@
 	outline-offset: -1px;
 	box-shadow: none;
 }
-.canopy-page .canopy-layout > .growth-report[data-has-report="false"] {
+.canopy-page .cn-quiet > .growth-report[data-has-report="false"] {
 	position: relative;
 	overflow: hidden;
 	padding: var(--space-48);
@@ -489,7 +89,7 @@
 			var(--ink-ember-0) 72%
 		),
 		var(--gradient-night);
-	box-shadow: var(--shadow-xl);
+	box-shadow: var(--shadow-lg);
 	color: var(--ink-text);
 	--color-text-primary: var(--dark-text-primary);
 	--color-text-secondary: var(--dark-text-secondary);
@@ -506,7 +106,7 @@
 	padding: 0;
 	list-style: none;
 	color: var(--dark-text-secondary);
-	font-size: var(--text-body-sm);
+	font-size: var(--text-stage-note);
 }
 .canopy-page .growth-report-preview li {
 	padding-block: var(--space-12);
@@ -521,23 +121,13 @@
 .canopy-page .growth-report[data-has-report="false"] h2 {
 	color: var(--ink-text);
 	font-family: var(--font-heading);
-	font-size: var(--type-section-title);
+	font-size: var(--text-stage-head);
 	letter-spacing: -0.02em;
 }
 .canopy-page .growth-report[data-has-report="false"] .growth-report-muted {
 	color: var(--dark-text-secondary);
 }
 @media (max-width: 960px) {
-	.canopy-page .canopy-layout {
-		grid-template-areas:
-			"stats"
-			"graph"
-			"report"
-			"timeline";
-	}
-	.canopy-page .graph-section {
-		border: 0;
-	}
 	.canopy-page .stats-section {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas:
@@ -548,22 +138,14 @@
 	}
 }
 @media (max-width: 767px) {
-	.canopy-page .graph-section,
-	.canopy-page .stats-section,
-	.canopy-page .timeline-card {
-		padding: 0;
-	}
 	.canopy-page .growth-ring {
 		--ring-size: 7rem;
 	}
-	.canopy-page .canopy-layout > .growth-report[data-has-report="false"] {
+	.canopy-page .cn-quiet > .growth-report[data-has-report="false"] {
 		padding: var(--space-32) var(--space-24);
 	}
 	.canopy-page .growth-report[data-has-report="false"] .growth-report-header {
 		grid-template-columns: minmax(0, 1fr);
-	}
-	.canopy-page {
-		/* 窄屏只留标题、说明和按钮，深墨块不拉成一整屏 */
 	}
 	.canopy-page .growth-report-preview {
 		display: none;

@@ -220,3 +220,43 @@ test("成森首屏：并行在学的课可以切换聚焦", async ({ page }) => 
 	await expect(page).toHaveURL(/course=year_1_course_3/);
 	await expect(page.locator(".cn-eyebrow")).toContainText("基于数组的结构");
 });
+
+async function shootReview(page: Page, name: string) {
+	if (!SHOTS) return;
+	for (const width of [1440, 375]) {
+		await page.setViewportSize({ width, height: width > 800 ? 900 : 812 });
+		const review = page.locator("#chapter-review");
+		await review.scrollIntoViewIfNeeded();
+		await page.waitForTimeout(400);
+		await review.screenshot({ path: `${SHOTS}/${name}-${width}.png` });
+	}
+}
+
+test("成森成绩区：在读态列出上一章扣分的小节，链接回叶茂重读", async ({
+	page,
+}) => {
+	await installCanopyMocks(page, { remembered: "2.3" });
+	await page.goto("/canopy");
+	const review = page.locator("#chapter-review");
+	await expect(review).toContainText("第一章测验扣分题（2 题）");
+	await expect(review.getByRole("link", { name: "重读 1.3" })).toHaveAttribute(
+		"href",
+		/\/leaf\/year_1_course_2\?section_id=1\.3/,
+	);
+	await shootReview(page, "review-loss");
+});
+
+test("成森成绩区：学完态逐章写最高分，首屏链接能落到这里", async ({ page }) => {
+	await installCanopyMocks(page, done);
+	await page.goto("/canopy");
+	// 角色学完时笑：两只眼睛都画在身体里，不被年轮图的样式放大
+	const body = await page.locator(".cn-mascot .lp-mascot-body").boundingBox();
+	const eyes = await page.locator(".cn-mascot .lp-mascot-happy").boundingBox();
+	expect(eyes?.width).toBeLessThan(body?.width ?? 0);
+	await page.getByRole("link", { name: "查看 4 章成绩" }).click();
+	await expect(page).toHaveURL(/#chapter-review$/);
+	const review = page.locator("#chapter-review");
+	await expect(review).toContainText("章节测验成绩 · 通过线 70 分");
+	await expect(review.getByRole("link", { name: "查看批改" })).toHaveCount(4);
+	await shootReview(page, "review-scores");
+});
