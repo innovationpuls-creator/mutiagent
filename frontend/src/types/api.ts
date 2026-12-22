@@ -488,6 +488,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	"/api/chat/drafts/latest": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Get Latest Draft
+		 * @description 最近一份还没变成学习路径的课程草案，不依赖地址栏里的会话 id。
+		 */
+		get: operations["get_latest_draft_api_chat_drafts_latest_get"];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	"/api/chat/sessions/{session_id}": {
 		parameters: {
 			query?: never;
@@ -518,6 +538,27 @@ export interface paths {
 		/** Get Dashboard */
 		get: operations["get_dashboard_api_profile_dashboard_get"];
 		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	"/api/profile/grade": {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Read Grade */
+		get: operations["read_grade_api_profile_grade_get"];
+		/**
+		 * Put Grade
+		 * @description 只更新年级，用于升入下一学年；各年级已有的学习内容和进度不变。
+		 */
+		put: operations["put_grade_api_profile_grade_put"];
 		post?: never;
 		delete?: never;
 		options?: never;
@@ -1162,6 +1203,12 @@ export interface components {
 			status: "completed" | "current" | "locked";
 			/** Has Outline */
 			has_outline: boolean;
+			/**
+			 * Source Mode
+			 * @default textbook
+			 * @enum {string}
+			 */
+			source_mode: "textbook" | "general";
 		};
 		/** BranchOverviewReadResponse */
 		BranchOverviewReadResponse: {
@@ -1503,7 +1550,7 @@ export interface components {
 			 * Type
 			 * @enum {string}
 			 */
-			type: "single_choice" | "code" | "image_upload";
+			type: "single_choice" | "code" | "image_upload" | "short_answer";
 			/** Prompt */
 			prompt: string;
 			/** Options */
@@ -2036,6 +2083,12 @@ export interface components {
 			status: "completed" | "current" | "locked";
 			/** Has Outline */
 			has_outline: boolean;
+			/**
+			 * Source Mode
+			 * @default textbook
+			 * @enum {string}
+			 */
+			source_mode: "textbook" | "general";
 		};
 		/** LeafCourseReadResponse */
 		LeafCourseReadResponse: {
@@ -2080,6 +2133,8 @@ export interface components {
 			first_generatable_chapter_id?: string | null;
 			/** Locked Reason */
 			locked_reason?: string | null;
+			/** Generation Blocked Reason */
+			generation_blocked_reason?: string | null;
 		};
 		/** LeafGenerationStatusRead */
 		LeafGenerationStatusRead: {
@@ -2213,6 +2268,20 @@ export interface components {
 			todayLearning: {
 				[key: string]: unknown;
 			};
+		};
+		/** ProfileGradeRead */
+		ProfileGradeRead: {
+			/** Current Grade */
+			current_grade: string;
+			/** Grade Year */
+			grade_year: string;
+			/** Next Grade */
+			next_grade?: string | null;
+		};
+		/** ProfileGradeUpdateRequest */
+		ProfileGradeUpdateRequest: {
+			/** Current Grade */
+			current_grade: string;
 		};
 		/** ProviderUpsert */
 		ProviderUpsert: {
@@ -2700,6 +2769,53 @@ export interface components {
 			content_char_count: number;
 			/** Textbook Id */
 			textbook_id: string;
+		};
+		/** UnfinishedDraftCourseRead */
+		UnfinishedDraftCourseRead: {
+			/** Title */
+			title: string;
+			/** Purpose */
+			purpose: string;
+			/**
+			 * Source Mode
+			 * @default textbook
+			 * @enum {string}
+			 */
+			source_mode: "textbook" | "general";
+			/**
+			 * Source Textbook Title
+			 * @default
+			 */
+			source_textbook_title: string;
+		};
+		/** UnfinishedDraftRead */
+		UnfinishedDraftRead: {
+			/** Session Id */
+			session_id: string;
+			/**
+			 * Status
+			 * @enum {string}
+			 */
+			status: "draft" | "risk_pending" | "confirmed";
+			/** Grade Year */
+			grade_year: string;
+			/** Grade Name */
+			grade_name: string;
+			/** Learning Topic */
+			learning_topic: string;
+			/** Courses */
+			courses: components["schemas"]["UnfinishedDraftCourseRead"][];
+			/** Risk Warnings */
+			risk_warnings?: string[];
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/** UnfinishedDraftResponse */
+		UnfinishedDraftResponse: {
+			draft?: components["schemas"]["UnfinishedDraftRead"] | null;
 		};
 		/** UsageBucket */
 		UsageBucket: {
@@ -3745,6 +3861,26 @@ export interface operations {
 			};
 		};
 	};
+	get_latest_draft_api_chat_drafts_latest_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["UnfinishedDraftResponse"];
+				};
+			};
+		};
+	};
 	get_session_state_api_chat_sessions__session_id__get: {
 		parameters: {
 			query?: never;
@@ -3792,6 +3928,59 @@ export interface operations {
 				};
 				content: {
 					"application/json": components["schemas"]["ProfileDashboardReadResponse"];
+				};
+			};
+		};
+	};
+	read_grade_api_profile_grade_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProfileGradeRead"];
+				};
+			};
+		};
+	};
+	put_grade_api_profile_grade_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				"application/json": components["schemas"]["ProfileGradeUpdateRequest"];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["ProfileGradeRead"];
+				};
+			};
+			/** @description Validation Error */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					"application/json": components["schemas"]["HTTPValidationError"];
 				};
 			};
 		};
