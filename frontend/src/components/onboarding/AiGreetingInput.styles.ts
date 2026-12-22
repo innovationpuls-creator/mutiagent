@@ -297,6 +297,8 @@ export const StyledWrapper = styled.div`
   }
 
   .chat-flow {
+    /* 消息的 offsetTop 以它为基准（useChatScroll） */
+    position: relative;
     flex: 1;
     min-block-size: 0;
     inline-size: 100%;

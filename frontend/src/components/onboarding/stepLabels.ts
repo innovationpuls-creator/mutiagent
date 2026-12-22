@@ -53,8 +53,46 @@ export function formatRunSummary(params: {
 	return `${symbol} ${label} ${statusLabel} · ${stepsLabel}${durationPart}`;
 }
 
+/** 两步合起来的时长：从前一步开始到后一步结束；缺少开始时间时取较长的一步。 */
+function spanMs(first: AgentRunStep, last: AgentRunStep): number {
+	const [a, b] = [first.durationMs ?? 0, last.durationMs ?? 0];
+	if (first.startedAtMs === undefined || last.startedAtMs === undefined)
+		return Math.max(a, b);
+	return Math.max(a, last.startedAtMs + b - first.startedAtMs);
+}
+
+/**
+ * 同一个智能体连着报的几步合成一行，显示最新进展：日志里不再出现一串相同的标题。
+ * 出过错的步骤单独保留。
+ */
+export function mergeRepeatedSteps(steps: AgentRunStep[]): AgentRunStep[] {
+	const merged: AgentRunStep[] = [];
+	for (const step of steps) {
+		const last = merged[merged.length - 1];
+		const same =
+			last &&
+			last.status !== "error" &&
+			last.agent === step.agent &&
+			last.title === step.title &&
+			last.parallelGroup === step.parallelGroup;
+		if (!same) {
+			merged.push(step);
+			continue;
+		}
+		merged[merged.length - 1] = {
+			...step,
+			summary: step.summary ?? last.summary,
+			startedAtMs: last.startedAtMs ?? step.startedAtMs,
+			durationMs: spanMs(last, step),
+			thoughtLog: [...(last.thoughtLog ?? []), ...(step.thoughtLog ?? [])],
+		};
+	}
+	return merged;
+}
+
 const AGENT_DISPLAY_NAMES: Record<string, string> = {
 	supervisor: "主控",
+	memory_loader: "记忆",
 	[CHAT_AGENTS.profile]: "画像",
 	[CHAT_AGENTS.intake]: "课程草案",
 	[CHAT_AGENTS.path]: "学习路径",

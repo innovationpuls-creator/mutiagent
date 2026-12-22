@@ -1,9 +1,9 @@
 .student-workspace {
 	inline-size: 100%;
-	max-inline-size: var(--container-wide);
+	max-inline-size: calc(var(--container-wide) + 2 * var(--page-gutter));
 	margin-inline: auto;
 	/* 底部留出右下角 AI 浮球的安全区 */
-	padding: var(--space-120) var(--space-32) var(--ai-widget-safe-area);
+	padding: var(--space-120) var(--page-gutter) var(--ai-widget-safe-area);
 	color: var(--color-text-primary);
 }
 .student-workspace .button {
@@ -22,7 +22,7 @@
 }
 @media (max-width: 1023px) {
 	.student-workspace {
-		padding: var(--space-96) var(--space-16)
+		padding: var(--space-96) var(--page-gutter)
 			calc(var(--space-96) + env(safe-area-inset-bottom));
 	}
 	.student-course-layout[data-mode="quiz"] {

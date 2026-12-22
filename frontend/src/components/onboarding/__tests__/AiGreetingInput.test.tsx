@@ -785,7 +785,7 @@ test("renders structured profile card after profile agent completes and session 
 
 	await waitFor(
 		() => {
-			expect(screen.getByText("画像已整理成可继续更新的学习底稿")).toBeTruthy();
+			expect(screen.getByRole("heading", { name: "基础画像" })).toBeTruthy();
 			expect(screen.getByText("可继续补充或追问")).toBeTruthy();
 			expect(screen.getByText("大三")).toBeTruthy();
 			expect(screen.getByText("软件工程")).toBeTruthy();
@@ -942,7 +942,7 @@ test("renders collecting profile card and keeps composer in incomplete-profile m
 			expect(
 				stepper.querySelector('li[aria-current="step"]')?.textContent,
 			).toBe("基础信息");
-			expect(screen.queryByText("画像已整理成可继续更新的学习底稿")).toBeNull();
+			expect(screen.queryByRole("heading", { name: "基础画像" })).toBeNull();
 		},
 		{ timeout: 4000 },
 	);
@@ -1034,7 +1034,7 @@ test("recovers a persisted basic_profile card from local session cache after ref
 	);
 
 	await waitFor(() => {
-		expect(screen.getByText("画像已整理成可继续更新的学习底稿")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "基础画像" })).toBeTruthy();
 		expect(screen.getByText("大三")).toBeTruthy();
 		expect(screen.getByText("软件工程")).toBeTruthy();
 	});
@@ -1124,7 +1124,7 @@ test("recovers a generated basic_profile card from the server when local cache i
 	);
 
 	await waitFor(() => {
-		expect(screen.getByText("画像已整理成可继续更新的学习底稿")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "基础画像" })).toBeTruthy();
 		expect(screen.getByText("大三")).toBeTruthy();
 		expect(screen.getByText("软件工程")).toBeTruthy();
 	});
@@ -1308,7 +1308,7 @@ test("keeps completed-profile composer mode when a cached path-only session stor
 
 	expect(screen.getByLabelText("AI 学习路径对话")).toBeTruthy();
 	expect(screen.getByText("学习路径对话")).toBeTruthy();
-	expect(screen.queryByText("画像已整理成可继续更新的学习底稿")).toBeNull();
+	expect(screen.queryByRole("heading", { name: "基础画像" })).toBeNull();
 	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
 	expect(pathStartButton()).toBeNull();
 	expect(fetchMock).not.toHaveBeenCalled();
@@ -1388,7 +1388,7 @@ test("keeps completed-profile composer mode when the server recovers an outline-
 		expect(screen.getByText("AI Agent 开发基础能力搭建")).toBeTruthy();
 	});
 
-	expect(screen.queryByText("画像已整理成可继续更新的学习底稿")).toBeNull();
+	expect(screen.queryByRole("heading", { name: "基础画像" })).toBeNull();
 	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
 	expect(pathStartButton()).toBeNull();
 	expect(fetchMock).toHaveBeenCalledTimes(1);

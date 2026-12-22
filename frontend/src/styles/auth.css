@@ -20,6 +20,11 @@
 	min-block-size: 100dvh;
 }
 
+/* 背景渐变比页面大一圈并在漂移，裁掉它，页面底部才不会多出一条空白 */
+.lp-root.auth-page {
+	overflow: clip;
+}
+
 .auth-top {
 	display: flex;
 	align-items: center;

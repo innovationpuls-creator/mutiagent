@@ -20,7 +20,6 @@ interface ChatCardProps {
 	disabled?: boolean;
 	partialData?: PartialStructuredData | null;
 	/** 画像完成后的过渡说明；进入下一步的按钮只在对话底部输入区出现一次 */
-	showProfileTransition?: boolean;
 }
 
 type FieldKey = keyof ConfirmedInfo;
@@ -148,7 +147,6 @@ export function ChatCard({
 	onFollowKnowledgeGap,
 	disabled = false,
 	partialData,
-	showProfileTransition = true,
 }: ChatCardProps) {
 	const reveal = useVerb("reveal");
 	const [inputValue, setInputValue] = React.useState("");
@@ -427,45 +425,8 @@ export function ChatCard({
 
 			{message.type === "basic_profile" ? (
 				<>
-					{showProfileTransition && (
-						<div className="profile-transition-banner">
-							<StatusBadge
-								variant="pill"
-								tone="success"
-								showDot
-								className="completed-badge"
-							>
-								基础画像分析完成
-							</StatusBadge>
-							<div className="sprout-avatar-container">
-								<div className="sprout-orb">
-									<svg
-										aria-hidden="true"
-										width="40"
-										height="40"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="var(--color-primary)"
-										strokeWidth="2"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-									>
-										<path d="M12 22V12"></path>
-										<path d="M12 12c0-2.8 2.2-5 5-5h2"></path>
-										<path d="M12 15c0-2.8-2.2-5-5-5H5"></path>
-									</svg>
-								</div>
-							</div>
-							<h3>了解自己，是成长的第一步。</h3>
-							<p className="transition-explanation">
-								已根据你的年级、专业以及优势与瓶颈整理好画像。点下方「生成学习路径」，先看一份课程草案，你确认后才会正式生成。
-							</p>
-						</div>
-					)}
-
 					<div className="profile-hero">
-						<span className="profile-eyebrow">基础画像</span>
-						<h3>画像已整理成可继续更新的学习底稿</h3>
+						<h3>基础画像</h3>
 						<MarkdownRenderer
 							content={profileSummary}
 							variant="compact"

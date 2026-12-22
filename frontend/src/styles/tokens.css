@@ -216,6 +216,9 @@
 	--gap-lg: var(--space-40);
 	--gap-xl: var(--space-64);
 
+	/* 页面左右留白：导航和各页共用，标题与导航左缘对齐 */
+	--page-gutter: var(--space-40);
+
 	--section-padding-x: var(--space-24);
 	--section-padding-y: var(--space-48);
 	--section-padding-y-lg: var(--space-64);
@@ -367,4 +370,10 @@ body {
 }
 .whisper-dot.active {
 	background-color: var(--color-intent-active);
+}
+
+@media (max-width: 768px) {
+	:root {
+		--page-gutter: var(--space-24);
+	}
 }

@@ -241,12 +241,6 @@ export const CardWrapper = styled.article`
     line-height: 1.9;
   }
 
-  .profile-eyebrow {
-    color: var(--color-text-muted);
-    font-size: var(--text-caption);
-    line-height: 1.4;
-  }
-
   .profile-meter {
     display: flex;
     flex-wrap: wrap;
@@ -343,23 +337,6 @@ export const CardWrapper = styled.article`
     }
   }
 
-  .profile-transition-banner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding-block: var(--space-8) var(--space-16);
-  }
-
-  .completed-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-pill-padding);
-    font-size: var(--text-caption);
-    color: var(--color-text-secondary);
-    margin-bottom: var(--space-16);
-  }
-
   .badge-dot {
     width: 6px;
     height: 6px;
@@ -367,37 +344,6 @@ export const CardWrapper = styled.article`
     border-radius: var(--radius-full);
     box-shadow: 0 0 6px var(--color-success);
     animation: status-pulse 1.6s ease-in-out infinite alternate;
-  }
-
-  .sprout-avatar-container {
-    display: flex;
-    justify-content: center;
-    margin-bottom: var(--space-12);
-  }
-
-  .sprout-orb {
-    width: 72px;
-    height: 72px;
-    background: radial-gradient(circle, oklch(92% 0.06 140) 0%, oklch(98% 0.02 140) 100%);
-    border-radius: var(--radius-full);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: var(--shadow-sm);
-  }
-
-  .profile-transition-banner h3 {
-    font-size: var(--text-h5);
-    color: var(--color-text-primary);
-    margin-bottom: var(--space-8);
-  }
-
-  .transition-explanation {
-    font-size: var(--text-body-sm);
-    color: var(--color-text-secondary);
-    line-height: 1.6;
-    margin-bottom: var(--space-16);
-    text-wrap: pretty;
   }
 
   @keyframes status-pulse {

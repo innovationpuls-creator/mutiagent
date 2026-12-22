@@ -64,6 +64,29 @@ export function pendingDraft(draft: PendingDraft): StageContent {
 	};
 }
 
+/** 等学生确认草案、生成路径或规划下一学年的状态。 */
+const PLANNING_KINDS: ReadonlySet<SproutStageKind> = new Set([
+	"no-course",
+	"draft",
+	"year-done",
+]);
+
+/** 对话里正在规划：主按钮改成看进度，避免学生再确认一次。 */
+export function withPlanning<T extends StageContent>(
+	stage: T,
+	running: boolean,
+): T {
+	if (!running || !PLANNING_KINDS.has(stage.kind)) return stage;
+	return {
+		...stage,
+		eyebrow: { lead: "学习路径", course: null, tail: "进行中" },
+		say: "正在规划课程。",
+		lead: "可以去别的页面，完成后这里会自动更新。",
+		primary: { kind: "open-ai", label: "查看进度" },
+		secondary: null,
+	};
+}
+
 export function noCourse(): StageContent {
 	return {
 		kind: "no-course",

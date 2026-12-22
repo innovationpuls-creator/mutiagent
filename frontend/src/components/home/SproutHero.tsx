@@ -8,12 +8,14 @@ import {
 	sproutProfileKey,
 	useActionSucceeded,
 } from "../../lib/ai-action";
+import { usePlanningRunning } from "../learning/usePlanningRunning";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
 import { ProfileDetailOverlay } from "./ProfileDetailOverlay";
 import { SproutFoot } from "./SproutFoot";
 import { SproutQuiet } from "./SproutQuiet";
 import { SproutStage } from "./SproutStage";
+import { withPlanning } from "./sproutPlanning";
 import { buildSproutFoot, buildSproutQuiet } from "./sproutStageModel";
 import { TodayLearningDetailOverlay } from "./TodayLearningDetailOverlay";
 import { useSproutData } from "./useSproutData";
@@ -105,6 +107,7 @@ export function SproutHero() {
 		},
 	);
 	const { needsSetup } = useModelConfig();
+	const planning = usePlanningRunning();
 	useOnChatClosed(() => setReload((n) => n + 1));
 	const data = useSproutData(auth.token, uid, reload, needsSetup);
 	const profilePanel = useProfilePanel(data.status === "ready");
@@ -121,11 +124,12 @@ export function SproutHero() {
 
 	const { dashboard } = data;
 	// 课程详情没回来时浮层打不开：不给“查看完整大纲”这个空入口。
-	const stage =
+	const base =
 		data.stage.secondary?.kind === "outline" &&
 		!dashboard.todayLearning.currentCourseDetail
 			? { ...data.stage, secondary: null }
 			: data.stage;
+	const stage = withPlanning(base, planning);
 	return (
 		<section
 			className="sprout-hero sprout-page"

@@ -84,7 +84,7 @@ describe("ModelConfigPage — providers (AC-3)", () => {
 				name: "添加自定义服务",
 			}),
 		);
-		fireEvent.change(await screen.findByLabelText("Provider 标识"), {
+		fireEvent.change(await screen.findByLabelText("服务标识"), {
 			target: { value: "my-relay" },
 		});
 		fireEvent.change(screen.getByLabelText("Base URL"), {
@@ -210,7 +210,7 @@ describe("ModelConfigPage — providers (AC-3)", () => {
 				name: "添加自定义服务",
 			}),
 		);
-		fireEvent.change(await screen.findByLabelText("Provider 标识"), {
+		fireEvent.change(await screen.findByLabelText("服务标识"), {
 			target: { value: "x" },
 		});
 		fireEvent.click(screen.getByRole("button", { name: "保存" }));

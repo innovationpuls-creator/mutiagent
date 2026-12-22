@@ -12,9 +12,8 @@ export function MessageBubble({
 }: MessageBubbleProps) {
 	const visibleContent = toUserFacingMessage(content);
 	return (
-		<BubbleWrapper>
+		<BubbleWrapper data-user-message>
 			<div className="bubble">
-				<span className="avatar">U</span>
 				<div className="bubble-content">
 					{visibleContent && <p className="text">{visibleContent}</p>}
 					{imageAttachment && (
@@ -48,20 +47,6 @@ const BubbleWrapper = styled.article`
     border-radius: var(--radius-lg);
     padding: var(--space-12) var(--space-16);
     box-shadow: var(--shadow-sm);
-  }
-
-  .avatar {
-    inline-size: var(--space-32);
-    block-size: var(--space-32);
-    border-radius: var(--radius-full);
-    background: var(--color-primary);
-    color: var(--color-text-inverse);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--text-caption);
-    font-weight: var(--font-weight-medium);
-    flex-shrink: 0;
   }
 
   .bubble-content {

@@ -43,7 +43,7 @@
 	align-items: center;
 	justify-content: space-between;
 	block-size: 100%;
-	padding-inline: var(--space-40);
+	padding-inline: var(--page-gutter);
 }
 
 /* ── Logo ── */
@@ -487,10 +487,6 @@
 /* ── Responsive: Mobile ── */
 
 @media (max-width: 768px) {
-	.navContent {
-		padding-inline: var(--space-24);
-	}
-
 	.logoBrand {
 		font-size: 1.25rem;
 	}

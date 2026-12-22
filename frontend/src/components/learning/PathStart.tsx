@@ -9,6 +9,7 @@ import { buildLearningPathGenerationDraft } from "../../onboarding/learningPathF
 import { modelSettingsPath } from "../models/modelPaths";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
+import { usePlanningRunning } from "./usePlanningRunning";
 import "./path-start.css";
 
 interface Readiness {
@@ -37,14 +38,14 @@ export function useAddToPath() {
 		);
 }
 
-function useReadiness(): Readiness | null {
+function useReadiness(planning: boolean): Readiness | null {
 	const { token } = useAuth();
 	const { widgetState } = useAiWidget();
 	const chatOpen = widgetState === "EXPANDED";
 	const [readiness, setReadiness] = useState<Readiness | null>(null);
-	// 对话收起后重读：画像或草案可能刚在对话里完成。
+	// 对话收起、规划结束后重读：画像或草案可能刚在对话里完成。
 	useEffect(() => {
-		if (!token || chatOpen) return;
+		if (!token || chatOpen || planning) return;
 		let cancelled = false;
 		void Promise.all([
 			fetchProfileDashboard(token)
@@ -57,7 +58,7 @@ function useReadiness(): Readiness | null {
 		return () => {
 			cancelled = true;
 		};
-	}, [token, chatOpen]);
+	}, [token, chatOpen, planning]);
 	return readiness;
 }
 
@@ -118,7 +119,27 @@ function ReadyPathStart({
 
 /** 还没有课程时的空状态：直接给出当前该做的那一步。 */
 export function PathStart({ title }: { title: string }) {
-	const readiness = useReadiness();
+	const planning = usePlanningRunning();
+	const readiness = useReadiness(planning);
+	const openChat = useOpenChat();
+	const { setWidgetState } = useAiWidget();
+	if (planning)
+		return (
+			<FeedbackState
+				className="path-start"
+				variant="loading"
+				title="正在规划课程"
+				description="可以去别的页面，完成后这里会自动更新。"
+				actions={
+					<Button
+						variant="secondary"
+						onClick={() => openChat(() => setWidgetState("EXPANDED"))}
+					>
+						查看进度
+					</Button>
+				}
+			/>
+		);
 	if (!readiness)
 		return (
 			<FeedbackState className="path-start" variant="loading" title={title} />

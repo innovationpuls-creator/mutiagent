@@ -48,8 +48,10 @@ import {
 	useReturningContext,
 } from "./ChatEmptyState";
 import { ChatMessageItem } from "./ChatMessageItem";
+import { DraftConfirmBar } from "./DraftConfirmBar";
 import { ProfileStepper } from "./ProfileStepper";
 import { useCardTilt } from "./useCardTilt";
+import { useChatScroll } from "./useChatScroll";
 import { usePendingDraft } from "./usePendingDraft";
 import {
 	type AccountFacts,
@@ -106,20 +108,11 @@ export function AiGreetingInput() {
 	const [facts, setFacts] = useState<AccountFacts | null>(null);
 	const composerRef = useRef<HTMLTextAreaElement>(null);
 
-	// 新消息到来或流式输出时，如果用户本来就停在底部附近，就跟着滚到最新；
-	// 用户自己发出消息时无条件滚到底。
-	const chatFlowRef = useRef<HTMLDivElement>(null);
-	const lastMessage = store.messages[store.messages.length - 1];
-	const lastMessageSignature = `${store.messages.length}:${lastMessage?.role}:${lastMessage?.content?.length ?? 0}:${lastMessage?.status ?? ""}`;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在消息签名变化时滚动
-	useEffect(() => {
-		const el = chatFlowRef.current;
-		if (!el) return;
-		const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-		if (nearBottom || lastMessage?.role === "user") {
-			el.scrollTop = el.scrollHeight;
-		}
-	}, [lastMessageSignature]);
+	const [chatFlow, setChatFlow] = useState<HTMLDivElement | null>(null);
+	const lastUserMessageId =
+		[...store.messages].reverse().find((message) => message.role === "user")
+			?.id ?? null;
+	useChatScroll(chatFlow, lastUserMessageId, store.messages.length > 0);
 	const [globalError, setGlobalError] = useState<string | null>(null);
 	const [showCanvas, setShowCanvas] = useState(false);
 	const details = useDetailsPanel();
@@ -465,6 +458,10 @@ export function AiGreetingInput() {
 		pendingDraft && pendingDraft.sessionId !== store.currentSessionId
 			? pendingDraft
 			: null;
+	const draftHere =
+		pendingDraft && pendingDraft.sessionId === store.currentSessionId
+			? pendingDraft
+			: null;
 	const showPathStart =
 		hasProfile &&
 		!hasPaths &&
@@ -570,7 +567,7 @@ export function AiGreetingInput() {
 							data-details={details.present || undefined}
 						>
 							<main className="chat-column" aria-label="对话内容">
-								<div className="chat-flow" ref={chatFlowRef}>
+								<div className="chat-flow" ref={setChatFlow}>
 									{store.messages.length === 0 && (
 										<ChatEmptyState
 											context={returningContext}
@@ -607,7 +604,6 @@ export function AiGreetingInput() {
 												message={message}
 												isLatest={!hasSubsequentUserMessage}
 												isPending={isPending}
-												showProfileTransition={!hasLearningOutput}
 												onSendReply={sendMessage}
 												onFollowKnowledgeGap={followGap}
 												onRetryLearningPath={retryLearningPath}
@@ -631,6 +627,12 @@ export function AiGreetingInput() {
 												生成学习路径
 											</Button>
 										</div>
+									)}
+									{draftHere && !isPending && !guidance && (
+										<DraftConfirmBar
+											status={draftHere.status}
+											onReply={sendMessage}
+										/>
 									)}
 									{shouldShowPathActions && (
 										<div className="composer-path-actions">

@@ -93,9 +93,9 @@ function ProviderDrawer({
 		setError(null);
 		const id =
 			target.isNew && !target.isBuiltin ? slugify(providerId) : providerId;
-		if (!id) return setError("请填写 Provider 标识（英文、数字、短横线）");
+		if (!id) return setError("请填写服务标识（英文、数字、短横线）");
 		if (!target.isBuiltin) {
-			if (!baseUrl.trim()) return setError("自定义 Provider 必须填写 Base URL");
+			if (!baseUrl.trim()) return setError("自定义服务必须填写 Base URL");
 			if (!/^https?:\/\//i.test(baseUrl.trim()))
 				return setError("Base URL 需要以 http:// 或 https:// 开头");
 		}
@@ -177,7 +177,7 @@ function ProviderDrawer({
 					<div className="mc-form">
 						{target.isNew && !target.isBuiltin && (
 							<label className="mc-field">
-								<span>Provider 标识</span>
+								<span>服务标识</span>
 								<input
 									value={providerId}
 									onChange={(e) => setProviderId(e.target.value)}
@@ -352,7 +352,7 @@ function ProviderDrawer({
 								checked={enabled}
 								onChange={(e) => setEnabled(e.target.checked)}
 							/>
-							启用此 Provider
+							启用此服务
 						</label>
 						{error && (
 							<p className="mc-error" role="alert">
@@ -420,7 +420,7 @@ function ProviderDrawer({
 						/>
 					)}
 					{!target.isBuiltin && target.isNew && (
-						<p className="mc-hint">保存 Provider 后即可添加自定义模型。</p>
+						<p className="mc-hint">保存服务后即可添加自定义模型。</p>
 					)}
 				</div>
 			</aside>

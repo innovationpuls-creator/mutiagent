@@ -1,7 +1,19 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
+import {
+	actionStore,
+	branchPathAdapter,
+	branchPathKey,
+	createFrameChannel,
+} from "../../lib/ai-action";
 import {
 	makeConfig,
 	renderWithModels,
@@ -110,4 +122,27 @@ it("测验页不显示对话，先回到学习路径页", async () => {
 	setup({}, "/forest");
 	fireEvent.click(await screen.findByRole("button", { name: "生成学习路径" }));
 	await waitFor(() => expect(probe()).toContain('"at":"/branch"'));
+});
+
+it("对话里正在规划：显示进度，不再请学生确认；规划结束后重读草案", async () => {
+	setup({
+		draft: {
+			sessionId: "s-9",
+			status: "draft",
+			gradeName: "大一",
+			courseTitles: ["中国古代史"],
+		},
+	});
+	await screen.findByRole("button", { name: "继续确认课程草案" });
+	const key = branchPathKey("uid-student");
+	const channel = createFrameChannel();
+	act(() => {
+		actionStore.start(key, branchPathAdapter, { channel }, "anchor");
+	});
+	expect(await screen.findByText("正在规划课程")).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "继续确认课程草案" })).toBeNull();
+	const reads = api.fetchPendingDraft.mock.calls.length;
+	act(() => channel.end());
+	await screen.findByRole("button", { name: "继续确认课程草案" });
+	expect(api.fetchPendingDraft.mock.calls.length).toBeGreaterThan(reads);
 });

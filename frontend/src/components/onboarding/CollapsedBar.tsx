@@ -25,7 +25,7 @@ export function CollapsedBar({
 			as={motion.button}
 			type="button"
 			onClick={onClick}
-			whileHover={{ background: "var(--color-hover-wash)" }}
+			whileHover={{ background: "var(--dark-highlight)" }}
 			whileTap={{ scale: 0.99 }}
 			transition={motionTokens.fast}
 		>
@@ -45,7 +45,7 @@ const CollapsedButton = styled.button`
   gap: var(--space-8);
   font-family: var(--font-body);
   font-size: var(--text-caption);
-  color: var(--color-text-secondary);
+  color: var(--dark-text-secondary);
   cursor: pointer;
   width: 100%;
   text-align: left;
@@ -56,7 +56,7 @@ const CollapsedButton = styled.button`
     opacity var(--duration-fast) var(--ease-lazy);
 
   &:hover {
-    background: var(--color-hover-wash);
+    background: var(--dark-highlight);
   }
 
   /* 一行放下：摘要过长时省略，完整内容在悬停提示和展开后的日志里 */
@@ -68,7 +68,7 @@ const CollapsedButton = styled.button`
   }
 
   .chevron {
-    color: var(--color-text-muted);
+    color: var(--dark-text-secondary);
     font-size: var(--text-caption);
     margin-left: auto;
     flex-shrink: 0;
@@ -78,7 +78,7 @@ const CollapsedButton = styled.button`
     transition: none;
 
     &:hover {
-      background: var(--color-hover-wash);
+      background: var(--dark-highlight);
     }
   }
 `;

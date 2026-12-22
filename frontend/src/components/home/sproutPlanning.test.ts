@@ -4,6 +4,7 @@ import {
 	noCourse,
 	pendingDraft,
 	withModelSetup,
+	withPlanning,
 	yearDone,
 } from "./sproutPlanning";
 
@@ -103,4 +104,13 @@ it("没配置模型时，五年制的大五入口也先去配置，不直接改�
 		label: "五年制，规划大五课程（先配置模型）",
 		to: "/settings/models?return=%2Fsprout",
 	});
+});
+
+it("对话里正在规划时，主按钮改成看进度；与规划无关的状态不变", () => {
+	const stage = withPlanning(pendingDraft(draft), true);
+	expect(stage.say).toBe("正在规划课程。");
+	expect(stage.primary).toEqual({ kind: "open-ai", label: "查看进度" });
+	expect(withPlanning(pendingDraft(draft), false)).toEqual(pendingDraft(draft));
+	const studying = { ...noCourse(), kind: "continue" as const };
+	expect(withPlanning(studying, true)).toBe(studying);
 });

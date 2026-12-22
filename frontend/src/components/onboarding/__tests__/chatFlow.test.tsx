@@ -396,6 +396,22 @@ describe("再次打开同一段会话", () => {
 		courseTitles: ["史学概论"],
 	};
 
+	it.each([
+		["draft", "确认并生成学习路径", "可以，确认生成"],
+		["risk_pending", "确认删除并继续", "确认删除并继续"],
+		["risk_pending", "先不改", "先不改"],
+	])("当前对话有待确认的草案（%s）时，点「%s」就能回复", async (status, name, sent) => {
+		mocks.draft.mockReturnValue(Promise.resolve({ ...draft, status }));
+		const chat = stubChat([openStream(started).reply]);
+		window.history.replaceState({}, "", "/sprout?session_id=s-draft");
+		renderChat();
+		fireEvent.click(await screen.findByRole("button", { name }));
+		await waitFor(() => expect(chat.messages).toHaveLength(1));
+		expect(chat.messages[0]?.body.message).toBe(sent);
+		// 回复进行中不能再点一次。
+		expect(screen.queryByRole("button", { name })).toBeNull();
+	});
+
 	it("读取失败后点「继续确认课程草案」会重新读取", async () => {
 		mocks.draft.mockReturnValue(Promise.resolve(draft));
 		let ok = false;

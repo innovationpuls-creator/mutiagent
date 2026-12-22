@@ -439,7 +439,7 @@
 /* 1024–1279：左栏保底 30rem，年轮缩小；版心边距收窄 */
 @media (max-width: 1279px) {
 	.cn-hero {
-		padding-inline: var(--space-64);
+		padding-inline: var(--page-gutter);
 	}
 }
 
@@ -457,7 +457,7 @@
 		grid-template-columns: minmax(0, 1fr);
 		row-gap: var(--space-48);
 		min-block-size: auto;
-		padding: var(--space-48) var(--space-64);
+		padding: var(--space-48) var(--page-gutter);
 	}
 
 	.cn-tree {
@@ -476,7 +476,7 @@
 		flex-direction: column;
 		align-items: stretch;
 		row-gap: 0;
-		padding: var(--space-16) var(--space-24) var(--space-48);
+		padding: var(--space-16) var(--page-gutter) var(--space-48);
 	}
 
 	.cn-copy {

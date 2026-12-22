@@ -13,7 +13,6 @@ interface ChatMessageItemProps {
 	/** 之后没有学生的新消息：卡片上的按钮仍然可用。 */
 	isLatest: boolean;
 	isPending: boolean;
-	showProfileTransition: boolean;
 	onSendReply: (text: string) => void;
 	onFollowKnowledgeGap: (gapId: string) => Promise<void>;
 	onRetryLearningPath: () => void;
@@ -46,7 +45,6 @@ function assistantContent(props: ChatMessageItemProps): ReactNode {
 				onFollowKnowledgeGap={isLatest ? props.onFollowKnowledgeGap : undefined}
 				disabled={disabled}
 				partialData={message.partialData ?? null}
-				showProfileTransition={isLatest && props.showProfileTransition}
 			/>
 		);
 	}

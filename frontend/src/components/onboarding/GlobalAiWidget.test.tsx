@@ -352,7 +352,7 @@ test("reopens the chat panel when a logged-in sprout page contains a recoverable
 
 	await waitFor(() => {
 		expect(screen.getByLabelText("AI 基础画像对话")).toBeTruthy();
-		expect(screen.getByText("画像已整理成可继续更新的学习底稿")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "基础画像" })).toBeTruthy();
 	});
 });
 

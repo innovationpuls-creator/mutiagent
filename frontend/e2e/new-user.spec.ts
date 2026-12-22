@@ -1,4 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import {
+	endStream,
+	installStreamStub,
+	pushFrames,
+	type StreamStub,
+} from "./support/leafStream";
 import { installStudentMocks, leafPayload } from "./support/studentFixtures";
 import { horizontalOverflow } from "./support/visual";
 
@@ -95,6 +101,102 @@ for (const width of [1440, 375]) {
 				page.getByRole("button", { name: "生成学习路径" }),
 			).toBeVisible();
 			expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+		});
+
+		test("在长对话里发消息：视线跟到这条消息，长回复从开头读起；往上翻时不抢回去", async ({
+			page,
+		}) => {
+			await installStudentMocks(page);
+			await json(page, "**/api/model-config", modelConfig(true));
+			const paragraphs = (label: string) =>
+				Array.from({ length: 40 }, (_, i) => `${label}第 ${i + 1} 段。`).join(
+					"\n\n",
+				);
+			await json(page, "**/api/chat/sessions/s-long", {
+				session_id: "s-long",
+				user_uid: "e2e-user",
+				updated_at: "2026-12-01T00:00:00Z",
+				reply_text: null,
+				messages: [
+					{ type: "human", data: { content: "上一个问题" } },
+					{ type: "ai", data: { content: paragraphs("旧回复") } },
+				],
+				profile: null,
+				year_learning_paths: null,
+				latest_grade_year: null,
+				course_knowledge: null,
+			});
+			const stub: StreamStub = { name: "chat", pattern: "/api/chat/message$" };
+			await installStreamStub(page, stub);
+			await page.goto("/sprout?session_id=s-long");
+			const flow = page.locator(".chat-flow");
+			await expect(flow.getByText("上一个问题")).toBeVisible();
+
+			const input = page.getByLabel("发送给 AI 的消息");
+			await input.fill("新的问题");
+			await input.press("Enter");
+			const sent = flow.locator("[data-user-message]").last();
+			await expect(sent).toBeInViewport();
+			await pushFrames(
+				page,
+				[
+					{
+						event: "session_started",
+						data: { session_id: "s-long", query: "新的问题" },
+					},
+					{
+						event: "text_chunk",
+						data: { chunk: paragraphs("新回复"), type: "text_chunk" },
+					},
+					{
+						event: "message_completed",
+						data: { full_text: paragraphs("新回复") },
+					},
+				],
+				stub,
+			);
+			await expect(flow.getByText("新回复第 1 段。")).toBeInViewport();
+			await expect
+				.poll(async () => {
+					const [box, frame] = await Promise.all([
+						sent.boundingBox(),
+						flow.boundingBox(),
+					]);
+					return Math.abs((box?.y ?? 0) - (frame?.y ?? 0) - 12);
+				})
+				.toBeLessThanOrEqual(2);
+
+			const position = () => flow.evaluate((el) => el.scrollTop);
+			const followed = await position();
+			await flow.hover();
+			await page.mouse.wheel(0, -600);
+			let top = followed;
+			await expect
+				.poll(async () => {
+					const last = top;
+					top = await position();
+					return top < followed - 300 && top === last;
+				})
+				.toBe(true);
+			await pushFrames(
+				page,
+				[{ event: "session_completed", data: { session_id: "s-long" } }],
+				stub,
+			);
+			await endStream(page, stub);
+			await expect(
+				page.getByRole("button", { name: "发送消息" }),
+			).toBeVisible();
+			expect(Math.abs((await position()) - top)).toBeLessThanOrEqual(2);
+
+			// 收起再展开，回到最近一轮，而不是第一条消息。
+			await page.getByRole("button", { name: "收起 AI 对话" }).click();
+			await expect(flow).toHaveCount(0);
+			await page
+				.getByRole("button", { name: "打开 AI 学习助手" })
+				.first()
+				.click();
+			await expect(flow.getByText("新回复第 1 段。")).toBeInViewport();
 		});
 
 		test("培养方案课程不能直接学，无教材课注明来源", async ({ page }) => {
