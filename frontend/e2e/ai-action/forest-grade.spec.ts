@@ -196,3 +196,28 @@ for (const viewport of VIEWPORTS) {
 		expect(errors).toEqual([]);
 	});
 }
+
+test("深墨面板上的题干：列表、小标题、加粗、表格、引用都用浅色字", async ({
+	page,
+}) => {
+	await installForest(page, {
+		prompt:
+			"已知 f(x)。\n\n### 要求\n\n1. 求**定义域**\n\n- 说明理由\n\n> 提示\n\n| x | y |\n|---|---|\n| 1 | 2 |",
+	});
+	await page.goto(QUIZ_URL);
+	const prompt = page.locator(".forest-question-prompt");
+	await expect(prompt.locator("table")).toBeVisible();
+	// 深墨底约 L=0.15；浅色字的 OKLCH 亮度都在 0.7 以上（对比度 ≥4.5:1）。
+	const lightness = await prompt
+		.locator("p, li, h3, strong, th, td, blockquote")
+		.evaluateAll((nodes) =>
+			nodes.map((node) => ({
+				tag: node.tagName,
+				l: Number(
+					/oklch\(([\d.]+)/.exec(getComputedStyle(node).color)?.[1] ?? 0,
+				),
+			})),
+		);
+	expect(lightness.length).toBeGreaterThan(7);
+	expect(lightness.filter((item) => item.l < 0.7)).toEqual([]);
+});

@@ -55,3 +55,25 @@
 	box-shadow: var(--shadow-xl);
 	color: var(--ink-text);
 }
+
+/*
+ * 深墨面上的 Markdown：列表、标题、表格、引用、代码块头都按浅底的颜色变量上色，
+ * 在这里整组换成深底的，内容里出现哪种元素都读得清。
+ */
+.brand-ink .markdown-renderer {
+	--md-strong: var(--ink-text);
+	--color-text-primary: var(--ink-text);
+	--color-text-secondary: var(--ink-muted);
+	--color-text-muted: var(--ink-muted);
+	--color-text-whisper: var(--ink-muted);
+	--color-primary: var(--ink-kicker);
+	--color-primary-hover: var(--ink-text);
+	--color-primary-text: var(--ink-kicker);
+	--color-primary-soft: var(--ink-raise);
+	--color-surface-raised: var(--ink-raise);
+	--color-border: var(--ink-line);
+}
+
+.brand-ink .text-field-label {
+	color: var(--ink-muted);
+}

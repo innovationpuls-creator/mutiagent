@@ -4,6 +4,8 @@
 
 /* Base Container */
 .markdown-renderer {
+	--md-strong: oklch(20% 0.005 80);
+
 	font-family: var(--font-body);
 	color: var(--color-text-primary);
 	line-height: 2;
@@ -96,7 +98,7 @@
 
 .markdown-renderer strong {
 	font-weight: var(--font-weight-medium);
-	color: oklch(20% 0.005 80);
+	color: var(--md-strong);
 	text-shadow:
 		0.35px 0 0.08px currentColor,
 		-0.1px 0 0.08px currentColor;

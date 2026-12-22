@@ -85,8 +85,12 @@ const canopy = (stage: number) => ({
  */
 export async function installForest(
 	page: Page,
-	options: { canopyStage?: number } = {},
+	options: { canopyStage?: number; prompt?: string } = {},
 ) {
+	const { prompt } = options;
+	const served = prompt
+		? { ...quiz, questions: quiz.questions.map((q) => ({ ...q, prompt })) }
+		: quiz;
 	await installStreamStub(page, GRADE_STREAM);
 	const leaf = leafPayload(COURSE);
 	const json = (data: unknown, status = 200) => ({
@@ -99,7 +103,7 @@ export async function installForest(
 			json({
 				course: leaf.course,
 				chapter: leaf.sections[0],
-				quiz,
+				quiz: served,
 				latest_attempt: null,
 				progress: {
 					course_node_id: COURSE,
