@@ -196,15 +196,17 @@ export function BranchPage() {
 							transition={reveal.enter}
 							style={{ width: "100%" }}
 						>
-							{programMissing && (
-								<p className="student-program-missing" role="status">
-									班级培养方案没有加载出来，下面只显示你的学习路径。
-									<button type="button" onClick={() => void loadOverview()}>
-										重新加载
-									</button>
-								</p>
-							)}
 							<BranchTrail
+								notice={
+									programMissing && (
+										<p className="student-program-missing" role="status">
+											班级培养方案没有加载出来，下面只显示你的学习路径。
+											<button type="button" onClick={() => void loadOverview()}>
+												重新加载
+											</button>
+										</p>
+									)
+								}
 								onAddToPath={addToPath}
 								grown={grown}
 								showCoachmark={showCoachmark}

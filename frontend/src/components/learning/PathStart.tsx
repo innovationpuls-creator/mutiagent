@@ -9,6 +9,7 @@ import { buildLearningPathGenerationDraft } from "../../onboarding/learningPathF
 import { modelSettingsPath } from "../models/modelPaths";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
+import "./path-start.css";
 
 interface Readiness {
 	/** null：没读到，按已有画像处理，由对话里的智能体再判断。 */
@@ -106,6 +107,7 @@ function ReadyPathStart({
 	const step = useNextStep(readiness);
 	return (
 		<FeedbackState
+			className="path-start"
 			variant="empty"
 			title={title}
 			description={step.hint}
@@ -117,6 +119,9 @@ function ReadyPathStart({
 /** 还没有课程时的空状态：直接给出当前该做的那一步。 */
 export function PathStart({ title }: { title: string }) {
 	const readiness = useReadiness();
-	if (!readiness) return <FeedbackState variant="loading" title={title} />;
+	if (!readiness)
+		return (
+			<FeedbackState className="path-start" variant="loading" title={title} />
+		);
 	return <ReadyPathStart title={title} readiness={readiness} />;
 }

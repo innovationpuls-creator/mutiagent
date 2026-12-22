@@ -458,6 +458,14 @@
 		order: 3;
 	}
 
+	/* 来源说明单独一行，行首不留分隔点 */
+	.leaf-bar-source {
+		flex: 1 1 100%;
+	}
+	.leaf-bar-source::before {
+		content: none;
+	}
+
 	.leaf-bar-toc,
 	.leaf-bar-toc:not([data-wide]) {
 		margin-inline-start: auto;

@@ -215,6 +215,7 @@ export function BranchTrail({
 	allCourses = [],
 	onOpenCourse,
 	onAddToPath,
+	notice,
 	grown = 0,
 	showCoachmark = false,
 	onCloseCoachmark,
@@ -231,6 +232,8 @@ export function BranchTrail({
 	allCourses?: BranchCourseNode[];
 	onOpenCourse: (course: BranchCourseNode) => void;
 	onAddToPath: (courseName: string) => void;
+	/** 标题下的一行提示，例如培养方案没有加载出来。 */
+	notice?: ReactNode;
 }) {
 	const resolved = useMemo(
 		() => resolveCourses(courses, allCourses),
@@ -272,6 +275,7 @@ export function BranchTrail({
 				<div>
 					<h1 className="trail-title">你的路径</h1>
 					<p className="trail-caption">{stageLabel(resolved)}</p>
+					{notice}
 				</div>
 				{yearSwitch && <div className="trail-switch">{yearSwitch}</div>}
 			</header>

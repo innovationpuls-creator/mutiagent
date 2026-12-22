@@ -492,6 +492,7 @@ function OutlineBlocked({
 	const addToPath = useAddToPath();
 	return (
 		<FeedbackState
+			className="path-start"
 			variant="empty"
 			title="还不能生成大纲"
 			description={reason}

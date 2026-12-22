@@ -1,0 +1,10 @@
+/* 空状态直接放在页面底色上，不再套一张卡（文档 16：不堆卡片）。 */
+.path-start.ui-feedback {
+	inline-size: 100%;
+	margin-block-end: var(--space-48);
+	padding: var(--space-24) 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
