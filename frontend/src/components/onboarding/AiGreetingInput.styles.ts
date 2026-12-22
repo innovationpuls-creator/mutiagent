@@ -195,7 +195,7 @@ export const StyledWrapper = styled.div`
     background: transparent;
     color: var(--color-text-secondary);
     cursor: pointer;
-    transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+    transition: background-color var(--duration-fast) var(--ease-lazy);
   }
 
   .session-icon-button:hover,
@@ -275,8 +275,8 @@ export const StyledWrapper = styled.div`
     font-weight: var(--font-weight-medium);
     cursor: pointer;
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      opacity var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      opacity var(--duration-fast) var(--ease-lazy);
   }
 
   .submit-button {
@@ -460,7 +460,7 @@ export const StyledWrapper = styled.div`
     font-size: 10px;
     cursor: pointer;
     box-shadow: var(--shadow-sm);
-    transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+    transition: transform var(--duration-fast) var(--ease-lazy);
   }
 
   .delete-preview-button:hover {
@@ -514,8 +514,8 @@ export const StyledWrapper = styled.div`
     color: var(--color-text-secondary);
     cursor: pointer;
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      background-color var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      background-color var(--duration-fast) var(--ease-lazy);
     align-self: flex-end;
     margin-bottom: var(--space-4);
   }
@@ -583,9 +583,9 @@ export const StyledWrapper = styled.div`
     cursor: pointer;
     box-shadow: var(--shadow-sm);
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      background-color var(--duration-lazy-hover) var(--ease-lazy),
-      box-shadow var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      background-color var(--duration-fast) var(--ease-lazy),
+      box-shadow var(--duration-fast) var(--ease-lazy);
   }
 
   .cta-completed-btn:hover {
@@ -600,7 +600,7 @@ export const StyledWrapper = styled.div`
 
   .cta-completed-btn .arrow {
     display: inline-block;
-    transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+    transition: transform var(--duration-fast) var(--ease-lazy);
   }
 
   .cta-completed-btn:hover .arrow {

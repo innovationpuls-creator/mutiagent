@@ -79,7 +79,7 @@
 	border-radius: 0;
 	background: none;
 	box-shadow: none;
-	transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+	transition: background-color var(--duration-fast) var(--ease-lazy);
 }
 .course-card:not([data-state="locked"]):hover {
 	transform: none;
@@ -103,7 +103,7 @@
 	padding: var(--space-8);
 	border-radius: var(--radius-full);
 	background: var(--cv-disc);
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 .course-card[data-state="completed"] .course-card-disc {
 	background: var(--cv-done);
@@ -221,14 +221,14 @@
 	opacity: 0;
 	transform: translateX(var(--space-8));
 	transition:
-		opacity var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		opacity var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 .course-row-action svg {
 	inline-size: 1.25rem;
 	block-size: 1.25rem;
 	stroke-width: 1.8;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 .course-card:hover .course-row-action,
 .course-row-action:focus-visible,

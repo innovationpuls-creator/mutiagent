@@ -38,7 +38,7 @@
 .year-path-more svg {
 	inline-size: var(--space-16);
 	block-size: var(--space-16);
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 .year-path-more:hover svg {
 	transform: translateX(var(--space-4));
@@ -132,7 +132,7 @@
 	outline-offset: var(--space-4);
 }
 .year-path-step .year-path-dot {
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 @media (max-width: 767px) {
@@ -168,7 +168,7 @@
 	background: none;
 	font: inherit;
 	cursor: pointer;
-	transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+	transition: background-color var(--duration-fast) var(--ease-lazy);
 }
 .year-path-step > button:hover {
 	background: var(--color-surface-inset);

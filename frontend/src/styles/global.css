@@ -104,11 +104,11 @@ html[data-overlay-open="true"] main {
 	text-decoration: none;
 	cursor: pointer;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		border-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy),
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy),
-		opacity var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		border-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy),
+		box-shadow var(--duration-fast) var(--ease-lazy),
+		opacity var(--duration-fast) var(--ease-lazy);
 }
 
 .button-sm {
@@ -245,8 +245,8 @@ html[data-overlay-open="true"] main {
 	box-shadow: var(--shadow-inset);
 	line-height: 1.5;
 	transition:
-		border-color var(--duration-lazy-hover) var(--ease-lazy),
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy);
+		border-color var(--duration-fast) var(--ease-lazy),
+		box-shadow var(--duration-fast) var(--ease-lazy);
 }
 
 textarea.field-control {
@@ -522,7 +522,7 @@ fieldset.ui-tabs {
 	border-block-end: 1px solid var(--color-border);
 	color: var(--color-text-primary);
 	font-size: var(--text-body-sm);
-	transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+	transition: background-color var(--duration-fast) var(--ease-lazy);
 }
 
 .data-table-row:last-child {
@@ -708,8 +708,8 @@ fieldset.ui-tabs {
 	color: var(--color-text-secondary);
 	cursor: pointer;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy);
 }
 
 .ui-close-btn:hover {

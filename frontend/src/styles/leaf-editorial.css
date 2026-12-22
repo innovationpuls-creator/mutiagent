@@ -382,6 +382,11 @@
 	cursor: default;
 }
 
+/* 目录一开始关就不挡正文：退场那一小段还看得见，但点得到身后。 */
+.leaf-page[data-toc="closed"] :is(.leaf-toc-scrim, .leaf-floating-markmap) {
+	pointer-events: none;
+}
+
 @media (min-width: 768px) {
 	.leaf-page .leaf-floating-markmap {
 		border: 1px solid var(--matte-edge);

@@ -67,7 +67,7 @@
 	background: none;
 	color: var(--dark-text-secondary);
 	cursor: pointer;
-	transition: opacity var(--duration-lazy-hover) var(--ease-lazy);
+	transition: opacity var(--duration-fast) var(--ease-lazy);
 }
 
 .forest-overlay-close-btn:hover {

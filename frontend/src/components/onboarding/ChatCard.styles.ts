@@ -155,8 +155,8 @@ export const CardWrapper = styled.article`
     font-size: var(--text-body-sm);
     cursor: pointer;
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      opacity var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      opacity var(--duration-fast) var(--ease-lazy);
   }
 
   .option-btn {
@@ -483,10 +483,10 @@ export const CardWrapper = styled.article`
     padding: var(--space-8) var(--space-16);
     cursor: pointer;
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      background-color var(--duration-lazy-hover) var(--ease-lazy),
-      border-color var(--duration-lazy-hover) var(--ease-lazy),
-      color var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      background-color var(--duration-fast) var(--ease-lazy),
+      border-color var(--duration-fast) var(--ease-lazy),
+      color var(--duration-fast) var(--ease-lazy);
   }
 
   .form-chip:hover:not(:disabled) {
@@ -522,7 +522,7 @@ export const CardWrapper = styled.article`
     box-shadow: var(--shadow-inset);
     width: 100%;
     box-sizing: border-box;
-    transition: border-color var(--duration-lazy-hover) var(--ease-lazy);
+    transition: border-color var(--duration-fast) var(--ease-lazy);
   }
 
   .form-input-text:focus:not(:disabled) {
@@ -551,9 +551,9 @@ export const CardWrapper = styled.article`
     justify-content: center;
     box-shadow: var(--shadow-md);
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      background-color var(--duration-lazy-hover) var(--ease-lazy),
-      opacity var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      background-color var(--duration-fast) var(--ease-lazy),
+      opacity var(--duration-fast) var(--ease-lazy);
   }
 
   .form-submit-btn:hover:not(:disabled) {

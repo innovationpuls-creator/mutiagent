@@ -112,8 +112,8 @@
 	color: var(--color-text-secondary);
 	cursor: pointer;
 	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy);
+		transform var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy);
 }
 
 .leaf-floating-markmap-close:hover {
@@ -244,9 +244,9 @@
 	text-align: start;
 	cursor: pointer;
 	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		border-color var(--duration-lazy-hover) var(--ease-lazy);
+		transform var(--duration-fast) var(--ease-lazy),
+		background-color var(--duration-fast) var(--ease-lazy),
+		border-color var(--duration-fast) var(--ease-lazy);
 }
 
 .leaf-markmap-card:hover {
@@ -376,7 +376,7 @@
 	background: transparent;
 	color: var(--color-text-secondary);
 	cursor: pointer;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .leaf-markmap-child-toggle:hover {

@@ -68,7 +68,7 @@
 	border-radius: var(--radius-lg);
 	background: var(--color-surface);
 	box-shadow: var(--shadow-sm);
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 .course-card:not([data-state="locked"]):hover {
 	transform: translateY(calc(var(--space-4) * -1));

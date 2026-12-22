@@ -143,8 +143,8 @@
 	text-align: center;
 	font: inherit;
 	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		opacity var(--duration-lazy-hover) var(--ease-lazy);
+		transform var(--duration-fast) var(--ease-lazy),
+		opacity var(--duration-fast) var(--ease-lazy);
 	will-change: transform, opacity;
 }
 
@@ -338,7 +338,7 @@
 .branch-focus-button-arrow {
 	display: inline-flex;
 	line-height: 1;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .branch-focus-button:hover {
@@ -364,7 +364,7 @@
 	height: 100%;
 	filter: drop-shadow(0 10px 18px oklch(76% 0.12 55 / 0.18));
 	transform-origin: center;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .branch-blob-card-current:hover ~ .branch-mascot .branch-mascot-svg,
