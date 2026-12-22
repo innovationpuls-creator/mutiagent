@@ -11,6 +11,7 @@ import {
 	type MorphRun,
 	morphClose,
 	morphOpen,
+	showSource,
 	snapshotMorph,
 	supportsMorph,
 } from "./containerMorph";
@@ -45,10 +46,25 @@ export interface MorphRiseOptions {
 	origin?: () => HTMLElement | null;
 }
 
-/** 起点：页面给了别的入口就用它此刻的位置和样子，否则用记下的收起形态。 */
-function originOf(m: Shared): Collapsed | null {
-	const alt = m.options.origin?.();
-	return alt?.isConnected ? remember(alt) : m.collapsed;
+/** 收起时遮罩可能让可见性观察暂时失效，优先测量本次打开时使用的入口。 */
+function closingOrigin(m: Shared): Collapsed | null {
+	const el = m.openingOrigin;
+	if (el?.isConnected && el.checkVisibility?.() !== false) {
+		const source = remember(el);
+		const { x, y, width, height } = source.rect;
+		if (
+			width > 0 &&
+			height > 0 &&
+			x < window.innerWidth &&
+			y < window.innerHeight &&
+			x + width > 0 &&
+			y + height > 0
+		) {
+			return source;
+		}
+	}
+	const alternate = m.options.origin?.();
+	return alternate?.isConnected ? remember(alternate) : m.collapsed;
 }
 
 function remember(el: HTMLElement): Collapsed {
@@ -71,6 +87,7 @@ function partsOf(
 	el: HTMLElement,
 	collapsed: Collapsed,
 	options: MorphRiseOptions,
+	source: HTMLElement | null,
 ): MorphParts | null {
 	const host = options.ghostHost();
 	if (!host) return null;
@@ -79,7 +96,7 @@ function partsOf(
 		content: Array.from(
 			el.querySelectorAll<HTMLElement>(options.contentSelector),
 		),
-		source: null,
+		source,
 		ghostHost: host,
 		backdrop: options.backdrop(),
 		sourceSnapshot: collapsed.snapshot,
@@ -88,6 +105,7 @@ function partsOf(
 
 /** 一个组件实例里跨渲染共享的变形状态（全部可变，不触发渲染）。 */
 interface Shared {
+	openingOrigin: HTMLElement | null;
 	collapsed: Collapsed | null;
 	running: MorphRun | null;
 	rest: OriginRect | null;
@@ -101,16 +119,19 @@ function finish(m: Shared) {
 	m.running = null;
 	m.release?.();
 	m.release = null;
+	if (m.openingOrigin) showSource(m.openingOrigin);
 }
 
 /** 展开：从记下的收起形态长出来；不能变形时对话框和遮罩只淡入（MQ-8）。 */
 function expand(m: Shared, el: HTMLElement) {
-	const from = originOf(m);
+	const opening = m.options.origin?.();
+	m.openingOrigin = opening?.isConnected ? opening : null;
+	const from = m.openingOrigin ? remember(m.openingOrigin) : m.collapsed;
 	const major =
 		verbMotion("rise", m.tier).allowTransform && supportsMorph()
 			? motionBudget.acquireMajor("rise")
 			: null;
-	const parts = from && partsOf(el, from, m.options);
+	const parts = from && partsOf(el, from, m.options, m.openingOrigin);
 	m.rest = rectOf(el);
 	if (!from || !parts || !major) {
 		major?.();
@@ -130,8 +151,8 @@ function expand(m: Shared, el: HTMLElement) {
 
 /** 收起：先缩回 AI 角色，播完再 commit（真正切换状态）。 */
 function collapse(m: Shared, el: HTMLElement | null, commit: () => void) {
-	const to = originOf(m);
-	const parts = el && to && partsOf(el, to, m.options);
+	const to = closingOrigin(m);
+	const parts = el && to && partsOf(el, to, m.options, m.openingOrigin);
 	const allowed =
 		verbMotion("rise", m.tier, "exit").allowTransform && supportsMorph();
 	if (!el || !to || !parts || !allowed) {
@@ -172,13 +193,16 @@ function useCollapsedSnapshot(
 	useLayoutEffect(() => {
 		const el = ref.current;
 		if (!el || !collapsedNow || m.running) return;
-		m.collapsed = remember(el);
+		const collapsed = remember(el);
+		if (!collapsed.rect.width || !collapsed.rect.height) return;
+		m.collapsed = collapsed;
 		// 它（或外层）还在动（入场、换位）：动完再拍一次，那才是停下的位置。
 		const moving = movingAround(el);
 		if (moving.length === 0) return;
 		void Promise.all(moving.map((a) => a.finished.catch(() => a))).then(() => {
-			if (ref.current === el && el.isConnected && !m.running)
-				m.collapsed = remember(el);
+			if (ref.current !== el || !el.isConnected || m.running) return;
+			const settled = remember(el);
+			if (settled.rect.width && settled.rect.height) m.collapsed = settled;
 		});
 	});
 	// 监听挂在文档上：元素可能晚于这个组件出现（先 HIDDEN 再显示 AI 角色），挂在元素上会漏掉。
@@ -193,8 +217,9 @@ function useCollapsedSnapshot(
 				return;
 			const el = ref.current;
 			if (!el) return;
-			if (event.type === "resize" || el.contains(event.target as Node))
-				m.collapsed = remember(el);
+			if (event.type !== "resize" && !el.contains(event.target as Node)) return;
+			const snapshot = remember(el);
+			if (snapshot.rect.width && snapshot.rect.height) m.collapsed = snapshot;
 		};
 		document.addEventListener("pointerdown", update, true);
 		document.addEventListener("keydown", update, true);
@@ -225,6 +250,7 @@ export function useMorphRise(
 ): void {
 	const tier = useMotionTier();
 	const [m] = useState<Shared>(() => ({
+		openingOrigin: null,
 		collapsed: null,
 		running: null,
 		rest: null,
@@ -244,7 +270,10 @@ export function useMorphRise(
 		previous.current = state;
 		if (!el || was === null || was === state) return;
 		if (open) expand(m, el);
-		else finish(m);
+		else {
+			finish(m);
+			m.openingOrigin = null;
+		}
 	}, [ref, m, state, open]);
 	useCollapsedSnapshot(ref, m, !open);
 	useEffect(() => {

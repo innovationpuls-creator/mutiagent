@@ -4,6 +4,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetMotionEnvironmentForTest } from "../../lib/motion/environment";
@@ -119,11 +120,11 @@ describe("SlideToSubmit", () => {
 				failureKey={1}
 			/>,
 		);
-		await act(async () => {
-			await new Promise((r) => requestAnimationFrame(() => r(null)));
+		// 等动画真正写到元素上，不假设一帧之内完成（机器忙时会晚几帧）
+		await waitFor(() => {
+			expect(thumb.style.transform).not.toMatch(/translateX\((?!0px\))/);
+			expect(track.style.transform).toMatch(/translateX/);
 		});
-		expect(thumb.style.transform).not.toMatch(/translateX\((?!0px\))/);
-		expect(track.style.transform).toMatch(/translateX/);
 
 		view.unmount();
 		resetMotionEnvironmentForTest({ reducedMotion: true });

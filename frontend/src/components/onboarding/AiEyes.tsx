@@ -74,13 +74,11 @@ function OpenEyes({ mood, gaze }: { mood: Mood; gaze: string | null }) {
 			{[-1, 1].map((side) => (
 				<motion.span
 					key={side}
-					className="eye-shape"
+					className="eye"
 					initial={false}
 					animate={{ scaleY: shape.scaleY, rotate: shape.rotate * side }}
 					transition={transition}
-				>
-					<span className="eye" />
-				</motion.span>
+				/>
 			))}
 		</motion.span>
 	);
@@ -125,8 +123,6 @@ const EyesWrapper = styled.div`
     gap: calc(var(--m) * 0.2);
   }
 
-  & .eye-shape { display: block; }
-
   & .eye {
     display: block;
     width: calc(var(--m) * 0.15);
@@ -137,13 +133,10 @@ const EyesWrapper = styled.div`
     animation: ai-eyes-blink 10s infinite linear;
   }
 
+  /* 眨眼与 Framer 的情绪形变合在同一元素，避免嵌套变换各自占用合成层。 */
   @keyframes ai-eyes-blink {
-    46% { transform: scaleY(1); }
-    48% { transform: scaleY(0.38); }
-    50% { transform: scaleY(1); }
-    96% { transform: scaleY(1); }
-    98% { transform: scaleY(0.38); }
-    100% { transform: scaleY(1); }
+    46%, 50%, 96%, 100% { scale: 1 1; }
+    48%, 98% { scale: 1 0.38; }
   }
 
   @media (prefers-reduced-motion: reduce) {

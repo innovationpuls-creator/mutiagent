@@ -124,7 +124,7 @@ describe("useMorphRise：对话由 AI 角色长成、收起缩回 AI 角色", ()
 		expect(committed).toBe(true);
 	});
 
-	it("页面给了别的入口（页面角色）：从它长出、收起缩回它", async () => {
+	it("遮罩挡住页面角色时仍缩回本次打开的入口", async () => {
 		const mascot = document.createElement("button");
 		mascot.textContent = "页面角色";
 		mascot.getBoundingClientRect = () =>
@@ -147,10 +147,26 @@ describe("useMorphRise：对话由 AI 角色长成、收起缩回 AI 角色", ()
 		expect(container.querySelector("[data-morph-ghost]")?.textContent).toBe(
 			"页面角色",
 		);
+		rerender(<Widget state="EXPANDED" origin={null} />);
 		waapi.finishAll();
 		await frames(1);
-		act(() => collapseWith?.(() => {}));
+		let committed = false;
+		act(() =>
+			collapseWith?.(() => {
+				committed = true;
+			}),
+		);
 		expect(waapi.transformsOf(el).at(-1)?.keyframes.at(-1)?.transform).toBe(at);
+		expect(committed).toBe(false);
+		await act(async () => {
+			waapi.finishAll();
+			await Promise.resolve();
+		});
+		await frames(1);
+		expect(committed).toBe(true);
+		rerender(<Widget state="WIDGET" origin={null} />);
+		expect(mascot.style.opacity).toBe("");
+		expect(mascot.dataset.morphHidden).toBeUndefined();
 		mascot.remove();
 	});
 

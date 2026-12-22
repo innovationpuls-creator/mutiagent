@@ -53,7 +53,7 @@ function isVisibleTrigger(trigger: HTMLElement): boolean {
 
 /**
  * 页面角色在视口里时，右下角的角色让位（每屏一个角色，文档 16）。只在收起态让位；
- * 只有一直停在收起态时才淡入淡出，从对话收起回来时直接藏起（对话已缩回页面角色）。
+ * 隐藏让位后的右下角角色，释放它的玻璃和动画合成层。
  */
 function useYieldToPage(widgetState: WidgetState) {
 	const frameRef = useRef<HTMLDivElement>(null);
@@ -91,18 +91,7 @@ function useYieldToPage(widgetState: WidgetState) {
 			focusEntry(pageMascot);
 		}
 	}, [active, opening, pageMascot, widgetState, yielded]);
-	return { yielded, fade: stayed, frameRef };
-}
-
-function yieldStyle(yielded: boolean, fade: boolean, minimal: boolean) {
-	const fadeMs = fade && !minimal ? "var(--duration-fast)" : "0s";
-	return {
-		opacity: yielded ? 0 : 1,
-		visibility: yielded ? ("hidden" as const) : ("visible" as const),
-		transition: minimal
-			? "none"
-			: `transform var(--duration-route) var(--ease-editorial), opacity ${fadeMs} var(--ease-editorial), visibility 0s linear ${yielded ? fadeMs : "0s"}`,
-	};
+	return { yielded, frameRef };
 }
 
 function getCurrentUrl(): URL | null {
@@ -129,7 +118,7 @@ export function GlobalAiWidget() {
 		registerCollapse,
 		origin: visiblePageMascot,
 	});
-	const { yielded, fade, frameRef } = useYieldToPage(widgetState);
+	const { yielded, frameRef } = useYieldToPage(widgetState);
 	const expandedLayout = getExpandedLayout();
 	const isDockedExpanded =
 		widgetState === "EXPANDED" && expandedLayout === "docked";
@@ -223,13 +212,17 @@ export function GlobalAiWidget() {
 							data-testid="global-ai-widget-frame"
 							data-expanded-layout={isDockedExpanded ? "docked" : "centered"}
 							data-yield={yielded ? "page-mascot" : undefined}
+							hidden={yielded}
 							style={{
 								pointerEvents: yielded ? "none" : "auto",
 								transform:
 									widgetState === "CENTER_INPUT"
 										? `translateY(${CENTER_INPUT_OFFSET})`
 										: "translateY(0)",
-								...yieldStyle(yielded, fade, tier === "minimal"),
+								transition:
+									tier === "minimal"
+										? "none"
+										: "transform var(--duration-route) var(--ease-editorial)",
 							}}
 						>
 							{/* 升起只动这一层：外层的 CSS transition 会盖过合成线程上的动画。 */}

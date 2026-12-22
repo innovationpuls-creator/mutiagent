@@ -360,6 +360,18 @@
 	}
 }
 
+/* 窄屏顶栏自己占一行：光环从它下沿淡入，底边照旧淡掉 */
+@media (max-width: 1023px) {
+	.sprout-ring {
+		mask-image: linear-gradient(
+			transparent,
+			var(--sprout-mask) var(--space-120),
+			var(--sprout-mask) 72%,
+			transparent
+		);
+	}
+}
+
 @media (max-width: 767px) {
 	.sprout-ring {
 		background:

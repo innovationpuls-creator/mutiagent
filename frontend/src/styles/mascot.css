@@ -38,6 +38,17 @@
 	.lp-mascot--perch {
 		--m: 4rem;
 	}
+
+	/* 窄屏角色紧挨顶栏，光晕收小，不被内容区上沿切平 */
+	.lp-mascot--stage .lp-mascot-glow {
+		inline-size: calc(var(--m) * 1.45);
+	}
+}
+
+/* 对话从角色长出时，副本和藏起来的原件都不需要玻璃模糊，去掉后少占合成层 */
+[data-morph-ghost] .lp-mascot-body,
+[data-morph-hidden] .lp-mascot-body {
+	backdrop-filter: none;
 }
 
 /* 静态朝向：眼睛偏向焦点一侧，偏移量与跟指针时的上限相同（身体边长的 9%） */

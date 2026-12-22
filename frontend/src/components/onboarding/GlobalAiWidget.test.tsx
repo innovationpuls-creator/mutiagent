@@ -558,7 +558,7 @@ test("等待观察结果，角色被固定导航遮挡时保留全局入口，�
 
 	observer.report(mascot, mascot.firstElementChild);
 	expect(frame().dataset.yield).toBe("page-mascot");
-	expect(frame().style.visibility).toBe("hidden");
+	expect(frame().hidden).toBe(true);
 	expect(frame().style.pointerEvents).toBe("none");
 	expect(document.activeElement).toBe(mascot);
 
@@ -584,7 +584,7 @@ test("角色从固定导航后滑出时，可见比例增加后全局入口让�
 
 	observer.report(mascot, mascot, 0.75);
 	expect(frame().dataset.yield).toBe("page-mascot");
-	expect(frame().style.visibility).toBe("hidden");
+	expect(frame().hidden).toBe(true);
 });
 
 test("全局按钮没有焦点时，让位不抢焦点", () => {

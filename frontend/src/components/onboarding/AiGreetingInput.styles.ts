@@ -9,8 +9,6 @@ export const StyledWrapper = styled.div`
   .card {
     max-inline-size: calc(100vw - var(--space-32));
     max-block-size: calc(100dvh - var(--space-32));
-    transform-style: preserve-3d;
-    will-change: transform;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -23,6 +21,7 @@ export const StyledWrapper = styled.div`
   /* 收起时与首页的 AI 角色同一块玻璃：圆角方块（边长的 0.32）、亮边、左上暖光右下鼠尾草 */
   .card.initial,
   .card.WIDGET {
+    transform-style: preserve-3d;
     border-radius: calc(var(--space-80) * 0.32);
     outline: 1px solid var(--glass-border);
     outline-offset: -1px;
@@ -54,6 +53,8 @@ export const StyledWrapper = styled.div`
 
   .card:hover .widget-shell .eyes:not([data-hover-face]) { display: none; }
   .card:hover .widget-shell .eyes[data-hover-face] { display: flex; }
+
+  .agent-face .eye { animation: none; }
 
   .session-panel {
     inline-size: 100%;
@@ -477,8 +478,6 @@ export const StyledWrapper = styled.div`
     border-radius: var(--radius-lg);
     padding: var(--space-4);
     background: var(--glass-bg);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
     box-shadow: var(--shadow-sm), inset 0 1px 1px oklch(100% 0 0 / 0.4);
     flex-shrink: 0;
   }
