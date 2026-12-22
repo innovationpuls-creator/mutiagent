@@ -10,16 +10,16 @@ interface ForestSheetProps {
 	entry?: ReactNode;
 	/** 状态色调：测验没过时偏冷（文档 16 H4）。 */
 	tone?: "warm" | "cool";
-	/** 作答面之后的内容（AI 对话层、结果托盘）。 */
-	aside?: ReactNode;
 	children: ReactNode;
 }
 
-/** 眉题：第一章测验 · 课程名 · 高于 70 分通过。 */
+/** 眉题：第一章测验 · 课程名 · 高于 70 分通过。章名里已有课程名时不再重复。 */
 function sheetEyebrow(session: ForestQuizSession) {
+	const course = session.course.course_or_chapter_theme;
+	const repeated = session.chapter.title.includes(course);
 	return (
 		<>
-			{session.chapter.title}测验 · {session.course.course_or_chapter_theme} ·{" "}
+			{session.chapter.title}测验 · {repeated ? null : `${course} · `}
 			<em>高于 {passingScoreOf(session.passing_score)} 分通过</em>
 		</>
 	);
@@ -34,7 +34,6 @@ export function ForestSheet({
 	session,
 	entry,
 	tone = "warm",
-	aside,
 	children,
 }: ForestSheetProps) {
 	return (
@@ -50,7 +49,6 @@ export function ForestSheet({
 					{entry}
 				</header>
 				{children}
-				{aside}
 			</div>
 		</section>
 	);

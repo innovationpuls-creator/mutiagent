@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
-import { type ReactNode, useId, useRef } from "react";
+import { type ReactNode, type RefObject, useId, useRef } from "react";
 import { MarkdownRenderer } from "../../components/markdown/MarkdownRenderer";
 import { SlideToSubmit } from "../../components/ui/SlideToSubmit";
 import { FOREST_SUBMIT_ANCHOR } from "../../lib/ai-action";
@@ -21,6 +21,7 @@ export interface ForestQuestionPanelProps {
 	attempt: ForestAttempt | null;
 	selectedQuestion: ForestQuizQuestion | null;
 	selectedAnswer: unknown;
+	promptRef?: RefObject<HTMLDivElement>;
 	/** 已作答的题目 id：题号短条据此显示“已答”。 */
 	answeredIds: ReadonlySet<string>;
 	canSubmit: boolean;
@@ -47,6 +48,7 @@ export interface ForestQuestionPanelProps {
 export interface ForestQuestionCardProps {
 	question: ForestQuizQuestion;
 	selectedAnswer: unknown;
+	promptRef?: RefObject<HTMLDivElement>;
 	reduceMotion: boolean;
 	onUpdateAnswer(questionId: string, value: unknown): void;
 	onImageReading?(reading: boolean): void;
@@ -74,6 +76,7 @@ export function ForestQuestionCard({
 	question,
 	selectedAnswer,
 	reduceMotion,
+	promptRef,
 	onUpdateAnswer,
 	onImageReading,
 }: ForestQuestionCardProps) {
@@ -89,7 +92,13 @@ export function ForestQuestionCard({
 		>
 			<div className="forest-question-stem">
 				{/* biome-ignore lint/a11y/useSemanticElements: 题干是 Markdown 块级内容，不能放进 <h2> */}
-				<div className="forest-question-prompt" role="heading" aria-level={2}>
+				<div
+					className="forest-question-prompt"
+					role="heading"
+					aria-level={2}
+					ref={promptRef}
+					tabIndex={promptRef ? -1 : undefined}
+				>
 					<MarkdownRenderer
 						content={stripRubric(question.prompt)}
 						enableMath={true}
@@ -287,6 +296,7 @@ export function ForestQuestionPanel(props: ForestQuestionPanelProps) {
 					{selectedQuestion && (
 						<ForestQuestionCard
 							question={selectedQuestion}
+							promptRef={props.promptRef}
 							selectedAnswer={props.selectedAnswer}
 							reduceMotion={reduceMotion}
 							onUpdateAnswer={props.onUpdateAnswer}

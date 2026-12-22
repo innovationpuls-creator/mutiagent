@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { PenTool, X } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Mascot } from "../../components/brand/Mascot";
 import { MarkdownRenderer } from "../../components/markdown/MarkdownRenderer";
 import {
 	type ModelErrorInfo,
@@ -11,6 +12,7 @@ import { MessageBubble } from "../../components/onboarding/MessageBubble";
 import { Button } from "../../components/ui/Button";
 import { HandwritingCanvas } from "../../components/ui/HandwritingCanvas";
 import { whisperVariants } from "../../lib/motion";
+import { registerPageMascot } from "../../lib/pageMascot";
 import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	ForestAttempt,
@@ -250,7 +252,7 @@ export function ForestAiPanel({
 			{/* 还没有题目：深墨面板不空着，先说清题目生成后助教能做什么 */}
 			{!quiz && (
 				<p className="forest-ai-waiting">
-					题目生成后，我会陪你逐题作答：讲清考点、给提示，但不会直接告诉你答案。
+					题目生成后，可以向 AI 助教询问考点和解题思路。
 				</p>
 			)}
 			{messages.length === 0 && quiz && (
@@ -271,5 +273,35 @@ export function ForestAiPanel({
 				onAskForestAi={onAskForestAi}
 			/>
 		</motion.aside>
+	);
+}
+
+export function ForestTutorEntry({
+	resultOpen,
+	...props
+}: ForestAiPanelProps & { resultOpen: boolean }) {
+	const trigger = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		const element = trigger.current;
+		return element && !resultOpen ? registerPageMascot(element) : undefined;
+	}, [resultOpen]);
+
+	return (
+		<details
+			className="forest-ai-disclosure"
+			data-result-open={resultOpen || undefined}
+			onKeyDown={(event) => {
+				if (event.key !== "Escape" || !event.currentTarget.open) return;
+				event.stopPropagation();
+				event.currentTarget.open = false;
+				trigger.current?.focus();
+			}}
+		>
+			<summary ref={trigger}>
+				<span>{props.attempt ? "查看 AI 解析" : "问 AI 助教"}</span>
+				<Mascot size="perch" look="down-left" still />
+			</summary>
+			<ForestAiPanel {...props} />
+		</details>
 	);
 }

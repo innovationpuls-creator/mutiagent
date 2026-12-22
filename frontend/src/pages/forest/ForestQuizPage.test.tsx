@@ -1,16 +1,20 @@
 import "fake-indexeddb/auto";
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ForestSubmissionError } from "../../api/forest";
 import { AuthProvider } from "../../contexts/AuthContext";
 import type {
+	ForestAttempt,
+	ForestQuiz,
 	ForestQuizSession,
 	ForestSubmitStreamEvent,
 } from "../../types/forest";
@@ -129,6 +133,76 @@ function renderForest(initialPath = "/forest/year_3_course_2?chapter_id=1") {
 	);
 }
 
+const oldQuiz: ForestQuiz = {
+	quiz_id: "quiz_retake",
+	quiz_version: "a".repeat(64),
+	course_node_id: "year_3_course_2",
+	chapter_id: "1",
+	status: "ready",
+	generation_error: "",
+	created_at: "",
+	updated_at: "",
+	questions: ["q1", "q2"].map((question_id) => ({
+		question_id,
+		type: "single_choice",
+		prompt: `旧题 ${question_id}`,
+		options: [{ option_id: "A", text: "旧题选项" }],
+		starter_code: "",
+		image_prompt: "",
+		points: 50,
+	})),
+};
+const newQuiz: ForestQuiz = {
+	...oldQuiz,
+	quiz_version: "b".repeat(64),
+	questions: [{ ...oldQuiz.questions[1], prompt: "新题 q2" }],
+};
+const oldAttempt: ForestAttempt = {
+	quiz_id: oldQuiz.quiz_id,
+	quiz_version: oldQuiz.quiz_version,
+	attempt_id: "attempt_retake",
+	score: 75,
+	passed: true,
+	answers: { q1: "A", q2: "A" },
+	grading_result: {
+		summary: "上次批改正文",
+		question_results: [{ question_id: "q2", score: 25, max_score: 50 }],
+	},
+	created_at: "",
+};
+
+function mockRetakeSubmission() {
+	submitForestQuizAttemptStreamMock.mockImplementation(
+		async (
+			_token: string,
+			_quizId: string,
+			_payload: unknown,
+			onEvent: (event: ForestSubmitStreamEvent) => void,
+		) => {
+			onEvent({
+				event: "done",
+				doneData: {
+					attempt: oldAttempt,
+					weaknesses: [],
+					canopy_overview: {
+						courses: [],
+						active_rate: 0,
+						completed_count: 1,
+						avg_score: 75,
+						quiz_attempts: 1,
+						growth_stage: 1,
+						milestones: [],
+					},
+					passing_score: 70,
+					next_unlocked_chapter_id: null,
+					next_course_id: null,
+					next_chapter: null,
+				},
+			});
+		},
+	);
+}
+
 describe("ForestQuizPage", () => {
 	it("没带章节时回到章节测验目录并选中这门课", async () => {
 		renderForest("/forest/year_3_course_2");
@@ -218,7 +292,7 @@ describe("ForestQuizPage", () => {
 
 		// 还没有题目时，AI 助教面板先说明题目生成后能帮什么，不空着
 		expect(
-			await screen.findByText(/题目生成后，我会陪你逐题作答/),
+			await screen.findByText(/题目生成后，可以向 AI 助教询问/),
 		).toBeTruthy();
 		fireEvent.click(await screen.findByRole("button", { name: "生成测验" }));
 		await screen.findByRole("heading", {
@@ -246,7 +320,6 @@ describe("ForestQuizPage", () => {
 		);
 		// Overlay should appear with score
 		await waitFor(() => expect(screen.getByText("72")).toBeTruthy());
-		fireEvent.click(screen.getByText("AI 解析与帮助"));
 		await waitFor(() => expect(streamForestAiMock).toHaveBeenCalled());
 		// The automatic explanation carries the whole graded attempt, not a slice.
 		const [, context, message] = streamForestAiMock.mock.calls[0];
@@ -257,6 +330,77 @@ describe("ForestQuizPage", () => {
 			answer: "A",
 			grading_result: { score: 72, summary: "已经通过。" },
 		});
+	});
+
+	it("keeps the submitted quiz order while retaking and moves focus to the new prompt", async () => {
+		fetchForestQuizSessionMock.mockResolvedValue(
+			forestSession({ quiz: oldQuiz, latest_attempt: oldAttempt }),
+		);
+		mockRetakeSubmission();
+		let finishGeneration: (quiz: ForestQuiz) => void = () => {};
+		generateForestQuizMock.mockReturnValue(
+			new Promise<ForestQuiz>((resolve) => {
+				finishGeneration = resolve;
+			}),
+		);
+		renderForest();
+
+		const submit = await screen.findByRole<HTMLButtonElement>("button", {
+			name: "提交测验",
+		});
+		await waitFor(() => expect(submit.disabled).toBe(false));
+		submit.focus();
+		fireEvent.click(submit);
+		const dialog = await screen.findByRole("dialog", { name: "测验结果" });
+		const retake = within(dialog).getByRole("button", { name: "换一套题重测" });
+		retake.focus();
+		fireEvent.click(retake);
+		expect(document.activeElement?.textContent).toBe("正在出题");
+		expect(submit.isConnected).toBe(false);
+		expect(screen.getByText("上次 75 分 · 已通过")).toBeTruthy();
+
+		await act(async () => finishGeneration(newQuiz));
+		const prompt = await screen.findByRole("heading", { name: "新题 q2" });
+		expect(document.activeElement).toBe(prompt);
+		const review = screen.getByText("上次 75 分 · 已通过").parentElement;
+		if (!review) throw new Error("缺少上次批改");
+		expect(within(review).getByText("第 2 题")).toBeTruthy();
+		expect(within(review).queryByText("第 1 题")).toBeNull();
+		expect(within(review).getByText("上次批改正文")).toBeTruthy();
+		expect(
+			screen.getByRole<HTMLInputElement>("radio", { name: "旧题选项" }).checked,
+		).toBe(false);
+	});
+
+	it("shows only the score and feedback after reload when the submitted prompts are unavailable", async () => {
+		fetchForestQuizSessionMock.mockResolvedValue(
+			forestSession({ quiz: newQuiz, latest_attempt: oldAttempt }),
+		);
+		renderForest("/forest/year_3_course_2?chapter_id=1&review=1");
+
+		const headline = await screen.findByText("上次 75 分 · 已通过");
+		const review = headline.parentElement;
+		if (!review) throw new Error("缺少上次批改");
+		expect(within(review).getByText("上次批改正文")).toBeTruthy();
+		expect(within(review).queryByRole("listitem")).toBeNull();
+		expect(
+			screen.getByRole<HTMLInputElement>("radio", { name: "旧题选项" }).checked,
+		).toBe(false);
+
+		const message = await screen.findByPlaceholderText("向 AI 助教追问…");
+		fireEvent.change(message, { target: { value: "请给我一个提示" } });
+		fireEvent.click(screen.getByRole("button", { name: "发送" }));
+		expect(streamForestAiMock).toHaveBeenCalledWith(
+			"token-1",
+			expect.objectContaining({
+				quiz_id: null,
+				question: expect.objectContaining({ prompt: "新题 q2" }),
+				grading_result: null,
+			}),
+			"请给我一个提示",
+			expect.any(Function),
+			null,
+		);
 	});
 
 	it("allows user to send custom follow-up message with handwriting canvas drawing", async () => {

@@ -188,11 +188,6 @@ function reviewStep(input: ForestNextStepInput): ForestNextStep {
 	};
 }
 
-function nextChapterDetail(title: string, sections: number): string {
-	if (sections <= 0) return title;
-	return title ? `${title} · ${sections} 节` : `${sections} 节`;
-}
-
 export function forestNextStep(input: ForestNextStepInput): ForestNextStep {
 	if (!input.passed) return reviewStep(input);
 	const {
@@ -209,7 +204,7 @@ export function forestNextStep(input: ForestNextStepInput): ForestNextStep {
 		return {
 			kind: "next-chapter",
 			say: title ? `开始${title}` : "开始下一章",
-			detail: nextChapterDetail(title, sections),
+			detail: sections > 0 ? `本章共 ${sections} 节` : "",
 			actionLabel: "开始下一章",
 			actionTo: sectionPath(courseNodeId, nextChapterId),
 		};

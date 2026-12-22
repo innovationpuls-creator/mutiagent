@@ -25,6 +25,7 @@ import type {
 	ForestQuizSession,
 	ForestSubmitStreamDonePayload,
 } from "../../types/forest";
+import { ForestTutorEntry } from "./ForestAiEntry";
 import { ForestQuestionPanel } from "./ForestAnswerPane";
 import { ForestDraftActions, ForestSaveStatus } from "./ForestDraftStatus";
 import {
@@ -34,7 +35,6 @@ import {
 } from "./ForestPaneStates";
 import {
 	buildAiContext,
-	ForestAiPanel,
 	type ForestAiStatus,
 	type ForestAnswerDraft,
 	type ForestMessage,
@@ -43,9 +43,11 @@ import {
 	initAnswers,
 	toAnswerRecord,
 } from "./ForestQuizPanels";
-import { ForestReviewLine } from "./ForestReview";
+import { ForestReviewLine, matchingReviewQuiz } from "./ForestReview";
 import { ForestSheet } from "./ForestSheet";
 import { useForestGrade } from "./useForestGrade";
+import { useForestRetakeFocus } from "./useForestRetakeFocus";
+import "./forest-answers.css";
 import "./forest-quiz.css";
 
 export function ForestQuizPage() {
@@ -64,7 +66,17 @@ export function ForestQuizPage() {
 	const [status, setStatus] = useState<ForestPageStatus>("idle");
 	const [session, setSession] = useState<ForestQuizSession | null>(null);
 	const [quiz, setQuiz] = useState<ForestQuiz | null>(null);
-	const [attempt, setAttempt] = useState<ForestAttempt | null>(null);
+	const [review, setReview] = useState<{
+		attempt: ForestAttempt | null;
+		quiz: ForestQuiz | null;
+	} | null>(null);
+	const attempt =
+		review && review.quiz === quiz && matchingReviewQuiz(review.attempt, quiz)
+			? review.attempt
+			: null;
+	// 换题复用 quiz_id。重测作答期间让助教使用当前草稿，避免服务端按 ID 取到旧答卷。
+	const reviewedQuizId = review?.attempt?.quiz_id;
+
 	const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(
 		null,
 	);
@@ -80,6 +92,9 @@ export function ForestQuizPage() {
 	const [aiStatus, setAiStatus] = useState<ForestAiStatus>("idle");
 	const [aiGuidance, setAiGuidance] = useState<ModelErrorInfo | null>(null);
 	const [messages, setMessages] = useState<ForestMessage[]>([]);
+
+	const [overlayOpen, setOverlayOpen] = useState(false);
+	const doneDataRef = useRef<ForestSubmitStreamDonePayload | null>(null);
 
 	const selectQuestion = useCallback((questionId: string | null) => {
 		setSelectedQuestionId(questionId);
@@ -123,6 +138,8 @@ export function ForestQuizPage() {
 		// 换章节时上一章还在进行的出题、提交失效状态不能带过来。
 		setIsGenerating(false);
 		setSubmissionInvalid(false);
+		setOverlayOpen(false);
+		doneDataRef.current = null;
 		try {
 			const nextSession = await fetchForestQuizSession(
 				token,
@@ -133,12 +150,14 @@ export function ForestQuizPage() {
 			setLoadedIdentity(requestIdentity);
 			setSession(nextSession);
 			setQuiz(nextSession.quiz);
-			setAttempt(nextSession.latest_attempt);
+			setReview({
+				attempt: nextSession.latest_attempt,
+				quiz: nextSession.quiz,
+			});
 			selectQuestion(nextSession.quiz?.questions[0]?.question_id ?? null);
 			if (
-				nextSession.latest_attempt?.quiz_version &&
-				nextSession.latest_attempt.quiz_version ===
-					nextSession.quiz?.quiz_version
+				nextSession.latest_attempt &&
+				matchingReviewQuiz(nextSession.latest_attempt, nextSession.quiz)
 			) {
 				const attemptAnswers = Object.entries(
 					nextSession.latest_attempt.answers,
@@ -257,9 +276,9 @@ export function ForestQuizPage() {
 				);
 				if (requestIdentity !== routeIdentityRef.current) return;
 				setQuiz(nextQuiz);
+				setIsSubmitting(false);
 				selectQuestion(nextQuiz.questions[0]?.question_id ?? null);
 				setAnswers(initAnswers(nextQuiz.questions));
-				setAttempt(null);
 			} catch (error) {
 				if (requestIdentity !== routeIdentityRef.current) return;
 				setErrorMessage(
@@ -280,13 +299,16 @@ export function ForestQuizPage() {
 			nextAttempt: ForestAttempt | null = attempt,
 		) => {
 			if (!token || !courseNodeId || !chapterId) return;
+			const graded = matchingReviewQuiz(nextAttempt, quiz) ? nextAttempt : null;
+			const tutorQuiz =
+				!graded && reviewedQuizId === quiz?.quiz_id ? null : quiz;
 			const context = buildAiContext(
 				courseNodeId,
 				chapterId,
-				quiz,
+				tutorQuiz,
 				selectedQuestion,
 				selectedAnswer,
-				nextAttempt,
+				graded,
 			);
 
 			const promptText =
@@ -360,6 +382,7 @@ export function ForestQuizPage() {
 			chapterId,
 			courseNodeId,
 			quiz,
+			reviewedQuizId,
 			selectedAnswer,
 			selectedQuestion,
 			token,
@@ -368,12 +391,26 @@ export function ForestQuizPage() {
 	);
 
 	// ----------- Overlay state -----------
-	const [overlayOpen, setOverlayOpen] = useState(false);
-	const doneDataRef = useRef<ForestSubmitStreamDonePayload | null>(null);
 
 	const acceptResult = useCallback(
 		async (result: ForestSubmitStreamDonePayload) => {
-			setAttempt(result.attempt);
+			const submitted = result.attempt;
+			setReview({ attempt: submitted, quiz });
+			setSession(
+				(current) =>
+					current && {
+						...current,
+						progress: {
+							...current.progress,
+							state: submitted.passed ? "passed" : current.progress.state,
+							best_score: Math.max(
+								current.progress.best_score,
+								submitted.score,
+							),
+							latest_attempt_id: submitted.attempt_id,
+						},
+					},
+			);
 			doneDataRef.current = result;
 			setOverlayOpen(true);
 			setErrorMessage(null);
@@ -386,7 +423,7 @@ export function ForestQuizPage() {
 				);
 			}
 		},
-		[draft.complete],
+		[draft.complete, quiz],
 	);
 	const confirmSubmission = useCallback(
 		async (pending: PendingSubmission) => {
@@ -482,6 +519,7 @@ export function ForestQuizPage() {
 			);
 			if (result && identity === scopeIdentityRef.current) {
 				await acceptResult(result);
+				if (identity !== scopeIdentityRef.current) return;
 				void askForestAi(
 					undefined,
 					null,
@@ -535,6 +573,20 @@ export function ForestQuizPage() {
 			void askForestAi(customMessage, attachment, attempt);
 		},
 		[askForestAi, attempt],
+	);
+
+	const answering =
+		quiz !== null &&
+		quiz.status === "ready" &&
+		quiz.questions.length > 0 &&
+		!isGenerating &&
+		session?.progress.state !== "locked";
+
+	const retakeFocus = useForestRetakeFocus(
+		routeIdentity,
+		isGenerating,
+		answering,
+		overlayOpen,
 	);
 
 	if (!token || !courseNodeId) {
@@ -591,6 +643,18 @@ export function ForestQuizPage() {
 		);
 	}
 
+	const reviewQuiz = matchingReviewQuiz(review?.attempt, review?.quiz);
+	const reviewQuestionIds =
+		reviewQuiz?.questions.map(({ question_id }) => question_id) ?? [];
+	const reviewLine = (
+		<ForestReviewLine
+			attempt={review?.attempt ?? null}
+			questionIds={reviewQuestionIds}
+			expanded={searchParams.get("review") === "1"}
+			previous={!attempt || isGenerating}
+		/>
+	);
+
 	const absent = (
 		<ForestQuizAbsent
 			session={session}
@@ -600,33 +664,28 @@ export function ForestQuizPage() {
 			reduceMotion={reduceMotion}
 			onGenerate={(regenerate) => void handleGenerateQuiz(regenerate)}
 			onReload={() => void loadSession()}
+			headingRef={retakeFocus.statusHeading}
+			footer={reviewLine}
 		/>
 	);
-	const answering =
-		quiz !== null &&
-		quiz.status === "ready" &&
-		quiz.questions.length > 0 &&
-		!isGenerating &&
-		session.progress.state !== "locked";
 
 	return (
 		<ForestSheet
 			label={`${session.chapter.title}章节测验`}
 			session={session}
-			aside={
-				<details className="forest-ai-disclosure">
-					<summary>AI 解析与帮助</summary>
-					<ForestAiPanel
-						quiz={quiz}
-						attempt={attempt}
-						selectedQuestion={selectedQuestion}
-						aiStatus={aiStatus}
-						aiGuidance={aiGuidance}
-						messages={messages}
-						reduceMotion={reduceMotion}
-						onAskForestAi={handleAskForestAi}
-					/>
-				</details>
+			tone={attempt && !attempt.passed ? "cool" : "warm"}
+			entry={
+				<ForestTutorEntry
+					resultOpen={overlayOpen}
+					quiz={quiz}
+					attempt={attempt}
+					selectedQuestion={selectedQuestion}
+					aiStatus={aiStatus}
+					aiGuidance={aiGuidance}
+					messages={messages}
+					reduceMotion={reduceMotion}
+					onAskForestAi={handleAskForestAi}
+				/>
 			}
 		>
 			<DraftNavigationGuard
@@ -656,6 +715,7 @@ export function ForestQuizPage() {
 					attempt={attempt}
 					selectedQuestion={selectedQuestion}
 					selectedAnswer={selectedAnswer}
+					promptRef={retakeFocus.questionHeading}
 					answeredIds={answeredIds}
 					canSubmit={canSubmit && draft.ready && !draft.conflict}
 					unansweredCount={unansweredCount}
@@ -673,7 +733,7 @@ export function ForestQuizPage() {
 					saveStatus={<ForestSaveStatus draft={draft} />}
 					footer={
 						<>
-							<ForestReviewLine attempt={attempt} />
+							{reviewLine}
 							<ForestDraftActions
 								draft={draft}
 								isSubmitting={isSubmitting}
@@ -698,16 +758,18 @@ export function ForestQuizPage() {
 				absent
 			)}
 
-			{doneDataRef.current && attempt && (
+			{doneDataRef.current && (
 				<ForestQuizOverlay
 					isOpen={overlayOpen}
 					onClose={() => setOverlayOpen(false)}
-					attempt={attempt}
-					canopyOverview={doneDataRef.current.canopy_overview}
-					nextUnlockedChapterId={doneDataRef.current.next_unlocked_chapter_id}
-					nextCourseId={doneDataRef.current.next_course_id}
-					courseNodeId={courseNodeId}
-					weaknesses={doneDataRef.current.weaknesses}
+					onRegenerate={() => {
+						retakeFocus.request();
+						setOverlayOpen(false);
+						void handleGenerateQuiz(true);
+					}}
+					result={doneDataRef.current}
+					session={session}
+					questionIds={reviewQuestionIds}
 					origin={FOREST_SUBMIT_ANCHOR}
 				/>
 			)}

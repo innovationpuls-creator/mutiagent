@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import { motionTokens } from "../../styles/motion-tokens";
@@ -15,6 +15,8 @@ interface ForestPaneMessageProps {
 	tone?: "error";
 	reduceMotion: boolean;
 	children?: ReactNode;
+	headingRef?: RefObject<HTMLHeadingElement>;
+	footer?: ReactNode;
 }
 
 /**
@@ -29,6 +31,8 @@ export function ForestPaneMessage({
 	tone,
 	reduceMotion,
 	children,
+	headingRef,
+	footer,
 }: ForestPaneMessageProps) {
 	return (
 		<motion.div
@@ -39,7 +43,12 @@ export function ForestPaneMessage({
 			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
 			transition={motionTokens.editorial}
 		>
-			<h2 className="forest-pane-say" role={busy ? "status" : undefined}>
+			<h2
+				className="forest-pane-say"
+				role={busy ? "status" : undefined}
+				ref={headingRef}
+				tabIndex={headingRef ? -1 : undefined}
+			>
 				{title}
 			</h2>
 			{note && (
@@ -48,6 +57,7 @@ export function ForestPaneMessage({
 				</p>
 			)}
 			{children && <div className="forest-pane-actions">{children}</div>}
+			{footer}
 		</motion.div>
 	);
 }
@@ -68,6 +78,8 @@ interface ForestQuizAbsentProps {
 	reduceMotion: boolean;
 	onGenerate(regenerate: boolean): void;
 	onReload(): void;
+	headingRef?: RefObject<HTMLHeadingElement>;
+	footer?: ReactNode;
 }
 
 /** 还不能作答的几种情况：未解锁、没有题、正在出题、出题失败。能作答时返回 null。 */
@@ -96,6 +108,7 @@ export function ForestQuizAbsent(props: ForestQuizAbsentProps) {
 	return (
 		<ForestPaneMessage
 			{...common}
+			footer={props.footer}
 			label="这一章还没有测验题"
 			title="这一章还没有测验题"
 			note={errorMessage ?? "生成后开始作答，约 30–60 秒。"}
@@ -112,12 +125,16 @@ function ForestGenerating({
 	isGenerating,
 	reduceMotion,
 	onReload,
+	headingRef,
+	footer,
 }: ForestQuizAbsentProps) {
 	return (
 		<ForestPaneMessage
 			reduceMotion={reduceMotion}
 			label="正在出题"
 			title="正在出题"
+			headingRef={headingRef}
+			footer={footer}
 			note="约 30–60 秒，请留在本页。"
 			busy
 		>
@@ -136,6 +153,8 @@ function ForestGenerationFailed({
 	errorMessage,
 	reduceMotion,
 	onGenerate,
+	headingRef,
+	footer,
 }: ForestQuizAbsentProps) {
 	const reason =
 		errorMessage || quiz?.generation_error || "这次没有生成出题目。";
@@ -144,6 +163,8 @@ function ForestGenerationFailed({
 			reduceMotion={reduceMotion}
 			label="出题失败"
 			title="出题失败"
+			headingRef={headingRef}
+			footer={footer}
 			note={reason}
 			tone="error"
 		>

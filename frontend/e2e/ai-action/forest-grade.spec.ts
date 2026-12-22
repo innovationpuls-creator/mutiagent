@@ -124,7 +124,7 @@ test("拖不到 80% 不提交，松手弹回；键盘回车直接提交", async 
 	await expect.poll(() => streamRequests(page, GRADE_STREAM)).toHaveLength(1);
 });
 
-test("通关后“去成森看点亮”进入成森，成长树只长一次新叶", async ({ page }) => {
+test("通关后“查看成森进度”进入成森，成长树只长一次新叶", async ({ page }) => {
 	await page.goto(QUIZ_URL);
 	await submitAndWaitForStream(page);
 	await pushFrames(page, gradeFrames("pass"), GRADE_STREAM);
@@ -133,7 +133,7 @@ test("通关后“去成森看点亮”进入成森，成长树只长一次新�
 	await page.evaluate(() =>
 		localStorage.setItem("onetree.canopy.seen-stage:e2e-user", "1"),
 	);
-	await page.getByRole("button", { name: "去成森看点亮" }).click();
+	await page.getByRole("button", { name: "查看成森进度" }).click();
 	await expect(page).toHaveURL(/\/canopy$/);
 	const tree = page.getByRole("img", { name: "成森成长阶段 2" });
 	await expect(tree).toBeVisible();
@@ -144,9 +144,12 @@ test("通关后“去成森看点亮”进入成森，成长树只长一次新�
 
 test("叶茂「章节测验」进入测验页（页面从按钮升起）", async ({ page }) => {
 	await installLeafStream(page);
-	await serveLeaf(page, () => chapterPayload());
-	await page.goto(LEAF_URL);
-	await page.getByRole("button", { name: "章节测验" }).click();
+	await serveLeaf(page, () => chapterPayload({ composed: ["1.1", "1.2"] }));
+	await page.goto(LEAF_URL.replace("1.1", "1.2"));
+	await page
+		.locator(".leaf-next")
+		.getByRole("button", { name: /第一章测验/ })
+		.click();
 	await expect(page).toHaveURL(/\/forest\//);
 	await expect(submitThumb(page)).toBeVisible();
 });

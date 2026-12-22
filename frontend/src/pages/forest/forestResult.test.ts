@@ -237,7 +237,7 @@ describe("推导下一步", () => {
 		).toEqual({
 			kind: "next-chapter",
 			say: "开始循环",
-			detail: "循环 · 2 节",
+			detail: "本章共 2 节",
 			actionLabel: "开始下一章",
 			actionTo: "/leaf/%E8%AF%BE%E7%A8%8B%2FA?section_id=%E7%AB%A0%3F2",
 		});
@@ -255,8 +255,8 @@ describe("推导下一步", () => {
 					...stepInput,
 					nextChapterId: "2",
 					nextChapter: { section_id: "2", title: "循环", section_count },
-				}).detail,
-			).toBe("循环");
+				}),
+			).toMatchObject({ say: "开始循环", detail: "" });
 		}
 	});
 

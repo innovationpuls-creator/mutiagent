@@ -1,0 +1,279 @@
+/* 成林三种题型的作答控件：单选、代码、图片。窄屏规则在 forest-quiz.css，须在它之前引入。 */
+
+/* ── 单选：整行热区（≥72px），行间分隔线，只有选中态铺珊瑚 ── */
+.forest-options {
+	display: grid;
+	align-content: start;
+	margin-block-start: calc(var(--space-12) * -1);
+}
+
+.forest-option {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--space-24) minmax(0, 1fr) var(--space-20);
+	align-items: start;
+	gap: var(--space-12);
+	min-block-size: calc(var(--space-64) + var(--space-8));
+	padding: var(--space-16) var(--space-16) var(--space-16) var(--space-12);
+	border-block-start: 1px solid var(--ink-line);
+	font-size: var(--text-stage-body);
+	line-height: 1.6;
+	color: var(--ink-text);
+	cursor: pointer;
+	transition: transform var(--duration-fast) var(--ease-editorial);
+}
+
+.forest-option:first-child {
+	border-block-start-color: transparent;
+}
+
+/* radio 铺满整行（透明），点哪里都直接点在它上面，键盘焦点也在它身上 */
+.forest-option-input {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	inline-size: 100%;
+	block-size: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: inherit;
+}
+
+.forest-option-key::before {
+	content: attr(data-key);
+	font-weight: var(--font-weight-medium);
+	color: var(--ink-muted);
+}
+
+.forest-option-mark {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+	margin-block-start: var(--space-4);
+	opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.forest-option:hover:not([data-checked]) {
+		background: var(--ink-raise);
+		border-radius: var(--radius-sm);
+	}
+}
+
+.forest-option:has(.forest-option-input:focus-visible) {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+.forest-option[data-checked] {
+	border-radius: var(--radius-sm);
+	border-block-start-color: transparent;
+	color: var(--forest-on-coral);
+	background: linear-gradient(
+		135deg,
+		var(--forest-coral-a),
+		var(--forest-coral-b)
+	);
+	box-shadow: var(--shadow-forest-pick);
+}
+
+.forest-option[data-checked] + .forest-option {
+	border-block-start-color: transparent;
+}
+
+.forest-option[data-checked] .forest-option-key::before {
+	color: var(--forest-on-coral);
+}
+
+.forest-option[data-checked] .forest-option-mark {
+	opacity: 1;
+}
+
+.forest-answer-fieldset:disabled .forest-option {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
+/* ── 代码题：不加底色，上下两条分隔线框出编辑区，左边一列行号 ── */
+.forest-quiz-page {
+	--forest-code-line: calc(var(--text-stage-body) * 1.75);
+	--forest-code-gutter-text: oklch(72% 0.025 235);
+}
+
+.forest-code-bar {
+	display: block;
+	padding-block-end: var(--space-8);
+}
+
+/* 框线只框真正可编辑的区域；聚焦时整块（行号 + 代码）一圈焦点环 */
+.forest-code-editor {
+	display: grid;
+	grid-template-columns: var(--space-24) minmax(0, 1fr);
+	column-gap: var(--space-16);
+	padding-block: var(--space-12);
+	border-block: 1px solid var(--ink-line);
+}
+
+.forest-code-editor:focus-within {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: var(--space-4);
+	border-radius: var(--radius-sm);
+}
+
+.forest-code-gutter {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-family: var(--font-mono);
+	font-size: var(--text-stage-note);
+	line-height: var(--forest-code-line);
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+	color: var(--forest-code-gutter-text);
+	user-select: none;
+}
+
+.forest-code-input {
+	display: block;
+	inline-size: 100%;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: var(--font-mono);
+	font-size: var(--text-stage-body);
+	line-height: var(--forest-code-line);
+	color: var(--ink-text);
+	caret-color: var(--ink-kicker);
+	tab-size: 4;
+	white-space: pre;
+	overflow-x: auto;
+	overflow-y: hidden;
+	resize: none;
+}
+
+.forest-code-input::placeholder {
+	color: var(--ink-muted);
+	opacity: 1;
+}
+
+.forest-code-input:focus {
+	outline: none;
+}
+
+.forest-answer-fieldset:disabled .forest-code-input {
+	cursor: not-allowed;
+	opacity: 0.6;
+}
+
+/* ── 图片题：整行，不加底色；只收 1 张 ── */
+.forest-quiz-page {
+	--forest-drop-ring: oklch(95% 0.02 75 / 0.32);
+}
+
+.forest-drop {
+	display: grid;
+	margin-block-start: calc(var(--space-12) * -1);
+}
+
+.forest-drop > * + * {
+	border-block-start: 1px solid var(--ink-line);
+}
+
+.forest-drop-error {
+	margin: 0;
+	padding-block: var(--space-12);
+	font-size: var(--text-stage-body);
+	color: var(--forest-error-text);
+}
+
+.forest-drop-add {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-16);
+	min-block-size: calc(var(--space-80) + var(--space-8));
+	padding-block: var(--space-16);
+	font-size: var(--text-stage-body);
+	color: var(--ink-text);
+	cursor: pointer;
+}
+
+/* 文件框铺满整行（透明），点哪里都能选图，键盘焦点也在它身上 */
+.forest-drop-input {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	opacity: 0;
+	cursor: inherit;
+}
+
+.forest-drop-add:has(.forest-drop-input:focus-visible) {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+.forest-drop-icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--space-48);
+	block-size: var(--space-48);
+	border: 1px dashed var(--forest-drop-ring);
+	border-radius: var(--radius-full);
+}
+
+.forest-drop-icon svg {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+}
+
+.forest-drop-text {
+	display: grid;
+	gap: var(--space-4);
+}
+
+.forest-drop-shot {
+	display: grid;
+	grid-template-columns: calc(var(--space-96)) minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-20);
+	padding-block: var(--space-12) var(--space-16);
+}
+
+.forest-drop-thumb {
+	display: block;
+	inline-size: var(--space-96);
+	block-size: calc(var(--space-64) + var(--space-8));
+	border-radius: var(--radius-sm);
+	background: var(--ink-raise);
+	object-fit: cover;
+}
+
+.forest-drop-meta {
+	display: grid;
+	gap: var(--space-4);
+	min-inline-size: 0;
+}
+
+.forest-drop-meta b {
+	overflow: hidden;
+	font-size: var(--text-stage-body);
+	font-weight: var(--font-weight-medium);
+	color: var(--ink-text);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.forest-text-button.forest-drop-remove {
+	font-size: var(--text-stage-note);
+	color: var(--ink-muted);
+}
+
+.forest-answer-fieldset:disabled .forest-drop-add {
+	cursor: not-allowed;
+	opacity: 0.6;
+}

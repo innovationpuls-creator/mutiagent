@@ -416,7 +416,7 @@
 	outline-offset: -1px;
 	color: var(--cv-night-muted);
 }
-.student-chapters .ui-feedback :is(h3, p) {
+.student-chapters .ui-feedback :is(h2, p) {
 	color: var(--color-text-inverse);
 }
 @media (max-width: 767px) {
