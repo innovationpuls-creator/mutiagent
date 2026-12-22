@@ -82,6 +82,7 @@ describe("single course", () => {
 		expect(h.backend.savedOutlines).toHaveLength(1);
 		expect(h.backend.savedOutlines[0]!.pathFingerprints).toEqual({ year_3: "fp-1" });
 		expect(done(res)).toMatch(/^课程大纲已生成：《课程1》/);
+		expect(done(res)).not.toContain("。。");
 		expect(done(res)).toContain("教材《教材1》");
 		expect(res.frames.find((f) => f.event === "data_update" && f.data.update_type === "course_knowledge_generated")).toBeTruthy();
 		const complete = res.frames.find((f) => f.event === "session_completed");
