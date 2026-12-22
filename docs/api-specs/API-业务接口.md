@@ -274,9 +274,12 @@
     },
     "can_generate": true,
     "first_generatable_chapter_id": "sec-1",
-    "locked_reason": null
+    "locked_reason": null,
+    "generation_blocked_reason": null
   }
   ```
+  * `outline.source_mode` 与 `sections[].source_mode`：`textbook`（依据教材）或 `general`（AI 编写，未引用教材）；旧大纲没有这个字段，按 `textbook` 处理。不要用教材字段是否为空来判断。
+  * `generation_blocked_reason`：课程可以查看但不能生成大纲和讲解的原因，可直接显示。目前用于只在班级培养方案里、还没排进学习路径的课程，此时 `can_generate` 为 `false`、`first_generatable_chapter_id` 为 `null`；其他情况为 `null`。
   * `section_progress`：各小节四个阶段（文案、视频、动画、拼装）的检查点状态，只出现 `completed` / `failed`；`null` 表示该阶段尚未运行。页面刷新后据此显示“已暂停，可继续”，继续生成时已完成的阶段直接复用。
 
 ### 3.2 POST `/leaf/courses/{course_node_id}/chapters/{chapter_id}/generate` — 生成本章教学内容 (SSE，网关提供)
@@ -633,6 +636,16 @@
 * 响应 `200`：`{ "current_grade": "大三", "grade_year": "year_3", "next_grade": "大四" }`。`next_grade` 用于规划下一学年，大四、大五、专科三年级为 `null`。
 * 只改年级，不动其他画像字段，也不影响任何年级已有的路径、大纲和进度。
 * `409`：还没有完整画像。`422`：年级不在支持范围，`detail` 是可以直接显示的说明。
+
+### 大纲按钮的聊天消息（`POST /chat/message`）
+* 消息里带下面的参数块时，网关不经过总控，直接为指定课程生成大纲。结束标记可省略，学生可见的文字写在参数块前后均可：
+  ```
+  [COURSE_OUTLINE_GENERATION]
+  course_node_id: year_3_course_1
+  [/COURSE_OUTLINE_GENERATION]
+  ```
+* 课程必须在该学生的学习路径里，否则回复后端给出的原因，不调用模型。
+* 一次生成多门课时，某门课来源有问题只影响这一门，原因写在回复里，其余课程照常保存。
 
 ### GET `/chat/drafts/latest` — 最近一份未完成的课程草案
 * 响应 `200`：`{ "draft": null }`，或 `draft` 含 `session_id`、`status`（`draft` / `risk_pending` / `confirmed`）、`grade_year`、`grade_name`、`learning_topic`、`courses[]`（`title`、`purpose`、`source_mode`、`source_textbook_title`）、`risk_warnings[]`、`updated_at`。

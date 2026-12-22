@@ -26,8 +26,8 @@
 2. **章节解锁与并发锁门禁**（`backend/app/api/chat_handlers.py`、`course_generation_status_service.py`）
    - 仅允许为当前学习课程生成资源；仅允许为第一章或上一章测验已通过（`passed`）的章节生成；生成期间必须持有章节级并发锁防止重复点击，无论成功或异常退出必须在 `finally` 释放锁。
 3. **小节正文质量与占位符契约**（`backend/app/orchestration/agents/course_resources/markdown.py`）
-   - 严格以绑定教材中文正文证据包为唯一事实来源（含 M6 自动拆分后的 `source_char_range` 切片）。
-   - 必须包含 5 个固定二级标题：`## 学习目标`、`## 核心概念`、`## 步骤讲解`（含表格或代码块）、`## 练习任务`、`## 检查标准`（至少 4 条 `- [ ]` 验收清单），以及视频占位符 `<!-- video:id=video_1 -->`、动画占位符 `<!-- animation:id=anim_1 -->`。
+   - 教材课严格以绑定教材正文证据包为唯一事实来源（含 M6 自动拆分后的 `source_char_range` 切片）；无教材课以本科阶段通行知识为准，来源说明由程序写“AI 编写，未引用教材”。教材课小节丢了绑定时，取提示词和校验返回 `422`，整章 `generation-prepare` 返回 `refused`。
+   - 必须包含 5 个固定二级标题：`## 学习目标`、`## 核心概念`、`## 步骤讲解`（编号步骤、分步小标题、表格或代码块任一）、`## 练习任务`、`## 检查标准`（至少 4 条 `- [ ]` 验收清单），以及视频占位符 `<!-- video:id=video_1 -->`、动画占位符 `<!-- animation:id=anim_1 -->`。
 4. **小节阶段检查点**（`backend/app/orchestration/recovery.py`）
    - 大纲内 `section_resource_checkpoints[section_id][phase]` 记录每个小节在 `markdown`、`video`、`animation`、`compose` 的完成状态、输出引用与质量校验结果。
 5. **外部视频检索现状**（`bilibili.py`、`aliyun_bilibili_search.py`、`video.py`）
@@ -50,7 +50,7 @@
 1. **小节图文节点（Pi 循环 + 自修）**
    - 基于教材正文证据包、学生画像与可选 `regeneration_focus`，产出 5 板块 Markdown 正文 + 结构化 `video_briefs` + `animation_briefs`。
      - 三者由模型在同一次 `submit_section_markdown` 调用里一起提交；规划缺字段（例如动画没有具体对象或时间线、视频检索词不足 3 个）时校验把问题退回模型修正，不再用小节标题拼出的模板规划补齐（模板规划会让所有动画都变成"标题 → 小节 → 输入材料"的三格流程、视频检索词变成英文教材标题）。
-   - 确定性质量校验器核验 5 大标题、表格/代码块、4 条验收清单与占位符匹配；不合规则通过 Pi 循环原地自修（最多 2 次）。
+   - 确定性质量校验器核验 5 大标题、分步结构、4 条验收清单与占位符匹配；不合规则通过 Pi 循环原地自修（最多 2 次）。
    - 通过后立即落盘 `markdown` 阶段检查点并推送进度事件。
 2. **并行分叉：视频检索节点 ∥ HTML 动画节点**
    - **高质量视频检索节点**：

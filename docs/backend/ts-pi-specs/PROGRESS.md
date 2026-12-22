@@ -481,3 +481,11 @@
 - **年级**：支持大五（`year_5`）和专科一到三年级；研究生、高中等不再误判。后端、网关、前端共用 `contracts/internal/grade-cases.json`。
 - **草案**：新增 `GET /api/chat/drafts/latest`。
 - **未验证**：没有调用真实模型；前端还没有接年级更新、继续草案的入口。
+
+### 无教材课程与混排（后端和网关已完成，2026-12-22）
+- **来源模式**：课程节点、草案、大纲和小节增加 `source_mode`（`textbook` / `general`），缺省按 `textbook`。教材课丢了绑定仍然报错，不会自动变成无教材课。
+- **草案**：没有合适教材时登记缺口并继续规划，不再中断；草案回复里标明每门课“依据教材《…》”或“AI 编写，未引用教材”。
+- **大纲**：无教材课由大纲智能体提交章和小节，后端校验结构；同年级一门课来源出错只影响这一门。大纲按钮可用 `[COURSE_OUTLINE_GENERATION]` 加 `course_node_id` 直达大纲节点。只在培养方案里的课程返回 `generation_blocked_reason`。
+- **正文**：提示词按来源模式分开；步骤讲解接受任一分步结构；知识点允许外文术语；动画颜色只处理样式位置；提示词例子跨学科。
+- **跨阶段测试**：`contracts/internal/mixed-source-courses.json` 由网关 `test/sourceMode.test.ts` 和后端 `tests/test_source_mode_flow.py` 共用。
+- **未完成**：前端还没有接大纲按钮标记、`generation_blocked_reason` 和无教材标注；没有调用真实模型。

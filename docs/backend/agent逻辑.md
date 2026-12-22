@@ -66,20 +66,32 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
                   │           ├─> intake_agent -> learning_path_agent
                   │           ├─> outline_agent           ├─> finalize -> END
                   │           └─> resource_agent ─────────┘
-                  └─ entry 也可直达 resource_agent（按钮协议 / 待确认的重新生成）
+                  └─ entry 也可直达 outline_agent（大纲按钮）或 resource_agent（按钮协议 / 待确认的重新生成）
 ```
 
 | 节点 | 模块 | 核心职责 | 主要工具 |
 |---|---|---|---|
-| `entry` | `chat/graph.ts` | 入口：发出 `session_started` 与上下文装载事件；资源生成按钮协议/待确认的重新生成回答直达 `resource_agent`（不靠关键词猜测）；模型未配置时在此拦截，不写任何数据 | — |
+| `entry` | `chat/graph.ts` | 入口：发出 `session_started` 与上下文装载事件；大纲按钮（`[COURSE_OUTLINE_GENERATION]` + `course_node_id`，[outlineRequest.ts](../../ai-gateway/src/chat/outlineRequest.ts)）直达 `outline_agent`，资源生成按钮协议/待确认的重新生成回答直达 `resource_agent`（不靠关键词猜测）；模型未配置时在此拦截，不写任何数据 | — |
 | `supervisor` | `chat/supervisor.ts` | 三阶段工具门禁（画像未完善只能走画像；无路径不能生成大纲等），防止越阶段调用 | `delegate_course_knowledge`、`delegate_course_resources` |
 | `profile_agent` | `chat/profileAgent.ts` + `profileContract.ts` | 对话采集画像、问题卡片、自纠、保存 | `ask_profile_question`、`save_student_profile` |
-| `intake_agent` | `chat/intakeAgent.ts` + `intakeContract.ts` | 课程草案：问答、风险确认、知识缺口保留 | `propose_or_revise_draft`、`confirm_draft`、`cancel_risk_revision` |
+| `intake_agent` | `chat/intakeAgent.ts` + `intakeContract.ts` | 课程草案：问答、风险确认；没有合适教材的课程登记缺口后以 `general` 继续规划 | `list_textbooks`、`get_textbook_outline`、`report_missing_textbook`、`propose_or_revise_draft`、`confirm_draft`、`cancel_risk_revision` |
 | `learning_path_agent` | `chat/pathAgent.ts` | 基于已确认草案生成按年路径，装配由 Python 完成 | `submit_learning_path_plan` |
-| `outline_agent` | `chat/outlineAgent.ts` | 课程大纲命名（模型只命名，骨架/拆节/合规/带指纹原子保存由 Python 完成），支持全年并发 | `submit_outline_naming` |
+| `outline_agent` | `chat/outlineAgent.ts` + `generalOutline.ts` | 教材课只命名（骨架/拆节由 Python 完成）；无教材课由模型提交全部章和小节。合规校验与带指纹原子保存由 Python 完成，支持全年并发 | `submit_outline_naming` |
 | `resource_agent` | `chat/resourceAgent.ts` | 小节多模态资源：markdown → 视频/动画并行 → compose；检查点续跑、视频逐小节降级、重新生成需侧重点、章节锁 | `submit_section_markdown`、`submit_section_animations` |
 
 工具调用统一经 [agentRunner.ts](../../ai-gateway/src/chat/agentRunner.ts) 运行 Pi `Agent`，工具失败会把可读原因回喂模型自纠，超过上限后以“可重试”错误收口。
+
+### 课程来源模式 `source_mode`
+
+课程节点、草案课程、大纲和小节都带 `source_mode`，规则只在 [source_mode.py](../../backend/app/orchestration/source_mode.py) 定义，网关用 `sourceModeOf` 读取：
+
+- `textbook`（缺省值）：必须绑定完整的教材与小节，缺任何一项都报错。
+- `general`：教材字段必须全空。只有本轮调用过 `list_textbooks` 才能提交，并写明 `no_textbook_reason`；新出现的无教材课一定登记知识缺口，模型没登记时由程序补登。
+- 一份草案可以混排。取大纲来源时逐门检查，有问题的课进 `failed_courses` 并带原因，其余照常生成；全部有问题才返回 `422`。
+- 无教材课的大纲由 [general_outline.py](../../backend/app/services/general_outline.py) 校验：3-10 章、每章 1-8 个小节、编号连续、父子对应、文案完整、不得引用教材。不合规时把全部问题退回模型，最多修正 2 次。
+- 正文提示词按模式分开（[markdown_prompts.py](../../backend/app/orchestration/agents/course_resources/markdown_prompts.py)）。教材课以证据包为唯一依据；无教材课以本科阶段通行知识为准，没有把握的地方写明，输入里没有证据包字段。无教材课正文出现教材名加页码一类引用会被退回，`## 来源` 由程序写“AI 编写，未引用教材”。
+- `## 步骤讲解` 接受编号步骤、分步小标题、“第 N 步”标记（均至少 3 步）、表格或代码块（[markdown_steps.py](../../backend/app/orchestration/agents/course_resources/markdown_steps.py)）。
+- 动画颜色只检查和改写 `<style>` 声明值、`style` 属性和颜色属性，正文里的色值、字符实体、选择器不动（[animation_colors.py](../../backend/app/orchestration/agents/course_resources/animation_colors.py)）。
 
 确定性逻辑留在 Python，通过 `/internal/students/{uid}/...` 暴露：画像校验、路径装配、大纲 `outline-source-context`、`course-outlines/compose|batch`、章节 `generation-prepare/renew/finish`（生成租约，网关每 30 秒续期）、小节 `markdown/prompt|validate`、`video/search`、`animation/prompt|validate`、`resources`（按阶段合并保存）。
 
@@ -110,6 +122,6 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 
 ## 7. Python 侧遗留的确定性模块
 
-`backend/app/orchestration/` 已不再包含任何 LangGraph/LangChain 代码，仅保留被内部接口复用的纯数据/契约工具：`contracts.py`、`grade_contract.py`（画像完整性与年级映射）、`prompt_budget.py`、`recovery.py`、`agents/course_knowledge.py`（大纲骨架与教材绑定 helper）、`agents/course_resources/*`（小节校验、Bilibili 搜索/校验、动画 HTML 校验与确定性兜底）、`agents/quiz.py`（题目规范化与及格线）。视频检索仍使用阿里云 DashScope 的 Bilibili 搜索，因此保留 `dashscope` 依赖与可选的平台 `LLM_API_KEY` / `LLM_MODEL`；未配置时视频按小节平稳降级为“暂无视频”。
+`backend/app/orchestration/` 已不再包含任何 LangGraph/LangChain 代码，仅保留被内部接口复用的纯数据/契约工具：`contracts.py`、`source_mode.py`（课程来源模式）、`grade_contract.py`（画像完整性与年级映射）、`prompt_budget.py`、`recovery.py`、`agents/course_knowledge.py`（大纲骨架与教材绑定 helper）、`agents/course_resources/*`（小节校验、Bilibili 搜索/校验、动画 HTML 校验与确定性兜底）、`agents/quiz.py`（题目规范化与及格线）。视频检索仍使用阿里云 DashScope 的 Bilibili 搜索，因此保留 `dashscope` 依赖与可选的平台 `LLM_API_KEY` / `LLM_MODEL`；未配置时视频按小节平稳降级为“暂无视频”。
 
 ---
