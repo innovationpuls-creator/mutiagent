@@ -107,15 +107,32 @@ function shape(value: unknown): unknown {
 	return value;
 }
 
+/** 视频和动画同时进行，谁先完成不固定，所以各自成列比对；其余步骤有先后，按小节比对。 */
+const PARALLEL_PHASES = new Set(["video", "animation"]);
+
 function byUnit(frames: SseFrame[]): Record<string, unknown[]> {
 	const groups: Record<string, unknown[]> = {};
 	for (const frame of frames) {
-		const key = typeof frame.data.section_id === "string" ? `section:${frame.data.section_id}` : "chapter";
+		const { section_id: sectionId, phase } = frame.data;
+		const lane = PARALLEL_PHASES.has(String(phase)) ? `:${phase}` : "";
+		const key = typeof sectionId === "string" ? `section:${sectionId}${lane}` : "chapter";
 		const list = groups[key] ?? [];
 		list.push({ event: frame.event, data: shape(frame.data) });
 		groups[key] = list;
 	}
 	return groups;
+}
+
+/** 拆列比对后仍要守住的先后：文案 → 视频和动画 → 拼装（自动重试会再走一轮，只看拼装前最后一轮）。 */
+function expectPhaseOrder(frames: SseFrame[]): void {
+	for (const [index, frame] of frames.entries()) {
+		if (frame.data.phase !== "compose") continue;
+		const before = frames.slice(0, index).filter((f) => f.data.section_id === frame.data.section_id);
+		for (const phase of ["markdown", "video", "animation"]) {
+			const last = before.filter((f) => f.data.phase === phase).at(-1);
+			expect(last?.event, `${String(frame.data.section_id)} 拼装前 ${phase} 应已结束`).toBe("agent_result");
+		}
+	}
 }
 
 function readFixture(file: string): SseFrame[] {
@@ -160,6 +177,7 @@ describe("CT-1 网关输出与共享夹具逐条一致", () => {
 			}
 			const fixture = readFixture(scenario.file);
 			expect(byUnit(frames)).toEqual(byUnit(fixture));
+			expectPhaseOrder(frames);
 			expect(frames.at(-1)).toEqual(fixture.at(-1));
 		});
 	}

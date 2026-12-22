@@ -444,6 +444,8 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	}
 
 	const order = new Map(prepared.sections.map((s, i) => [s.section_id, i]));
+	// 小节并行生成，完成先后不定；对外一律按章节里的顺序给出。
+	succeeded.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	failed.sort((a, b) => (order.get(a.sectionId) ?? 0) - (order.get(b.sectionId) ?? 0));
 	if (succeeded.length === 0) {
 		return {
