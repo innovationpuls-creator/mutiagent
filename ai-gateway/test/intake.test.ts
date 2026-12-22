@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+	type IntakeCourse,
 	catalogOf,
 	draftBeforeRevision,
 	riskPendingDraft,
@@ -137,16 +138,16 @@ describe("AC-2 source binding validation and in-turn self-correction", () => {
 	});
 
 	it("validator unit: count, unknown textbook, unchanged existing binding is trusted", () => {
-		const catalog = catalogOf([DS_OUTLINE]);
-		expect(validateDraftCourses(toolCourses().slice(0, 3), catalog, []).errors.join()).toContain("4-8");
+		const checks = (existing: IntakeCourse[] = []) => ({ catalog: catalogOf([DS_OUTLINE]), existing, textbooksListed: true });
+		expect(validateDraftCourses(toolCourses().slice(0, 3), checks()).errors.join()).toContain("4-8");
 		const alien = toolCourses();
 		alien[0] = { ...course(0), source_textbook_id: "tb-ghost" };
-		expect(validateDraftCourses(alien, catalog, []).errors.join()).toContain("tb-ghost");
+		expect(validateDraftCourses(alien, checks()).errors.join()).toContain("tb-ghost");
 		const old = intake("draft").courses;
 		const kept = toolCourses();
 		kept[0] = { ...course(0), source_textbook_id: "tb-old", source_outline_section_ids: ["old-1"] };
 		const trusted = [{ ...old[0]!, source_textbook_id: "tb-old", source_textbook_title: "旧教材", source_outline_section_ids: ["old-1"] }];
-		expect(validateDraftCourses(kept, catalog, trusted).errors).toEqual([]);
+		expect(validateDraftCourses(kept, checks(trusted)).errors).toEqual([]);
 	});
 });
 
@@ -200,7 +201,7 @@ describe("AC-3 knowledge gap keeps the existing draft", () => {
 		expect(res.frames.find((f) => f.data.update_type === "knowledge_gap_recorded")?.data.gap_id).toBe("gap-1");
 	});
 
-	it("first-time planning with no textbook guides to another direction", async () => {
+	it("first-time planning with no textbook offers to continue without one", async () => {
 		ctx("s3b");
 		h.primary.queue.push(
 			delegate,
@@ -208,7 +209,7 @@ describe("AC-3 knowledge gap keeps the existing draft", () => {
 			{ tool: "report_missing_textbook", args: { topic: "量子力学" } },
 		);
 		const res = await h.send("s3b", "我想学量子力学");
-		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("换一个学习方向");
+		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("先不用教材为你规划课程");
 		expect(patchOf()).toBeNull();
 	});
 

@@ -78,6 +78,8 @@ export interface OutlineSourceCourse {
 	course_node_id: string;
 	course_name: string;
 	grade_year: string;
+	/** general 课没有教材骨架（skeleton 为空），章和小节由大纲智能体提交。 */
+	source_mode?: "textbook" | "general";
 	source_textbook_id: string;
 	source_textbook_title: string;
 	naming_context: Record<string, unknown>;
@@ -89,6 +91,8 @@ export interface OutlineSourceContext {
 	current_course_id: string;
 	path_fingerprints: Record<string, string>;
 	courses: OutlineSourceCourse[];
+	/** 来源有问题、这次不能生成的课程；其余课程照常生成。 */
+	failed_courses?: Array<{ course_node_id: string; course_name: string; reason: string }>;
 }
 
 /** A section document as the markdown agent submits it, with its own video and animation plan. */

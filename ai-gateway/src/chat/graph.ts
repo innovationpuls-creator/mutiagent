@@ -7,6 +7,7 @@ import type { SseEventName, SsePayload } from "../sse.js";
 import { type IntakeDraft, readIntake } from "./intakeContract.js";
 import { runIntakeAgent } from "./intakeAgent.js";
 import { runOutlineAgent } from "./outlineAgent.js";
+import { parseOutlineRequest, withoutOutlineMarker } from "./outlineRequest.js";
 import { runPathAgent } from "./pathAgent.js";
 import type { WebConfig } from "../tools/web.js";
 import { parseLeafResourceRequest, readPendingRegeneration, runResourceAgent } from "./resourceAgent.js";
@@ -92,6 +93,7 @@ function memoryEvent(stepId: string, message: string, success?: boolean): SsePay
 
 /** Only explicit protocol actions skip the supervisor (no keyword interception). */
 export function explicitResourceRequest(query: string, sessionState: Record<string, unknown>): ResourceRequest | null {
+	if (parseOutlineRequest(query)) return null;
 	const parsed = parseLeafResourceRequest(query);
 	if (parsed) {
 		return {
@@ -122,6 +124,14 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 	async function entry(state: State, config: LangGraphRunnableConfig) {
 		const emit = writerOf(config);
 		const { context } = state;
+		const outlineCourseId = parseOutlineRequest(deps.query);
+		if (outlineCourseId) {
+			// 大纲按钮：课程由 id 指定，直达大纲节点；课程是否属于该学生由后端按学生的路径核对。
+			emit("session_started", { session_id: deps.sessionId, query: deps.query });
+			const handoff: Handoff = { kind: "outline", courseRef: outlineCourseId, reason: "" };
+			const statePatch = context.session_state.pending_leaf_regeneration ? { pending_leaf_regeneration: null } : null;
+			return new Command({ goto: "outline_agent", update: { handoff, statePatch } });
+		}
 		const resourceRequest = explicitResourceRequest(deps.query, context.session_state);
 		if (resourceRequest) {
 			// The button protocol and a pending-regeneration answer skip the supervisor, never a keyword guess.
@@ -243,6 +253,8 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			pathText: overviewData?.path_text ?? "",
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "learning_path_intake", message }),
+			onGapRegistered: (topic, gapId) =>
+				emit("data_update", { update_type: "knowledge_gap_recorded", gap_id: gapId, summary: `已登记知识缺口：${topic}` }),
 		});
 		const done = (summary: string, success = true) =>
 			emit("agent_result", { stepId, kind: "agent", agent: "learning_path_intake", label: "课程草案智能体", success, summary });
@@ -262,9 +274,6 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 				update_type: "learning_path_intake",
 				summary: outcome.draft?.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已更新",
 			});
-		}
-		if (outcome.kind === "no_textbook") {
-			emit("data_update", { update_type: "knowledge_gap_recorded", gap_id: outcome.gapId, summary: `已登记知识缺口：${outcome.topic}` });
 		}
 		done(
 			outcome.kind === "proposed" ? (outcome.draft.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已生成") : outcome.kind === "failed" ? "课程草案生成失败" : "已回复",
@@ -332,7 +341,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			backend: deps.backend,
 			userUid: deps.userUid,
 			courseRef,
-			userText: deps.query,
+			userText: withoutOutlineMarker(deps.query),
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "course_knowledge", message }),
 		});
@@ -462,7 +471,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 	}
 
 	return new StateGraph(ChatState)
-		.addNode("entry", entry, { ends: ["supervisor", "resource_agent"] })
+		.addNode("entry", entry, { ends: ["supervisor", "outline_agent", "resource_agent"] })
 		.addNode("supervisor", supervisor, { ends: ["profile_agent", "intake_agent", "outline_agent", "resource_agent", "finalize"] })
 		.addNode("profile_agent", profileAgent, { ends: ["finalize"] })
 		.addNode("intake_agent", intakeAgent, { ends: ["learning_path_agent", "finalize"] })

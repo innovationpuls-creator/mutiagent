@@ -5,14 +5,23 @@ export const MIN_COURSES = 4;
 export const MAX_COURSES = 8;
 export const MAX_SOURCE_SECTIONS = 7;
 
+/** 学生可见的统一说明，只由程序写入（后端 source_mode.py 用同一句）。 */
+export const GENERAL_SOURCE_NOTE = "AI 编写，未引用教材";
+
+export type SourceMode = "textbook" | "general";
+
 export type IntakeStatus = "draft" | "risk_pending" | "confirmed";
 
 export interface IntakeCourse {
 	title: string;
 	purpose: string;
+	/** 旧草案没有这个字段，按 textbook 处理；用 sourceModeOf 读取。 */
+	source_mode?: SourceMode;
 	source_textbook_id: string;
 	source_textbook_title: string;
 	source_outline_section_ids: string[];
+	/** 仅 general：为什么没有用教材。 */
+	no_textbook_reason?: string;
 }
 
 export interface IntakeDraft {
@@ -30,6 +39,11 @@ export interface IntakeDraft {
 	acknowledged_risks?: string[];
 	/** 仅 risk_pending：这次修改之前的草案，学生反悔时恢复；为空表示之前没有草案。 */
 	previous_draft?: IntakeDraft | null;
+}
+
+/** 唯一的来源判断依据：不看教材字段是否为空，教材课丢了绑定才会报错。 */
+export function sourceModeOf(course: { source_mode?: unknown }): SourceMode {
+	return course.source_mode === "general" ? "general" : "textbook";
 }
 
 const asText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -50,6 +64,8 @@ export function intakeStatusOf(intake: IntakeDraft | null): IntakeStatus | "none
 export interface DraftToolCourse {
 	title?: unknown;
 	purpose?: unknown;
+	source_mode?: unknown;
+	no_textbook_reason?: unknown;
 	source_textbook_id?: unknown;
 	source_textbook_title?: unknown;
 	source_outline_section_ids?: unknown;
@@ -74,6 +90,7 @@ export function catalogOf(outlines: TextbookOutline[]): SectionCatalog {
 function sameBinding(course: IntakeCourse, existing: IntakeCourse[]): boolean {
 	return existing.some(
 		(old) =>
+			sourceModeOf(old) === "textbook" &&
 			old.source_textbook_id === course.source_textbook_id &&
 			old.source_outline_section_ids.length === course.source_outline_section_ids.length &&
 			old.source_outline_section_ids.every((id, index) => id === course.source_outline_section_ids[index]),
@@ -85,62 +102,105 @@ export interface ValidatedCourses {
 	errors: string[];
 }
 
-/**
- * Deterministic source-binding check: every course must cite a real textbook and
- * real section ids from the catalog (or an unchanged binding of the current draft).
- * Errors name the exact offending items so the model can fix them in-place.
- */
-export function validateDraftCourses(
-	rawCourses: unknown,
-	catalog: SectionCatalog,
-	existing: IntakeCourse[],
-): ValidatedCourses {
+export interface CourseChecks {
+	catalog: SectionCatalog;
+	/** 当前草案里的课程，绑定没变就不用重新查目录。 */
+	existing: IntakeCourse[];
+	/** 本轮是否查看过已发布教材列表；没看过就不能断定没有合适的教材。 */
+	textbooksListed: boolean;
+}
+
+function checkTextbookCourse(name: string, raw: DraftToolCourse, course: IntakeCourse, checks: CourseChecks): string[] {
+	const { catalog, existing } = checks;
+	const { source_textbook_id: textbookId, source_outline_section_ids: sectionIds } = course;
 	const errors: string[] = [];
+	if (asText(raw.no_textbook_reason)) errors.push(`${name}是教材课，不要填 no_textbook_reason。`);
+	if (sectionIds.length < 1 || sectionIds.length > MAX_SOURCE_SECTIONS) {
+		errors.push(`${name}必须绑定 1-${MAX_SOURCE_SECTIONS} 个教材小节。`);
+	}
+	const textbook = catalog.get(textbookId);
+	if (textbook) {
+		course.source_textbook_title = textbook.title;
+		const unknown = sectionIds.filter((id) => !textbook.sectionIds.has(id));
+		if (unknown.length > 0 && !sameBinding(course, existing)) {
+			errors.push(
+				`${name}引用了教材「${textbook.title}」中不存在的小节 ID：${unknown.join("、")}。小节 ID 必须逐字复制目录中的 section_id。`,
+			);
+		}
+	} else if (sameBinding(course, existing)) {
+		course.source_textbook_title = existing.find((old) => old.source_textbook_id === textbookId)?.source_textbook_title ?? "";
+	} else if (catalog.size === 0) {
+		errors.push(`${name}：还没有查看任何教材目录。请先用 list_textbooks / get_textbook_outline 选出教材与小节，再提交草案。`);
+	} else {
+		errors.push(`${name}引用了不存在的教材 ID「${textbookId}」，只能使用你已用 get_textbook_outline 查看过的已发布教材。`);
+	}
+	return errors;
+}
+
+function checkGeneralCourse(name: string, raw: DraftToolCourse, course: IntakeCourse, checks: CourseChecks): string[] {
+	const errors: string[] = [];
+	if (course.source_textbook_id || asText(raw.source_textbook_title) || course.source_outline_section_ids.length > 0) {
+		errors.push(`${name}是无教材课程（general），教材 ID 和小节 ID 必须留空；如果有合适的教材，请改用 textbook。`);
+	}
+	if (!checks.textbooksListed) {
+		errors.push(`${name}：请先调用 list_textbooks 确认没有合适的已发布教材，再使用 general。`);
+	}
+	course.no_textbook_reason = asText(raw.no_textbook_reason);
+	if (!course.no_textbook_reason) errors.push(`${name}缺少 no_textbook_reason（说明为什么已发布教材都不合适）。`);
+	return errors;
+}
+
+function checkCourse(raw: DraftToolCourse, index: number, checks: CourseChecks): { course: IntakeCourse; errors: string[] } {
+	const title = asText(raw?.title);
+	const purpose = asText(raw?.purpose);
+	const label = `第 ${index + 1} 门课`;
+	const name = `${label}《${title}》`;
+	const errors: string[] = [];
+	if (!title) errors.push(`${label}缺少 title。`);
+	if (!purpose) errors.push(`${name}缺少 purpose（说明这门课覆盖的学习边界）。`);
+	const mode = asText(raw?.source_mode);
+	if (mode && mode !== "textbook" && mode !== "general") {
+		errors.push(`${name}的 source_mode 只能是 textbook 或 general。`);
+	}
+	const course: IntakeCourse = {
+		title,
+		purpose,
+		source_mode: sourceModeOf({ source_mode: mode }),
+		source_textbook_id: asText(raw?.source_textbook_id),
+		source_textbook_title: "",
+		source_outline_section_ids: Array.isArray(raw?.source_outline_section_ids)
+			? raw.source_outline_section_ids.map(asText).filter(Boolean)
+			: [],
+	};
+	const check = course.source_mode === "general" ? checkGeneralCourse : checkTextbookCourse;
+	return { course, errors: [...errors, ...check(name, raw ?? {}, course, checks)] };
+}
+
+/**
+ * Deterministic source check: a textbook course must cite a real textbook and real section ids
+ * from the catalog (or an unchanged binding of the current draft); a general course must cite
+ * nothing. Both kinds may share a draft. Errors name the exact offending items so the model can
+ * fix them in-place.
+ */
+export function validateDraftCourses(rawCourses: unknown, checks: CourseChecks): ValidatedCourses {
 	if (!Array.isArray(rawCourses)) {
 		return { courses: [], errors: ["courses 必须是 4-8 门课程的数组。"] };
 	}
+	const errors: string[] = [];
 	if (rawCourses.length < MIN_COURSES || rawCourses.length > MAX_COURSES) {
 		errors.push(`课程数量必须在 ${MIN_COURSES}-${MAX_COURSES} 门之间，当前是 ${rawCourses.length} 门。`);
 	}
-	const courses: IntakeCourse[] = [];
-	rawCourses.forEach((raw: DraftToolCourse, index) => {
-		const label = `第 ${index + 1} 门课`;
-		const title = asText(raw?.title);
-		const purpose = asText(raw?.purpose);
-		const textbookId = asText(raw?.source_textbook_id);
-		const sectionIds = Array.isArray(raw?.source_outline_section_ids)
-			? raw.source_outline_section_ids.map(asText).filter(Boolean)
-			: [];
-		if (!title) errors.push(`${label}缺少 title。`);
-		if (!purpose) errors.push(`${label}《${title}》缺少 purpose（说明教材小节覆盖的学习边界）。`);
-		const course: IntakeCourse = {
-			title,
-			purpose,
-			source_textbook_id: textbookId,
-			source_textbook_title: "",
-			source_outline_section_ids: sectionIds,
-		};
-		if (sectionIds.length < 1 || sectionIds.length > MAX_SOURCE_SECTIONS) {
-			errors.push(`${label}《${title}》必须绑定 1-${MAX_SOURCE_SECTIONS} 个教材小节。`);
-		}
-		const textbook = catalog.get(textbookId);
-		if (textbook) {
-			course.source_textbook_title = textbook.title;
-			const unknown = sectionIds.filter((id) => !textbook.sectionIds.has(id));
-			if (unknown.length > 0 && !sameBinding(course, existing)) {
-				errors.push(
-					`${label}《${title}》引用了教材「${textbook.title}」中不存在的小节 ID：${unknown.join("、")}。小节 ID 必须逐字复制目录中的 section_id。`,
-				);
-			}
-		} else if (sameBinding(course, existing)) {
-			course.source_textbook_title =
-				existing.find((old) => old.source_textbook_id === textbookId)?.source_textbook_title ?? "";
-		} else {
-			errors.push(`${label}《${title}》引用了不存在的教材 ID「${textbookId}」，只能使用你已用 get_textbook_outline 查看过的已发布教材。`);
-		}
-		courses.push(course);
-	});
-	return { courses, errors };
+	const checked = rawCourses.map((raw: DraftToolCourse, index) => checkCourse(raw, index, checks));
+	return {
+		courses: checked.map((item) => item.course),
+		errors: [...errors, ...checked.flatMap((item) => item.errors)],
+	};
+}
+
+/** 这份草案里新出现的无教材课程，需要登记知识缺口。 */
+export function newGeneralCourses(courses: IntakeCourse[], existing: IntakeCourse[]): IntakeCourse[] {
+	const known = new Set(existing.filter((course) => sourceModeOf(course) === "general").map((course) => course.title));
+	return courses.filter((course) => sourceModeOf(course) === "general" && !known.has(course.title));
 }
 
 /** 草案不嵌套保存更早的草案。 */
@@ -209,13 +269,17 @@ export function buildDraft(input: {
 	};
 }
 
+export function courseSourceText(course: IntakeCourse): string {
+	return sourceModeOf(course) === "general" ? GENERAL_SOURCE_NOTE : `依据教材《${course.source_textbook_title}》`;
+}
+
 export function draftResponseText(intake: IntakeDraft): string {
 	const lines = [
 		"基础画像已经完成，我先把正式学习路径生成前的课程草稿整理出来。",
 		`推荐理由：${intake.recommendation_reasons.join("；")}。`,
 		`年级：${intake.grade_name}；主题：${intake.learning_topic}。`,
 		"课程草稿：",
-		...intake.courses.map((course, index) => `${index + 1}. ${course.title}：${course.purpose}`),
+		...intake.courses.map((course, index) => `${index + 1}. ${course.title}：${course.purpose}（${courseSourceText(course)}）`),
 	];
 	if (intake.status === "risk_pending") {
 		lines.push("\n⚠️【风险提示】按这份草稿生成学习路径，会删除以下已有内容：");
@@ -244,10 +308,10 @@ export function draftForPrompt(intake: IntakeDraft): Record<string, unknown> {
 	return rest;
 }
 
-export function noTextbookText(topic: string, hasDraft: boolean): string {
-	return hasDraft
-		? `知识库暂无覆盖「${topic}」的已发布教材，已加入管理员待办。你原有的课程草稿已为你保留，可以继续调整，或者直接确认原草稿。`
-		: `知识库暂无覆盖「${topic}」的已发布教材，已加入管理员待办。你可以换一个学习方向，或者等教材补充后再来规划。`;
+/** 模型登记缺口后没有继续规划、也没有说话时的兜底回复。 */
+export function gapOnlyText(topics: string[], hasDraft: boolean): string {
+	const kept = hasDraft ? "你原有的课程草稿已为你保留。" : "";
+	return `知识库暂无覆盖${topics.map((topic) => `「${topic}」`).join("、")}的已发布教材，已加入管理员待办。${kept}需要的话，我可以先不用教材为你规划课程，直接告诉我“继续规划”即可。`;
 }
 
 export function outlineText(outline: TextbookOutline): string {

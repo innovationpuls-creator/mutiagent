@@ -5,6 +5,7 @@ import type {
 	ForestMaterial,
 	LearningOverview,
 	OutlineSourceContext,
+	OutlineSourceCourse,
 	ResourcePhase,
 	ResourcePrepare,
 	ResourceSectionInfo,
@@ -116,6 +117,20 @@ export interface FakeResources {
 	animationSpans: Array<{ sectionId: string; start: number; end: number }>;
 	failSaveOf: { sectionId: string; phase: ResourcePhase } | null;
 	markdownDelayMs: Record<string, number>;
+}
+
+/** 只模拟后端最关键的一条规则：每章至少一个小节。完整规则在后端测试里。 */
+function composeGeneralOutline(course: OutlineSourceCourse, sections: Array<Record<string, any>>): Record<string, unknown> {
+	const chapters = sections.filter((s) => !s.parent_section_id);
+	const empty = chapters.find((c) => !sections.some((s) => s.parent_section_id === c.section_id));
+	if (empty) throw new BackendBusinessError(422, `第 ${empty.section_id} 章至少要有一个小节。`);
+	return {
+		course_id: course.course_node_id,
+		course_name: course.course_name,
+		grade_year: course.grade_year,
+		source_mode: "general",
+		sections: sections.map((s) => ({ ...s, depth: s.parent_section_id ? 2 : 1 })),
+	};
 }
 
 export function fakeBackend(): FakeBackend {
@@ -304,6 +319,7 @@ export function fakeBackend(): FakeBackend {
 		async composeOutline(_userUid, course, naming: any) {
 			backend.composed.push({ course: course.course_name, naming });
 			if (backend.composeAlwaysFail.has(course.course_name)) throw new BackendBusinessError(422, "章节命名始终不合规。");
+			if (course.source_mode === "general") return { outline: composeGeneralOutline(course, naming.sections) };
 			const texts = (naming.section_texts ?? {}) as Record<string, any>;
 			const missing = course.skeleton.filter((s) => !texts[s.section_id]).map((s) => s.section_id);
 			if (missing.length > 0) throw new BackendBusinessError(422, `缺少章节文案：${missing.join("、")}`);

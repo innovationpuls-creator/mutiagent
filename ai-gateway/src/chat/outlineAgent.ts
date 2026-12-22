@@ -4,6 +4,8 @@ import type { BackendClient, OutlineSourceContext, OutlineSourceCourse } from ".
 import { BackendBusinessError, GatewayError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
+import { MAX_GENERAL_CORRECTIONS, GENERAL_OUTLINE_SCHEMA, buildGeneralOutlinePrompt } from "./generalOutline.js";
+import { GENERAL_SOURCE_NOTE, sourceModeOf } from "./intakeContract.js";
 
 export const ALL_CURRENT_GRADE = "__all_current_grade__";
 /** One in-place repair of the Chinese naming; the compliance check itself lives in the backend. */
@@ -26,6 +28,8 @@ const NAMING_SCHEMA = obj({
 export interface OutlineFailure {
 	courseName: string;
 	reason: string;
+	/** 来源有问题（后端给出的原因），重试没有用。 */
+	sourceProblem?: boolean;
 }
 
 export type OutlineOutcome =
@@ -71,7 +75,7 @@ export function buildNamingPrompt(course: OutlineSourceCourse, userText: string)
 		"你是 OneTree 的「课程大纲智能体」。后端已经确定了章节结构与教材来源绑定，你只负责为每个学生端章节起中文教学标题、写说明和知识点。",
 		"规则：",
 		"1. 调用 submit_outline_naming 提交，sections 必须覆盖下面列出的每一个 section_id，不能多也不能少。",
-		"2. title、description、key_knowledge_points 全部使用自然的简体中文教学表达。",
+		"2. title、description、key_knowledge_points 使用自然的简体中文教学表达；知识点可以在中文后用括号注明外文术语，例如「现在完成时（Present Perfect）」。",
 		"3. 不得直接复制英文教材标题，也不得出现 sec_1_1 这类教材内部编号。",
 		"4. 同一教材小节被拆成多个部分时，用不同的中文标题体现各部分内容的递进，不要重复。",
 		"5. personalization_summary 用一两句话说明这份大纲如何贴合该学生的课程目标与节奏。",
@@ -97,11 +101,49 @@ export function sectionTextsOf(params: any): Record<string, unknown> {
 	return texts;
 }
 
-/** Name one course's sections with the model, validating through the backend. */
+interface SubmitSpec {
+	schema: AgentTool<any>["parameters"];
+	description: string;
+	prompt: string;
+	userText: string;
+	maxCorrections: number;
+	namingOf(params: any): Record<string, unknown>;
+}
+
+/** 教材课只给既有章节起名；无教材课由模型提交完整的章节列表。 */
+function submitSpecOf(course: OutlineSourceCourse, userText: string): SubmitSpec {
+	if (sourceModeOf(course) === "general") {
+		return {
+			schema: GENERAL_OUTLINE_SCHEMA,
+			description: "提交该课程的全部章和小节（编号、标题、说明与知识点）；系统会校验结构并装配正式大纲。",
+			prompt: buildGeneralOutlinePrompt(course, userText),
+			userText: "请为这门课程编写章节大纲并提交。",
+			maxCorrections: MAX_GENERAL_CORRECTIONS,
+			namingOf: (params) => ({
+				personalization_summary: params?.personalization_summary,
+				sections: Array.isArray(params?.sections) ? params.sections : [],
+			}),
+		};
+	}
+	return {
+		schema: NAMING_SCHEMA,
+		description: "提交该课程每个章节的中文标题、说明与知识点；系统会校验并装配正式大纲。",
+		prompt: buildNamingPrompt(course, userText),
+		userText: "请为这门课程的章节命名并提交。",
+		maxCorrections: MAX_NAMING_CORRECTIONS,
+		namingOf: (params) => ({
+			personalization_summary: params?.personalization_summary,
+			section_texts: sectionTextsOf(params),
+		}),
+	};
+}
+
+/** Name (or, without a textbook, write) one course's sections, validating through the backend. */
 export async function nameCourseOutline(
 	input: OutlineAgentInput,
 	course: OutlineSourceCourse,
 ): Promise<Record<string, unknown>> {
+	const spec = submitSpecOf(course, input.userText);
 	let outline: Record<string, unknown> | undefined;
 	let failures = 0;
 	let lastReason = "";
@@ -109,22 +151,19 @@ export async function nameCourseOutline(
 	const submit: AgentTool<any> = {
 		name: "submit_outline_naming",
 		label: "提交章节命名",
-		description: "提交该课程每个章节的中文标题、说明与知识点；系统会校验并装配正式大纲。",
-		parameters: NAMING_SCHEMA,
+		description: spec.description,
+		parameters: spec.schema,
 		async execute(_id, params: any) {
 			const fail = (message: string): AgentToolResult<unknown> => {
 				failures += 1;
 				lastReason = message;
-				if (failures > MAX_NAMING_CORRECTIONS) {
+				if (failures > spec.maxCorrections) {
 					return text("多次修正后仍未通过，已停止。", { terminate: true, isError: true });
 				}
 				return text(`章节命名未通过，请修正后重新提交：\n- ${message}`, { isError: true });
 			};
 			try {
-				({ outline } = await input.backend.composeOutline(input.userUid, course, {
-					personalization_summary: params?.personalization_summary,
-					section_texts: sectionTextsOf(params),
-				}));
+				({ outline } = await input.backend.composeOutline(input.userUid, course, spec.namingOf(params)));
 			} catch (error) {
 				if (error instanceof BackendBusinessError && error.status === 422) return fail(error.detail);
 				throw error;
@@ -135,13 +174,13 @@ export async function nameCourseOutline(
 
 	await runAgent({
 		handle: input.handle,
-		systemPrompt: buildNamingPrompt(course, input.userText),
+		systemPrompt: spec.prompt,
 		tools: [submit],
 		history: [],
-		userText: "请为这门课程的章节命名并提交。",
+		userText: spec.userText,
 		signal: input.signal,
-		shouldStop: () => outline !== undefined || failures > MAX_NAMING_CORRECTIONS,
-		maxTurns: MAX_NAMING_CORRECTIONS + 3,
+		shouldStop: () => outline !== undefined || failures > spec.maxCorrections,
+		maxTurns: spec.maxCorrections + 3,
 	});
 	if (!outline) throw new Error(lastReason || "模型未提交章节命名");
 	return outline;
@@ -164,6 +203,13 @@ export async function mapWithConcurrency<T, R>(
 	});
 	await Promise.all(lanes);
 	return results;
+}
+
+function generalSummary(outlines: Record<string, unknown>[], courses: OutlineSourceCourse[]): string {
+	const names = outlines
+		.filter((outline) => courses.some((c) => c.course_node_id === outline.course_id && sourceModeOf(c) === "general"))
+		.map((outline) => `《${String(outline.course_name ?? "").trim()}》`);
+	return names.length > 0 ? `\n\n${names.join("、")}的大纲由 ${GENERAL_SOURCE_NOTE}。` : "";
 }
 
 function textbookSummary(outlines: Record<string, unknown>[], courses: OutlineSourceCourse[]): string {
@@ -193,7 +239,7 @@ export function outlineSummaryText(
 	failures: OutlineFailure[],
 	allGrade: boolean,
 ): string {
-	const refs = textbookSummary(outlines, courses);
+	const refs = textbookSummary(outlines, courses) + generalSummary(outlines, courses);
 	let head: string;
 	if (outlines.length === 0) {
 		head = "";
@@ -204,11 +250,17 @@ export function outlineSummaryText(
 		const summary = String(outlines[0]?.personalization_summary ?? "").trim();
 		head = `${[`课程大纲已生成：《${name}》`, summary].filter(Boolean).join("，")}。`;
 	}
+	const retryable = failures.filter((f) => !f.sourceProblem);
 	const failureText =
-		failures.length > 0
-			? `\n\n以下课程大纲生成失败：${failures.map((f) => `《${f.courseName}》`).join("、")}。已生成的大纲不受影响，你可以说“单独补生成《${failures[0]!.courseName}》大纲”来重试。`
+		retryable.length > 0
+			? `\n\n以下课程大纲生成失败：${retryable.map((f) => `《${f.courseName}》`).join("、")}。已生成的大纲不受影响，你可以说“单独补生成《${retryable[0]!.courseName}》大纲”来重试。`
 			: "";
-	return `${head}${refs}${failureText}`.trim();
+	return `${head}${refs}${failureText}${sourceProblemText(failures)}`.trim();
+}
+
+function sourceProblemText(failures: OutlineFailure[]): string {
+	const reasons = failures.filter((f) => f.sourceProblem).map((f) => `- ${f.reason}`);
+	return reasons.length > 0 ? `\n\n以下课程暂时不能生成大纲：\n${reasons.join("\n")}` : "";
 }
 
 export async function runOutlineAgent(input: OutlineAgentInput): Promise<OutlineOutcome> {
@@ -223,7 +275,11 @@ export async function runOutlineAgent(input: OutlineAgentInput): Promise<Outline
 	const allGrade = input.courseRef.trim() === ALL_CURRENT_GRADE;
 	const total = context.courses.length;
 	const outlines: Record<string, unknown>[] = [];
-	const failures: OutlineFailure[] = [];
+	const failures: OutlineFailure[] = (context.failed_courses ?? []).map((item) => ({
+		courseName: item.course_name,
+		reason: item.reason,
+		sourceProblem: true,
+	}));
 	let done = 0;
 
 	await mapWithConcurrency(context.courses, input.concurrency ?? DEFAULT_OUTLINE_CONCURRENCY, async (course) => {
@@ -244,7 +300,10 @@ export async function runOutlineAgent(input: OutlineAgentInput): Promise<Outline
 	if (outlines.length === 0) {
 		return {
 			kind: "failed",
-			text: `课程大纲生成失败：${failures.map((f) => `《${f.courseName}》`).join("、")}。请稍后重试。`,
+			text: `课程大纲生成失败：${failures
+				.filter((f) => !f.sourceProblem)
+				.map((f) => `《${f.courseName}》`)
+				.join("、")}。请稍后重试。${sourceProblemText(failures)}`,
 		};
 	}
 	// Keep path order regardless of which lane finished first.
