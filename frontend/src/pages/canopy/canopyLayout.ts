@@ -4,13 +4,14 @@ import type {
 	CanopyMilestone,
 } from "../../types/canopy";
 
-const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4"];
+const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4", "year_5"];
 
 const GRADE_LABELS: Record<string, string> = {
 	year_1: "大一",
 	year_2: "大二",
 	year_3: "大三",
 	year_4: "大四",
+	year_5: "大五",
 };
 
 export function courseGradeLabel(grade: string): string {

@@ -183,7 +183,7 @@ def test_profile_dashboard_marks_unsupported_postgraduate_grade_as_needing_revis
     assert response.status_code == 200
     body = response.json()
     assert body["profile"]["currentGrade"] == "研一"
-    assert "当前学习路径只支持大一到大四" in body["profileSummaryText"]
+    assert "当前学习路径支持本科大一到大五" in body["profileSummaryText"]
     assert body["todayLearning"]["source"] == "等待画像修正"
     assert body["todayLearning"]["currentLearningCourse"] is None
     assert "recommendations" not in body

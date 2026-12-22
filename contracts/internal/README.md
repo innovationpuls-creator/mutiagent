@@ -1,0 +1,6 @@
+# 后端与网关、前端共用的内部契约
+
+| 文件 | 谁读 | 约束什么 |
+| --- | --- | --- |
+| `grade-cases.json` | 后端 `tests/test_grade_contract.py`、网关 `test/profileContract.test.ts`、前端 `src/lib/profileContract.test.ts` | 文字年级到 `year_1`～`year_5` 的映射 |
+| `chat-context.json` | 后端 `tests/test_student_state_api.py`、网关 `test/profileUpdate.test.ts` | `/internal/chat/sessions/{id}/context` 的字段；测验薄弱点在 `quiz_weaknesses`，不混进 `profile` |

@@ -1,13 +1,20 @@
 import { profileYearIdFromCurrentGrade } from "../../lib/profileContract";
 import type { BranchCourseNode } from "../../types/branch";
 
-export const YEAR_ORDER = ["year_1", "year_2", "year_3", "year_4"] as const;
+export const YEAR_ORDER = [
+	"year_1",
+	"year_2",
+	"year_3",
+	"year_4",
+	"year_5",
+] as const;
 
 export const YEAR_LABELS = {
 	year_1: "大一",
 	year_2: "大二",
 	year_3: "大三",
 	year_4: "大四",
+	year_5: "大五",
 } as const;
 
 export type YearId = keyof typeof YEAR_LABELS;

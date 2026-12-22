@@ -4,7 +4,7 @@ import type {
 	BranchYear,
 } from "../../types/branch";
 
-const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4"];
+const GRADE_ORDER = ["year_1", "year_2", "year_3", "year_4", "year_5"];
 
 export interface GradeGroup {
 	gradeId: string;

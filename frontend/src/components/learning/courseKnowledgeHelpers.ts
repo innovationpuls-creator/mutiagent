@@ -48,6 +48,7 @@ const gradeYearLabels: Record<string, string> = {
 	year_2: "大二",
 	year_3: "大三",
 	year_4: "大四",
+	year_5: "大五",
 };
 
 export function getOutlineGradeLabel(outline: CourseKnowledgeResult): string {

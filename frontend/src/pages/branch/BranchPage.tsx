@@ -128,7 +128,10 @@ export function BranchPage() {
 		setShowCoachmark(true);
 	});
 
-	const yearTabs = YEAR_ORDER.map((yearId) => ({
+	// 大五只对有这一年课程的学生显示。
+	const yearTabs = YEAR_ORDER.filter(
+		(yearId) => yearId !== "year_5" || overview?.years.year_5,
+	).map((yearId) => ({
 		value: yearId,
 		label: overview?.years[yearId]?.grade_name ?? YEAR_LABELS[yearId],
 		disabled: !(overview?.years[yearId]?.is_clickable ?? false),
