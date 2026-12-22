@@ -5,6 +5,7 @@ import {
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -187,7 +188,7 @@ function useLeafCourse(token: string | null, courseNodeId: string | undefined) {
 			} catch (error) {
 				if (options?.background) return null;
 				setErrorMessage(
-					error instanceof Error ? error.message : "叶茂数据加载失败",
+					error instanceof Error ? error.message : "课程加载失败",
 				);
 				setStatus("error");
 				return null;
@@ -219,15 +220,14 @@ function LeafPageStatus({
 				<FeedbackState
 					className="relative z-10"
 					variant="loading"
-					title="正在铺开这一页"
-					description="课程内容正在从叶脉里慢慢展开。"
+					title="正在加载课程"
 					icon={<span className="leaf-loading-ring" />}
 				/>
 			) : (
 				<FeedbackState
 					className="relative z-10"
 					variant="error"
-					title="这门课暂时打不开"
+					title="课程加载失败"
 					description={message ?? "请稍后再试。"}
 					actions={
 						<>
@@ -492,8 +492,8 @@ function OutlineMissing({ onGenerate }: { onGenerate: () => void }) {
 	return (
 		<FeedbackState
 			variant="empty"
-			title="这门课还没有课程大纲"
-			description="AI 会根据培养方案和教材先排好章节，之后就能逐章生成讲解、例题和动画。"
+			title="还没有课程大纲"
+			description="生成大纲后才能按章生成内容。"
 			icon={<ListTree aria-hidden="true" />}
 			actions={
 				<Button variant="primary" onClick={onGenerate}>
@@ -509,21 +509,28 @@ function NoSections({ lockedReason }: { lockedReason: string | null }) {
 	return (
 		<FeedbackState
 			variant="empty"
-			title="课程章节还没有准备好"
-			description={lockedReason ?? "章节结构生成后会显示在这里。"}
+			title="还没有章节"
+			description={lockedReason ?? undefined}
 		/>
 	);
 }
 
-/** 小节没有内容时的一句说明：能生成就说生成后显示在这里，否则说先生成哪一章。 */
+/** 小节没有内容时的一句说明：能生成时只给按钮不写说明，否则说先生成哪一章。 */
 function emptyNoteFor(
 	response: LeafCourseResponse,
 	canGenerate: boolean,
 ): string | null {
-	if (canGenerate) return "生成本章内容后，这一节会显示在这里。";
+	if (canGenerate) return null;
 	const first = response.first_generatable_chapter_id;
 	if (!first || response.course.status === "completed") return null;
 	return `先生成${getLeafSectionLabel(first)}的内容。`;
+}
+
+/** 引用不变、调用时总用最新闭包的回调：传给 memo 的正文组件不会因父组件重渲染失效。 */
+function useStableCallback(fn: () => void): () => void {
+	const ref = useRef(fn);
+	ref.current = fn;
+	return useCallback(() => ref.current(), []);
 }
 
 interface LeafSectionViewProps extends LeafMainProps {
@@ -535,11 +542,13 @@ function LeafSectionView({
 	section,
 	canGenerate,
 	generation,
+	onStart,
 	onOpenToc,
 	onSelectSection,
 }: LeafSectionViewProps) {
 	const reveal = useVerb("reveal");
 	const composed = getLeafComposedSection(response, section.section_id);
+	const generate = useStableCallback(() => onStart("generate"));
 	const panel = growingPanel(
 		generation.state,
 		section.section_id,
@@ -572,6 +581,7 @@ function LeafSectionView({
 					sectionResourceError={panel ? null : resourceError}
 					skipParagraph={skip}
 					emptyNote={emptyNoteFor(response, canGenerate)}
+					onGenerate={canGenerate && !generation.active ? generate : null}
 					growingActionKey={panel && generation.key ? generation.key : null}
 					growingPaused={panel === "paused"}
 				/>

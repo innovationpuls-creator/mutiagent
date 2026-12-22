@@ -5,27 +5,6 @@
 	--lr-kicker: oklch(52% 0.13 40);
 }
 
-.leaf-section-head {
-	gap: var(--space-12);
-	padding-block-end: var(--space-24);
-	border-block-end: 1px solid var(--color-border);
-}
-.leaf-section-label {
-	color: var(--lr-kicker);
-	letter-spacing: 0.08em;
-}
-.leaf-section-head h1 {
-	font-family: var(--font-heading);
-	font-size: clamp(2rem, 3.4vw, 3rem);
-	font-weight: var(--font-weight-medium);
-	letter-spacing: -0.025em;
-	line-height: 1.15;
-}
-.leaf-section-description {
-	max-inline-size: 40em;
-	font-size: var(--text-body);
-}
-
 /* 正文小标题：比小节标题小一档，靠字号和留白分层，不加颜色竖条 */
 .leaf-section-blocks .markdown-renderer h2 {
 	margin-block-start: var(--space-40);
@@ -46,40 +25,7 @@
 	.leaf-page-main-inner {
 		gap: var(--space-24);
 	}
-	.leaf-topbar {
-		gap: var(--space-12);
-		margin-block-end: 0;
-	}
-	.leaf-topbar-left {
-		flex: 1 1 100%;
-		gap: var(--space-8);
-	}
-	.leaf-topbar-left .button {
-		padding-inline: 0;
-	}
-	.leaf-topbar-title {
-		flex: 1 1 auto;
-		max-inline-size: none;
-	}
-	.leaf-topbar-chapters {
-		order: 2;
-	}
 	/* 状态已经写在章节导航和课程卡上，窄屏只留两个行动 */
-	.leaf-topbar-actions {
-		order: 3;
-		flex: 1 1 100%;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-		gap: var(--space-8);
-	}
-	.leaf-topbar-actions > .ui-status-badge,
-	.leaf-topbar-actions > .leaf-topbar-divider {
-		display: none;
-	}
-	.leaf-topbar-actions .button {
-		justify-content: center;
-		inline-size: 100%;
-	}
 }
 
 /* 第一个正文小标题紧跟在页头分隔线后，不再叠一段上边距 */

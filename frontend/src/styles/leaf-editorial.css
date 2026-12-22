@@ -39,11 +39,20 @@
 	font-size: var(--text-stage-body);
 	white-space: nowrap;
 	cursor: pointer;
-	transition: border-color var(--duration-fast) var(--ease-editorial);
 }
 
 .leaf-link:hover {
 	border-block-end-color: var(--color-text-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	html[data-motion-tier="full"] .leaf-link {
+		transition: transform var(--duration-fast) var(--ease-editorial);
+	}
+
+	html[data-motion-tier="full"] .leaf-link:active {
+		transform: scale(0.98);
+	}
 }
 
 .leaf-link:focus-visible,
@@ -584,4 +593,9 @@
 		flex-direction: column;
 		gap: var(--space-24);
 	}
+}
+
+.leaf-empty-action {
+	justify-self: start;
+	margin-block-start: var(--space-16);
 }

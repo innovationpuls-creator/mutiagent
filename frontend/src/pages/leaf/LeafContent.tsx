@@ -2,6 +2,7 @@ import { AnimatePresence } from "framer-motion";
 import { FileText, Play } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownRenderer } from "../../components/markdown";
+import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
 import { VIDEO_SKIPPED_REASON } from "../../lib/ai-action";
@@ -30,6 +31,8 @@ interface LeafContentProps {
 	skipParagraph?: string | null;
 	/** 小节没有内容时的说明（能不能生成、先生成哪一章）。 */
 	emptyNote?: string | null;
+	/** 小节没有内容且本章能生成：给“生成本章内容”按钮。要传稳定的函数，便于 memo。 */
+	onGenerate?: (() => void) | null;
 	/** 正在原位生成：动作键（有旧内容时进度面板显示在其上方）。只传原始值，便于 memo。 */
 	growingActionKey?: string | null;
 	growingPaused?: boolean;
@@ -293,6 +296,7 @@ export const LeafContent = memo(function LeafContent({
 	sectionResourceError,
 	skipParagraph = null,
 	emptyNote = null,
+	onGenerate = null,
 	growingActionKey = null,
 	growingPaused = false,
 }: LeafContentProps) {
@@ -328,6 +332,7 @@ export const LeafContent = memo(function LeafContent({
 							error={sectionResourceError}
 							skip={skipParagraph}
 							emptyNote={emptyNote}
+							onGenerate={onGenerate}
 						/>
 					</Grow>
 				)}
@@ -342,12 +347,14 @@ function SectionBody({
 	error,
 	skip,
 	emptyNote,
+	onGenerate,
 }: {
 	label: string;
 	composedSection: LeafComposedSection | null;
 	error: LeafContentProps["sectionResourceError"];
 	skip: string | null;
 	emptyNote: string | null;
+	onGenerate: (() => void) | null;
 }) {
 	if (error) {
 		return (
@@ -365,6 +372,15 @@ function SectionBody({
 		<div className="leaf-empty">
 			<p className="leaf-empty-title">{label} 还没有内容</p>
 			{emptyNote ? <p className="stage-note">{emptyNote}</p> : null}
+			{onGenerate ? (
+				<Button
+					variant="primary"
+					className="leaf-empty-action"
+					onClick={onGenerate}
+				>
+					生成本章内容
+				</Button>
+			) : null}
 		</div>
 	);
 }

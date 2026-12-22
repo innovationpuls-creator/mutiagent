@@ -382,7 +382,7 @@ test("MQ-8 减少动效：transform 不变，透明度 ≤120ms，结果相同",
 	record("MQ-8 opacity transition ms", fade);
 	expect(geometry.size).toBe(1);
 	expect(fade).toBeLessThanOrEqual(120 + 17);
-	await expect(page.getByText("正在写这一节的讲解")).toBeVisible();
+	await expect(page.getByText("正在写讲解")).toBeVisible();
 	await expect(page.locator("html")).toHaveAttribute(
 		"data-motion-tier",
 		"minimal",

@@ -113,10 +113,9 @@ test("nav selection block sits on the current tab after a full page load, then s
 	await installMocks(page);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	const offset = () =>
-		page.evaluate(() => {
-			const block = document.querySelector("[data-nav-indicator]");
-			const bar = block?.parentElement;
-			if (!block || !bar) return null;
+		page.locator("[data-nav-indicator]").evaluate((block) => {
+			const bar = block.parentElement;
+			if (!bar) return null;
 			return Math.round(
 				block.getBoundingClientRect().left - bar.getBoundingClientRect().left,
 			);
@@ -134,5 +133,6 @@ test("nav selection block sits on the current tab after a full page load, then s
 	await expect.poll(offset).toBe(await tabLeft("/branch"));
 	await page.locator('a[data-nav-tab][href="/canopy"]').click();
 	await expect(page).toHaveURL(/\/canopy$/);
+	await expect(page.locator(".cn-stage")).toBeVisible();
 	await expect.poll(offset, { timeout: 3000 }).toBe(await tabLeft("/canopy"));
 });

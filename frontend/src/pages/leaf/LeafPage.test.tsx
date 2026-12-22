@@ -719,7 +719,7 @@ describe("LeafPage", () => {
 		renderLeaf();
 
 		await waitFor(() =>
-			expect(screen.getByText("这门课还没有课程大纲")).toBeTruthy(),
+			expect(screen.getByText("还没有课程大纲")).toBeTruthy(),
 		);
 		expect(screen.queryByText("让 AI 生成本章内容")).toBeNull();
 		const main = document.querySelector(".leaf-page-main") as HTMLElement;
@@ -764,8 +764,8 @@ describe("LeafPage", () => {
 		await waitFor(() => expect(stream.request()).not.toBeNull());
 		stream.push(sectionFrame("agent_progress", "markdown", "running"));
 
-		expect(await screen.findByText("AI 正在生成这一节")).toBeTruthy();
-		expect(screen.getByText("正在写这一节的讲解")).toBeTruthy();
+		expect(await screen.findByText(/^正在生成 1\.1 · \d\/4 步$/)).toBeTruthy();
+		expect(screen.getByText("正在写讲解")).toBeTruthy();
 		expect(fetchLeafCourseMock).toHaveBeenCalledTimes(1);
 
 		stream.push(sectionFrame("agent_result", "markdown", "completed"));
@@ -820,9 +820,7 @@ describe("LeafPage", () => {
 		expect(
 			await screen.findByRole("button", { name: "继续生成" }),
 		).toBeTruthy();
-		expect(
-			screen.getByText("这一节已暂停，已完成的部分都保存好了"),
-		).toBeTruthy();
+		expect(screen.getByText(/^已暂停 · 已完成 \d\/4 步$/)).toBeTruthy();
 		expect(screen.getByText("完成")).toBeTruthy();
 		expect(screen.getByTestId("leaf-announcer").textContent).toContain(
 			"已暂停",

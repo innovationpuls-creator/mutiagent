@@ -16,6 +16,7 @@ import {
 	useActionUnit,
 } from "../../lib/ai-action";
 import { Grow } from "../../lib/motion";
+import { getLeafSectionLabel } from "./leafContentParser";
 import { leafStepLabel } from "./useLeafGeneration";
 
 const STEP_ICON: Record<LeafStep, ReactNode> = {
@@ -26,11 +27,36 @@ const STEP_ICON: Record<LeafStep, ReactNode> = {
 };
 
 const STEP_WORKING: Record<LeafStep, string> = {
-	markdown: "正在写这一节的讲解",
-	video: "正在找合适的教学视频",
-	animation: "正在做交互动画",
-	compose: "正在把文字、视频和动画排进页面",
+	markdown: "正在写讲解",
+	video: "正在找视频",
+	animation: "正在做动画",
+	compose: "正在排版",
 };
+
+/** 已经走完的步数：完成或跳过都算。四步各订阅自己的单元。 */
+function useStepsDone(actionKey: string, sectionId: string): number {
+	const units = [
+		useActionUnit(actionKey, leafUnitId(sectionId, "markdown")),
+		useActionUnit(actionKey, leafUnitId(sectionId, "video")),
+		useActionUnit(actionKey, leafUnitId(sectionId, "animation")),
+		useActionUnit(actionKey, leafUnitId(sectionId, "compose")),
+	];
+	return units.filter(
+		(unit) => unit?.state === "ready" || unit?.state === "skipped",
+	).length;
+}
+
+function GrowTitle({ actionKey, sectionId, paused }: LeafGrowingSectionProps) {
+	const done = useStepsDone(actionKey, sectionId);
+	const total = LEAF_STEPS.length;
+	return (
+		<p className="leaf-grow-title">
+			{paused
+				? `已暂停 · 已完成 ${done}/${total} 步`
+				: `正在生成 ${getLeafSectionLabel(sectionId)} · ${done}/${total} 步`}
+		</p>
+	);
+}
 
 function stepText(
 	unit: Unit | undefined,
@@ -41,7 +67,7 @@ function stepText(
 	if (state === "growing") return STEP_WORKING[step];
 	if (state === "ready") return "完成";
 	if (unit?.reason) return unit.reason;
-	if (state === "failed") return "这一步没有完成，可以重试。";
+	if (state === "failed") return "没有完成，可以重试";
 	return paused ? "等待继续" : "排队中";
 }
 
@@ -92,9 +118,7 @@ export function LeafGrowingSection({
 }: LeafGrowingSectionProps) {
 	return (
 		<Grow className="leaf-grow">
-			<p className="leaf-grow-title">
-				{paused ? "这一节已暂停，已完成的部分都保存好了" : "AI 正在生成这一节"}
-			</p>
+			<GrowTitle actionKey={actionKey} sectionId={sectionId} paused={paused} />
 			<ol className="leaf-grow-steps" aria-label="生成步骤">
 				{LEAF_STEPS.map((step) => (
 					<StepRow

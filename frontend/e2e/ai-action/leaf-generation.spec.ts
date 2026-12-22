@@ -59,7 +59,7 @@ test("RT-1 生成：原位生长、逐节刷新、完成播报一次", async ({ 
 		(f) => f.data.section_id === "1.1" && f.data.phase === "markdown",
 	);
 	await pushFrames(page, frames.slice(0, markdownRunning + 1));
-	await expect(page.getByText("AI 正在生成这一节")).toBeVisible();
+	await expect(page.getByText(/^正在生成 1\.1 · \d\/4 步$/)).toBeVisible();
 	await page.getByRole("button", { name: "本章目录" }).click();
 	await expect(ring(page, "1.1", 0)).toHaveAttribute("data-state", "growing");
 	await page.getByRole("button", { name: "收起章节导航" }).click();
@@ -112,9 +112,7 @@ test("RT-5/RT-7 暂停即停、已完成的保留；刷新后如实显示已暂�
 	await page.getByRole("button", { name: "暂停生成" }).click();
 	await expect.poll(() => streamAborts(page)).toBe(1);
 	await expect(page.getByRole("button", { name: "继续生成" })).toBeVisible();
-	await expect(
-		page.getByText("这一节已暂停，已完成的部分都保存好了"),
-	).toBeVisible();
+	await expect(page.getByText(/^已暂停 · 已完成 \d\/4 步$/)).toBeVisible();
 	await page.getByRole("button", { name: "本章目录" }).click();
 	await expect(ring(page, "1.1", 0)).toHaveAttribute("data-state", "ready");
 	await page.getByRole("button", { name: "收起章节导航" }).click();
@@ -225,7 +223,7 @@ for (const viewport of VIEWPORTS) {
 			(f) => f.data.section_id === "1.1" && f.data.phase === "video",
 		);
 		await pushFrames(page, frames.slice(0, videoRunning + 1));
-		await expect(page.getByText("正在找合适的教学视频")).toBeVisible();
+		await expect(page.getByText("正在找视频")).toBeVisible();
 		await page.waitForTimeout(600);
 
 		expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);

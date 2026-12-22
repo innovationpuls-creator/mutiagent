@@ -15,10 +15,10 @@ import type { LeafCourseResponse } from "../../types/leaf";
 export const LEAF_GENERATE_ANCHOR = "leaf-generate";
 
 const STEP_LABEL: Record<LeafStep, string> = {
-	markdown: "文案",
-	video: "视频",
-	animation: "动画",
-	compose: "拼装",
+	markdown: "写讲解",
+	video: "找视频",
+	animation: "做动画",
+	compose: "排版",
 };
 
 export function leafStepLabel(step: string): string {
