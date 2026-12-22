@@ -373,6 +373,76 @@
 	margin: 0;
 }
 
+/* ── 章页面：本章小节 ── */
+.leaf-chapter {
+	display: grid;
+	gap: var(--space-8);
+	max-inline-size: calc(var(--leaf-measure) + var(--space-64));
+}
+
+.leaf-chapter-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.leaf-chapter-list li + li {
+	border-block-start: 1px solid var(--leaf-link-rule);
+}
+
+.leaf-chapter-row {
+	display: grid;
+	grid-template-columns: var(--space-40) minmax(0, 1fr) auto var(--space-20);
+	align-items: center;
+	gap: var(--space-12);
+	inline-size: 100%;
+	min-block-size: var(--space-64);
+	padding: var(--space-12) 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.leaf-chapter-num,
+.leaf-chapter-state {
+	color: var(--stage-ink-quiet);
+	font-size: var(--text-stage-note);
+	font-variant-numeric: tabular-nums;
+}
+
+.leaf-chapter-title {
+	font-size: var(--text-stage-lead);
+	line-height: 1.45;
+}
+
+.leaf-chapter-state {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	white-space: nowrap;
+}
+
+.leaf-chapter-row svg:not(.leaf-progress-ring) {
+	inline-size: 1em;
+	block-size: 1em;
+	color: var(--stage-ink-quiet);
+}
+
+.leaf-chapter-row:hover .leaf-chapter-title {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.3em;
+}
+
+.leaf-chapter-row:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
 /* ── 本章目录：浮层 ── */
 .leaf-toc-scrim {
 	position: fixed;
@@ -393,6 +463,18 @@
 		border: 1px solid var(--matte-edge);
 		background: var(--color-surface);
 		box-shadow: var(--shadow-lg);
+	}
+}
+
+/* 眉题行不换行：课程名那段自己收窄，切到“生成中”时标题不下移 */
+@media (min-width: 768px) {
+	.leaf-bar {
+		flex-wrap: nowrap;
+	}
+	.leaf-bar-back,
+	.leaf-bar-toc,
+	.leaf-bar-actions {
+		flex: none;
 	}
 }
 

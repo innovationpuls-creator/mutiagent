@@ -13,6 +13,7 @@ import { useRememberedSection } from "../../lib/readingPosition";
 import { buildCourseOutlineDraft } from "../../onboarding/learningPathFlow";
 import { motionPresets } from "../../styles/motion-tokens";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
+import { LeafChapterSections } from "./LeafChapterSections";
 import { LeafContent } from "./LeafContent";
 import { LeafGenerateControl } from "./LeafGenerateControl";
 import { createInitialCollapsedLeafSections, LeafMarkmap } from "./LeafMarkmap";
@@ -21,6 +22,7 @@ import { LeafBar, LeafOpener } from "./LeafOpener";
 import {
 	findLeafSectionById,
 	getDefaultLeafSectionId,
+	getLeafChildSections,
 	getLeafComposedSection,
 	getLeafSectionHeading,
 	getLeafSectionLabel,
@@ -405,6 +407,7 @@ function LeafReadyPage({
 				selectedSectionId={selectedSectionId}
 				canGenerate={canGenerateChapter(response, chapter)}
 				generation={generation}
+				growingIds={page.ringSet}
 				onStart={page.start}
 				onGenerateOutline={page.askOutline}
 				onOpenToc={toc.show}
@@ -415,6 +418,8 @@ function LeafReadyPage({
 }
 
 interface LeafMainProps {
+	/** 正在生成或停在半路的小节 */
+	growingIds: ReadonlySet<string>;
 	response: LeafCourseResponse;
 	selectedSection: LeafSection | null;
 	selectedSectionId: string | null;
@@ -506,6 +511,7 @@ function LeafSectionView({
 	section,
 	canGenerate,
 	generation,
+	growingIds,
 	onStart,
 	onOpenToc,
 	onSelectSection,
@@ -524,6 +530,13 @@ function LeafSectionView({
 		() => buildLeafOpener(section, composed).firstParagraph,
 		[section, composed],
 	);
+	const chapterOnly =
+		!section.parent_section_id &&
+		!composed &&
+		!panel &&
+		!resourceError &&
+		getLeafChildSections(response.sections, section.section_id).length > 0;
+	const onGenerate = canGenerate && !generation.active ? generate : null;
 	return (
 		<>
 			<motion.article
@@ -539,16 +552,28 @@ function LeafSectionView({
 					onOpenToc={onOpenToc}
 					onSelectSection={onSelectSection}
 				/>
-				<LeafContent
-					section={section}
-					composedSection={composed}
-					sectionResourceError={panel ? null : resourceError}
-					skipParagraph={skip}
-					emptyNote={emptyNoteFor(response, canGenerate)}
-					onGenerate={canGenerate && !generation.active ? generate : null}
-					growingActionKey={panel && generation.key ? generation.key : null}
-					growingPaused={panel === "paused"}
-				/>
+				{chapterOnly ? (
+					<LeafChapterSections
+						response={response}
+						chapter={section}
+						actionKey={generation.active ? generation.key : null}
+						growingIds={growingIds}
+						note={emptyNoteFor(response, canGenerate)}
+						onGenerate={onGenerate}
+						onSelectSection={onSelectSection}
+					/>
+				) : (
+					<LeafContent
+						section={section}
+						composedSection={composed}
+						sectionResourceError={panel ? null : resourceError}
+						skipParagraph={skip}
+						emptyNote={emptyNoteFor(response, canGenerate)}
+						onGenerate={onGenerate}
+						growingActionKey={panel && generation.key ? generation.key : null}
+						growingPaused={panel === "paused"}
+					/>
+				)}
 			</motion.article>
 			{composed && !panel && section.parent_section_id ? (
 				<LeafNextStep

@@ -118,6 +118,7 @@ function leafPayload(overrides: Record<string, unknown> = {}) {
 				source_content_chars: 2400,
 			},
 		],
+		section_progress: {},
 		section_composed_markdowns: {
 			"1.1": {
 				section_id: "1.1",
@@ -516,6 +517,19 @@ describe("LeafPage", () => {
 		expect(
 			await screen.findByRole("button", { name: "暂停生成" }),
 		).toBeTruthy();
+	});
+
+	it("章本身没有正文：列出本章小节和状态，点一节就去读", async () => {
+		fetchLeafCourseMock.mockResolvedValue(leafPayload());
+		renderLeaf("/leaf/year_3_course_1?section_id=1");
+
+		const list = await screen.findByRole("region", { name: "本章小节" });
+		expect(within(list).getAllByText("可以阅读").length).toBeGreaterThan(0);
+		expect(screen.queryByText(/还没有内容$/)).toBeNull();
+		fireEvent.click(within(list).getByRole("button", { name: /^开始读/ }));
+		await waitFor(() =>
+			expect(screen.queryByRole("region", { name: "本章小节" })).toBeNull(),
+		);
 	});
 
 	it("opens AI draft prompt from the left outline generation entry", async () => {

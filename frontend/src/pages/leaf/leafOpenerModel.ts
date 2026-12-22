@@ -131,7 +131,7 @@ export interface LeafLocatorModel {
 	next: LeafSection | null;
 }
 
-function isSectionReady(
+export function isSectionReady(
 	response: LeafCourseResponse,
 	sectionId: string,
 ): boolean {
