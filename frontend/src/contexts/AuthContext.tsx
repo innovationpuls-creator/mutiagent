@@ -11,7 +11,7 @@ import { actionStore } from "../lib/ai-action";
 import { presenceStore } from "../lib/presence";
 import type { AuthResponse, AuthUser } from "../types/auth";
 
-/** 登出即停（RT-10）：中止所有进行中的 AI 动作，AI 角色回到平静。 */
+/** 登出或换账号即停（RT-10）：中止所有进行中的 AI 动作，AI 角色回到平静。 */
 function endSession() {
 	actionStore.clear();
 	presenceStore.reset();
@@ -95,6 +95,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const login = useCallback((authResponse: AuthResponse) => {
+		// 没有登出就换账号时，上一个人的运行状态也要清掉。
+		endSession();
 		const user = normalizeUser(authResponse.user);
 		setUser(user);
 		setToken(authResponse.access_token);

@@ -123,20 +123,38 @@ describe("unified error codes (AC-7)", () => {
 			expect(authInvalid).toHaveBeenCalledTimes(1);
 		});
 
-		it("does not log out for 401 AUTH_INVALID with a different detail", async () => {
+		// 原来断言“文案不同就不登出”，前提是后端不带错误码。现在后端和网关对“用户不存在”
+		// 这类失效登录都给 AUTH_INVALID，改为只看错误码，不比对中文文案。
+		it("logs out for 401 AUTH_INVALID whatever the detail says", async () => {
 			listen();
 			vi.stubGlobal(
 				"fetch",
 				vi.fn().mockResolvedValue(
 					jsonResponse(401, {
-						detail: "其他原因",
+						detail: "用户不存在",
 						error_code: "AUTH_INVALID",
 					}),
 				),
 			);
 
-			await expect(startSession("t", "hi")).rejects.toThrow("其他原因");
-			expect(authInvalid).not.toHaveBeenCalled();
+			await expect(startSession("t", "hi")).rejects.toThrow("用户不存在");
+			expect(authInvalid).toHaveBeenCalledTimes(1);
+		});
+
+		it("logs out when the account was disabled after signing in", async () => {
+			listen();
+			vi.stubGlobal(
+				"fetch",
+				vi.fn().mockResolvedValue(
+					jsonResponse(403, {
+						detail: "账号已被禁用",
+						error_code: "ACCOUNT_DISABLED",
+					}),
+				),
+			);
+
+			await expect(startSession("t", "hi")).rejects.toThrow("账号已被禁用");
+			expect(authInvalid).toHaveBeenCalledTimes(1);
 		});
 
 		it("ignores unknown error_code and legacy bodies without throwing", async () => {

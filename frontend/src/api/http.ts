@@ -82,11 +82,23 @@ export class ApiRequestError extends Error {
 	}
 }
 
+/** 登录已失效或账号被禁用：按错误码判断；没有错误码的旧响应才比对文案。 */
+function endsSession(status: number, error: ApiErrorResponse | null): boolean {
+	const code = getApiErrorCode(error);
+	if (code) {
+		return (
+			(status === 401 && code === "AUTH_INVALID") ||
+			(status === 403 && code === "ACCOUNT_DISABLED")
+		);
+	}
+	return status === 401 && getApiErrorDetail(error) === INVALID_AUTH_DETAIL;
+}
+
 export function notifyAuthInvalidFromError(
 	status: number,
 	error: ApiErrorResponse | null,
 ): void {
-	if (status !== 401 || getApiErrorDetail(error) !== INVALID_AUTH_DETAIL) {
+	if (!endsSession(status, error)) {
 		return;
 	}
 

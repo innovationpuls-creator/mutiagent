@@ -74,6 +74,7 @@ export function ModelConfigProvider({ children }: { children: ReactNode }) {
 	const [isLoading, setIsLoading] = useState(false);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const generation = useRef(0);
+	const configOwner = useRef<string | null>(null);
 
 	const refresh = useCallback(async () => {
 		if (!token) return;
@@ -116,14 +117,17 @@ export function ModelConfigProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		generation.current += 1;
-		if (!token || !user) {
+		const uid = token && user ? user.uid : null;
+		if (configOwner.current !== uid || !uid) {
+			// 换了账号（或登出）：上一个人的配置立刻清掉，不等新的请求回来。
+			configOwner.current = uid;
 			setConfig(null);
 			setCatalog([]);
 			setLoadError(null);
 			setCatalogError(null);
 			setIsLoading(false);
-			return;
 		}
+		if (!uid) return;
 		void refresh();
 	}, [token, user, refresh]);
 
