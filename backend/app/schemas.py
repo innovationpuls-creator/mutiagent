@@ -710,6 +710,8 @@ class LeafCourseReadResponse(BaseModel):
     can_generate: bool
     first_generatable_chapter_id: str | None = None
     locked_reason: str | None = None
+    # 课程可以查看但不能生成大纲和讲解时的原因（例如只在培养方案里的课）。
+    generation_blocked_reason: str | None = None
 
 
 ForestQuestionType = Literal["single_choice", "code", "image_upload", "short_answer"]

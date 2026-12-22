@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlmodel import Session, create_engine, select
 
+from app.core.config import DEFAULT_INTERNAL_API_TOKEN
 from app.main import create_app
 from app.models import (
     ChapterProgress,
@@ -272,7 +273,7 @@ def test_leaf_course_returns_matched_published_program_course(
         },
     )
     assert admin_response.status_code == 200, admin_response.text
-    student_token, _ = _register(client, "leaf-program-student@example.com")
+    student_token, student_uid = _register(client, "leaf-program-student@example.com")
 
     publish_response = client.post(
         "/api/admin/program/publish",
@@ -306,6 +307,24 @@ def test_leaf_course_returns_matched_published_program_course(
     assert body["course"]["course_node_id"] == "comp_org_1"
     assert body["course"]["grade_id"] == "year_3"
     assert body["course"]["status"] == "current"
+    # 课程还不在学习路径里：可以查看，但要说明为什么不能生成。
+    assert body["can_generate"] is False
+    assert body["first_generatable_chapter_id"] is None
+    assert "培养方案" in body["generation_blocked_reason"]
+    for ref in ("comp_org_1", "计算机组成原理"):
+        outline = client.post(
+            f"/internal/students/{student_uid}/outline-source-context",
+            headers={"X-Internal-Token": DEFAULT_INTERNAL_API_TOKEN},
+            json={"course_id": ref},
+        )
+        assert outline.status_code == 422
+        assert outline.json()["detail"] == body["generation_blocked_reason"]
+    unknown = client.post(
+        f"/internal/students/{student_uid}/outline-source-context",
+        headers={"X-Internal-Token": DEFAULT_INTERNAL_API_TOKEN},
+        json={"course_id": "someone_elses_course"},
+    )
+    assert unknown.json()["detail"] == "请先生成学习路径。"
 
 
 def test_leaf_course_opens_next_generatable_chapter_after_quiz_pass(

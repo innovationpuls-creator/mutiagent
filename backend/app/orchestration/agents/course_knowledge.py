@@ -11,6 +11,7 @@ from app.orchestration.agents.models import (
     CourseKnowledgeOutput,
     SectionItem,
 )
+from app.orchestration.source_mode import source_mode_of
 from app.services.learning_path_service import iter_year_learning_paths
 
 ALL_CURRENT_GRADE_COURSES_ID = "__all_current_grade__"
@@ -222,28 +223,42 @@ def _contains_internal_source_id_in_visible_text(section: dict) -> bool:
     return any(source_id in visible_text for source_id in internal_ids)
 
 
-def _contains_source_title_in_visible_text(section: dict) -> bool:
+def _copied_source_title(section: dict) -> str:
+    """直接照抄了英文教材标题的那条文案；知识点用中文讲解并附原文术语不算照抄。"""
     source_titles = [
         title
         for title in _string_list(section.get("source_section_titles"))
         if title and not _contains_chinese_text(title)
     ]
-    if not source_titles:
-        return False
-    visible_text = "\n".join(_visible_text_values(section))
-    return any(title in visible_text for title in source_titles)
+    checked = [
+        _clean_text(section.get("title")),
+        _clean_text(section.get("description")),
+        *(
+            point
+            for point in _string_list(section.get("key_knowledge_points"))
+            if not _contains_chinese_text(point)
+        ),
+    ]
+    return next(
+        (text for text in checked if any(title in text for title in source_titles)), ""
+    )
 
 
-def _require_student_facing_section_text(section: dict) -> None:
+def _student_facing_text_issue(section: dict) -> str:
+    """标题和说明必须是中文；知识点允许外文术语，但整节至少有一条中文。"""
+    label = f"章节 {_clean_text(section.get('section_id'))}"
     if _contains_internal_source_id_in_visible_text(section):
-        raise ValueError("课程大纲可见文案不能包含教材内部小节 ID。")
-    if _contains_source_title_in_visible_text(section):
-        raise ValueError("课程大纲可见文案不能直接暴露英文教材标题。")
-    visible_values = _visible_text_values(section)
-    if visible_values and not all(
-        _contains_chinese_text(value) for value in visible_values
-    ):
-        raise ValueError("课程大纲学生端可见文案必须使用中文。")
+        return f"{label} 的可见文案不能包含教材内部小节 ID"
+    if copied := _copied_source_title(section):
+        return f"{label} 的「{copied}」不能直接暴露英文教材标题"
+    for key, name in (("title", "标题"), ("description", "说明")):
+        text = _clean_text(section.get(key))
+        if text and not _contains_chinese_text(text):
+            return f"{label} 的{name}「{text}」必须使用中文"
+    points = _string_list(section.get("key_knowledge_points"))
+    if points and not any(_contains_chinese_text(point) for point in points):
+        return f"{label} 的知识点「{'、'.join(points)}」至少要有一条使用中文"
+    return ""
 
 
 def _select_grade_courses_for_outlines(
@@ -338,6 +353,7 @@ def _course_context_for_naming(course: dict) -> dict:
     return {
         "course_name": _clean_text(course.get("course_or_chapter_theme")),
         "course_goal": _clean_text(course.get("course_goal")),
+        "stage_plan": _string_list(course.get("course_stage_plan")),
         "key_points": _string_list(course.get("key_points")),
         "difficult_points": _string_list(course.get("difficult_points")),
         "acceptance_criteria": _string_list(course.get("acceptance_criteria")),
@@ -373,6 +389,7 @@ def _section_source_payload(
     source_rows: list[dict[str, object]],
 ) -> dict:
     return {
+        "source_mode": source_mode_of(selected_course),
         "source_textbook_id": _clean_text(selected_course.get("source_textbook_id")),
         "source_textbook_title": _clean_text(
             selected_course.get("source_textbook_title")
@@ -385,16 +402,20 @@ def _section_source_payload(
     }
 
 
-def _naming_payload_texts(
-    raw_output: object, section_ids: list[str]
-) -> tuple[str, dict]:
-    payload = _extract_json_payload(raw_output)
+def _personalization_summary(payload: dict) -> str:
     personalization_summary = _clean_text(payload.get("personalization_summary"))
     if not personalization_summary:
         raise ValueError("课程大纲命名缺少 personalization_summary。")
     if not _contains_chinese_text(personalization_summary):
         raise ValueError("课程大纲学生端可见文案必须使用中文。")
+    return personalization_summary
 
+
+def _naming_payload_texts(
+    raw_output: object, section_ids: list[str]
+) -> tuple[str, dict]:
+    payload = _extract_json_payload(raw_output)
+    personalization_summary = _personalization_summary(payload)
     section_texts = payload.get("section_texts")
     if not isinstance(section_texts, dict):
         raise ValueError("课程大纲命名缺少 section_texts。")
@@ -426,12 +447,15 @@ def _apply_outline_naming(
     named_sections: list[dict] = []
     for section in sections:
         section_id = str(section["section_id"])
-        named_section = {
-            **section,
-            **section_texts[section_id],
-        }
-        _require_student_facing_section_text(named_section)
-        named_sections.append(SectionItem(**named_section).model_dump())
+        named_sections.append({**section, **section_texts[section_id]})
+    issues = [
+        issue
+        for section in named_sections
+        if (issue := _student_facing_text_issue(section))
+    ]
+    if issues:
+        raise ValueError(f"课程大纲文案未通过：{'；'.join(issues)}。")
+    named_sections = [SectionItem(**section).model_dump() for section in named_sections]
 
     top_level_ids = [
         section["section_id"]
@@ -445,6 +469,7 @@ def _apply_outline_naming(
         course_id=_clean_text(selected_course.get("course_node_id")),
         course_name=_clean_text(selected_course.get("course_or_chapter_theme")),
         grade_year=_clean_text(selected_course.get("grade_id")),
+        source_mode=source_mode_of(selected_course),
         personalization_summary=personalization_summary,
         sections=named_sections,
         learning_sequence=_learning_sequence_texts(named_sections, top_level_ids),

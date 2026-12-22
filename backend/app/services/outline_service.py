@@ -14,10 +14,18 @@ import json
 import math
 import re
 
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from app.models import TextbookSectionContent
 from app.orchestration.agents import course_knowledge as legacy
+from app.orchestration.source_mode import (
+    GENERAL,
+    course_source_issue,
+    course_source_of,
+    source_mode_of,
+)
+from app.services.general_outline import build_general_sections
 from app.services.knowledge_base_service import (
     _section_available_content,
     get_textbook_section_binding_context,
@@ -223,70 +231,103 @@ def _select_courses(
     return grade_year, [course], current
 
 
-def source_context(session: Session, user_uid: str, course_ref: str) -> dict:
-    year_paths = get_all_year_learning_paths(session, user_uid)
-    if not year_paths:
-        raise OutlineSourceError("请先生成学习路径。")
-    latest = get_latest_grade_year(session, user_uid)
+def _textbook_outline_source(session: Session, course: dict) -> list[dict]:
+    """有教材的课：校验绑定与可见性，再按教材小节确定骨架。"""
+    name = legacy._clean_text(course.get("course_or_chapter_theme"))
+    if issue := course_source_issue(course):
+        raise OutlineSourceError(
+            f"课程《{name}》{issue}，请重新生成学习路径草案后再生成大纲。"
+        )
+    source = course_source_of(course)
+    textbook_id = source["source_textbook_id"]
+    section_ids = source["source_outline_section_ids"]
     try:
+        require_student_visible_textbooks(session, course)
+    except ValueError:
+        raise _unavailable(course) from None
+    try:
+        rows = get_textbook_section_binding_context(session, textbook_id, section_ids)
+        contents = _content_by_section(session, textbook_id, section_ids)
+        return build_skeleton(course, rows, contents)
+    except ValueError as exc:
+        raise OutlineSourceError(f"课程《{name}》：{exc}") from None
+
+
+def _course_outline_source(session: Session, original: dict, grade_year: str) -> dict:
+    course = copy.deepcopy(original)
+    source = course_source_of(course)
+    skeleton: list[dict] = []
+    if source["source_mode"] == GENERAL:
+        # 没有教材可依据：章节小节由大纲智能体按课程目标提交，compose 时校验。
+        if issue := course_source_issue(course):
+            name = legacy._clean_text(course.get("course_or_chapter_theme"))
+            raise OutlineSourceError(f"课程《{name}》{issue}。")
+    else:
+        skeleton = _textbook_outline_source(session, course)
+    return {
+        "course_node_id": legacy._clean_text(course.get("course_node_id")),
+        "course_name": legacy._clean_text(course.get("course_or_chapter_theme")),
+        "grade_year": legacy._clean_text(course.get("grade_id")) or grade_year,
+        "source_mode": source["source_mode"],
+        "source_textbook_id": source["source_textbook_id"],
+        "source_textbook_title": source["source_textbook_title"],
+        "naming_context": legacy._course_context_for_naming(course),
+        "skeleton": skeleton,
+    }
+
+
+def _collect_outline_sources(
+    session: Session, picked: list[dict], grade_year: str
+) -> tuple[list[dict], list[dict]]:
+    """逐门准备；一门课来源有问题只记下它自己的原因，全都不行才整体报错。"""
+    courses: list[dict] = []
+    failed: list[dict] = []
+    for course in picked:
+        try:
+            courses.append(_course_outline_source(session, course, grade_year))
+        except OutlineSourceError as exc:
+            failed.append(
+                {
+                    "course_node_id": legacy._clean_text(course.get("course_node_id")),
+                    "course_name": legacy._clean_text(
+                        course.get("course_or_chapter_theme")
+                    ),
+                    "reason": str(exc),
+                }
+            )
+    if not courses:
+        raise OutlineSourceError("\n".join(item["reason"] for item in failed))
+    return courses, failed
+
+
+def source_context(session: Session, user_uid: str, course_ref: str) -> dict:
+    from app.services.leaf_service import program_course_block_reason
+
+    year_paths = get_all_year_learning_paths(session, user_uid)
+    latest = get_latest_grade_year(session, user_uid) if year_paths else ""
+    try:
+        if not year_paths:
+            raise ValueError("请先生成学习路径。")
         grade_year, picked, current_course_id = _select_courses(
             year_paths, course_ref, latest
         )
     except ValueError as exc:
-        raise OutlineSourceError(str(exc)) from None
+        reason = program_course_block_reason(session, user_uid, course_ref)
+        raise OutlineSourceError(reason or str(exc)) from None
 
-    courses_out: list[dict] = []
-    for original in picked:
-        course = copy.deepcopy(original)
-        textbook_id = legacy._clean_text(course.get("source_textbook_id"))
-        section_ids = legacy._string_list(course.get("source_outline_section_ids"))
-        if not textbook_id or not section_ids:
-            raise OutlineSourceError(
-                f"课程《{legacy._clean_text(course.get('course_or_chapter_theme'))}》"
-                "没有绑定教材小节，请重新生成学习路径草案后再生成大纲。"
-            )
-        try:
-            require_student_visible_textbooks(session, textbook_id)
-        except ValueError:
-            raise _unavailable(course) from None
-        try:
-            rows = get_textbook_section_binding_context(
-                session, textbook_id, section_ids
-            )
-        except ValueError as exc:
-            raise OutlineSourceError(str(exc)) from None
-        contents = _content_by_section(session, textbook_id, section_ids)
-        sections = build_skeleton(course, rows, contents)
-        courses_out.append(
-            {
-                "course_node_id": legacy._clean_text(course.get("course_node_id")),
-                "course_name": legacy._clean_text(
-                    course.get("course_or_chapter_theme")
-                ),
-                "grade_year": legacy._clean_text(course.get("grade_id")) or grade_year,
-                "source_textbook_id": textbook_id,
-                "source_textbook_title": legacy._clean_text(
-                    course.get("source_textbook_title")
-                ),
-                "naming_context": legacy._course_context_for_naming(course),
-                "skeleton": sections,
-            }
-        )
+    courses, failed = _collect_outline_sources(session, picked, grade_year)
     return {
         "grade_year": grade_year,
         "current_course_id": current_course_id,
         "path_fingerprints": {
             grade_year: path_fingerprint(year_paths.get(grade_year), grade_year)
         },
-        "courses": courses_out,
+        "courses": courses,
+        "failed_courses": failed,
     }
 
 
-def compose_outline(skeleton_course: dict, naming: dict) -> dict:
-    """Validate the Chinese naming against the skeleton, then build the outline."""
-    sections = skeleton_course["skeleton"]
-    section_ids = [section["section_id"] for section in sections]
-    summary, texts = legacy._naming_payload_texts(naming, section_ids)
+def _reject_internal_ids(texts: dict[str, dict]) -> None:
     for section_id, text in texts.items():
         visible = "\n".join(
             [text["title"], text["description"], *text["key_knowledge_points"]]
@@ -296,16 +337,35 @@ def compose_outline(skeleton_course: dict, naming: dict) -> dict:
                 f"章节 {section_id} 的可见文案包含教材内部编号（如 sec_1_1），"
                 "请改成自然的中文教学表达。"
             )
+
+
+def compose_outline(skeleton_course: dict, naming: dict) -> dict:
+    """Validate what the model submitted, then build the outline.
+
+    textbook 课只提交章节文案，骨架由后端给定；general 课提交完整的章和小节。
+    """
+    if source_mode_of(skeleton_course) == GENERAL:
+        if issue := course_source_issue(skeleton_course):
+            raise ValueError(f"课程{issue}。")
+        summary = legacy._personalization_summary(naming)
+        sections, texts = build_general_sections(naming.get("sections"))
+    else:
+        sections = skeleton_course["skeleton"]
+        if not sections:
+            raise ValueError("课程缺少可用于生成大纲的教材小节。")
+        summary, texts = legacy._naming_payload_texts(
+            naming, [section["section_id"] for section in sections]
+        )
+    _reject_internal_ids(texts)
     selected = {
         "course_node_id": skeleton_course["course_node_id"],
         "course_or_chapter_theme": skeleton_course["course_name"],
         "grade_id": skeleton_course["grade_year"],
+        "source_mode": source_mode_of(skeleton_course),
     }
     try:
         return legacy._apply_outline_naming(selected, sections, summary, texts)
-    except ValueError:
-        raise
-    except Exception as exc:  # pydantic validation of SectionItem
+    except ValidationError as exc:
         raise ValueError(f"大纲结构校验失败：{exc}") from None
 
 

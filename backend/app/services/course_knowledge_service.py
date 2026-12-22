@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 
 from app.models import UserCourseKnowledgeOutline
+from app.orchestration.source_mode import source_mode_of
 from app.services.student_lock import lock_student
 
 SECTION_GENERATED_ASSET_KEYS = (
@@ -69,8 +70,15 @@ def _section_signature(section: object) -> dict:
     if not isinstance(section, dict):
         return {}
     return {
-        key: section.get(key)
-        for key in (*SECTION_STRUCTURE_SIGNATURE_KEYS, *SECTION_SOURCE_SIGNATURE_KEYS)
+        # 旧大纲没有这个字段，归一化后再比较，否则重新生成同样的大纲会清掉已有讲解。
+        "source_mode": source_mode_of(section),
+        **{
+            key: section.get(key)
+            for key in (
+                *SECTION_STRUCTURE_SIGNATURE_KEYS,
+                *SECTION_SOURCE_SIGNATURE_KEYS,
+            )
+        },
     }
 
 
