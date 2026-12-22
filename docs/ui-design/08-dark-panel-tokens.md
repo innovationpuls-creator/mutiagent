@@ -56,7 +56,7 @@
   block-size: 100%;
   border-radius: var(--radius-full);
   background: var(--status-running);
-  transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+  transition: transform var(--duration-fast) var(--ease-lazy);
   transform-origin: left center;
 }
 ```
