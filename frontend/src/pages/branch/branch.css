@@ -391,34 +391,6 @@
 	stroke-linecap: round;
 }
 
-.branch-stage-empty {
-	width: min(640px, 100%);
-	min-height: 200px;
-	padding: var(--space-32);
-	display: grid;
-	place-items: center;
-	gap: var(--space-12);
-	text-align: center;
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
-	border: 1px solid var(--color-border);
-	box-shadow: var(--shadow-sm);
-}
-
-.branch-stage-empty-title {
-	margin: 0;
-	color: var(--color-text-primary);
-	font-family: var(--font-heading);
-	font-size: var(--text-h4);
-	line-height: 1.4;
-}
-
-.branch-stage-empty-text {
-	color: var(--color-text-whisper);
-	font-size: var(--text-body-sm);
-	line-height: 1.8;
-}
-
 .branch-course-rail-hint {
 	align-self: center;
 	margin: var(--space-12) 0 0;
@@ -556,10 +528,6 @@
 		right: -16px;
 		width: 72px;
 		height: 72px;
-	}
-
-	.branch-stage-empty {
-		padding: var(--space-24);
 	}
 }
 

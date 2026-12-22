@@ -84,11 +84,15 @@ export const COURSE_STATE_LABEL: Record<CourseState, string> = {
 	locked: "尚未解锁",
 };
 
+export const PROGRAM_ONLY_REASON =
+	"来自班级培养方案，还没排进学习路径，暂时不能学习";
+
 /** 锁定课程的解锁条件：列出还没完成的前置课程名。 */
 export function lockReason(
 	course: BranchCourseNode,
 	all: BranchCourseNode[],
 ): string {
+	if (course.program_only) return PROGRAM_ONLY_REASON;
 	const pending = (course.prerequisite_ids ?? [])
 		.map((id) => all.find((item) => item.course_node_id === id))
 		.filter(

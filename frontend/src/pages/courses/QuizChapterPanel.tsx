@@ -118,7 +118,7 @@ export function QuizChapterPanel({
 	detail: LeafCourseResponse;
 }) {
 	const chapters = detail.chapter_progress ?? [];
-	const mark = courseMarkOf(detail.course.course_or_chapter_theme);
+	const mark = courseMarkOf(courseId);
 	return (
 		<>
 			<CoverArt

@@ -564,13 +564,13 @@ test("a chapter without questions offers an enabled generation action", async ({
 	await expect(page.getByRole("button", { name: "生成测验" })).toBeEnabled();
 });
 
-test("no courses offers the learning path instead of a dead start action", async ({
+test("no courses offers generating the learning path instead of a dead start action", async ({
 	page,
 }) => {
 	await install(page, { noCourses: true });
 	await page.goto("/sprout");
 	await expect(
-		page.getByRole("button", { name: "查看学习路径" }),
+		page.getByRole("button", { name: "生成学习路径" }),
 	).toBeVisible();
 	await expect(
 		page.getByRole("button", { name: "开始学习", exact: true }),

@@ -3,11 +3,14 @@ import { Check, ChevronLeft, ChevronRight, Lock } from "lucide-react";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { CoverArt, coverSeed } from "../../components/brand/CoverArt";
 import { courseMarkOf } from "../../components/brand/courseMark";
+import { PathStart } from "../../components/learning/PathStart";
 import { Button } from "../../components/ui/Button";
 import { BRANCH_PATH_ANCHOR } from "../../lib/ai-action";
 import { useVerb } from "../../lib/motion";
 import { anchorProps } from "../../lib/presence";
+import { GENERAL_SOURCE_LABEL } from "../../lib/sourceMode";
 import type { BranchCourseNode } from "../../types/branch";
+import { PROGRAM_ONLY_REASON } from "../courses/catalogData";
 import {
 	defaultFocusCourseId,
 	railAriaLabel,
@@ -31,7 +34,8 @@ function resolveCourses(
 	allCourses: BranchCourseNode[],
 ): BranchCourseNode[] {
 	return courses.map((course) => {
-		if (!course.is_custom || !course.parent_preset_id) return course;
+		if (!course.is_custom || !course.parent_preset_id || course.program_only)
+			return course;
 		const parent = allCourses.find(
 			(item) => item.course_node_id === course.parent_preset_id,
 		);
@@ -64,7 +68,7 @@ function groupByUnit(courses: BranchCourseNode[], gradeName: string) {
 function statusText(course: BranchCourseNode) {
 	if (course.status === "completed") return "已学完";
 	if (course.status === "current") return "正在学";
-	return "待解锁";
+	return course.program_only ? "未排进路径" : "待解锁";
 }
 
 function CourseDetail({
@@ -72,6 +76,7 @@ function CourseDetail({
 	index,
 	previous,
 	onOpen,
+	onAddToPath,
 	coachmark,
 	total,
 	direction,
@@ -81,6 +86,7 @@ function CourseDetail({
 	index: number;
 	previous: BranchCourseNode | null;
 	onOpen: (course: BranchCourseNode) => void;
+	onAddToPath: (courseName: string) => void;
 	/** 这一年一共几门：页脚写“2 / 8”，上一门 / 下一门在头尾时停用 */
 	total: number;
 	/** 换课的方向：往后翻是 1，往前翻是 -1。正文从这一侧滑进来 */
@@ -91,7 +97,7 @@ function CourseDetail({
 }) {
 	const time = course.time_arrangement;
 	const points = course.key_points?.length ?? 0;
-	const mark = courseMarkOf(course.course_or_chapter_theme);
+	const mark = courseMarkOf(course.course_node_id);
 	const reveal = useVerb("reveal");
 	return (
 		<article
@@ -138,13 +144,26 @@ function CourseDetail({
 					{time?.semester_scope && <li>{time.semester_scope}</li>}
 					{time?.duration && <li>{time.duration}</li>}
 					{points > 0 && <li>{points} 个要点</li>}
+					{course.source_mode === "general" && <li>{GENERAL_SOURCE_LABEL}</li>}
 				</ul>
 				{coachmark && isOpen(course) && (
 					<button type="button" className="trail-coachmark" onClick={coachmark}>
 						点击此处，开启第一章学习
 					</button>
 				)}
-				{isOpen(course) ? (
+				{course.program_only ? (
+					<>
+						<p className="trail-detail-locked" role="status">
+							{PROGRAM_ONLY_REASON}
+						</p>
+						<Button
+							variant="secondary"
+							onClick={() => onAddToPath(course.course_or_chapter_theme)}
+						>
+							加入学习路径
+						</Button>
+					</>
+				) : isOpen(course) ? (
 					<Button variant="primary" onClick={() => onOpen(course)}>
 						{course.status === "completed" ? "回顾这门课" : "进入学习"}
 					</Button>
@@ -195,6 +214,7 @@ export function BranchTrail({
 	currentCourseId,
 	allCourses = [],
 	onOpenCourse,
+	onAddToPath,
 	grown = 0,
 	showCoachmark = false,
 	onCloseCoachmark,
@@ -210,6 +230,7 @@ export function BranchTrail({
 	currentCourseId: string | null;
 	allCourses?: BranchCourseNode[];
 	onOpenCourse: (course: BranchCourseNode) => void;
+	onAddToPath: (courseName: string) => void;
 }) {
 	const resolved = useMemo(
 		() => resolveCourses(courses, allCourses),
@@ -236,17 +257,15 @@ export function BranchTrail({
 
 	if (resolved.length === 0) {
 		return (
-			<div className="branch-stage-empty">
+			<div className="trail-empty">
 				{yearSwitch && <div className="trail-switch">{yearSwitch}</div>}
-				<p className="branch-stage-empty-title">这个年级还没有课程路径</p>
-				<span className="branch-stage-empty-text">
-					生成课程后，这里会展示该年级自己的学习节奏。
-				</span>
+				<PathStart title="这个年级还没有课程路径" />
 			</div>
 		);
 	}
 
 	let order = -1;
+	const hasPath = resolved.some((course) => !course.program_only);
 	return (
 		<section className="trail" aria-label={`${gradeName}课程路径`}>
 			<header className="trail-head">
@@ -256,6 +275,7 @@ export function BranchTrail({
 				</div>
 				{yearSwitch && <div className="trail-switch">{yearSwitch}</div>}
 			</header>
+			{!hasPath && <PathStart title="这个年级还没有学习路径" />}
 			<div className="trail-grid">
 				<div className="trail-side">
 					{active && (
@@ -264,6 +284,7 @@ export function BranchTrail({
 							index={activeIndex}
 							previous={resolved[activeIndex - 1] ?? null}
 							onOpen={onOpenCourse}
+							onAddToPath={onAddToPath}
 							total={resolved.length}
 							direction={direction}
 							onStep={step}
@@ -350,7 +371,7 @@ export function BranchTrail({
  * 其余是单色线条图标，颜色只表示学完 / 没解锁（在 CSS 里给）。
  */
 function PuckFace({ course }: { course: BranchCourseNode }) {
-	const mark = courseMarkOf(course.course_or_chapter_theme);
+	const mark = courseMarkOf(course.course_node_id);
 	if (course.status !== "current")
 		return <mark.icon className="trail-puck-icon" aria-hidden="true" />;
 	return (

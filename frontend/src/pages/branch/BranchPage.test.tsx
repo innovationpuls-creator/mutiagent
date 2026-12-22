@@ -1760,7 +1760,7 @@ describe("BranchPage", () => {
 		).toBeTruthy();
 		expect(
 			screen.getByRole("button", {
-				name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，进行中$/,
+				name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，未开放$/,
 			}),
 		).toBeTruthy();
 		expect(screen.getByText(/· 为你规划$/)).toBeTruthy();
@@ -1912,18 +1912,64 @@ describe("BranchPage", () => {
 			expect(stageText("C++ 高级编程")).toBeTruthy();
 		});
 
-		let programCourseButton = screen.getByRole("button", {
-			name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，进行中$/,
-		});
-		fireEvent.click(programCourseButton);
-		programCourseButton = await screen.findByRole("button", {
-			name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，进行中$/,
-		});
-		fireEvent.click(programCourseButton);
-		await waitFor(() =>
-			expect(screen.getByTestId("location").textContent).toBe(
-				"/leaf/program_course_1",
-			),
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，未开放$/,
+			}),
 		);
+		expect(
+			await screen.findByText(/来自班级培养方案，还没排进学习路径/),
+		).toBeTruthy();
+		expect(screen.getByRole("button", { name: "加入学习路径" })).toBeTruthy();
+		// 路由没有离开路径页
+		expect(screen.queryByTestId("location")?.textContent ?? "/branch").toBe(
+			"/branch",
+		);
+	});
+
+	it("路径加载失败时可以重新加载", async () => {
+		fetchBranchOverviewMock.mockReset();
+		fetchBranchOverviewMock
+			.mockRejectedValueOnce(new Error("繁枝数据加载失败"))
+			.mockResolvedValue({ updatedAt: null, years: {} });
+		renderBranchPage();
+		fireEvent.click(await screen.findByRole("button", { name: "重新加载" }));
+		await waitFor(() =>
+			expect(screen.queryByText("繁枝数据加载失败")).toBeNull(),
+		);
+		expect(fetchBranchOverviewMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("画像和培养方案读取失败时，已有路径照常显示", async () => {
+		fetchBranchOverviewMock.mockReset();
+		fetchBranchOverviewMock.mockResolvedValue({
+			updatedAt: null,
+			years: {
+				year_1: {
+					grade_id: "year_1",
+					grade_name: "大一",
+					has_courses: true,
+					has_outline_content: false,
+					is_clickable: true,
+					current_course_id: "a",
+					courses: [
+						{
+							course_node_id: "a",
+							course_or_chapter_theme: "中国古代史",
+							course_goal: "目标",
+							status: "current",
+							has_outline: false,
+							source_mode: "general",
+						},
+					],
+				},
+			},
+		});
+		fetchProfileDashboardMock.mockRejectedValue(new Error("画像失败"));
+		getMatchedProgramMock.mockRejectedValue(new Error("方案失败"));
+		renderBranchPage();
+		await waitFor(() => expect(stageText("中国古代史")).toBeTruthy());
+		expect(screen.getByText(/班级培养方案没有加载出来/)).toBeTruthy();
+		expect(screen.getByText("AI 编写，未引用教材")).toBeTruthy();
 	});
 });

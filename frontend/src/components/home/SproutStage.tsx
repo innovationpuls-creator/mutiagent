@@ -1,7 +1,11 @@
 import { ArrowRight } from "lucide-react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { updateStudentGrade } from "../../api/studentState";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
+import { useAuth } from "../../contexts/AuthContext";
 import { originProps } from "../../lib/motion";
+import { buildLearningPathGenerationDraft } from "../../onboarding/learningPathFlow";
 import { PageAiMascot } from "../brand/PageAiMascot";
 import { Button } from "../ui/Button";
 import { SproutPath } from "./SproutPath";
@@ -36,20 +40,51 @@ function Eyebrow({ stage }: { stage: Stage }) {
 
 interface ActionProps {
 	action: SproutAction;
-	onOutline: () => void;
+	run: (action: SproutAction) => void;
+	busy: boolean;
+}
+
+/** 执行舞台上的操作：跳转、打开对话，或先更新年级再开始规划下一学年。 */
+function useStageAction(onOutline: () => void) {
+	const navigate = useNavigate();
+	const { token } = useAuth();
+	const { setWidgetState, openWithMessage, openSession } = useAiWidget();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	const startNextYear = async (grade: string) => {
+		if (!token || busy) return;
+		setBusy(true);
+		setError(null);
+		try {
+			await updateStudentGrade(token, grade);
+			openWithMessage(buildLearningPathGenerationDraft(grade));
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "年级更新失败，请稍后重试");
+		} finally {
+			setBusy(false);
+		}
+	};
+	const run = (action: SproutAction) => {
+		if (action.kind === "link") navigate(action.to);
+		else if (action.kind === "open-ai") setWidgetState("EXPANDED");
+		else if (action.kind === "start-path") openWithMessage(action.message);
+		else if (action.kind === "resume-draft") openSession(action.sessionId);
+		else if (action.kind === "next-year") void startNextYear(action.grade);
+		else onOutline();
+	};
+	return { run, busy, error };
 }
 
 /** 主按钮：舞台唯一的实心按钮，下一页从它这里展开。 */
-function PrimaryAction({ action, onOutline }: ActionProps) {
-	const navigate = useNavigate();
-	const { setWidgetState } = useAiWidget();
-	const onClick = () => {
-		if (action.kind === "link") navigate(action.to);
-		else if (action.kind === "open-ai") setWidgetState("EXPANDED");
-		else onOutline();
-	};
+function PrimaryAction({ action, run, busy }: ActionProps) {
 	return (
-		<Button variant="primary" className="sprout-primary" onClick={onClick}>
+		<Button
+			variant="primary"
+			className="sprout-primary"
+			loading={busy}
+			onClick={() => run(action)}
+		>
 			<span className="sprout-primary-label">
 				{action.label}
 				<ArrowRight size={18} aria-hidden="true" />
@@ -59,7 +94,7 @@ function PrimaryAction({ action, onOutline }: ActionProps) {
 }
 
 /** 次要操作：一行文字链接；“查看完整大纲”是课程大纲浮层的起点。 */
-function SecondaryAction({ action, onOutline }: ActionProps) {
+function SecondaryAction({ action, run, busy }: ActionProps) {
 	if (action.kind === "link")
 		return (
 			<Link className="sprout-more-link" to={action.to}>
@@ -70,7 +105,8 @@ function SecondaryAction({ action, onOutline }: ActionProps) {
 		<button
 			type="button"
 			className="sprout-more-link"
-			onClick={onOutline}
+			disabled={busy}
+			onClick={() => run(action)}
 			{...(action.kind === "outline" ? originProps(TODAY_CARD_ORIGIN) : {})}
 		>
 			{action.label}
@@ -89,6 +125,7 @@ export function SproutStage({
 	stage: Stage;
 	onOutline: () => void;
 }) {
+	const { run, busy, error } = useStageAction(onOutline);
 	return (
 		<div className="sprout-stage" data-travel-part="">
 			<PageAiMascot
@@ -102,11 +139,16 @@ export function SproutStage({
 			<h1 className="stage-say sprout-say">{stage.say}</h1>
 			<p className="stage-lead sprout-lead">{stage.lead}</p>
 			<div className="sprout-acts">
-				<PrimaryAction action={stage.primary} onOutline={onOutline} />
+				<PrimaryAction action={stage.primary} run={run} busy={busy} />
 			</div>
+			{error && (
+				<p className="sprout-error" role="alert">
+					{error}
+				</p>
+			)}
 			{stage.secondary && (
 				<p className="sprout-more">
-					<SecondaryAction action={stage.secondary} onOutline={onOutline} />
+					<SecondaryAction action={stage.secondary} run={run} busy={busy} />
 				</p>
 			)}
 			{stage.path && <SproutPath nodes={stage.path} />}

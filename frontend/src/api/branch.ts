@@ -1,3 +1,4 @@
+import { parseSourceMode } from "../lib/sourceMode";
 import type {
 	BranchCourseNode,
 	BranchCourseStatus,
@@ -101,6 +102,7 @@ export function normalizeCourse(value: unknown): BranchCourseNode {
 		course_or_chapter_theme: theme,
 		course_goal: goal,
 		status,
+		source_mode: parseSourceMode(value.source_mode),
 		has_outline: hasOutline,
 		is_custom: isCustom,
 		parent_preset_id: parentPresetId,

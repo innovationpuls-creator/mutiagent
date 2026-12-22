@@ -1,3 +1,4 @@
+import type { PendingDraft, StudentGrade } from "../../api/studentState";
 import { STAGE_COUNT, STAGE_LABELS } from "../../pages/canopy/canopyLayout";
 import type { CanopyOverview } from "../../types/canopy";
 import type { CourseNode } from "../../types/chat";
@@ -7,13 +8,38 @@ import type {
 	LeafCourseResponse,
 } from "../../types/leaf";
 import type { ProfileDashboardData } from "../../types/profile";
-import type { MascotMode } from "../brand/Mascot";
 import {
 	type ChapterProgressRow,
 	type CourseProgress,
 	type SectionRow,
 	summarizeCourseProgress,
 } from "./courseProgress";
+import {
+	noCourse,
+	noProfile,
+	pendingDraft,
+	withModelSetup,
+	yearDone,
+} from "./sproutPlanning";
+import {
+	later,
+	link,
+	now,
+	prev,
+	type SproutAction,
+	type SproutPathNode,
+	type SproutStage,
+	type StageContent,
+} from "./sproutStageParts";
+
+export type {
+	SproutAction,
+	SproutNodeMark,
+	SproutPathNode,
+	SproutStage,
+	SproutStageKind,
+	SproutTone,
+} from "./sproutStageParts";
 
 export interface SproutCourse {
 	progress: CourseProgress | null;
@@ -34,54 +60,18 @@ export function toSproutCourse(response: LeafCourseResponse): SproutCourse {
 	};
 }
 
-export type SproutStageKind =
-	| "no-profile"
-	| "no-course"
-	| "year-done"
-	| "locked"
-	| "outline"
-	| "start"
-	| "continue"
-	| "generating"
-	| "generate-error"
-	| "quiz"
-	| "review"
-	| "retry"
-	| "course-done";
-
-export type SproutTone = "warm" | "cool" | "gold";
-export type SproutAction =
-	| { kind: "link"; label: string; to: string }
-	| { kind: "open-ai"; label: string }
-	| { kind: "outline"; label: string };
-export type SproutNodeMark = "done" | "now" | "todo" | "miss";
-
-export interface SproutPathNode {
-	key: "上一步" | "现在" | "下一步";
-	title: string;
-	note: string;
-	mark: SproutNodeMark;
-}
-
-export interface SproutStage {
-	kind: SproutStageKind;
-	tone: SproutTone;
-	mood: MascotMode;
-	eyebrow: { lead: string; course: string | null; tail: string | null };
-	say: string;
-	lead: string;
-	primary: SproutAction;
-	secondary: SproutAction | null;
-	path: [SproutPathNode, SproutPathNode, SproutPathNode] | null;
-	courseId: string | null;
-}
-
 export interface SproutStageInput {
 	dashboard: ProfileDashboardData;
 	course: SproutCourse | null;
 	rememberedSectionId: string | null;
 	quizSize?: { questions: number; points: number } | null;
 	lit?: { done: number; total: number } | null;
+	/** 还没有可用的模型：需要 AI 的主按钮先换成去配置。 */
+	needsSetup?: boolean;
+	/** 没确认完的课程草案；只在没有在学课程时读取。 */
+	draft?: PendingDraft | null;
+	/** 本学年学完后读取，用来判断下一学年。 */
+	grade?: StudentGrade | null;
 }
 
 interface CourseContext {
@@ -109,10 +99,6 @@ const SAY_MAX_EM = 10.5;
 const NARROW_WIDTH = 0.35;
 const LATIN_WIDTH = 0.6;
 
-function link(label: string, to: string): SproutAction {
-	return { kind: "link", label, to };
-}
-
 function leafTo(id: string, sectionId?: string): string {
 	const base = `/leaf/${encodeURIComponent(id)}`;
 	return sectionId
@@ -128,77 +114,12 @@ function courseName(course: { course_or_chapter_theme: string }): string {
 	return course.course_or_chapter_theme.trim();
 }
 
-function prev(
-	title: string,
-	note: string,
-	mark: "done" | "miss" = "done",
-): SproutPathNode {
-	return { key: "上一步", title, note, mark };
-}
-
-function now(title: string, note: string): SproutPathNode {
-	return { key: "现在", title, note, mark: "now" };
-}
-
-function later(title: string, note: string): SproutPathNode {
-	return { key: "下一步", title, note, mark: "todo" };
-}
-
 function courseEyebrow(
 	ctx: CourseContext,
 	tail: string | null = null,
 	lead = "当前课程",
 ): SproutStage["eyebrow"] {
 	return { lead, course: ctx.name, tail };
-}
-
-type StageContent = Omit<SproutStage, "courseId" | "tone" | "mood">;
-
-function noProfile(): StageContent {
-	return {
-		kind: "no-profile",
-		eyebrow: { lead: "学习画像未完成", course: null, tail: null },
-		say: "完善学习画像。",
-		lead: "回答几个问题后生成学习路径。",
-		primary: { kind: "open-ai", label: "完善学习画像" },
-		secondary: null,
-		path: [
-			prev("注册账号", "已完成"),
-			now("学习画像", "回答几个问题"),
-			later("学习路径", "画像完成后生成"),
-		],
-	};
-}
-
-function noCourse(): StageContent {
-	return {
-		kind: "no-course",
-		eyebrow: { lead: "学习画像已完成", course: null, tail: null },
-		say: "生成学习路径。",
-		lead: "进入学习路径生成课程安排。",
-		primary: link("查看学习路径", "/branch"),
-		secondary: null,
-		path: [
-			prev("学习画像", "已完成"),
-			now("学习路径", "进入路径生成"),
-			later("第一门课", "路径生成后开始"),
-		],
-	};
-}
-
-function yearDone(ctx: CourseContext, count: number): StageContent {
-	return {
-		kind: "year-done",
-		eyebrow: courseEyebrow(ctx, null, "已完成"),
-		say: "本学年课程已完成。",
-		lead:
-			count > 0
-				? `本学年 ${count} 门课程已全部学完。`
-				: "本学年课程已全部学完。",
-		primary: link("查看成长记录", "/canopy"),
-		secondary: link("查看学习路径", "/branch"),
-		path: null,
-	};
 }
 
 function locked(ctx: CourseContext, reason: string | null): StageContent {
@@ -502,7 +423,8 @@ function stageContent(input: SproutStageInput): StageContent {
 		followingCourses,
 	} = dashboard.todayLearning;
 	if (dashboard.hasCompleteProfile !== true) return noProfile();
-	if (!cur) return noCourse();
+	const { draft } = input;
+	if (!cur) return draft ? pendingDraft(draft) : noCourse();
 
 	const id = cur.course_node_id;
 	const index = gradeCourses.findIndex((node) => node.course_node_id === id);
@@ -513,7 +435,14 @@ function stageContent(input: SproutStageInput): StageContent {
 		following: followingCourses[0],
 	};
 	if (cur.progress_state === "completed")
-		return yearDone(ctx, gradeCourses.length);
+		return draft
+			? pendingDraft(draft)
+			: yearDone(
+					ctx.name,
+					gradeCourses.length,
+					cur.grade_id,
+					input.grade ?? null,
+				);
 	if (course?.accessState === "locked") return locked(ctx, course.lockedReason);
 	if (!course?.progress) return outline(ctx);
 	return courseProgressStage(ctx, input, course.progress, course.records);
@@ -558,7 +487,8 @@ function courseProgressStage(
 }
 
 export function buildSproutStage(input: SproutStageInput): SproutStage {
-	const stage = stageContent(input);
+	const content = stageContent(input);
+	const stage = input.needsSetup ? withModelSetup(content) : content;
 	const completed = stage.kind === "year-done" || stage.kind === "course-done";
 	const failed = stage.kind === "review" || stage.kind === "retry";
 	return {
@@ -633,6 +563,8 @@ function currentCourseNote(stage: SproutStage): string {
 			return "学习画像未完成";
 		case "no-course":
 			return "学习路径待生成";
+		case "draft":
+			return "课程草案待确认";
 	}
 }
 

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { CoverArt, coverSeed } from "../../components/brand/CoverArt";
 import { courseMarkOf } from "../../components/brand/courseMark";
 import { StatFigures } from "../../components/ui/StatFigures";
+import { GENERAL_SOURCE_LABEL } from "../../lib/sourceMode";
 import type { BranchCourseNode } from "../../types/branch";
 import {
 	COURSE_STATE_LABEL,
@@ -42,7 +43,7 @@ export function CatalogSummary({ groups }: { groups: GradeGroup[] }) {
  */
 export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 	const points = (course.key_points ?? []).slice(0, 3);
-	const mark = courseMarkOf(course.course_or_chapter_theme);
+	const mark = courseMarkOf(course.course_node_id);
 	const schedule = courseSchedule(course);
 	const done = course.status === "completed";
 	return (
@@ -56,6 +57,9 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 				<p className="current-course-overline">
 					{done ? "已学完，可以回顾" : "正在学习"}
 					{schedule && <span> · {schedule}</span>}
+					{course.source_mode === "general" && (
+						<span> · {GENERAL_SOURCE_LABEL}</span>
+					)}
 				</p>
 				<h2 data-travel-key={`course:${course.course_node_id}`}>
 					{course.course_or_chapter_theme}
@@ -90,7 +94,7 @@ export function CurrentCourseCard({ course }: { course: BranchCourseNode }) {
 /** 只标出“已完成”和“尚未解锁”；“可学习”是默认状态，不在每一行前面再点一个橙点。 */
 function StateMark({ course }: { course: BranchCourseNode }) {
 	const state = courseState(course);
-	if (state === "open") return null;
+	if (state === "open" || course.program_only) return null;
 	return (
 		<span className="course-card-state" data-state={state}>
 			<span className="course-card-mark" aria-hidden="true">
@@ -118,7 +122,7 @@ function CourseCard({
 }) {
 	const state = courseState(course);
 	const schedule = courseSchedule(course);
-	const DiscIcon = courseMarkOf(course.course_or_chapter_theme).icon;
+	const DiscIcon = courseMarkOf(course.course_node_id).icon;
 	return (
 		<li
 			className="course-card"
@@ -132,17 +136,19 @@ function CourseCard({
 			<div className="course-card-head">
 				<StateMark course={course} />
 				{schedule && <span className="course-card-schedule">{schedule}</span>}
+				{course.source_mode === "general" && (
+					<span className="course-card-schedule">{GENERAL_SOURCE_LABEL}</span>
+				)}
 			</div>
 			<h3 data-travel-key={`course:${course.course_node_id}`}>
 				{course.course_or_chapter_theme}
 			</h3>
 			<p className="course-card-goal">{course.course_goal}</p>
 			<div className="course-card-foot">
-				{state === "locked" ? (
+				{state === "locked" && (
 					<p className="course-card-lock">{lockReason(course, all)}</p>
-				) : (
-					action
 				)}
+				{(state !== "locked" || course.program_only) && action}
 			</div>
 		</li>
 	);

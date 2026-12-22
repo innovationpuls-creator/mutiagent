@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
+import { useModelConfig } from "../../contexts/ModelConfigContext";
 import {
 	branchPathKey,
 	sproutProfileKey,
@@ -56,6 +58,19 @@ function SproutError({
 	);
 }
 
+/** 收起对话时重新取数：草案、画像可能刚在对话里改过。 */
+function useOnChatClosed(onClosed: () => void) {
+	const { widgetState } = useAiWidget();
+	const previous = useRef(widgetState);
+	const latest = useRef(onClosed);
+	latest.current = onClosed;
+	useEffect(() => {
+		const wasOpen = previous.current === "EXPANDED";
+		previous.current = widgetState;
+		if (wasOpen && widgetState !== "EXPANDED") latest.current();
+	}, [widgetState]);
+}
+
 /** ?panel=profile 深链打开画像浮层；关闭时把参数去掉。 */
 function useProfilePanel(ready: boolean) {
 	const [params, setParams] = useSearchParams();
@@ -89,7 +104,9 @@ export function SproutHero() {
 			setReload((n) => n + 1);
 		},
 	);
-	const data = useSproutData(auth.token, uid, reload);
+	const { needsSetup } = useModelConfig();
+	useOnChatClosed(() => setReload((n) => n + 1));
+	const data = useSproutData(auth.token, uid, reload, needsSetup);
 	const profilePanel = useProfilePanel(data.status === "ready");
 	const [outlineOpen, setOutlineOpen] = useState(false);
 

@@ -6,10 +6,13 @@ import {
 } from "../../lib/studentCourses";
 import "../../components/home/BlankPage.css";
 import "./branch.css";
+import "../student-workspace.css";
 import { motion } from "framer-motion";
 import { adminProgramApi } from "../../api/adminProgram";
 import { fetchBranchOverview } from "../../api/branch";
 import { fetchProfileDashboard } from "../../api/profile";
+import { useAddToPath } from "../../components/learning/PathStart";
+import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { Tabs } from "../../components/ui/Tabs";
 import { useAuth } from "../../contexts/AuthContext";
@@ -29,9 +32,11 @@ export function BranchPage() {
 	const reveal = useVerb("reveal");
 	const navigate = useNavigate();
 	const location = useLocation();
+	const addToPath = useAddToPath();
 	const { token, isAuthReady, user } = useAuth();
 	const [overview, setOverview] = useState<BranchOverview | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [programMissing, setProgramMissing] = useState(false);
 	const [loading, setLoading] = useState(true);
 	const [activeYear, setActiveYear] = useState<YearId>("year_1");
 	// 从对话里“查看学习路径”过来（刚生成）：课程在原位长出一次，再提示从哪里开始。
@@ -61,8 +66,9 @@ export function BranchPage() {
 			try {
 				const [nextOverview, dashboard, matchedProgram] = await Promise.all([
 					fetchBranchOverview(token),
-					fetchProfileDashboard(token),
-					adminProgramApi.getMatchedProgram(token),
+					// 画像和培养方案只是补充信息，单独失败时照常显示已有路径。
+					fetchProfileDashboard(token).catch(() => null),
+					adminProgramApi.getMatchedProgram(token).catch(() => undefined),
 				]);
 
 				const programCourses = matchedProgram
@@ -74,9 +80,11 @@ export function BranchPage() {
 					return;
 				}
 				setOverview(nextOverview);
-				const mappedProfileYear = yearIdFromProfileGrade(
-					dashboard.profile.currentGrade,
-				);
+				setError(null);
+				setProgramMissing(matchedProgram === undefined);
+				const mappedProfileYear = dashboard
+					? yearIdFromProfileGrade(dashboard.profile.currentGrade)
+					: null;
 				const firstClickable = YEAR_ORDER.find(
 					(yearId) => nextOverview.years[yearId]?.is_clickable,
 				);
@@ -169,6 +177,16 @@ export function BranchPage() {
 							variant="error"
 							title="课程路径暂时不可用"
 							description={error}
+							actions={
+								token && (
+									<Button
+										variant="secondary"
+										onClick={() => void loadOverview()}
+									>
+										重新加载
+									</Button>
+								)
+							}
 						/>
 					) : (
 						<motion.div
@@ -178,7 +196,16 @@ export function BranchPage() {
 							transition={reveal.enter}
 							style={{ width: "100%" }}
 						>
+							{programMissing && (
+								<p className="student-program-missing" role="status">
+									班级培养方案没有加载出来，下面只显示你的学习路径。
+									<button type="button" onClick={() => void loadOverview()}>
+										重新加载
+									</button>
+								</p>
+							)}
 							<BranchTrail
+								onAddToPath={addToPath}
 								grown={grown}
 								showCoachmark={showCoachmark}
 								yearSwitch={yearSwitch}

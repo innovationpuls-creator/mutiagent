@@ -4,9 +4,11 @@ import { Link, useSearchParams } from "react-router-dom";
 import { adminProgramApi } from "../api/adminProgram";
 import { fetchBranchOverview } from "../api/branch";
 import { fetchLeafCourse } from "../api/leaf";
+import { PathStart, useAddToPath } from "../components/learning/PathStart";
 import { Button } from "../components/ui/Button";
 import { FeedbackState } from "../components/ui/FeedbackState";
 import { useAuth } from "../contexts/AuthContext";
+import { branchPathKey, useActionSucceeded } from "../lib/ai-action";
 import { bringIntoView, Reveal } from "../lib/motion";
 import {
 	mergeProgramCourses,
@@ -27,11 +29,13 @@ import "./courses/catalog-v2.css";
 import "./student-workspace.css";
 
 export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
-	const { token } = useAuth();
+	const { token, user } = useAuth();
+	const addToPath = useAddToPath();
 	const [overview, setOverview] = useState<BranchOverview | null>(null);
 	const [courseId, setCourseId] = useState<string | null>(null);
 	const [detail, setDetail] = useState<LeafCourseResponse | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [programMissing, setProgramMissing] = useState(false);
 	const [retry, setRetry] = useState(0);
 	const [loading, setLoading] = useState(true);
 	useEffect(() => {
@@ -40,9 +44,14 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 		let cancelled = false;
 		setLoading(true);
 		setError(null);
+		setProgramMissing(false);
 		Promise.all([
 			fetchBranchOverview(token),
-			adminProgramApi.getMatchedProgram(token),
+			// 培养方案单独失败时，学习路径照常显示。
+			adminProgramApi.getMatchedProgram(token).catch(() => {
+				if (!cancelled) setProgramMissing(true);
+				return null;
+			}),
 		])
 			.then(([data, program]) => {
 				if (cancelled) return;
@@ -78,6 +87,10 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 			cancelled = true;
 		};
 	}, [token, courseId, mode, retry]);
+	// 在这一页的对话里生成了路径：回来就能看到课程。
+	useActionSucceeded([branchPathKey(user?.uid ?? "anonymous")], () =>
+		setRetry((n) => n + 1),
+	);
 	const courses = Object.values(overview?.years ?? {}).flatMap(
 		(year) => year.courses,
 	);
@@ -110,6 +123,7 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 	}, [defaultCourseId]);
 	const groups = groupByGrade(overview);
 	const current = pickCurrentCourse(overview);
+	const hasPath = courses.some((course) => !course.program_only);
 	return (
 		<section
 			className="student-workspace"
@@ -141,19 +155,18 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 					}
 				/>
 			)}
+			{programMissing && !loading && (
+				<p className="student-program-missing" role="status">
+					班级培养方案没有加载出来，下面只显示你的学习路径。
+					<button type="button" onClick={() => setRetry((n) => n + 1)}>
+						重新加载
+					</button>
+				</p>
+			)}
 			{loading ? (
 				<FeedbackState variant="loading" title="正在加载课程…" />
 			) : !courses.length ? (
-				<FeedbackState
-					variant="empty"
-					title="还没有学习课程"
-					description="先完善学习画像，再规划学习路径。"
-					actions={
-						<Link className="button button-secondary button-sm" to="/sprout">
-							返回学习首页
-						</Link>
-					}
-				/>
+				!error && <PathStart title="还没有学习课程" />
 			) : (
 				<div
 					className="student-course-layout"
@@ -161,6 +174,7 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 					data-travel-part=""
 				>
 					<div className="student-course-catalog">
+						{!hasPath && <PathStart title="还没有学习路径" />}
 						{mode === "learn" && current && (
 							<CurrentCourseCard course={current} />
 						)}
@@ -172,7 +186,16 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 								selectedId={mode === "quiz" ? courseId : null}
 								collapseLocked
 								renderAction={(course) =>
-									mode === "learn" ? (
+									course.program_only ? (
+										<button
+											type="button"
+											className="course-row-action"
+											onClick={() => addToPath(course.course_or_chapter_theme)}
+										>
+											<span>加入学习路径</span>
+											<ChevronRight aria-hidden="true" />
+										</button>
+									) : mode === "learn" ? (
 										<Link
 											className="course-row-action"
 											to={`/leaf/${encodeURIComponent(course.course_node_id)}`}

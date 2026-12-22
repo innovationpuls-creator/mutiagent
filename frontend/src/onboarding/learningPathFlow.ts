@@ -3,11 +3,9 @@ import type { ChatMessage, LearningPathResult } from "../types/chat";
 /** 网关 ai-gateway/src/chat/outlineRequest.ts 解析的标记。 */
 export const COURSE_OUTLINE_MARKER = "[COURSE_OUTLINE_GENERATION]";
 
-export const LEARNING_PATH_GENERATION_DRAFT =
-	"帮我生成学习路径，先给我一份课程草案";
-
-export function buildLearningPathGenerationDraft(): string {
-	return LEARNING_PATH_GENERATION_DRAFT;
+/** 请 AI 先出课程草案；规划下一学年时写明是哪一年。 */
+export function buildLearningPathGenerationDraft(gradeName?: string): string {
+	return `帮我生成${gradeName ? `${gradeName}的` : ""}学习路径，先给我一份课程草案`;
 }
 
 /**

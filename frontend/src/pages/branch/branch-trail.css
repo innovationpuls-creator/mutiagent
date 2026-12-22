@@ -203,6 +203,11 @@
 	justify-self: stretch;
 	margin-block-start: var(--space-8);
 }
+.trail-empty {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-40);
+}
 .trail-detail-locked {
 	display: inline-flex;
 	align-items: center;

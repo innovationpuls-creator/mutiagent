@@ -3,6 +3,12 @@ import { fetchCanopyOverview } from "../../api/branch";
 import { fetchForestQuizSession } from "../../api/forest";
 import { fetchLeafCourse } from "../../api/leaf";
 import { fetchProfileDashboard } from "../../api/profile";
+import {
+	fetchPendingDraft,
+	fetchStudentGrade,
+	type PendingDraft,
+	type StudentGrade,
+} from "../../api/studentState";
 import { readReadingPosition } from "../../lib/readingPosition";
 import type { CanopyOverview } from "../../types/canopy";
 import type { ProfileDashboardData } from "../../types/profile";
@@ -33,6 +39,8 @@ interface Loaded {
 	dashboard: ProfileDashboardData;
 	course: SproutCourse | null;
 	quizSize: QuizSize;
+	draft: PendingDraft | null;
+	grade: StudentGrade | null;
 }
 
 /** 叶茂数据拿不到（没大纲、接口失败）时按 null 处理，舞台退回课程入口。 */
@@ -82,11 +90,30 @@ async function loadQuizSize(
 	}
 }
 
+/** 没有在学的课时，读未完成的草案和下一学年；读不到就不给对应入口。 */
+async function loadPlanning(
+	token: string,
+	dashboard: ProfileDashboardData,
+): Promise<Pick<Loaded, "draft" | "grade">> {
+	const current = dashboard.todayLearning.currentLearningCourse;
+	const yearDone = current?.progress_state === "completed";
+	if (dashboard.hasCompleteProfile !== true || (current && !yearDone))
+		return { draft: null, grade: null };
+	const [draft, grade] = await Promise.all([
+		fetchPendingDraft(token).catch(() => null),
+		yearDone ? fetchStudentGrade(token).catch(() => null) : null,
+	]);
+	return { draft, grade };
+}
+
 async function loadSprout(token: string): Promise<Loaded> {
 	const dashboard = await fetchProfileDashboard(token);
 	const courseId =
 		dashboard.todayLearning.currentLearningCourse?.course_node_id ?? null;
-	const course = await loadCourse(token, courseId);
+	const [course, planning] = await Promise.all([
+		loadCourse(token, courseId),
+		loadPlanning(token, dashboard),
+	]);
 	const quizSize = courseId
 		? await within(
 				loadQuizSize(token, courseId, course),
@@ -94,7 +121,7 @@ async function loadSprout(token: string): Promise<Loaded> {
 				null,
 			)
 		: null;
-	return { token, dashboard, course, quizSize };
+	return { token, dashboard, course, quizSize, ...planning };
 }
 
 function useCanopy(token: string | null, reload: number) {
@@ -132,6 +159,7 @@ export function useSproutData(
 	token: string | null,
 	uid: string | undefined,
 	reload: number,
+	needsSetup: boolean,
 ): SproutData {
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -166,6 +194,7 @@ export function useSproutData(
 		...loaded,
 		rememberedSectionId: courseId ? readReadingPosition(uid, courseId) : null,
 		lit: litOf(canopy),
+		needsSetup,
 	});
 	return { status: "ready", ...loaded, stage, canopy };
 }

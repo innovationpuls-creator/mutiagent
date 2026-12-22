@@ -235,7 +235,7 @@ it("no-profile 优先于已有课程及测验进度", () => {
 	});
 });
 
-it("no-course 指向学习路径", () => {
+it("no-course 直接生成学习路径", () => {
 	const actual = stage(null, {
 		dashboard: dashboard({ currentLearningCourse: null }),
 	});
@@ -243,12 +243,16 @@ it("no-course 指向学习路径", () => {
 		kind: "no-course",
 		tone: "warm",
 		say: "生成学习路径。",
-		lead: "进入学习路径生成课程安排。",
-		primary: link("查看学习路径", "/branch"),
+		lead: "先出一份课程草案，你确认后生成学习路径。",
+		primary: {
+			kind: "start-path",
+			label: "生成学习路径",
+			message: "帮我生成学习路径，先给我一份课程草案",
+		},
 		secondary: null,
 		path: [
 			["学习画像", "已完成", "done"],
-			["学习路径", "进入路径生成", "now"],
+			["学习路径", "先确认课程草案", "now"],
 			["第一门课", "路径生成后开始", "todo"],
 		],
 	});

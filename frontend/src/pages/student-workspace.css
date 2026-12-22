@@ -135,3 +135,28 @@
 		padding-block-end: var(--space-120);
 	}
 }
+
+.student-program-missing {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-12);
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.student-program-missing button {
+	min-block-size: var(--space-44);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-primary);
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: var(--space-4);
+	cursor: pointer;
+}
+.student-program-missing button:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: var(--space-4);
+}

@@ -125,6 +125,12 @@
 	gap: var(--space-12);
 }
 
+.sprout-error {
+	margin: var(--space-12) 0 0;
+	color: var(--color-error);
+	font-size: var(--text-stage-body);
+}
+
 .sprout-more {
 	display: flex;
 	justify-content: center;
@@ -429,6 +435,7 @@
 
 	.sprout-lead,
 	.sprout-acts,
+	.sprout-error,
 	.sprout-more {
 		order: 2;
 	}

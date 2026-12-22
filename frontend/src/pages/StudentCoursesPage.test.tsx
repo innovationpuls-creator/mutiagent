@@ -13,6 +13,9 @@ import { StudentCoursesPage } from "./StudentCoursesPage";
 
 const fetchBranchOverview = vi.fn();
 const fetchLeafCourse = vi.fn();
+const getMatchedProgram = vi.fn();
+const openWithMessage = vi.fn();
+const openWithDraft = vi.fn();
 vi.mock("../api/branch", () => ({
 	fetchBranchOverview: (...args: unknown[]) => fetchBranchOverview(...args),
 }));
@@ -20,10 +23,28 @@ vi.mock("../api/leaf", () => ({
 	fetchLeafCourse: (...args: unknown[]) => fetchLeafCourse(...args),
 }));
 vi.mock("../api/adminProgram", () => ({
-	adminProgramApi: { getMatchedProgram: async () => null },
+	adminProgramApi: { getMatchedProgram: () => getMatchedProgram() },
 }));
 vi.mock("../contexts/AuthContext", () => ({
-	useAuth: () => ({ token: "token" }),
+	useAuth: () => ({ token: "token", user: { uid: "u", role: "student" } }),
+}));
+vi.mock("../contexts/AiWidgetContext", () => ({
+	useAiWidget: () => ({
+		widgetState: "HIDDEN",
+		setWidgetState: vi.fn(),
+		openSession: vi.fn(),
+		openWithMessage,
+		openWithDraft,
+	}),
+}));
+vi.mock("../contexts/ModelConfigContext", () => ({
+	useModelConfig: () => ({ needsSetup: false }),
+}));
+vi.mock("../api/profile", () => ({
+	fetchProfileDashboard: async () => ({ hasCompleteProfile: true }),
+}));
+vi.mock("../api/studentState", () => ({
+	fetchPendingDraft: async () => null,
 }));
 
 function course(
@@ -67,6 +88,10 @@ function renderPage(mode: "learn" | "quiz", path = "/") {
 beforeEach(() => {
 	fetchBranchOverview.mockReset();
 	fetchLeafCourse.mockReset();
+	getMatchedProgram.mockReset();
+	getMatchedProgram.mockResolvedValue(null);
+	openWithMessage.mockReset();
+	openWithDraft.mockReset();
 	fetchLeafCourse.mockImplementation(async (_token: string, id: string) => ({
 		access_state: "open",
 		course: { course_or_chapter_theme: `课程 ${id}` },
@@ -217,5 +242,49 @@ describe("student course pages", () => {
 			name: "大一为你规划的课程",
 		});
 		expect(within(pathList).queryByText("课程 p")).toBeNull();
+	});
+
+	it("还没有课程时可以直接生成学习路径", async () => {
+		fetchBranchOverview.mockResolvedValue(overview([]));
+		renderPage("learn");
+		fireEvent.click(
+			await screen.findByRole("button", { name: "生成学习路径" }),
+		);
+		expect(openWithMessage).toHaveBeenCalledWith(
+			"帮我生成学习路径，先给我一份课程草案",
+		);
+	});
+
+	it("培养方案加载失败时照常显示学习路径，并能重新加载", async () => {
+		fetchBranchOverview.mockResolvedValue(overview([course("b", "current")]));
+		getMatchedProgram.mockRejectedValueOnce(new Error("boom"));
+		renderPage("learn");
+		expect(await screen.findByText(/班级培养方案没有加载出来/)).toBeTruthy();
+		expect(screen.getAllByText("课程 b").length).toBeGreaterThan(0);
+		fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+		await waitFor(() =>
+			expect(screen.queryByText(/班级培养方案没有加载出来/)).toBeNull(),
+		);
+		expect(getMatchedProgram).toHaveBeenCalledTimes(2);
+	});
+
+	it("只在培养方案里的课不当作可以学习的课，给出加入路径的入口", async () => {
+		fetchBranchOverview.mockResolvedValue(overview([course("b", "current")]));
+		getMatchedProgram.mockResolvedValue({
+			courses: [
+				{
+					...course("p", "locked"),
+					time_arrangement: { semester_scope: "1", duration: "" },
+				},
+			],
+		});
+		renderPage("learn");
+		fireEvent.click(
+			await screen.findByRole("button", { name: "加入学习路径" }),
+		);
+		expect(openWithDraft).toHaveBeenCalledWith(
+			"把班级培养方案里的《课程 p》排进我的学习路径",
+		);
+		expect(document.querySelector('a[href="/leaf/p"]')).toBeNull();
 	});
 });
