@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { poseAtOrigin } from "./pageEnter";
+import { heroSource } from "./travelPhoto";
+import { findMark, planTravel, rememberPress } from "./travelPlan";
 import {
-	heroSource,
+	arriveAt,
 	installViewTravel,
 	isTravelling,
-	planTravel,
-	rememberPress,
+	READY_TIMEOUT_MS,
 	resetViewTravelForTest,
 	TRAVEL_CEILING_MS,
-	type TravelPress,
-	travelAllowed,
+	targetPathname,
 	whenPageReady,
 } from "./viewTravel";
 
@@ -43,47 +44,79 @@ function navBar(current: string) {
 	return bar;
 }
 
-describe("换页方向", () => {
-	it("导航标签：按标签相对当前标签的方向横移；点所在标签算往回走", () => {
+function control(tag: "a" | "button", label: string, parent: ParentNode) {
+	const el = document.createElement(tag);
+	el.textContent = label;
+	parent.append(el);
+	box(el, 700, 500, 120, 44);
+	return el;
+}
+
+describe("换页怎么走", () => {
+	it("导航标签：沿标签方向；从课程页点也按它所属的标签算", () => {
 		const bar = navBar("/branch");
-		const right = rememberPress(bar.children[2]) as TravelPress;
-		expect(planTravel(right, false)).toMatchObject({
+		const press = (i: number) => rememberPress(bar.children[i]);
+		expect(planTravel(press(2), "/branch", "/leaf")).toMatchObject({
 			kind: "tab",
 			direction: 1,
 		});
-		const left = rememberPress(bar.children[0]) as TravelPress;
-		expect(planTravel(left, false)).toMatchObject({
+		expect(planTravel(press(0), "/leaf/course_1", "/sprout")).toMatchObject({
 			kind: "tab",
 			direction: -1,
 		});
-		const same = rememberPress(bar.children[1]) as TravelPress;
-		expect(planTravel(same, false).kind).toBe("back");
 	});
 
-	it("页面里的控件：往里走，从按下处出发；标了返回的往回走；后退前进总是往回走", () => {
+	it("按钮不用标注：默认从被按下的控件长出，返回时缩回同一个控件", () => {
+		const button = control("button", "开始学习", document.body);
+		const go = planTravel(rememberPress(button), "/sprout", "/leaf/course_1");
+		expect(go).toMatchObject({ kind: "grow", source: button, card: false });
+		expect(go.rect).toMatchObject({ x: 700, y: 500, width: 120 });
+		// 回来：点哪里都一样，控件也不用标“返回”。上一页重新渲染过，按字样和去向找回。
+		button.remove();
+		const again = control("button", "开始学习", document.body);
+		const other = control("button", "看别的", document.body);
+		const back = planTravel(rememberPress(other), "/leaf/course_1", "/sprout");
+		expect(back.kind).toBe("shrink");
+		expect(back.mark && findMark(document, back.mark)).toBe(again);
+		expect(planTravel(null, "/leaf/course_1", "/sprout", true).kind).toBe(
+			"shrink",
+		);
+	});
+
+	it("控件在课程卡里时整张卡长成页面；跳转时控件已经卸载也记得它的位置", () => {
 		const card = document.createElement("section");
-		card.className = "year-path";
-		const link = document.createElement("a");
-		link.href = "/branch";
-		link.dataset.navFrom = ".year-path";
-		card.appendChild(link);
-		document.body.appendChild(card);
-		box(card, 100, 500, 400, 200);
-		const press = rememberPress(link) as TravelPress;
-		// 起点是整张卡片（data-nav-from），按下处是卡片中心。
-		expect(press.origin).toBe(card);
-		expect(planTravel(press, false)).toEqual({
-			kind: "forward",
-			direction: 0,
-			point: { x: 300, y: 600 },
+		card.dataset.travelCard = "course:1";
+		document.body.append(card);
+		box(card, 100, 200, 400, 200);
+		const link = control("button", "继续", card);
+		const press = rememberPress(link);
+		card.remove();
+		const plan = planTravel(press, "/branch", "/leaf/course_1");
+		expect(plan).toMatchObject({ kind: "grow", card: true });
+		expect(plan.rect).toMatchObject({ x: 100, y: 200, width: 400 });
+	});
+
+	it("没有按下过控件：普通进入；去上一级页面算往回", () => {
+		expect(planTravel(null, "/sprout", "/branch").kind).toBe("forward");
+		expect(planTravel(null, "/forest/course_1", "/forest").kind).toBe("back");
+	});
+
+	it("起始姿态：卡片与页面等宽重合；小控件绕自己的中心展开", () => {
+		const stage = { x: 0, y: 80, width: 1000, height: 800 };
+		const card = { x: 100, y: 200, width: 400, height: 200 };
+		expect(poseAtOrigin(card, stage, true)).toEqual({
+			x: 100,
+			y: 120,
+			scale: 0.4,
 		});
-		const back = document.createElement("button");
-		back.dataset.travelKind = "back";
-		document.body.appendChild(back);
-		box(back, 0, 0);
-		expect(planTravel(rememberPress(back), false).kind).toBe("back");
-		expect(planTravel(press, true).kind).toBe("back");
-		expect(planTravel(null, false).kind).toBe("forward");
+		const p = poseAtOrigin(
+			{ x: 460, y: 460, width: 80, height: 40 },
+			stage,
+			false,
+		);
+		// 控件中心在缩放前后停在屏幕同一处。
+		expect(p.x + stage.x + (500 - stage.x) * p.scale).toBeCloseTo(500);
+		expect(p.y + stage.y + (480 - stage.y) * p.scale).toBeCloseTo(480);
 	});
 });
 
@@ -136,35 +169,63 @@ describe("新页面就绪", () => {
 	});
 });
 
-describe("过渡收尾", () => {
-	/** 假的原生视图过渡：更新回调照常调用，finished 由测试决定何时到来（或永远不来）。 */
-	function fakeNative() {
-		const made: { finish: () => void; skip: ReturnType<typeof vi.fn> }[] = [];
-		const native = (update?: () => Promise<void>) => {
-			let finish = () => undefined as void;
-			const finished = new Promise<void>((resolve) => {
-				finish = resolve;
-			});
-			const skip = vi.fn();
-			made.push({ finish, skip });
-			void update?.();
-			return {
-				finished,
-				ready: Promise.resolve(),
-				updateCallbackDone: Promise.resolve(),
-				skipTransition: skip,
-			} as unknown as ViewTransition;
+describe("接到路由上", () => {
+	type Update = (
+		state: { location: { pathname: string } },
+		meta: unknown,
+	) => void;
+	const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+	/** 假路由：navigate 立刻把新地址告诉订阅者，订阅者渲染页面层。 */
+	function setup(
+		routes: Partial<Parameters<typeof installViewTravel>[1]> = {},
+	) {
+		const visited: string[] = [];
+		let notify: Update = () => undefined;
+		const router = {
+			navigate: async (to: string) => {
+				visited.push(to);
+				notify({ location: { pathname: to } }, {});
+			},
+			subscribe: (fn: Update) => {
+				notify = fn;
+				return () => undefined;
+			},
 		};
-		return { native, made };
+		document.body.innerHTML =
+			'<main><div data-page-stage="/sprout"></div></main>';
+		const uninstall = installViewTravel(router as never, {
+			covers: (path) => !path.startsWith("/admin"),
+			loaded: () => true,
+			preload: async () => undefined,
+			...routes,
+		});
+		const shown: string[] = [];
+		(router.subscribe as (fn: Update) => void)((state) => {
+			const path = state.location.pathname;
+			shown.push(path);
+			const stage = document.createElement("div");
+			stage.dataset.pageStage = path;
+			document.querySelector("main")?.replaceChildren(stage);
+			arriveAt(path, stage);
+		});
+		return { router, visited, shown, uninstall };
 	}
 
-	function install(native: unknown) {
+	/** 假的原生视图过渡：更新回调照常调用，ready / finished 永远不来，除非被跳过。 */
+	function fakeNative() {
+		const skip = vi.fn();
+		const native = vi.fn((update: () => Promise<void>) => {
+			void Promise.resolve().then(update);
+			const never = new Promise<void>(() => undefined);
+			return { finished: never, ready: never, skipTransition: skip };
+		});
 		Object.defineProperty(document, "startViewTransition", {
 			configurable: true,
 			writable: true,
 			value: native,
 		});
-		return installViewTravel({ navigate: async () => undefined });
+		return { native, skip };
 	}
 
 	afterEach(() => {
@@ -172,62 +233,91 @@ describe("过渡收尾", () => {
 		delete (document as { startViewTransition?: unknown }).startViewTransition;
 	});
 
-	it("被下一次换页顶掉的过渡不会让状态一直挂着（退出登录：先退出、再被重定向）", async () => {
-		const { native, made } = fakeNative();
-		const uninstall = install(native);
-		// 第一次的更新永远完成不了：路由顶掉它以后不再渲染它的那一版。
-		document.startViewTransition(() => new Promise<void>(() => undefined));
+	it("代码到得慢：连点几处只去最后一处；等到上限就先进页面", async () => {
+		vi.useFakeTimers();
+		const { router, visited, uninstall } = setup({
+			loaded: () => false,
+			preload: () => new Promise(() => undefined),
+		});
+		void router.navigate("/branch");
+		void router.navigate("/leaf");
+		void router.navigate("/canopy");
+		await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS + 1);
+		expect(visited).toEqual(["/canopy"]);
+		expect(READY_TIMEOUT_MS).toBeLessThanOrEqual(120);
+		uninstall();
+	});
+
+	it("换标签不拍照，新页面直接进来，挂着的状态随即收尾", async () => {
+		const { native } = fakeNative();
+		const { router, shown, uninstall } = setup();
+		const bar = navBar("/sprout");
+		rememberPress(bar.children[1]);
+		await router.navigate("/branch");
+		await settled();
+		expect(shown).toEqual(["/branch"]);
+		expect(native).not.toHaveBeenCalled();
+		expect(isTravelling()).toBe(false);
+		expect(document.documentElement.dataset.pageEntering).toBeUndefined();
+		uninstall();
+	});
+
+	it("从控件进去会拍旧页面；中途再点别处，上一次立刻作废", async () => {
+		const { native, skip } = fakeNative();
+		const { router, shown, uninstall } = setup();
+		rememberPress(control("button", "开始", document.body));
+		await router.navigate("/leaf/1");
+		await settled();
+		expect(native).toHaveBeenCalledTimes(1);
+		expect(document.documentElement.dataset.travel).toBe("grow");
 		expect(isTravelling()).toBe(true);
-		document.startViewTransition(async () => undefined);
-		made[1].finish();
-		await vi.waitFor(() => expect(isTravelling()).toBe(false));
-		expect(document.documentElement.dataset.travel).toBeUndefined();
-		// 旧的那次很晚才结束，也不会把状态改回去。
-		made[0].finish();
-		await Promise.resolve();
+		await router.navigate("/canopy");
+		await settled();
+		expect(skip).toHaveBeenCalled();
+		expect(shown.at(-1)).toBe("/canopy");
+		await settled();
 		expect(isTravelling()).toBe(false);
 		uninstall();
 	});
 
-	it("finished 一直不来时，到时限就跳过动画并收尾", async () => {
+	it("过渡一直不结束时，到时限就跳过动画并收尾", async () => {
 		vi.useFakeTimers();
-		const { native, made } = fakeNative();
-		const uninstall = install(native);
-		document.startViewTransition(async () => undefined);
+		const { skip } = fakeNative();
+		const { router, uninstall } = setup();
+		rememberPress(control("button", "开始", document.body));
+		void router.navigate("/leaf/1");
+		await vi.advanceTimersByTimeAsync(0);
 		expect(isTravelling()).toBe(true);
 		await vi.advanceTimersByTimeAsync(TRAVEL_CEILING_MS + 10);
-		expect(made[0].skip).toHaveBeenCalled();
+		expect(skip).toHaveBeenCalled();
 		expect(isTravelling()).toBe(false);
-		expect(document.documentElement.dataset.travel).toBeUndefined();
+		uninstall();
+	});
+
+	it("管理端不归这里管", async () => {
+		const { router, shown, uninstall } = setup();
+		await router.navigate("/admin/data");
+		expect(shown).toEqual(["/admin/data"]);
+		expect(isTravelling()).toBe(false);
 		uninstall();
 	});
 });
 
-describe("travelAllowed", () => {
-	beforeEach(() => {
-		Object.defineProperty(document, "startViewTransition", {
-			configurable: true,
-			writable: true,
-			value: () => undefined,
-		});
-		window.history.replaceState(null, "", "/leaf/course_1?section_id=1.1");
-	});
-	afterEach(() => {
-		delete (document as { startViewTransition?: unknown }).startViewTransition;
-		window.history.replaceState(null, "", "/");
-	});
+describe("目标地址", () => {
+	beforeEach(() =>
+		window.history.replaceState(null, "", "/leaf/course_1?section_id=1.1"),
+	);
+	afterEach(() => window.history.replaceState(null, "", "/"));
 
-	it("只改查询参数（叶茂点选小节）不走整页过渡", () => {
-		expect(travelAllowed("?section_id=1.2")).toBe(false);
-		expect(travelAllowed({ search: "?section_id=1.2" })).toBe(false);
-		expect(
-			travelAllowed({ pathname: "/leaf/course_1", search: "?section_id=1.2" }),
-		).toBe(false);
-	});
-
-	it("路径变了才是换页", () => {
-		expect(travelAllowed("/branch")).toBe(true);
-		expect(travelAllowed({ pathname: "/forest/course_1" })).toBe(true);
-		expect(travelAllowed(-1)).toBe(false);
+	it("只改查询参数（叶茂点选小节）路径不变，不算换页；前进后退的步数没有路径", () => {
+		expect(targetPathname("?section_id=1.2")).toBe("/leaf/course_1");
+		expect(targetPathname({ search: "?section_id=1.2" })).toBe(
+			"/leaf/course_1",
+		);
+		expect(targetPathname("/branch?x=1")).toBe("/branch");
+		expect(targetPathname({ pathname: "/forest/course_1" })).toBe(
+			"/forest/course_1",
+		);
+		expect(targetPathname(-1)).toBeNull();
 	});
 });

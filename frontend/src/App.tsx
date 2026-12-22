@@ -1,5 +1,5 @@
 import { MotionConfig } from "framer-motion";
-import { lazy, Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import {
 	createBrowserRouter,
 	Navigate,
@@ -13,95 +13,121 @@ import {
 import { IcpFilingLink } from "./components/layout/IcpFilingLink";
 import { AiWidgetProvider } from "./contexts/AiWidgetContext";
 import { useAuth } from "./contexts/AuthContext";
-import { installViewTravel, PageStage } from "./lib/motion";
+import { lazyPage, type Preloadable } from "./lib/lazyPage";
+import {
+	installFold,
+	installViewTravel,
+	PageStage,
+	targetPathname,
+} from "./lib/motion";
 import type { AuthRole } from "./types/auth";
 
-const LandingPage = lazy(() =>
-	import("./pages/landing/LandingPage").then(({ LandingPage: Component }) => ({
-		default: Component,
-	})),
+const LandingPage = lazyPage(() =>
+	import("./pages/landing/LandingPage").then((m) => m.LandingPage),
 );
-const AuthPage = lazy(() =>
-	import("./components/auth/AuthPage").then(({ AuthPage: Component }) => ({
-		default: Component,
-	})),
+const AuthPage = lazyPage(() =>
+	import("./components/auth/AuthPage").then((m) => m.AuthPage),
 );
-const StudentCoursesPage = lazy(() =>
-	import("./pages/StudentCoursesPage").then(
-		({ StudentCoursesPage: Component }) => ({ default: Component }),
-	),
+const StudentCoursesPage = lazyPage(() =>
+	import("./pages/StudentCoursesPage").then((m) => m.StudentCoursesPage),
 );
-const AdminLayout = lazy(() =>
-	import("./components/layout/AdminLayout").then(
-		({ AdminLayout: Component }) => ({
-			default: Component,
-		}),
-	),
+const AdminLayout = lazyPage(() =>
+	import("./components/layout/AdminLayout").then((m) => m.AdminLayout),
 );
-const MainLayout = lazy(() =>
-	import("./components/layout/MainLayout").then(
-		({ MainLayout: Component }) => ({
-			default: Component,
-		}),
-	),
+/** 首屏：外框和当前页的代码一起到，再一次显示，不分两段闪。 */
+const MainLayout = lazyPage(async () => {
+	const [layout] = await Promise.all([
+		import("./components/layout/MainLayout"),
+		travelRoutes.preload(window.location.pathname).catch(() => undefined),
+	]);
+	return layout.MainLayout;
+});
+const AdminAccountsPage = lazyPage(() =>
+	import("./pages/admin/AdminAccountsPage").then((m) => m.AdminAccountsPage),
 );
-const AdminAccountsPage = lazy(() =>
-	import("./pages/admin/AdminAccountsPage").then(
-		({ AdminAccountsPage: Component }) => ({ default: Component }),
-	),
+const AdminDataPage = lazyPage(() =>
+	import("./pages/admin/AdminDataPage").then((m) => m.AdminDataPage),
 );
-const AdminDataPage = lazy(() =>
-	import("./pages/admin/AdminDataPage").then(
-		({ AdminDataPage: Component }) => ({
-			default: Component,
-		}),
-	),
-);
-const AdminKnowledgeBasePage = lazy(() =>
+const AdminKnowledgeBasePage = lazyPage(() =>
 	import("./pages/admin/AdminKnowledgeBasePage").then(
-		({ AdminKnowledgeBasePage: Component }) => ({ default: Component }),
+		(m) => m.AdminKnowledgeBasePage,
 	),
 );
-const AdminProgramsPage = lazy(() =>
-	import("./pages/admin/AdminProgramsPage").then(
-		({ AdminProgramsPage: Component }) => ({ default: Component }),
-	),
+const AdminProgramsPage = lazyPage(() =>
+	import("./pages/admin/AdminProgramsPage").then((m) => m.AdminProgramsPage),
 );
-const ModelConfigPage = lazy(() =>
-	import("./pages/settings/ModelConfigPage").then(
-		({ ModelConfigPage: Component }) => ({ default: Component }),
-	),
+const ModelConfigPage = lazyPage(() =>
+	import("./pages/settings/ModelConfigPage").then((m) => m.ModelConfigPage),
 );
-const BranchPage = lazy(() =>
-	import("./pages/branch/BranchPage").then(({ BranchPage: Component }) => ({
-		default: Component,
-	})),
+const BranchPage = lazyPage(() =>
+	import("./pages/branch/BranchPage").then((m) => m.BranchPage),
 );
-const CanopyPage = lazy(() =>
-	import("./pages/canopy/CanopyPage").then(({ CanopyPage: Component }) => ({
-		default: Component,
-	})),
+const CanopyPage = lazyPage(() =>
+	import("./pages/canopy/CanopyPage").then((m) => m.CanopyPage),
 );
-const ForestQuizPage = lazy(() =>
-	import("./pages/forest/ForestQuizPage").then(
-		({ ForestQuizPage: Component }) => ({ default: Component }),
-	),
+const ForestQuizPage = lazyPage(() =>
+	import("./pages/forest/ForestQuizPage").then((m) => m.ForestQuizPage),
 );
-const LeafPage = lazy(() =>
-	import("./pages/leaf/LeafPage").then(({ LeafPage: Component }) => ({
-		default: Component,
-	})),
+const LeafPage = lazyPage(() =>
+	import("./pages/leaf/LeafPage").then((m) => m.LeafPage),
 );
-const SproutPage = lazy(() =>
-	import("./pages/SproutPage").then(({ SproutPage: Component }) => ({
-		default: Component,
-	})),
+const SproutPage = lazyPage(() =>
+	import("./pages/SproutPage").then((m) => m.SproutPage),
 );
-const GlobalAiWidget = lazy(() =>
+const GlobalAiWidget = lazyPage(() =>
 	import("./components/onboarding/GlobalAiWidget").then(
-		({ GlobalAiWidget: Component }) => ({ default: Component }),
+		(m) => m.GlobalAiWidget,
 	),
 );
+
+/** 学生端各页的代码：换页要知道目标页要不要等，也在指到链接时先取。 */
+const STUDENT_PAGES: [RegExp, Preloadable][] = [
+	[/^\/sprout\/?$/, SproutPage],
+	[/^\/branch\/?$/, BranchPage],
+	[/^\/(leaf|forest)\/?$/, StudentCoursesPage],
+	[/^\/leaf\/[^/]+\/?$/, LeafPage],
+	[/^\/forest\/[^/]+\/?$/, ForestQuizPage],
+	[/^\/canopy\/?$/, CanopyPage],
+	[/^\/settings\/models\/?$/, ModelConfigPage],
+];
+const studentPage = (path: string) =>
+	STUDENT_PAGES.find(([pattern]) => pattern.test(path))?.[1] ?? null;
+
+const travelRoutes = {
+	covers: (path: string) => studentPage(path) !== null,
+	loaded: (path: string) => studentPage(path)?.loaded() ?? true,
+	preload: async (path: string) => studentPage(path)?.preload(),
+};
+
+/** 先取代码：进来以后空闲时取各主页面，指到或按下链接时取它指向的那一页。 */
+function useStudentPreload(enabled: boolean) {
+	useEffect(() => {
+		if (!enabled) return;
+		const quiet = (page: Preloadable | null) =>
+			void page?.preload().catch(() => undefined);
+		const onIntent = (event: Event) => {
+			const link =
+				event.target instanceof Element
+					? event.target.closest("a[href]")
+					: null;
+			const path = targetPathname(link?.getAttribute("href") ?? null);
+			if (path) quiet(studentPage(path));
+		};
+		const idle = window.setTimeout(() => {
+			for (const [, page] of STUDENT_PAGES) quiet(page);
+		}, PRELOAD_DELAY_MS);
+		for (const type of INTENT_EVENTS)
+			document.addEventListener(type, onIntent, { passive: true });
+		return () => {
+			window.clearTimeout(idle);
+			for (const type of INTENT_EVENTS)
+				document.removeEventListener(type, onIntent);
+		};
+	}, [enabled]);
+}
+const INTENT_EVENTS = ["pointerover", "pointerdown", "focusin"] as const;
+/** 首屏稳定之后再取，不和首屏抢带宽。 */
+const PRELOAD_DELAY_MS = 1500;
 
 function RouteLoadingFallback() {
 	return (
@@ -157,6 +183,7 @@ function FallbackRedirect() {
 
 function AnimatedRoutes() {
 	const location = useLocation();
+	useStudentPreload(travelRoutes.covers(location.pathname));
 	const isAppRoute = [
 		"/sprout",
 		"/branch",
@@ -269,8 +296,9 @@ export function createAppRouter() {
 	const router = createBrowserRouter([{ path: "*", element: <AppContent /> }], {
 		future: { v7_relativeSplatPath: true },
 	});
-	// 换页编排：所有跳转走视图过渡（导航、AI 角色不动，内容按方向过渡，共有元素飞过去）。
-	installViewTravel(router);
+	// 换页编排：新页面从按下的控件长出、原路缩回；标签之间沿方向进入；全程可点。
+	installViewTravel(router, travelRoutes);
+	installFold();
 	return router;
 }
 let browserRouter: ReturnType<typeof createAppRouter> | null = null;

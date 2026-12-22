@@ -40,7 +40,11 @@ export function ForestSheet({
 		<section className="forest-quiz-page" aria-label={label}>
 			<div className="stage-tint" data-tone={tone} aria-hidden="true" />
 			<div className="forest-sheet">
-				<header className="forest-sheet-head" data-entry={Boolean(entry)}>
+				<header
+					className="forest-sheet-head"
+					data-entry={Boolean(entry)}
+					data-travel-part=""
+				>
 					{session && (
 						<h1 className="stage-eyebrow forest-sheet-title">
 							{sheetEyebrow(session)}

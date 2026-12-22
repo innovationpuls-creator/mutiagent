@@ -91,7 +91,6 @@
 	--lp-field-app-paper: oklch(96.5% 0.022 78);
 	--lp-field-app-veil-top: oklch(96.5% 0.022 78 / 0.28);
 	--lp-field-app-veil-mid: oklch(96.5% 0.022 78 / 0.86);
-	view-transition-name: app-field;
 	/* 与首页同一种材质：首页着色器的一帧（同一组暖色、同一层颗粒）预先烘焙成图，
 	 * 学生端不跑 WebGL、不多合成层，但纸面上的晨光和颗粒与首页一致。 */
 	background:

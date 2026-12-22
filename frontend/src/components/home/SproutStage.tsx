@@ -39,7 +39,7 @@ interface ActionProps {
 	onOutline: () => void;
 }
 
-/** 主按钮：舞台唯一的实心按钮，按下时从整块舞台长成下一页。 */
+/** 主按钮：舞台唯一的实心按钮，下一页从它这里展开。 */
 function PrimaryAction({ action, onOutline }: ActionProps) {
 	const navigate = useNavigate();
 	const { setWidgetState } = useAiWidget();
@@ -49,12 +49,7 @@ function PrimaryAction({ action, onOutline }: ActionProps) {
 		else onOutline();
 	};
 	return (
-		<Button
-			variant="primary"
-			className="sprout-primary"
-			data-nav-from=".sprout-stage"
-			onClick={onClick}
-		>
+		<Button variant="primary" className="sprout-primary" onClick={onClick}>
 			<span className="sprout-primary-label">
 				{action.label}
 				<ArrowRight size={18} aria-hidden="true" />
@@ -95,11 +90,7 @@ export function SproutStage({
 	onOutline: () => void;
 }) {
 	return (
-		<div
-			className="sprout-stage"
-			data-travel-part=""
-			data-travel-card={travelKey(stage.courseId)}
-		>
+		<div className="sprout-stage" data-travel-part="">
 			<PageAiMascot
 				size="stage"
 				look="down"

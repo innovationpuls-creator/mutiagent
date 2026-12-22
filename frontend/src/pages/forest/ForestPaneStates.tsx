@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import type { ReactNode, RefObject } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
-import { motionTokens } from "../../styles/motion-tokens";
+import { useVerb } from "../../lib/motion";
 import type { ForestQuiz, ForestQuizSession } from "../../types/forest";
 
 interface ForestPaneMessageProps {
@@ -13,7 +13,8 @@ interface ForestPaneMessageProps {
 	/** loading / generating：读屏播报，按钮区可以为空。 */
 	busy?: boolean;
 	tone?: "error";
-	reduceMotion: boolean;
+	/** 进场由动词按档位处理，这里只为兼容调用方保留。 */
+	reduceMotion?: boolean;
 	children?: ReactNode;
 	headingRef?: RefObject<HTMLHeadingElement>;
 	footer?: ReactNode;
@@ -29,19 +30,19 @@ export function ForestPaneMessage({
 	note,
 	busy = false,
 	tone,
-	reduceMotion,
 	children,
 	headingRef,
 	footer,
 }: ForestPaneMessageProps) {
+	const reveal = useVerb("reveal");
 	return (
 		<motion.div
 			className="forest-question-panel forest-pane-message brand-ink"
+			data-travel-part="self"
 			data-tone={tone}
 			aria-label={label}
-			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-			transition={motionTokens.editorial}
+			initial={reveal.pose({ opacity: 0, y: 16 })}
+			animate={{ opacity: 1, y: 0, transition: reveal.enter }}
 		>
 			<h2
 				className="forest-pane-say"

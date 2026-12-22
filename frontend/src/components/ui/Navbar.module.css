@@ -60,8 +60,8 @@
 	text-wrap: pretty;
 	flex-shrink: 0;
 	transition:
-		opacity var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		opacity var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .logoArea:hover {
@@ -128,7 +128,7 @@
 	cursor: pointer;
 	line-height: 1;
 	white-space: nowrap;
-	transition: color var(--duration-lazy-hover) var(--ease-lazy);
+	transition: color var(--duration-fast) var(--ease-lazy);
 }
 
 /*
@@ -223,7 +223,7 @@
 	color: var(--color-text-primary);
 	font-size: var(--text-stage-note);
 	font-weight: var(--font-weight-medium);
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .avatarButton:hover,
@@ -296,8 +296,8 @@
 	line-height: 1;
 	text-align: start;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy);
 }
 
 .dropdownSymbol {
@@ -311,12 +311,12 @@
 	opacity: 0.5;
 	line-height: 1;
 	transition:
-		opacity var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		opacity var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .dropdownText {
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .dropdownItem:hover {
@@ -392,8 +392,8 @@
 	font-size: var(--text-h4);
 	line-height: 1;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .importCloseButton:hover {
@@ -461,8 +461,8 @@
 	font-size: var(--text-button);
 	line-height: 1;
 	transition:
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		box-shadow var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .importPrimaryButton {

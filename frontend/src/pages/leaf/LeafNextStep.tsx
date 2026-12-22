@@ -5,7 +5,6 @@ import { getLeafSectionLabel } from "./leafContentParser";
 import {
 	buildLeafNext,
 	type LeafNextAction,
-	type LeafNextLink,
 	leafTitleTier,
 } from "./leafOpenerModel";
 
@@ -44,11 +43,6 @@ function useRunAction(
 			navigate(quizPath(courseNodeId, action.chapterId));
 		else navigate("/canopy");
 	};
-}
-
-/** 去成林的按钮从这一块出发转场（viewTravel 的 data-nav-from）。 */
-function navFrom(link: LeafNextLink): string | undefined {
-	return link.action.kind === "quiz" ? ".leaf-next" : undefined;
 }
 
 function nextNote(
@@ -91,11 +85,7 @@ export function LeafNextStep({
 			{note ? <p className="stage-note leaf-next-note">{note}</p> : null}
 			<div className="leaf-next-actions">
 				{primary ? (
-					<Button
-						variant="primary"
-						data-nav-from={navFrom(primary)}
-						onClick={() => run(primary.action)}
-					>
+					<Button variant="primary" onClick={() => run(primary.action)}>
 						{primary.label}
 					</Button>
 				) : null}
@@ -104,7 +94,6 @@ export function LeafNextStep({
 						key={link.label}
 						type="button"
 						className="leaf-link"
-						data-nav-from={navFrom(link)}
 						onClick={() => run(link.action)}
 					>
 						{link.label}

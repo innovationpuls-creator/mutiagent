@@ -1,12 +1,17 @@
 import "../../pages/student-workspace.css";
-import { useRef } from "react";
+import { Suspense, useRef } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
 import { PageStage } from "../../lib/motion";
 import { WarmField } from "../brand/WarmField";
+import { FeedbackState } from "../ui/FeedbackState";
 import { Navbar } from "../ui/Navbar";
 import { IcpFilingLink } from "./IcpFilingLink";
 
 import { useStudentViewport } from "./useStudentViewport";
+
+function PageLoading() {
+	return <FeedbackState variant="loading" title="正在加载页面…" />;
+}
 
 export function MainLayout() {
 	useStudentViewport();
@@ -40,7 +45,8 @@ export function MainLayout() {
 						onEnter={() => viewportRef.current?.scrollTo?.({ top: 0 })}
 						style={{ display: "flex", flex: 1, flexDirection: "column" }}
 					>
-						{outlet}
+						{/* 目标页的代码迟迟没到：先进页面、显示占位，不停在旧页面上 */}
+						<Suspense fallback={<PageLoading />}>{outlet}</Suspense>
 					</PageStage>
 				)}
 				<IcpFilingLink />

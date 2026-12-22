@@ -23,7 +23,7 @@ import {
 import { takeTurn, useStageWaiting } from "./stage";
 import { useMotionTier } from "./useMotionTier";
 import { MINIMAL_FADE, verbMotion } from "./verbs";
-import { isTravelling } from "./viewTravel";
+import { arriveAt, endTravel } from "./viewTravel";
 
 type StageVariant = "student" | "admin";
 
@@ -158,7 +158,7 @@ function useWaitReaction(
  *
  * - 只做进入，不保留旧页面：旧页面在换页的同一次提交里卸载。以前用
  *   `AnimatePresence mode="wait"`，按需加载的页面挂起时会停在中间那一页。
- * - 进入方式在提交后的 layout effect 里决定（翻页 > 视图过渡 > 普通进入），被丢弃的渲染
+ * - 进入方式在提交后的 layout effect 里决定（翻页 > 换页编排 > 普通进入），被丢弃的渲染
  *   不会取走待执行的翻页。首屏不做进入动画。
  * - `wait`：有表面打开时最内层的页面层略缩。
  */
@@ -173,22 +173,26 @@ export function PageStage({
 }: PageStageProps) {
 	const tier = useMotionTier();
 	const [scope, animate] = useAnimate<HTMLDivElement>();
-	const firstKey = useRef(routeKey);
+	/** 已经处理过进入的那一页；首屏算处理过，之后再回到它照常进入。 */
+	const shownKey = useRef(routeKey);
 	const latest = useRef({ onEnter, tier, variant });
 	latest.current = { onEnter, tier, variant };
 
 	useLayoutEffect(() => {
-		if (routeKey === firstKey.current) return;
+		if (routeKey === shownKey.current) return;
+		shownKey.current = routeKey;
 		const { onEnter: enter, tier: t, variant: v } = latest.current;
 		enter?.();
 		const el = scope.current;
 		if (!el) return;
 		if (takeTurn()) {
+			endTravel();
 			playTurn(el, animate, t);
 			return;
 		}
-		// 视图过渡在编排这次换页（viewTravel）：页面层不再叠一层自己的进入。
-		if (isTravelling()) return;
+		// 学生端各页之间：从来处长出、沿标签方向进来，由 viewTravel 定走法。
+		if (t !== "minimal" && arriveAt(routeKey, el)) return;
+		endTravel();
 		playRest(el, animate, t, v);
 	}, [routeKey, animate, scope]);
 

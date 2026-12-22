@@ -24,22 +24,19 @@ const RAW_MOTION: Record<string, RegExp> = {
 	scrollIntoView: /\.scrollIntoView\(/g,
 };
 
-function listSources(dir: string): string[] {
+function listFiles(dir: string, pattern: RegExp): string[] {
 	const files: string[] = [];
 	for (const name of readdirSync(dir)) {
 		const path = join(dir, name);
-		if (statSync(path).isDirectory()) files.push(...listSources(path));
-		else if (
-			/\.(ts|tsx)$/.test(name) &&
-			!/\.test\.|__tests__|__arch__/.test(path)
-		)
+		if (statSync(path).isDirectory()) files.push(...listFiles(path, pattern));
+		else if (pattern.test(name) && !/\.test\.|__tests__|__arch__/.test(path))
 			files.push(path);
 	}
 	return files;
 }
 
 const rel = (path: string) => relative(SRC, path).split("\\").join("/");
-const sources = listSources(SRC);
+const sources = listFiles(SRC, /\.(ts|tsx)$/);
 const inFramework = (file: string) =>
 	FRAMEWORK_DIRS.some((d) => rel(file).startsWith(`${d}/`));
 
@@ -184,5 +181,56 @@ function checkFile(file: string): string[] {
 describe("AR-3 size limits for framework code", () => {
 	it("files ≤ 800 lines, functions ≤ 50 lines, nesting ≤ 4", () => {
 		expect(sources.filter(inFramework).flatMap(checkFile)).toEqual([]);
+	});
+});
+
+/**
+ * AR-4：日常操作的动效只走框架（docs/ui-design/12 §7.4、§7.6）。
+ * 来处默认是被按下的控件，不靠页面标注；展开收起、箭头、换页都只有一套。
+ */
+const BYPASSES: Array<[string, RegExp]> = [
+	[
+		"自己起视图过渡，换页交给 viewTravel",
+		/startViewTransition|\bviewTransition\b/,
+	],
+	["手工标注来处，来处默认是被按下的控件", /data-nav-from|navFrom\b/],
+	[
+		"展开收起换图标，用 FoldArrow 转一个箭头",
+		/\?\s*\(?\s*<Chevron(?:Up|Down|Right)\b[^>]*\/>\s*\)?\s*:\s*\(?\s*<Chevron/,
+	],
+	["自己开合 <details>，用 toggleDetails", /\.open\s*=\s*(?:true|false|!)/],
+	["页面直接用 React.lazy，换页不知道要不要等，用 lazyPage", /\blazy\(/],
+];
+
+describe("AR-4 日常操作的动效不绕过框架", () => {
+	it("页面和组件里没有另起一套换页、来处、展开收起", () => {
+		const violations: string[] = [];
+		for (const file of sources) {
+			const r = rel(file);
+			if (r.startsWith("lib/motion/") || r === "lib/lazyPage.tsx") continue;
+			const text = readFileSync(file, "utf8");
+			for (const [why, pattern] of BYPASSES)
+				if (pattern.test(text)) violations.push(`${r}: ${why}`);
+		}
+		expect(violations).toEqual([]);
+	});
+
+	it("样式里不给别的元素起视图过渡名：照片画在最上层，会盖住活着的新页面和导航", () => {
+		const named = listFiles(SRC, /\.(css|tsx?)$/)
+			.map(rel)
+			.filter((r) => !r.startsWith("lib/motion/"))
+			.filter((r) =>
+				/view-transition-name|viewTransitionName/.test(
+					readFileSync(join(SRC, r), "utf8"),
+				),
+			);
+		expect(named).toEqual([]);
+	});
+
+	it("识别得出绕过的写法", () => {
+		const swap =
+			"{open ? (\n<ChevronUp size={16} />\n) : (\n<ChevronDown size={16} />\n)}";
+		expect(BYPASSES[2][1].test(swap)).toBe(true);
+		expect(BYPASSES[2][1].test("<ChevronRight /> <ChevronDown />")).toBe(false);
 	});
 });

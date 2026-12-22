@@ -62,7 +62,7 @@ export function NavTabIndicator({
 				x.set(next.x);
 				return;
 			}
-			animate(x, next.x, animated ? motionTokens.lazy : INSTANT);
+			animate(x, next.x, animated ? motionTokens.routeStudent : INSTANT);
 		};
 		measure();
 		const observer =

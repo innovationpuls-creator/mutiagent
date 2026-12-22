@@ -145,11 +145,7 @@ function CourseDetail({
 					</button>
 				)}
 				{isOpen(course) ? (
-					<Button
-						variant="primary"
-						data-nav-from=".trail-detail"
-						onClick={() => onOpen(course)}
-					>
+					<Button variant="primary" onClick={() => onOpen(course)}>
 						{course.status === "completed" ? "回顾这门课" : "进入学习"}
 					</Button>
 				) : (

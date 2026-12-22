@@ -79,7 +79,7 @@ const dropdownItemVariants: Variants = {
 	visible: {
 		opacity: 1,
 		y: 0,
-		transition: motionTokens.lazy,
+		transition: motionTokens.fast,
 	},
 	exit: {
 		opacity: 0,

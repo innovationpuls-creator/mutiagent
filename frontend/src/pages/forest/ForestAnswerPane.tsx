@@ -293,6 +293,7 @@ export function ForestQuestionPanel(props: ForestQuestionPanelProps) {
 	return (
 		<motion.div
 			className="forest-question-panel brand-ink"
+			data-travel-part="self"
 			data-type={selectedQuestion?.type}
 			initial={reveal.pose({ opacity: 0, y: 16 })}
 			animate={{ opacity: 1, y: 0, transition: reveal.enter }}
