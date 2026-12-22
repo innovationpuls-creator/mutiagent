@@ -1,0 +1,15 @@
+{
+	"description": "对话流里智能体的名字（agent）与显示名，以及页面据此刷新的数据更新类型。网关 graph.ts 发出，前端 src/lib/chatAgents.ts 使用。",
+	"agents": {
+		"profile_agent": "画像智能体",
+		"learning_path_intake": "课程草案智能体",
+		"learning_path_agent": "学习路径智能体",
+		"course_knowledge": "课程大纲智能体",
+		"course_resources": "课程资源智能体"
+	},
+	"generated_updates": {
+		"profile": "profile_saved",
+		"learning_path": "learning_path_generated",
+		"course_outline": "course_knowledge_generated"
+	}
+}

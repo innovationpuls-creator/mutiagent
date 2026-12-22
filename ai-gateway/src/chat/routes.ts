@@ -88,8 +88,13 @@ export function chatRoutes(deps: ChatRouteDeps) {
 						if (writer.closed) break;
 						writer.send(chunk.event, chunk.payload);
 					}
+					if (writer.closed && !progress.persisting) await keepUserMessage(body, userUid, deps);
 				} catch (error) {
-					if (writer.closed || writer.signal.aborted) return;
+					if (writer.closed || writer.signal.aborted) {
+						// 学生停止、刷新或断线：没有处理完，但他说过的话要留在会话里。
+						if (!progress.persisting) await keepUserMessage(body, userUid, deps);
+						return;
+					}
 					await reportFailure(error, body, userUid, progress, deps, writer);
 				}
 			},
@@ -123,6 +128,11 @@ async function reportFailure(
 		progress.persisted ||
 		(error instanceof GatewayError && error.errorCode === "MODEL_NOT_CONFIGURED");
 	if (skipPersist) return;
+	await keepUserMessage(body, userUid, deps);
+}
+
+/** 这一轮没有回复时只保存学生的消息。 */
+async function keepUserMessage(body: ChatBody, userUid: string, deps: ChatRouteDeps): Promise<void> {
 	try {
 		await deps.backend.persistTurn(body.session_id, userUid, {
 			user_message: body.message,

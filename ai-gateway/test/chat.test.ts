@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AGENT_LABELS } from "../src/chat/graph.js";
 import { gatedToolNames, stageOf } from "../src/chat/supervisor.js";
 import {
 	CHAT_USER,
@@ -10,6 +12,7 @@ import {
 	pathContext,
 	setupChatHarness,
 } from "./chatHarness.js";
+import { signToken } from "./helpers.js";
 
 const h = setupChatHarness();
 beforeEach(() => h.reset());
@@ -288,6 +291,31 @@ describe("AC-6 persistence order and failures", () => {
 		expect(fallback.assistant_message ?? null).toBeNull();
 	});
 
+	it("keeps the student's message when the connection is closed midway", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:s-stop`, baseContext("s-stop"));
+		const response = await h.app.request("/api/chat/message", {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Authorization: `Bearer ${await signToken(CHAT_USER)}` },
+			body: JSON.stringify({ session_id: "s-stop", message: "我是护理专业大一学生" }),
+		});
+		const reader = response.body!.getReader();
+		await reader.read();
+		// 模型正在回复时，学生停止或页面刷新。
+		h.primary.respond = () => {
+			void reader.cancel();
+			return { text: "好的" };
+		};
+		try {
+			await vi.waitFor(() => expect(h.backend.turns).toHaveLength(1), { timeout: 3000 });
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		} finally {
+			h.primary.respond = undefined;
+		}
+		expect(h.backend.turns).toHaveLength(1);
+		expect(h.backend.turns[0]!.turn.user_message).toBe("我是护理专业大一学生");
+		expect(h.backend.turns[0]!.turn.assistant_message ?? null).toBeNull();
+	});
+
 	it("an unconfigured model stops before the supervisor and writes nothing", async () => {
 		h.backend.contexts.set(`${UNCONFIGURED_USER}:s-n`, { ...baseContext("s-n"), user_uid: UNCONFIGURED_USER });
 		const res = await h.send("s-n", "你好", { user: UNCONFIGURED_USER });
@@ -384,5 +412,14 @@ describe("HTTP contract", () => {
 		expect(h.primary.requests).toHaveLength(1);
 		expect(h.backup.requests).toHaveLength(1);
 		await h.app.request("/internal/health", { headers: { "X-Internal-Token": "test-internal-token" } });
+	});
+});
+
+describe("shared agent names", () => {
+	it("match contracts/internal/chat-agents.json, which the frontend reads too", () => {
+		const contract = JSON.parse(readFileSync(new URL("../../contracts/internal/chat-agents.json", import.meta.url), "utf8")) as {
+			agents: Record<string, string>;
+		};
+		expect(AGENT_LABELS).toEqual(contract.agents);
 	});
 });

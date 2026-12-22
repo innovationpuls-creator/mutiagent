@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CHAT_USER, FULL_CONFIRMED, baseContext, completeProfile, parseSse, type SseFrame, setupChatHarness } from "./chatHarness.js";
+import { CHAT_USER, FULL_CONFIRMED, baseContext, completeProfile, parseSse, pathContext, type SseFrame, setupChatHarness } from "./chatHarness.js";
 import { signToken } from "./helpers.js";
 import { delegate, intake, plan } from "./pathScript.js";
 
@@ -25,6 +25,32 @@ const NARRATIVE = {
 };
 
 const delegateProfile = { tool: "delegate_profile_agent", args: { reason: "采集画像" } } as const;
+
+const outlineCourse = (index: number) => ({
+	course_node_id: `year_3_course_${index}`,
+	course_name: `课程${index}`,
+	grade_year: "year_3",
+	source_textbook_id: `tb-${index}`,
+	source_textbook_title: `教材${index}`,
+	naming_context: { course_name: `课程${index}`, course_goal: "掌握核心概念" },
+	skeleton: [
+		{ section_id: "1", parent_section_id: null, depth: 1, source_section_titles: ["Chapter"] },
+		{ section_id: "1.1", parent_section_id: "1", depth: 2, source_section_titles: ["Basics"], source_content_chars: 3000 },
+	],
+});
+
+const outlineNaming = {
+	tool: "submit_outline_naming",
+	args: {
+		personalization_summary: "按你的节奏安排",
+		sections: ["1", "1.1"].map((id) => ({
+			section_id: id,
+			title: "基本概念",
+			description: "用中文说明本节要学什么",
+			key_knowledge_points: ["知识点一", "知识点二"],
+		})),
+	},
+} as const;
 
 function withPath(sessionId: string, state: Record<string, unknown>) {
 	h.backend.contexts.set(
@@ -87,6 +113,17 @@ const SCENARIOS: Record<string, () => Promise<SseFrame[]>> = {
 			{ tool: "submit_learning_path_plan", args: plan() },
 		);
 		return chat("s-pf", "确认");
+	},
+	"chat-outline-batch.jsonl": () => {
+		h.backend.contexts.set(`${CHAT_USER}:s-ob`, pathContext("s-ob", false));
+		h.backend.outlineContext = {
+			grade_year: "year_3",
+			current_course_id: "year_3_course_1",
+			path_fingerprints: { year_3: "fp-1" },
+			courses: [1, 2].map(outlineCourse),
+		};
+		h.primary.queue.push({ tool: "delegate_course_knowledge", args: { course_ref: "__all_current_grade__" } }, outlineNaming, outlineNaming);
+		return chat("s-ob", "生成本学年所有课程的大纲");
 	},
 };
 

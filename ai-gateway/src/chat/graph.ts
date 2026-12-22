@@ -31,7 +31,11 @@ export interface ChatGraphDeps {
 	imageAttachment: string | null;
 	signal?: AbortSignal;
 	/** Set by nodes so the route knows what to do when the stream fails midway. */
-	progress: { persisted: boolean };
+	progress: {
+		persisted: boolean;
+		/** 已经开始保存这一轮：连接这时断开，路由不再补存学生消息，避免存两遍。 */
+		persisting?: boolean;
+	};
 }
 
 export interface ChatFailure {
@@ -440,6 +444,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		const emit = writerOf(config);
 		const { context } = state;
 		// Persist first; the frontend treats message_completed as "safe to refresh".
+		deps.progress.persisting = true;
 		await deps.backend.persistTurn(deps.sessionId, deps.userUid, {
 			user_message: deps.query,
 			image_attachment: deps.imageAttachment,
@@ -484,9 +489,11 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		.compile();
 }
 
-const AGENT_LABELS: Record<string, string> = {
+/** 智能体名与显示名；前端按同一份 contracts/internal/chat-agents.json 识别。 */
+export const AGENT_LABELS: Record<string, string> = {
 	profile_agent: "画像智能体",
 	learning_path_intake: "课程草案智能体",
+	learning_path_agent: "学习路径智能体",
 	course_knowledge: "课程大纲智能体",
 	course_resources: "课程资源智能体",
 };

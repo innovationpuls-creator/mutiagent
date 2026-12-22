@@ -23,6 +23,7 @@
 | `chat-profile-saved.jsonl` | 网关真实输出 | 对话画像：基础画像已保存 |
 | `chat-path-generated.jsonl` | 网关真实输出 | 对话学习路径：草案 → 规划 → 保存 |
 | `chat-path-failed.jsonl` | 网关真实输出 | 学习路径智能体失败，带可重试的 `error` 帧 |
+| `chat-outline-batch.jsonl` | 网关真实输出 | 一次生成本学年两门课的大纲，`course_ids` 带全部课程 |
 
 重新生成网关真实输出：
 
