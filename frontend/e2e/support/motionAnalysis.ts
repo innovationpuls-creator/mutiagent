@@ -159,11 +159,15 @@ export function percentile(values: number[], p: number): number {
 }
 
 /**
- * 容器变形（rise：起点控件自己长成表面）的单帧尺寸比上限（doc 13 MQ-2）。
- * 尺寸按对数插值匀速变化；从 80px 的 AI 角色或 56px 高的滑块长到整块面板（10～13 倍）
- * 要在 550ms 内完成，单帧比例约 1.15～1.17。普通位移类动作仍按 0.08。
+ * 容器变形（rise：起点控件自己长成表面）的单帧上限（doc 13 MQ-2）。
+ * 位移和尺寸是起点到终点固定的一段路，单帧变化由时长决定：打开从 540ms 缩到 300ms、
+ * 关闭缩到 180ms 以内后，同一段路每帧要走得更多（原来是 40px、0.18）。
+ * 路程不变、曲线不变，所以仍能查出“跳了一帧”（实测最大 52.6px、0.315）。普通位移类动作仍按 40px、0.08。
  */
-export const MORPH_MAX_SCALE_STEP = 0.18;
+export const MORPH_MAX_STEP = { px: 60, scale: 0.34 };
+/** 打开、关闭的落定上限（ms）：300 和 200，各加一两帧采样误差。 */
+export const MORPH_OPEN_MS = 340;
+export const MORPH_CLOSE_MS = 217;
 
 /** 容器变形期间新增合成图层上限（doc 13 PF-5）：外壳、起点照片、内容淡入各一层，外加遮罩。 */
 export const MORPH_EXTRA_LAYERS = 8;

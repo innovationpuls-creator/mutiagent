@@ -23,7 +23,8 @@ import {
 	animatedLayoutChanges,
 	layoutChanges,
 	MORPH_EXTRA_LAYERS,
-	MORPH_MAX_SCALE_STEP,
+	MORPH_MAX_STEP,
+	MORPH_OPEN_MS,
 	type MotionSample,
 	maxJump,
 	median,
@@ -111,7 +112,7 @@ const scrolls = (page: Page) =>
 			).__scrolls,
 	);
 
-test("MQ rise：结果从滑块升起，≤550ms、过冲 ≤3%、回摆 ≤1；MQ-1/2/4；关闭回到滑块", async ({
+test("MQ rise：结果从滑块升起，≤340ms、过冲 ≤3%、回摆 ≤1；MQ-1/2/4；关闭回到滑块", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -141,12 +142,12 @@ test("MQ rise：结果从滑块升起，≤550ms、过冲 ≤3%、回摆 ≤1；
 	record("MQ-1 rise layout changes", layoutChanges(rise.samples).length);
 	record("MQ-2 rise max jump px", maxJump(rise.samples).px);
 	expect(fromOrigin).toBeLessThanOrEqual(8);
-	expect(settleTime(rise.samples, first.t)).toBeLessThanOrEqual(550);
+	expect(settleTime(rise.samples, first.t)).toBeLessThanOrEqual(MORPH_OPEN_MS);
 	expect(shape.ratio).toBeLessThanOrEqual(0.03);
 	expect(shape.reversals).toBeLessThanOrEqual(1);
 	expect(layoutChanges(rise.samples)).toEqual([]);
-	expect(maxJump(rise.samples).px).toBeLessThanOrEqual(40);
-	expect(maxJump(rise.samples).scale).toBeLessThanOrEqual(MORPH_MAX_SCALE_STEP);
+	expect(maxJump(rise.samples).px).toBeLessThanOrEqual(MORPH_MAX_STEP.px);
+	expect(maxJump(rise.samples).scale).toBeLessThanOrEqual(MORPH_MAX_STEP.scale);
 
 	// MQ-5 / MQ-7：打开期间主运动 ≤1，同时运动元素 ≤12
 	const running = await page.evaluate(
@@ -198,7 +199,7 @@ test("MQ-3 rise 中途关闭：反向不跳", async ({ page }) => {
 	const ratio = reversalRatio(rec.samples, reversedAt);
 	record("MQ-3 rise reverse step ratio", ratio);
 	expect(ratio).toBeLessThanOrEqual(1.5);
-	expect(maxJump(rec.samples).px).toBeLessThanOrEqual(40);
+	expect(maxJump(rec.samples).px).toBeLessThanOrEqual(MORPH_MAX_STEP.px);
 });
 
 test("MQ shake：失败时轨道轻摇 ≤300ms、回摆 ≤3，滑块回到起点", async ({

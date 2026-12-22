@@ -20,8 +20,10 @@ import {
 } from "../support/motion";
 import {
 	layoutChanges,
+	MORPH_CLOSE_MS,
 	MORPH_EXTRA_LAYERS,
-	MORPH_MAX_SCALE_STEP,
+	MORPH_MAX_STEP,
+	MORPH_OPEN_MS,
 	type MotionSample,
 	maxJump,
 	median,
@@ -225,7 +227,7 @@ function scaleOvershoot(samples: MotionSample[]) {
 const firstPresent = (samples: MotionSample[]) =>
 	samples.find((s) => s.present)?.t ?? 0;
 
-test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大小），收起缩回角色；≤550ms、过冲 ≤3%；MQ-1/2/7", async ({
+test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大小），收起缩回角色；打开 ≤340ms、收起 ≤200ms、过冲 ≤3%；MQ-1/2/7", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -258,12 +260,12 @@ test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大
 	record("MQ-2 chat rise max scale jump", maxJump(dialog).scale);
 	expect(fromOrigin).toBeLessThanOrEqual(8);
 	expect(startSize).toBeLessThanOrEqual(1.2);
-	expect(settleTime(dialog, first.t)).toBeLessThanOrEqual(550);
+	expect(settleTime(dialog, first.t)).toBeLessThanOrEqual(MORPH_OPEN_MS);
 	expect(shape.ratio).toBeLessThanOrEqual(0.03);
 	expect(shape.reversals).toBeLessThanOrEqual(1);
 	expect(layoutChanges(dialog)).toEqual([]);
-	expect(maxJump(dialog).px).toBeLessThanOrEqual(40);
-	expect(maxJump(dialog).scale).toBeLessThanOrEqual(MORPH_MAX_SCALE_STEP);
+	expect(maxJump(dialog).px).toBeLessThanOrEqual(MORPH_MAX_STEP.px);
+	expect(maxJump(dialog).scale).toBeLessThanOrEqual(MORPH_MAX_STEP.scale);
 
 	const running = await page.evaluate(
 		() =>
@@ -294,11 +296,18 @@ test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大
 	record("MQ-4 chat collapse last frame px from AI", toOrigin);
 	record("MQ-4 chat collapse last frame size × AI", endSize);
 	record("MQ-2 chat collapse max jump px", maxJump(shrinking).px);
+	record("MQ-2 chat collapse max scale jump", maxJump(shrinking).scale);
+	// 从开始缩小前的最后一帧算起，不含录制开始到按下之间的等待。
+	const open = shrinking[0].w;
+	const leaving = shrinking.findIndex((s) => Math.abs(s.w / open - 1) > 0.002);
+	const collapse = settleTime(shrinking, shrinking[leaving - 1]?.t ?? 0);
+	record("MQ chat collapse settle ms", collapse);
+	expect(collapse).toBeLessThanOrEqual(MORPH_CLOSE_MS);
 	expect(toOrigin).toBeLessThanOrEqual(8);
 	expect(endSize).toBeLessThanOrEqual(1.2);
 	expect(gaps).toBe(0);
-	expect(maxJump(shrinking).px).toBeLessThanOrEqual(40);
-	expect(maxJump(shrinking).scale).toBeLessThanOrEqual(MORPH_MAX_SCALE_STEP);
+	expect(maxJump(shrinking).px).toBeLessThanOrEqual(MORPH_MAX_STEP.px);
+	expect(maxJump(shrinking).scale).toBeLessThanOrEqual(MORPH_MAX_STEP.scale);
 	await expect(page.locator(SPROUT_MASCOT)).toBeVisible();
 	await expect(page.locator(SPROUT_MASCOT)).toHaveCSS("opacity", "1");
 	await expect(page.locator(SPROUT_MASCOT)).toBeFocused();

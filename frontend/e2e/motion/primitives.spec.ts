@@ -81,10 +81,16 @@ test("MQ-12 展开收起：内容淡入落位、收起先淡出再隐藏，箭�
 	expect(arrow).not.toBe("none");
 	await toggle(page);
 	const closing = await frames<number>(page, 400, content);
-	// 收起不是硬切：第一帧还看得见，随后淡到 0。
+	// 收起不是硬切：第一帧还看得见，随后淡掉，淡完才真正合上。
+	// 合上以后伪元素不再播放动画，不透明度回到 1，所以看最低值和 open，不看最后一帧。
 	record("MQ-12 details close first opacity", closing[0]);
 	expect(closing[0]).toBeGreaterThan(0.5);
-	expect(closing.at(-1)).toBe(0);
+	expect(Math.min(...closing)).toBeLessThan(0.35);
+	expect(
+		await page.evaluate(
+			() => document.querySelector<HTMLDetailsElement>("#probe-details")?.open,
+		),
+	).toBe(false);
 });
 
 test("MQ-12 进度条：第一次出现从空长到当前值，数值变化时平滑过去", async ({
