@@ -136,7 +136,7 @@ function FocusPanel({ onSubmit, onClose }: FocusPanelProps) {
 					value={focus}
 					maxLength={MAX_FOCUS_CHARS}
 					rows={3}
-					placeholder="例如：多一些代码例子，少一些概念铺垫"
+					placeholder="例如：多一些例子，少一些概念铺垫"
 					onChange={(event) => setFocus(event.target.value)}
 				/>
 				<div className="leaf-gen-focus-actions">

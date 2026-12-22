@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { fetchLeafCourse } from "../../api/leaf";
+import { useAddToPath } from "../../components/learning/PathStart";
 import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
@@ -18,6 +19,7 @@ import { type ActionState, isActive, leafUnitId } from "../../lib/ai-action";
 import { shareEqual } from "../../lib/data/shareEqual";
 import { useVerb } from "../../lib/motion";
 import { useRememberedSection } from "../../lib/readingPosition";
+import { buildCourseOutlineDraft } from "../../onboarding/learningPathFlow";
 import { motionPresets } from "../../styles/motion-tokens";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafContent } from "./LeafContent";
@@ -35,7 +37,6 @@ import {
 } from "./leafContentParser";
 import { onLeafDataChanged } from "./leafDataEvents";
 import { buildLeafOpener } from "./leafOpenerModel";
-import { buildCourseOutlineGenerationPrompt } from "./leafPrompt";
 import { useLeafAnnouncer } from "./useLeafAnnouncer";
 import { useCoalescedRefresh, useLeafGeneration } from "./useLeafGeneration";
 import { useLeafToc } from "./useLeafToc";
@@ -47,37 +48,6 @@ import "../../styles/leaf-reading.css";
 import "../../styles/leaf-editorial.css";
 
 type LeafPageStatus = "idle" | "loading" | "ready" | "error";
-
-interface LeafGenerationChapter {
-	section_id: string;
-	source_textbook_id: string;
-	source_textbook_title: string;
-	source_section_ids: string[];
-	source_section_titles: string[];
-	source_content_chars: number;
-}
-
-/** 还没有大纲时，第一章只有编号：点击会先引导生成大纲。 */
-function fallbackChapter(sectionId: string): LeafGenerationChapter {
-	return {
-		section_id: sectionId,
-		source_textbook_id: "",
-		source_textbook_title: "",
-		source_section_ids: [],
-		source_section_titles: [],
-		source_content_chars: 0,
-	};
-}
-
-function hasBoundTextbookSource(chapter: LeafGenerationChapter): boolean {
-	return (
-		chapter.source_textbook_id.trim().length > 0 &&
-		chapter.source_textbook_title.trim().length > 0 &&
-		chapter.source_section_ids.length > 0 &&
-		chapter.source_section_titles.length > 0 &&
-		chapter.source_content_chars > 0
-	);
-}
 
 function resolveSelectedSectionId(
 	response: LeafCourseResponse,
@@ -95,33 +65,32 @@ function resolveSelectedSectionId(
 function getGenerationSection(
 	response: LeafCourseResponse,
 	selectedSection: LeafSection | null,
-): LeafGenerationChapter | null {
-	const selectedTopLevelSection = getTopLevelSectionForLeaf(
-		response.sections,
-		selectedSection,
+): LeafSection | null {
+	return (
+		getTopLevelSectionForLeaf(response.sections, selectedSection) ??
+		findLeafSectionById(
+			response.sections,
+			response.first_generatable_chapter_id,
+		) ??
+		null
 	);
-	if (selectedTopLevelSection) return selectedTopLevelSection;
-	const first = findLeafSectionById(
-		response.sections,
-		response.first_generatable_chapter_id,
-	);
-	if (first) return first;
-	return response.first_generatable_chapter_id
-		? fallbackChapter(response.first_generatable_chapter_id)
-		: null;
+}
+
+/** 有没有大纲只看 has_outline；不用“没绑定教材”推断，无教材的课也有大纲。 */
+function needsCourseOutline(response: LeafCourseResponse): boolean {
+	return !response.course.has_outline || response.sections.length === 0;
 }
 
 function canGenerateChapter(
 	response: LeafCourseResponse,
-	chapter: LeafGenerationChapter | null,
+	chapter: LeafSection | null,
 ): boolean {
 	return (
 		response.access_state === "available" &&
 		response.can_generate &&
 		response.course.status !== "completed" &&
-		Boolean(
-			chapter && response.first_generatable_chapter_id === chapter.section_id,
-		)
+		chapter !== null &&
+		response.first_generatable_chapter_id === chapter.section_id
 	);
 }
 
@@ -337,7 +306,7 @@ function useSectionSelection(
 function useLeafPageGeneration(
 	token: string,
 	response: LeafCourseResponse,
-	chapter: LeafGenerationChapter | null,
+	chapter: LeafSection | null,
 	reload: LeafReadyPageProps["reload"],
 ) {
 	const { openWithMessage } = useAiWidget();
@@ -369,16 +338,21 @@ function useLeafPageGeneration(
 		[rings],
 	);
 	const askOutline = useCallback(
-		() => openWithMessage(buildCourseOutlineGenerationPrompt(response.course)),
-		[openWithMessage, response.course],
+		() =>
+			openWithMessage(
+				buildCourseOutlineDraft(
+					response.course.course_or_chapter_theme,
+					courseId,
+				),
+			),
+		[openWithMessage, response.course, courseId],
 	);
 	const start = useCallback(
 		(mode: "generate" | "regenerate", focus?: string) => {
-			// 还没绑定教材的章节先要有大纲：交给 AI 对话生成大纲。
-			if (chapter && !hasBoundTextbookSource(chapter)) askOutline();
+			if (needsCourseOutline(response)) askOutline();
 			else generation.start(mode, focus);
 		},
-		[askOutline, chapter, generation],
+		[askOutline, response, generation],
 	);
 	return { generation, announcement, ringSet, start, askOutline };
 }
@@ -507,6 +481,30 @@ function OutlineMissing({ onGenerate }: { onGenerate: () => void }) {
 	);
 }
 
+/** 只在班级培养方案里的课：说明为什么还不能生成，并给出能做的那一步。 */
+function OutlineBlocked({
+	reason,
+	courseName,
+}: {
+	reason: string;
+	courseName: string;
+}) {
+	const addToPath = useAddToPath();
+	return (
+		<FeedbackState
+			variant="empty"
+			title="还不能生成大纲"
+			description={reason}
+			icon={<ListTree aria-hidden="true" />}
+			actions={
+				<Button variant="primary" onClick={() => addToPath(courseName)}>
+					加入学习路径
+				</Button>
+			}
+		/>
+	);
+}
+
 /** 没有章节（课程未解锁或大纲还没排好章节）。 */
 function NoSections({ lockedReason }: { lockedReason: string | null }) {
 	return (
@@ -603,8 +601,8 @@ function LeafSectionView({
 
 function LeafMain(props: LeafMainProps) {
 	const { response, selectedSection, canGenerate, generation, onStart } = props;
-	const needsOutline =
-		response.sections.length === 0 && !response.locked_reason;
+	const needsOutline = needsCourseOutline(response) && !response.locked_reason;
+	const blockedReason = response.generation_blocked_reason ?? null;
 	return (
 		<div className="leaf-page-main">
 			<div className="leaf-page-main-inner" data-travel-part="">
@@ -622,7 +620,12 @@ function LeafMain(props: LeafMainProps) {
 						/>
 					) : null}
 				</LeafBar>
-				{needsOutline ? (
+				{needsOutline && blockedReason ? (
+					<OutlineBlocked
+						reason={blockedReason}
+						courseName={response.course.course_or_chapter_theme}
+					/>
+				) : needsOutline ? (
 					<OutlineMissing onGenerate={props.onGenerateOutline} />
 				) : selectedSection ? (
 					<LeafSectionView {...props} section={selectedSection} />

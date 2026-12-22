@@ -1,3 +1,4 @@
+import type { CourseSourceMode } from "../lib/sourceMode";
 import type { BranchCourseStatus } from "./branch";
 
 export type LeafAccessState = "available" | "locked";
@@ -9,6 +10,7 @@ export interface LeafCourse {
 	course_goal: string;
 	status: BranchCourseStatus;
 	has_outline: boolean;
+	source_mode?: CourseSourceMode;
 }
 
 export interface LeafSection {
@@ -121,4 +123,6 @@ export interface LeafCourseResponse {
 	can_generate: boolean;
 	first_generatable_chapter_id: string | null;
 	locked_reason: string | null;
+	/** 课程能打开但还不能生成大纲的原因，例如只在班级培养方案里。 */
+	generation_blocked_reason?: string | null;
 }

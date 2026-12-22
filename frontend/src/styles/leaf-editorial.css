@@ -101,7 +101,8 @@
 	margin: 0;
 }
 
-.leaf-bar-chapter::before {
+.leaf-bar-chapter::before,
+.leaf-bar-source::before {
 	content: "·";
 	margin-inline: 0.6em;
 }

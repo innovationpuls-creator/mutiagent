@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { memo, type ReactNode, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { MarkdownRenderer } from "../../components/markdown";
+import { GENERAL_SOURCE_LABEL } from "../../lib/sourceMode";
 import type {
 	LeafComposedSection,
 	LeafCourse,
@@ -70,6 +71,9 @@ export function LeafBar({
 					{course.course_or_chapter_theme}
 				</span>
 				<SectionPlace section={section} />
+				{course.source_mode === "general" ? (
+					<span className="leaf-bar-source">{GENERAL_SOURCE_LABEL}</span>
+				) : null}
 			</p>
 			{onOpenToc ? (
 				<button

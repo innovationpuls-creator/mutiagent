@@ -11,11 +11,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AiWidgetProvider } from "../../contexts/AiWidgetContext";
 import { AuthProvider } from "../../contexts/AuthContext";
 import { actionStore } from "../../lib/ai-action";
+import { buildCourseOutlineDraft } from "../../onboarding/learningPathFlow";
 import { LeafPage } from "./LeafPage";
 import { notifyLeafDataChanged } from "./leafDataEvents";
 
 const fetchLeafCourseMock = vi.fn();
 const openWithMessageMock = vi.fn();
+const openWithDraftMock = vi.fn();
 
 vi.mock("../../api/leaf", () => ({
 	fetchLeafCourse: (...args: unknown[]) => fetchLeafCourseMock(...args),
@@ -32,7 +34,7 @@ vi.mock("../../contexts/AiWidgetContext", async () => {
 			setWidgetState: vi.fn(),
 			pendingMessage: null,
 			openWithMessage: openWithMessageMock,
-			openWithDraft: vi.fn(),
+			openWithDraft: openWithDraftMock,
 			clearPendingMessage: vi.fn(),
 		}),
 	};
@@ -42,6 +44,7 @@ afterEach(() => {
 	cleanup();
 	fetchLeafCourseMock.mockReset();
 	openWithMessageMock.mockReset();
+	openWithDraftMock.mockReset();
 	actionStore.clear();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
@@ -536,7 +539,7 @@ describe("LeafPage", () => {
 		fireEvent.click(outlineButton() as HTMLElement);
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
-			"帮我生成《AI Agent 开发》的大纲",
+			buildCourseOutlineDraft("AI Agent 开发", "year_3_course_1"),
 		);
 	});
 
@@ -726,9 +729,71 @@ describe("LeafPage", () => {
 		fireEvent.click(within(main).getByRole("button", { name: "生成课程大纲" }));
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
-			expect.stringContaining("帮我生成《AI Agent 开发》的大纲"),
+			expect.stringContaining("course_node_id: year_3_course_1"),
 		);
 		expect(stream.request()).toBeNull();
+	});
+
+	it("有大纲但没有教材来源的课照常按章生成，并注明 AI 编写", async () => {
+		const base = leafPayload();
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				course: {
+					...(base.course as Record<string, unknown>),
+					has_outline: true,
+					source_mode: "general",
+				},
+				sections: (base.sections as Record<string, unknown>[]).map(
+					(section) => ({
+						...section,
+						source_textbook_id: "",
+						source_textbook_title: "",
+						source_section_ids: [],
+						source_section_titles: [],
+						source_content_chars: 0,
+					}),
+				),
+				section_composed_markdowns: {},
+			}),
+		);
+		const stream = stubGenerationStream();
+
+		renderLeaf();
+
+		expect(await screen.findByText("AI 编写，未引用教材")).toBeTruthy();
+		fireEvent.click(
+			screen.getAllByRole("button", { name: /让 AI 生成本章内容/ })[0],
+		);
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		expect(openWithMessageMock).not.toHaveBeenCalled();
+	});
+
+	it("只在培养方案里的课说明不能生成的原因，并给出加入路径的入口", async () => {
+		const base = leafPayload();
+		const reason = "这门课来自培养方案，还没有排进你的学习路径。";
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				course: {
+					...(base.course as Record<string, unknown>),
+					has_outline: false,
+				},
+				outline: null,
+				sections: [],
+				section_composed_markdowns: {},
+				can_generate: false,
+				first_generatable_chapter_id: null,
+				generation_blocked_reason: reason,
+			}),
+		);
+
+		renderLeaf();
+
+		expect(await screen.findByText(reason)).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "生成课程大纲" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "加入学习路径" }));
+		expect(openWithDraftMock).toHaveBeenCalledWith(
+			expect.stringContaining("《AI Agent 开发》"),
+		);
 	});
 
 	it("does not show generation entry for completed course", async () => {
@@ -1051,7 +1116,7 @@ describe("LeafPage 窄屏章节导航", () => {
 		fireEvent.click(outlineButton() as HTMLElement);
 
 		expect(openWithMessageMock).toHaveBeenCalledWith(
-			"帮我生成《AI Agent 开发》的大纲",
+			buildCourseOutlineDraft("AI Agent 开发", "year_3_course_1"),
 		);
 		// 抽屉里只说明章节会列在哪里，不再放第二个同名按钮。
 		expect(document.querySelector(".leaf-outline-draft-button")).toBeNull();

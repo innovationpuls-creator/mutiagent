@@ -1,3 +1,4 @@
+import { parseSourceMode } from "../lib/sourceMode";
 import { DEFAULT_PASSING_SCORE } from "../types/forest";
 import type {
 	LeafAnimationBlock,
@@ -68,7 +69,10 @@ function normalizeCourse(value: unknown): LeafCourse {
 	) {
 		throw new Error("叶茂数据格式不正确");
 	}
-	return value as unknown as LeafCourse;
+	return {
+		...(value as unknown as LeafCourse),
+		source_mode: parseSourceMode(value.source_mode),
+	};
 }
 
 function normalizeKnowledgePoints(value: unknown[]): string[] {
@@ -331,5 +335,9 @@ export async function fetchLeafCourse(
 				: null,
 		locked_reason:
 			typeof payload.locked_reason === "string" ? payload.locked_reason : null,
+		generation_blocked_reason:
+			typeof payload.generation_blocked_reason === "string"
+				? payload.generation_blocked_reason
+				: null,
 	};
 }
