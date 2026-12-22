@@ -226,6 +226,56 @@ def test_markdown_validation_accepts_a_good_document_and_explains_bad_ones(
     assert "<!-- video:id=" in value["markdown"]
 
 
+def _with_steps(steps: str) -> str:
+    head, _, rest = GOOD_MARKDOWN.partition("## 步骤讲解\n")
+    tail = rest[rest.index("<!-- video") :]
+    return f"{head}## 步骤讲解\n{steps}\n\n{tail}"
+
+
+def test_steps_may_be_numbered_or_split_by_subheadings_but_not_plain_prose(
+    outlined,
+) -> None:
+    client, course_id, leaves = outlined
+    url = _section_url(course_id, leaves[0], "markdown/validate")
+
+    def validate(steps: str) -> dict:
+        body = {"raw_output": _with_steps(steps)}
+        return client.post(url, headers=INTERNAL, json=body).json()
+
+    subheadings = (
+        "### 辨认来源\n看作者。\n\n### 比对记载\n找差异。\n\n### 得出判断\n写结论。"
+    )
+    accepted = validate(subheadings)
+    assert accepted["ok"] is True, accepted
+    assert subheadings in accepted["value"]["markdown"]
+    assert validate("1. 看作者\n2. 找差异\n3. 写结论")["ok"] is True
+    prose = validate("先看作者。\n\n再找差异。\n\n最后写结论。")
+    assert prose["ok"] is False and "分步结构" in prose["issue"]
+
+
+def test_linked_list_rule_is_only_sent_with_a_linked_list_plan(outlined) -> None:
+    client, course_id, leaves = outlined
+    document = client.post(
+        _section_url(course_id, leaves[0], "markdown/validate"),
+        headers=INTERNAL,
+        json={"raw_output": GOOD_MARKDOWN},
+    ).json()["value"]
+
+    def prompt(simulation_type: str) -> str:
+        brief = {**_ANIMATION_BRIEF, "simulation_type": simulation_type}
+        value = {**document, "animation_briefs": [brief]}
+        _save(client, course_id, leaves[0], "markdown", value).raise_for_status()
+        body = client.post(
+            _section_url(course_id, leaves[0], "animation/prompt"),
+            headers=INTERNAL,
+            json={"issue": "缺少连线", "previous_html": "<p></p>"},
+        ).json()
+        return body["system_prompt"] + body["query"]
+
+    assert "链表" not in prompt("timeline")
+    assert "链表必须画出 head" in prompt("data_structure_linked_list")
+
+
 _VIDEO_BRIEF = {
     "video_id": "video_1",
     "title": "栈和队列讲解",

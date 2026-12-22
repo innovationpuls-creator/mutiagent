@@ -1,0 +1,129 @@
+{
+  "learning_topic": "护理信息学",
+  "textbooks": [
+    {
+      "textbook_id": "textbook-2",
+      "title": "Data Structures 2",
+      "sections": [
+        {
+          "section_id": "textbook-2-section-1",
+          "title": "Complexity Analysis"
+        },
+        {
+          "section_id": "textbook-2-section-2",
+          "title": "Linear Structures"
+        }
+      ]
+    },
+    {
+      "textbook_id": "textbook-3",
+      "title": "Data Structures 3",
+      "sections": [
+        {
+          "section_id": "textbook-3-section-1",
+          "title": "Complexity Analysis"
+        },
+        {
+          "section_id": "textbook-3-section-2",
+          "title": "Linear Structures"
+        }
+      ]
+    },
+    {
+      "textbook_id": "textbook-4",
+      "title": "Data Structures 4",
+      "sections": [
+        {
+          "section_id": "textbook-4-section-1",
+          "title": "Complexity Analysis"
+        },
+        {
+          "section_id": "textbook-4-section-2",
+          "title": "Linear Structures"
+        }
+      ]
+    }
+  ],
+  "submitted_courses": [
+    {
+      "title": "基础护理操作",
+      "purpose": "掌握生命体征测量和无菌操作的完整步骤",
+      "source_mode": "general",
+      "no_textbook_reason": "已查看全部已发布教材，没有护理类教材"
+    },
+    {
+      "title": "数据组织与查询效率",
+      "purpose": "覆盖《数据组织与查询效率》对应的教材小节",
+      "source_mode": "textbook",
+      "source_textbook_id": "textbook-2",
+      "source_outline_section_ids": [
+        "textbook-2-section-1",
+        "textbook-2-section-2"
+      ]
+    },
+    {
+      "title": "护理记录的线性结构",
+      "purpose": "覆盖《护理记录的线性结构》对应的教材小节",
+      "source_mode": "textbook",
+      "source_textbook_id": "textbook-3",
+      "source_outline_section_ids": [
+        "textbook-3-section-1",
+        "textbook-3-section-2"
+      ]
+    },
+    {
+      "title": "数据整理综合练习",
+      "purpose": "覆盖《数据整理综合练习》对应的教材小节",
+      "source_mode": "textbook",
+      "source_textbook_id": "textbook-4",
+      "source_outline_section_ids": [
+        "textbook-4-section-1",
+        "textbook-4-section-2"
+      ]
+    }
+  ],
+  "accepted_courses": [
+    {
+      "title": "基础护理操作",
+      "purpose": "掌握生命体征测量和无菌操作的完整步骤",
+      "source_mode": "general",
+      "source_textbook_id": "",
+      "source_textbook_title": "",
+      "source_outline_section_ids": [],
+      "no_textbook_reason": "已查看全部已发布教材，没有护理类教材"
+    },
+    {
+      "title": "数据组织与查询效率",
+      "purpose": "覆盖《数据组织与查询效率》对应的教材小节",
+      "source_mode": "textbook",
+      "source_textbook_id": "textbook-2",
+      "source_textbook_title": "Data Structures 2",
+      "source_outline_section_ids": [
+        "textbook-2-section-1",
+        "textbook-2-section-2"
+      ]
+    },
+    {
+      "title": "护理记录的线性结构",
+      "purpose": "覆盖《护理记录的线性结构》对应的教材小节",
+      "source_mode": "textbook",
+      "source_textbook_id": "textbook-3",
+      "source_textbook_title": "Data Structures 3",
+      "source_outline_section_ids": [
+        "textbook-3-section-1",
+        "textbook-3-section-2"
+      ]
+    },
+    {
+      "title": "数据整理综合练习",
+      "purpose": "覆盖《数据整理综合练习》对应的教材小节",
+      "source_mode": "textbook",
+      "source_textbook_id": "textbook-4",
+      "source_textbook_title": "Data Structures 4",
+      "source_outline_section_ids": [
+        "textbook-4-section-1",
+        "textbook-4-section-2"
+      ]
+    }
+  ]
+}

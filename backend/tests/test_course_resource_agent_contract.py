@@ -10,8 +10,10 @@ import pytest
 
 from app.orchestration.agents.course_resources import animation as animation_module
 from app.orchestration.agents.course_resources.common import (
-    SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT,
     _resource_query_with_prompt_budget,
+)
+from app.orchestration.agents.course_resources.markdown_prompts import (
+    SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT,
 )
 
 

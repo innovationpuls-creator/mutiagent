@@ -4,11 +4,16 @@ from __future__ import annotations
 import html
 import re
 
+from app.orchestration.agents.course_resources.animation_colors import (
+    has_disallowed_style_color,
+    normalize_animation_colors,
+)
+from app.orchestration.agents.course_resources.briefs import (
+    _normalize_markdown_animation_briefs,
+)
 from app.orchestration.agents.course_resources.common import (
-    _DISALLOWED_ANIMATION_COLOR_PATTERN,
     _clean_text,
     _contains_chinese,
-    _normalize_markdown_animation_briefs,
     _parent_section,
     _resource_context,
     _resource_query_with_prompt_budget,
@@ -371,7 +376,7 @@ def _normalized_animation_quality_issue(
             return "动画 HTML 缺少中文上下文。"
         if _ENCODED_COLOR_TEXT_PATTERN.search(html_text):
             return "动画 HTML 包含编码颜色文本。"
-        if _DISALLOWED_ANIMATION_COLOR_PATTERN.search(html_text):
+        if has_disallowed_style_color(html_text):
             return "动画 HTML 使用了 HEX/RGB/HSL 硬编码颜色。"
         if (
             "opacity: 1 !important" not in html_text
@@ -406,6 +411,19 @@ def _normalized_animation_quality_issue(
     return None
 
 
+def _linked_list_rule(animation_briefs: list[dict]) -> str:
+    """只有规划本身就是链表结构时才附加；质量检查对这一类型有对应要求。"""
+    if not any(
+        _clean_text(brief.get("simulation_type")) == "data_structure_linked_list"
+        for brief in animation_briefs
+    ):
+        return ""
+    return (
+        "\n链表必须画出 head、至少两个节点、节点的 data/next 字段、"
+        "next 指针连线、None 终点和步骤状态。"
+    )
+
+
 def _animation_input(state: OrchestrationState, outline: dict, section: dict) -> str:
     section_id = _clean_text(section.get("section_id"))
     section_markdowns = outline.get("section_markdowns")
@@ -431,6 +449,7 @@ def _animation_input(state: OrchestrationState, outline: dict, section: dict) ->
         "每个 timeline 步骤写一条 stage-captions 说明，并用 data-show / data-focus"
         " 描述这一步出场与焦点的对象；实现 visual_model 的全部对象与关系。\n"
         "道具用 section_markdown 正文例子里的真实数据；不要自己写播放控件和定时器。"
+        f"{_linked_list_rule(animation_briefs)}"
     )
     return _resource_query_with_prompt_budget(
         instruction,
@@ -479,7 +498,7 @@ def _animation_repair_input(
         "动效只能改变 transform 与 opacity，并提供 prefers-reduced-motion 降级。\n\n"
         "你必须实现 animation_briefs 中的 visual_model.entities、visual_model.relations 和 timeline。"
         "禁止做成文字卡片轮播、PPT 式说明、只有中文解释段落的动画。"
-        "链表必须画出 head、节点 data/next 字段、next 指针连线、None 终点和步骤状态。"
+        f"{_linked_list_rule(animation_briefs)}"
     )
     return _resource_query_with_prompt_budget(
         instruction,
@@ -522,50 +541,13 @@ def _inject_animation_context(normalized: str, brief: dict | None) -> str:
     return f"{normalized[: root_match.end()]}\n{context_html}{normalized[root_match.end() :]}"
 
 
-def _normalize_animation_colors(html_text: str) -> str:
-    normalized = re.sub(
-        r"#[0-9A-Fa-f]{3,8}\b",
-        "oklch(72% 0.08 240)",
-        html_text,
-    )
-    normalized = re.sub(
-        r"\brgba?\s*\([^)]*\)",
-        "oklch(0% 0 0 / 0.12)",
-        normalized,
-        flags=re.IGNORECASE,
-    )
-    normalized = re.sub(
-        r"\bhsla?\s*\([^)]*\)",
-        "oklch(72% 0.08 240)",
-        normalized,
-        flags=re.IGNORECASE,
-    )
-    normalized = re.sub(
-        r"(?i)(background(?:-color)?\s*:\s*)white\b",
-        r"\1oklch(98% 0.01 90)",
-        normalized,
-    )
-    normalized = re.sub(
-        r"(?i)(color\s*:\s*)white\b", r"\1oklch(98% 0.01 90)", normalized
-    )
-    normalized = re.sub(
-        r"(?i)(background(?:-color)?\s*:\s*)black\b",
-        r"\1oklch(18% 0.01 240)",
-        normalized,
-    )
-    normalized = re.sub(
-        r"(?i)(color\s*:\s*)black\b", r"\1oklch(18% 0.01 240)", normalized
-    )
-    return normalized
-
-
 def _normalize_animation_html(html_str: str, brief: dict | None = None) -> str:
     normalized = _clean_text(html_str)
     if not normalized:
         return ""
     if _ENCODED_COLOR_TEXT_PATTERN.search(normalized):
         return ""
-    normalized = _normalize_animation_colors(normalized)
+    normalized = normalize_animation_colors(normalized)
     visible_fallback = (
         "<style>"
         "@media (prefers-reduced-motion: reduce) {"

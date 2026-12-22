@@ -19,12 +19,17 @@ from app.models import ChapterWeakness, UserProfile
 from app.orchestration.agents.course_resources import animation as animation_mod
 from app.orchestration.agents.course_resources import bilibili as bilibili_mod
 from app.orchestration.agents.course_resources import common as common_mod
+from app.orchestration.agents.course_resources import compose as compose_mod
 from app.orchestration.agents.course_resources import main as resource_main
 from app.orchestration.agents.course_resources import markdown as markdown_mod
 from app.orchestration.agents.course_resources import video as video_mod
+from app.orchestration.agents.course_resources.markdown_prompts import (
+    markdown_system_prompt,
+)
 from app.orchestration.agents.prompts import SECTION_HTML_ANIMATION_AGENT_SYSTEM_PROMPT
 from app.orchestration.contracts import quality_passed
 from app.orchestration.recovery import update_section_phase_checkpoint
+from app.orchestration.source_mode import section_source_issue
 from app.services.course_generation_status_service import (
     finish_course_generation,
     renew_course_generation,
@@ -88,6 +93,21 @@ def _section(outline: dict, section_id: str) -> dict:
     return section
 
 
+def _source_checked_section(outline: dict, section_id: str) -> dict:
+    """写正文的小节必须来源完整：教材课丢了绑定时如实报错，不当成无教材课。"""
+    section = _section(outline, section_id)
+    _require_section_sources([section])
+    return section
+
+
+def _require_section_sources(sections: list[dict]) -> None:
+    for section in sections:
+        if issue := section_source_issue(section):
+            raise ResourceRequestError(
+                f"小节「{_clean(section.get('title'))}」{issue}，请重新生成课程大纲。"
+            )
+
+
 def _checkpoint_status(outline: dict, section_id: str) -> dict[str, str]:
     stored = outline.get("section_resource_checkpoints")
     stored = stored.get(section_id) if isinstance(stored, dict) else None
@@ -128,6 +148,7 @@ def prepare_generation(
         targets = common_mod._target_sections_for_scope(
             outline, ref, "chapter_sections"
         )
+        _require_section_sources(targets)
     except ValueError as exc:
         return {"status": "refused", "message": str(exc)}
     if not targets:
@@ -178,7 +199,7 @@ def markdown_prompt(
     regeneration_focus: str,
 ) -> dict:
     outline = _load(session, user_uid, course_id)
-    section = _section(outline, section_id)
+    section = _source_checked_section(outline, section_id)
     query = markdown_mod._markdown_expansion_input(
         _state(session, user_uid, outline),
         outline,
@@ -190,7 +211,7 @@ def markdown_prompt(
     if regeneration_focus.strip():
         query += f"\n\n学生希望下一版重点侧重：{regeneration_focus.strip()}"
     return {
-        "system_prompt": common_mod.SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT,
+        "system_prompt": markdown_system_prompt(section),
         "query": query,
     }
 
@@ -206,17 +227,13 @@ def validate_markdown(
     animation_briefs: list[dict] | None = None,
 ) -> dict:
     outline = _load(session, user_uid, course_id)
-    section = _section(outline, section_id)
+    section = _source_checked_section(outline, section_id)
     headings = common_mod._REQUIRED_MARKDOWN_HEADING_TITLES
 
     def bodies_of(data: dict) -> dict[str, str]:
         return {
-            heading: markdown_mod._scaffolded_markdown_section_body(
-                section,
-                heading,
-                markdown_mod._markdown_section_body(
-                    _clean(data.get("markdown")), heading
-                ),
+            heading: markdown_mod._markdown_section_body(
+                _clean(data.get("markdown")), heading
             )
             for heading in headings
         }
@@ -227,8 +244,7 @@ def validate_markdown(
         data["video_briefs"] = video_briefs or []
         data["animation_briefs"] = animation_briefs or []
     data = markdown_mod._normalize_markdown_resources(data, section)
-    # The legacy pipeline scaffolds missing parts, which would hide a bad draft from
-    # the model: judge what the model actually wrote first so it can repair itself.
+    # Judge what the model actually wrote before composing, so it can repair itself.
     written = _clean(data.get("markdown"))
     raw_issues = [
         issue
@@ -501,7 +517,7 @@ def save_section_phase(
                 animations = (outline.get("section_html_animations") or {}).get(
                     section_id
                 ) or {}
-                value = common_mod._compose_section_content(
+                value = compose_mod._compose_section_content(
                     markdown_value, videos, animations
                 )
                 outline.setdefault("section_composed_markdowns", {})[section_id] = value

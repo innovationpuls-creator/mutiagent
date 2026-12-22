@@ -12,6 +12,7 @@ from sqlmodel import Session
 
 from app.database import get_engine
 from app.orchestration.prompt_budget import apply_prompt_budget
+from app.orchestration.source_mode import TEXTBOOK, source_mode_of
 from app.services.knowledge_base_service import (
     get_textbook_evidence_pack,
     require_student_visible_textbooks,
@@ -21,42 +22,6 @@ logger = logging.getLogger(__name__)
 
 # Constants
 _VIDEO_METADATA_TIMEOUT_SECONDS = 8.0
-
-SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT = """\
-你是课程 Markdown 教学文档生成智能体。
-
-你只为输入中的 target_section 生成一份完整 Markdown 文档。
-Markdown 正文里禁止输出 JSON。
-禁止输出解释性前后缀。
-必须输出 `#` 标题、`## 学习目标`、`## 核心概念`、`## 步骤讲解`、`## 练习任务`、`## 检查标准`、`## 来源`。
-必须包含 `<!-- video:id=video_1 -->` 与 `<!-- animation:id=anim_1 -->`。
-
-你的输入中包含 `textbook_evidence_pack`，它保存了从数据库检索到的真实教材正文（包含 `evidence_text` 等字段）。
-`evidence_text` 可能是中文正文，也可能是英文教材原文。
-你必须严格基于 `textbook_evidence_pack` 提供的教材正文内容来生成本节所有的 Markdown 内容（如概念定义、公式、代码片段、原理解释等），绝对不能脱离教材虚构无关事实或引入无关的外部概念。
-最终 Markdown 正文必须使用中文表达；如果 evidence_text 是英文，只能把它作为教材事实来源来理解和转写，不能直接整段照搬英文原文。
-最终 Markdown 必须是教学文档，不是预习材料、导读、摘要、课前预览或课程宣传页。
-`## 来源` 必须列出教材名、教材小节 ID 和小节标题，不能只写“来自教材”。
-
-内容必须绑定 target_section.title、target_section.description 和 target_section.key_knowledge_points。
-`## 步骤讲解` 必须包含 Markdown 表格或 fenced code block。
-`## 检查标准` 必须输出至少 4 条 `- [ ]` 可验收清单。
-
-## 视频与动画规划（随文档一起提交）
-提交文档时同时提交 video_briefs 与 animation_briefs，各 1 条，id 分别为 video_1、anim_1，与正文里的占位一致。
-- video_briefs：title、target_markdown_heading（放在哪个二级标题下，不带 `##`）、target_paragraph_summary、purpose，以及至少 3 个中文 search_terms。检索词用学生会在视频网站搜索的中文概念词（例如“栈和队列的区别”），不要用英文教材标题或小节编号。
-- animation_briefs：挑本节最需要“看见”的一个结构或过程来设计，不要把章节标题排成流程图。把它当成一小段分镜来写：
-  - simulation_type：按内容选择，例如 data_structure_stack、array_resize、algorithm_trace、concept_compare、concept_process_flow。
-  - visual_model.entities 是这段动画的“元素表”：本节正文例子里真实出现的对象（具体的数据、节点、操作、变量），每个包含 id、kind、label；同一个对象全程只有一种长相，所以每样东西只列一次。visual_model.relations 写出对象之间的关系（指向、包含、调用、对比等），每条包含 from、to、kind。
-  - timeline：3～6 步，每步包含 step、action、target、caption。说到什么就演什么：target 是这一步唯一的焦点对象（填 entities 里的 id），action 写它发生的变化（出现、移动、改值、被排除、对比），caption 一句话写学生此刻应当看到的变化（28 字以内，用正文例子里的具体数据）。第一步摆出场景，中间每步只推进一个变化，最后一步落到本节要记住的结论。
-  - 还要给出 title、concept、target_markdown_heading、target_paragraph_summary、layout、motion、interaction、success_check（DOM 中应能看到的关键元素）与 placement_hint。
-- 禁止使用“输入材料”“处理步骤”“验收证据”这类空泛占位词。
-
-如果输入中包含【用户画像摘要】，你必须在正文末尾另起一行，以 `<!-- recommendation_reason: ... -->` 格式输出推荐理由。
-推荐理由必须具体引用画像中的 1-2 个维度（如薄弱点、学习风格、内容偏好），说明为什么这个章节内容适合该用户。
-示例：`<!-- recommendation_reason: 因为你标记"数据结构"为薄弱点，且偏好"项目驱动学习"，本节重点通过实际案例讲解核心概念。 -->`
-如果输入中没有【用户画像摘要】，则不输出推荐理由。
-"""
 
 _RESOURCE_PLACEHOLDER_PATTERN = re.compile(
     r"<!--\s*(?P<kind>video|animation):id=(?P<id>[A-Za-z0-9_.:-]+)\s*-->"
@@ -76,10 +41,6 @@ _REQUIRED_MARKDOWN_HEADING_TITLES = (
     "检查标准",
 )
 
-_DISALLOWED_ANIMATION_COLOR_PATTERN = re.compile(
-    r"(#[0-9A-Fa-f]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\()"
-)
-
 _MARKDOWN_HEADING_PATTERN = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
 
 _MARKDOWN_HEADING_ALIASES = {
@@ -89,11 +50,6 @@ _MARKDOWN_HEADING_ALIASES = {
     "练习任务": ("练习任务",),
     "检查标准": ("检查标准",),
 }
-
-_STEP_MARKER_PATTERN = re.compile(
-    r"(第[一二三四五六七八九十]+步|步骤\s*\d+|^\s*\d+[.、]|step\s*\d+)",
-    re.MULTILINE | re.IGNORECASE,
-)
 
 _CHINESE_CHAPTER_NUMBERS = {
     "一": 1,
@@ -305,7 +261,8 @@ def _resource_context(
         "year_learning_paths": _year_learning_paths_context(state, outline, section),
         "course_knowledge": _chapter_course_knowledge_context(outline, section),
     }
-    if include_textbook_evidence:
+    # 无教材小节没有证据包这个字段，提示词也不会提到它。
+    if include_textbook_evidence and source_mode_of(section) == TEXTBOOK:
         context["textbook_evidence_pack"] = _textbook_evidence_pack(outline, section)
     return context
 
@@ -421,7 +378,10 @@ def _textbook_evidence_pack(outline: dict, section: dict) -> dict:
         source_textbook_title = _clean_text(outline.get("source_textbook_title"))
 
     if not source_textbook_id or not section_ids:
-        return {}
+        raise ValueError(
+            f"小节「{_clean_text(section.get('title'))}」没有绑定教材小节，"
+            "请重新生成课程大纲。"
+        )
 
     with Session(get_engine()) as db_session:
         try:
@@ -606,24 +566,6 @@ def _year_learning_paths_context(
     }
 
 
-def _chinese_step_label(index: int) -> str:
-    labels = {
-        1: "一",
-        2: "二",
-        3: "三",
-        4: "四",
-        5: "五",
-        6: "六",
-        7: "七",
-        8: "八",
-        9: "九",
-        10: "十",
-    }
-    if index in labels:
-        return f"第{labels[index]}步"
-    return f"步骤 {index}"
-
-
 def _strip_markdown_heading_marker(line: str) -> str:
     text = line.strip()
     markdown_heading = re.match(r"^#{2,6}\s+(?P<title>.+)$", text)
@@ -661,131 +603,6 @@ def _normalize_markdown_heading_line(line: str) -> str:
         return replacement + (f"\n{suffix}" if suffix else "")
 
     return ""
-
-
-def _brief_by_id(briefs: object, id_field: str) -> dict[str, dict]:
-    if not isinstance(briefs, list):
-        return {}
-    result: dict[str, dict] = {}
-    for brief in briefs:
-        if not isinstance(brief, dict):
-            continue
-        brief_id = _clean_text(brief.get(id_field))
-        if brief_id:
-            result[brief_id] = brief
-    return result
-
-
-def _video_by_brief_id(video_links: dict) -> dict[str, dict]:
-    videos = video_links.get("videos")
-    if not isinstance(videos, list):
-        return {}
-    result: dict[str, dict] = {}
-    for video in videos:
-        if not isinstance(video, dict):
-            continue
-        brief_id = _clean_text(video.get("brief_id")) or _clean_text(
-            video.get("video_id")
-        )
-        title = _clean_text(video.get("title"))
-        if brief_id and title:
-            result[brief_id] = video
-    return result
-
-
-def _animation_by_brief_id(animation_data: dict) -> dict[str, dict]:
-    animations = animation_data.get("animations")
-    if not isinstance(animations, list):
-        return {}
-    result: dict[str, dict] = {}
-    for animation in animations:
-        if not isinstance(animation, dict):
-            continue
-        brief_id = _clean_text(animation.get("brief_id")) or _clean_text(
-            animation.get("animation_id")
-        )
-        html = _clean_text(animation.get("html"))
-        if brief_id and html:
-            result[brief_id] = animation
-    return result
-
-
-def _append_markdown_block(blocks: list[dict], markdown: str) -> None:
-    text = markdown.strip()
-    if text:
-        blocks.append({"type": "markdown", "markdown": text})
-
-
-def _video_block(brief_id: str, brief: dict, video: dict | None) -> dict:
-    video_title = _clean_text(video.get("title")) if isinstance(video, dict) else ""
-    return {
-        "type": "video",
-        "brief_id": brief_id,
-        "title": _clean_text(brief.get("title")) or video_title,
-        "purpose": _clean_text(brief.get("purpose")),
-        "status": "available" if isinstance(video, dict) else "unavailable",
-        "videos": [video] if isinstance(video, dict) else [],
-    }
-
-
-def _animation_block(brief_id: str, brief: dict, animation: dict | None) -> dict:
-    animation_title = (
-        _clean_text(animation.get("title")) if isinstance(animation, dict) else ""
-    )
-    return {
-        "type": "animation",
-        "brief_id": brief_id,
-        "title": _clean_text(brief.get("title")) or animation_title,
-        "status": "available" if isinstance(animation, dict) else "unavailable",
-        "html": _clean_text(animation.get("html"))
-        if isinstance(animation, dict)
-        else "",
-    }
-
-
-def _compose_section_content(
-    section_markdown: dict,
-    video_links: dict,
-    animation_data: dict,
-) -> dict:
-    markdown = _clean_text(section_markdown.get("markdown"))
-    video_briefs = _brief_by_id(section_markdown.get("video_briefs"), "video_id")
-    animation_briefs = _brief_by_id(
-        section_markdown.get("animation_briefs"), "animation_id"
-    )
-    videos = _video_by_brief_id(video_links)
-    animations = _animation_by_brief_id(animation_data)
-
-    blocks: list[dict] = []
-    cursor = 0
-    for match in _RESOURCE_PLACEHOLDER_PATTERN.finditer(markdown):
-        _append_markdown_block(blocks, markdown[cursor : match.start()])
-        brief_id = match.group("id")
-        if match.group("kind") == "video":
-            blocks.append(
-                _video_block(
-                    brief_id, video_briefs.get(brief_id, {}), videos.get(brief_id)
-                )
-            )
-        else:
-            blocks.append(
-                _animation_block(
-                    brief_id,
-                    animation_briefs.get(brief_id, {}),
-                    animations.get(brief_id),
-                )
-            )
-        cursor = match.end()
-    _append_markdown_block(blocks, markdown[cursor:])
-
-    return {
-        "section_id": _clean_text(section_markdown.get("section_id")),
-        "parent_section_id": section_markdown.get("parent_section_id"),
-        "title": _clean_text(section_markdown.get("title")),
-        "markdown": markdown,
-        "blocks": blocks,
-        "generated_at": _now_iso(),
-    }
 
 
 def _resolve_root_section_for_reference(outline: dict, reference: str) -> dict | None:
@@ -955,320 +772,3 @@ def _normalize_markdown_heading_variants(markdown: str) -> str:
             replacement = _normalize_markdown_heading_line(stripped)
         normalized_lines.append(replacement or line)
     return "\n".join(normalized_lines)
-
-
-def _normalize_markdown_step_blocks(markdown: str) -> str:
-    def ensure_table_header(body: str) -> str:
-        lines = body.splitlines()
-        for index, line in enumerate(lines):
-            stripped = line.strip()
-            if not stripped:
-                continue
-            if re.match(r"^\|\s*-{3,}", stripped):
-                lines.insert(
-                    index, "| 步骤 | 输入材料 | 具体动作 | 产出物 | 验收方式 |"
-                )
-            break
-        return "\n".join(lines)
-
-    heading_pattern = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
-    matches = list(heading_pattern.finditer(markdown))
-    for index, match in enumerate(matches):
-        if not match.group(1).strip().startswith("步骤讲解"):
-            continue
-        start = match.end()
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(markdown)
-        body = markdown[start:end].strip()
-        if not body:
-            return markdown
-
-        cleaned_body = re.sub(
-            r"^#{1,6}\s*(?=" + _STEP_MARKER_PATTERN.pattern + ")",
-            "",
-            body,
-            flags=re.MULTILINE | re.IGNORECASE,
-        )
-
-        if _STEP_MARKER_PATTERN.search(cleaned_body):
-            cleaned_body = ensure_table_header(cleaned_body)
-            # 标题行之后要换行：正文已 strip，直接拼接会把第一步并进 "## 步骤讲解" 标题。
-            return f"{markdown[:start]}\n\n{cleaned_body}\n\n{markdown[end:].lstrip()}"
-
-        blocks = [
-            block.strip()
-            for block in re.split(r"\n\s*\n", cleaned_body)
-            if block.strip()
-        ]
-        if not blocks:
-            return markdown
-
-        normalized_blocks: list[str] = []
-        step_index = 1
-        for block in blocks:
-            if (
-                block.startswith("```")
-                or block.startswith("|")
-                or block.startswith("<!--")
-            ):
-                normalized_blocks.append(block)
-                continue
-            cleaned_block = re.sub(r"^#{1,6}\s*", "", block).strip()
-            normalized_blocks.append(
-                f"{_chinese_step_label(step_index)}：{cleaned_block}"
-            )
-            step_index += 1
-
-        normalized_body = ensure_table_header("\n\n".join(normalized_blocks))
-        return f"{markdown[:start]}\n\n{normalized_body}\n\n{markdown[end:].lstrip()}"
-    return markdown
-
-
-def _normalize_markdown_animation_briefs(
-    section: dict, animation_briefs: object
-) -> list[dict]:
-    normalized: list[dict] = []
-    if isinstance(animation_briefs, list):
-        for brief in animation_briefs:
-            if hasattr(brief, "model_dump"):
-                brief_data = brief.model_dump()
-            elif isinstance(brief, dict):
-                brief_data = dict(brief)
-            else:
-                continue
-            animation_id = _clean_text(brief_data.get("animation_id"))
-            title = _clean_text(brief_data.get("title"))
-            concept = _clean_text(brief_data.get("concept"))
-            target_markdown_heading = _clean_text(
-                brief_data.get("target_markdown_heading")
-            )
-            target_paragraph_summary = _clean_text(
-                brief_data.get("target_paragraph_summary")
-            )
-            simulation_type = _clean_text(brief_data.get("simulation_type"))
-            visual_model = brief_data.get("visual_model")
-            timeline = brief_data.get("timeline")
-            layout = _clean_text(brief_data.get("layout"))
-            interaction = _clean_text(brief_data.get("interaction"))
-            success_check = brief_data.get("success_check")
-            if (
-                not animation_id
-                or not title
-                or not target_markdown_heading
-                or not target_paragraph_summary
-                or not concept
-                or not simulation_type
-                or not isinstance(visual_model, dict)
-                or not isinstance(timeline, list)
-                or not timeline
-                or not layout
-                or not interaction
-                or not success_check
-            ):
-                if animation_id and title and concept:
-                    visual_elements = _text_items(brief_data.get("visual_elements"))
-                    if not visual_elements:
-                        visual_elements = [title, "输入材料", "验收证据"]
-                    for fallback_element in (title, "输入材料", "处理步骤", "验收证据"):
-                        if len(visual_elements) >= 3:
-                            break
-                        if fallback_element and fallback_element not in visual_elements:
-                            visual_elements.append(fallback_element)
-                    normalized.append(
-                        {
-                            "animation_id": animation_id,
-                            "title": title,
-                            "target_markdown_heading": "步骤讲解",
-                            "target_paragraph_summary": f"展示「{title}」服务的正文步骤。",
-                            "concept": concept,
-                            "simulation_type": "concept_process_flow",
-                            "visual_elements": visual_elements,
-                            "visual_model": {
-                                "entities": [
-                                    {
-                                        "id": f"entity_{index}",
-                                        "kind": "concept",
-                                        "label": element,
-                                    }
-                                    for index, element in enumerate(
-                                        visual_elements, start=1
-                                    )
-                                ],
-                                "relations": [
-                                    {
-                                        "from": f"entity_{index}",
-                                        "to": f"entity_{index + 1}",
-                                        "kind": "flows_to",
-                                    }
-                                    for index in range(1, len(visual_elements))
-                                ],
-                            },
-                            "timeline": [
-                                {
-                                    "step": index,
-                                    "action": "show",
-                                    "target": f"entity_{index}",
-                                }
-                                for index, _element in enumerate(
-                                    visual_elements, start=1
-                                )
-                            ],
-                            "layout": _clean_text(brief_data.get("layout"))
-                            or "从左到右排列关键状态节点。",
-                            "motion": _clean_text(brief_data.get("motion"))
-                            or "关键节点依次通过 opacity 淡入，并只用 transform 表现轻微位移。",
-                            "interaction": _clean_text(brief_data.get("interaction"))
-                            or "点击节点显示对应的正文段落依据。",
-                            "success_check": _text_items(success_check)
-                            or [f"DOM 中包含 {item}" for item in visual_elements[:3]],
-                            "placement_hint": _clean_text(
-                                brief_data.get("placement_hint")
-                            ),
-                        }
-                    )
-                continue
-            visual_elements = _text_items(brief_data.get("visual_elements"))
-            normalized.append(
-                {
-                    "animation_id": animation_id,
-                    "title": title,
-                    "target_markdown_heading": target_markdown_heading,
-                    "target_paragraph_summary": target_paragraph_summary,
-                    "concept": concept,
-                    "simulation_type": simulation_type,
-                    "visual_elements": visual_elements,
-                    "visual_model": visual_model,
-                    "timeline": timeline,
-                    "layout": layout,
-                    "motion": _clean_text(brief_data.get("motion")),
-                    "interaction": interaction,
-                    "success_check": success_check,
-                    "placement_hint": _clean_text(brief_data.get("placement_hint")),
-                }
-            )
-
-    if normalized:
-        return normalized
-
-    return _generated_markdown_animation_briefs(section)
-
-
-def _generated_markdown_animation_briefs(section: dict) -> list[dict]:
-    title = (
-        _clean_text(section.get("title"))
-        or _clean_text(section.get("section_id"))
-        or "本节"
-    )
-    source_titles = _text_items(section.get("source_section_titles"))
-    knowledge_points = _text_items(section.get("key_knowledge_points"))
-    joined_terms = "".join([title, *source_titles, *knowledge_points])
-    if "链表" in joined_terms:
-        return [
-            {
-                "animation_id": "anim_1",
-                "title": f"{title}节点指针串联动画",
-                "target_markdown_heading": "核心概念",
-                "target_paragraph_summary": "解释单链表节点由 data 和 next 组成，next 指向下一个节点。",
-                "concept": f"展示「{title}」中节点通过 next 指针串联，头指针指向首节点，尾节点 next 指向 None 的结构。",
-                "simulation_type": "data_structure_linked_list",
-                "visual_elements": [
-                    "头指针",
-                    "节点(data,next)",
-                    "next 指针",
-                    "尾节点 None",
-                ],
-                "visual_model": {
-                    "entities": [
-                        {"id": "head", "kind": "pointer", "label": "head"},
-                        {"id": "node_1", "kind": "node", "fields": ["data", "next"]},
-                        {"id": "node_2", "kind": "node", "fields": ["data", "next"]},
-                        {"id": "none", "kind": "terminal", "label": "None"},
-                    ],
-                    "relations": [
-                        {"from": "head", "to": "node_1", "kind": "points_to"},
-                        {
-                            "from": "node_1.next",
-                            "to": "node_2",
-                            "kind": "points_to",
-                        },
-                        {
-                            "from": "node_2.next",
-                            "to": "none",
-                            "kind": "points_to",
-                        },
-                    ],
-                },
-                "timeline": [
-                    {"step": 1, "action": "show", "target": "head"},
-                    {"step": 2, "action": "show", "target": "node_1"},
-                    {"step": 3, "action": "show", "target": "node_2"},
-                    {"step": 4, "action": "connect", "from": "head", "to": "node_1"},
-                    {
-                        "step": 5,
-                        "action": "connect",
-                        "from": "node_1.next",
-                        "to": "node_2",
-                    },
-                    {
-                        "step": 6,
-                        "action": "connect",
-                        "from": "node_2.next",
-                        "to": "none",
-                    },
-                ],
-                "layout": "横向链式结构，head 在左侧，两个节点居中，None 在右侧。",
-                "motion": "头指针先出现，节点依次通过 transform 从左到右进入，next 指针连线按顺序绘制，尾节点 None 最后淡入。",
-                "interaction": "点击步骤按钮依次高亮 head、节点和 next 指针连线。",
-                "success_check": [
-                    "DOM 中包含 head",
-                    "DOM 中包含 data",
-                    "DOM 中包含 next",
-                    "DOM 中包含 None",
-                ],
-                "placement_hint": "步骤讲解中第一次解释节点指针关系之后。",
-            }
-        ]
-    visual_elements = source_titles[:3] or knowledge_points[:3] or [title]
-    for fallback_element in (title, "输入材料", "处理步骤", "验收证据"):
-        if len(visual_elements) >= 3:
-            break
-        if fallback_element and fallback_element not in visual_elements:
-            visual_elements.append(fallback_element)
-    primary = visual_elements[0] if visual_elements else title
-    visual_text = "、".join(visual_elements)
-    return [
-        {
-            "animation_id": "anim_1",
-            "title": f"{primary}流程动画",
-            "target_markdown_heading": "步骤讲解",
-            "target_paragraph_summary": f"展示「{title}」如何从输入材料推进到验收证据。",
-            "concept": f"展示「{title}」如何围绕{visual_text}从输入材料、处理步骤推进到验收证据。",
-            "simulation_type": "concept_process_flow",
-            "visual_elements": visual_elements,
-            "visual_model": {
-                "entities": [
-                    {"id": f"entity_{index}", "kind": "concept", "label": element}
-                    for index, element in enumerate(visual_elements, start=1)
-                ],
-                "relations": [
-                    {
-                        "from": f"entity_{index}",
-                        "to": f"entity_{index + 1}",
-                        "kind": "flows_to",
-                    }
-                    for index in range(1, len(visual_elements))
-                ],
-            },
-            "timeline": [
-                {"step": index, "action": "show", "target": f"entity_{index}"}
-                for index, _element in enumerate(visual_elements, start=1)
-            ],
-            "layout": "从左到右排列关键状态节点。",
-            "motion": "关键节点依次通过 opacity 淡入，并只用 transform 表现轻微位移。",
-            "interaction": "点击节点显示对应的正文段落依据。",
-            "success_check": [
-                f"DOM 中包含 {element}" for element in visual_elements[:3]
-            ]
-            or [f"DOM 中包含 {title}"],
-            "placement_hint": "练习任务之前。",
-        }
-    ]
