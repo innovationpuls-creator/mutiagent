@@ -381,7 +381,7 @@ test("MQ-8 减少动效：换页不启用视图过渡，页面直接换好", asy
 		return w.__vtCount;
 	});
 	expect(count).toBe(0);
-	await page.getByRole("link", { name: "查看完整路径" }).click();
+	await page.getByRole("link", { name: "繁枝 学习路径" }).click();
 	await expect(page).toHaveURL(/\/branch$/);
 	const used = await page.evaluate(
 		() => (window as unknown as { __vtCount: number }).__vtCount,

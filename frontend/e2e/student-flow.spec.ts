@@ -251,9 +251,9 @@ async function install(
 						},
 				latest_attempt: null,
 				progress: {
-					course_node_id: "c1",
+					course_node_id: url.pathname.includes("/locked/") ? "locked" : "c1",
 					chapter_id: "1",
-					state: "available",
+					state: url.pathname.includes("/locked/") ? "locked" : "available",
 					best_score: 0,
 					latest_attempt_id: null,
 					passed_at: null,
@@ -374,8 +374,9 @@ for (const width of [375, 768, 1280])
 		await expect(page.getByRole("button", { name: /第一章测验/ })).toHaveCount(
 			0,
 		);
-		await page.goto("/forest/c1?chapter_id=1");
-		await expect(page.getByText("尚未解锁")).toBeVisible();
+		await page.goto("/forest/locked?chapter_id=1");
+		await expect(page.getByRole("heading", { name: /尚未解锁/ })).toBeVisible();
+		await page.getByRole("link", { name: "返回章节列表" }).click();
 		await page.getByRole("button", { name: "查看章节" }).click();
 		await page.getByRole("link", { name: "开始测验" }).click();
 		await page.getByLabel("分析问题").check();

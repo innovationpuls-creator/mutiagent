@@ -42,6 +42,14 @@ const RUNS = 5;
 const RATE = 6;
 const MORPH = '[data-testid="global-ai-widget-morph"]';
 const OPEN_CHAT = { name: "打开 AI 学习助手" } as const;
+const SPROUT_MASCOT = "main .page-ai-mascot.sprout-mascot";
+
+function chatTrigger(page: Page) {
+	return new URL(page.url()).pathname === "/sprout"
+		? page.locator(SPROUT_MASCOT)
+		: page.locator(MORPH).getByRole("button", OPEN_CHAT);
+}
+
 const CHAT_STREAM: StreamStub = { name: "chat", pattern: "/api/chat/message$" };
 const REPORT_STREAM: StreamStub = {
 	name: "report",
@@ -143,7 +151,15 @@ async function openSprout(
 	);
 	if (options.reduced) await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.goto(options.path ?? "/sprout");
-	await expect(page.getByRole("button", OPEN_CHAT)).toBeVisible();
+	if (!options.path || options.path === "/sprout") {
+		await expect(page.locator(SPROUT_MASCOT)).toBeVisible();
+		await expect(page.getByTestId("global-ai-widget-frame")).toHaveAttribute(
+			"data-yield",
+			"page-mascot",
+		);
+	} else {
+		await expect(chatTrigger(page)).toBeVisible();
+	}
 	await page.waitForTimeout(500);
 	// 进页时路由自己的滚动复位（ScrollRestoration）不算；从这里起计 AI 动作引起的滚动。
 	await page.evaluate(() => {
@@ -214,10 +230,10 @@ test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await openSprout(page);
-	const widget = await centerOf(page, MORPH);
+	const widget = await centerOf(page, SPROUT_MASCOT);
 	const rise = await recordMotion(page, MORPH, {
 		durationMs: 900,
-		during: () => page.getByRole("button", OPEN_CHAT).click(),
+		during: () => chatTrigger(page).click(),
 	});
 	const dialog = growingFrames(rise.samples, widget.w);
 	const first = dialog[0];
@@ -283,7 +299,9 @@ test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大
 	expect(gaps).toBe(0);
 	expect(maxJump(shrinking).px).toBeLessThanOrEqual(40);
 	expect(maxJump(shrinking).scale).toBeLessThanOrEqual(MORPH_MAX_SCALE_STEP);
-	await expect(page.getByRole("button", OPEN_CHAT)).toBeVisible();
+	await expect(page.locator(SPROUT_MASCOT)).toBeVisible();
+	await expect(page.locator(SPROUT_MASCOT)).toHaveCSS("opacity", "1");
+	await expect(page.locator(SPROUT_MASCOT)).toBeFocused();
 	await expect.poll(stageScale).toBe(1);
 	expect(await scrolls(page)).toBe(0);
 });
@@ -291,10 +309,10 @@ test("MQ rise：对话由 AI 角色长成（第一帧就是角色的位置和大
 test("MQ-8 减少动效：对话只淡入，不位移，≤120ms", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await openSprout(page, { reduced: true });
-	const widget = await centerOf(page, MORPH);
+	const widget = await centerOf(page, SPROUT_MASCOT);
 	const rise = await recordMotion(page, MORPH, {
 		durationMs: 600,
-		during: () => page.getByRole("button", OPEN_CHAT).click(),
+		during: () => chatTrigger(page).click(),
 	});
 	const dialog = growingFrames(rise.samples, widget.w);
 	const moved = Math.max(
@@ -303,7 +321,8 @@ test("MQ-8 减少动效：对话只淡入，不位移，≤120ms", async ({ page
 	);
 	const shown = dialog.find((s) => s.opacity > 0.01);
 	const opaque = dialog.find((s) => s.opacity >= 0.99);
-	const fade = shown && opaque ? opaque.t - shown.t : 0;
+	if (!shown || !opaque) throw new Error("没有采到对话显示及完全不透明的帧");
+	const fade = opaque.t - shown.t;
 	record("MQ-8 reduced chat rise movement px", moved);
 	record("MQ-8 reduced chat rise fade ms", fade);
 	expect(moved).toBeLessThanOrEqual(0.5);
@@ -311,7 +330,7 @@ test("MQ-8 减少动效：对话只淡入，不位移，≤120ms", async ({ page
 });
 
 async function sendProfileTurn(page: Page) {
-	await page.getByRole("button", OPEN_CHAT).click();
+	await chatTrigger(page).click();
 	const input = page.getByRole("textbox", { name: "发送给 AI 的消息" });
 	await input.fill("我现在大三，软件工程专业");
 	await page.getByRole("button", { name: "发送消息" }).click();
@@ -334,7 +353,7 @@ test("画像：对话里保存画像后，画像卡在原位长出，不滚动�
 	await sendProfileTurn(page);
 	await page.getByRole("button", { name: "收起 AI 对话" }).click();
 	// 收起要先缩回 AI 角色、页面层再从 wait 恢复：等页面层回到原大小再量画像卡的位置。
-	await expect(page.getByRole("button", OPEN_CHAT)).toBeVisible();
+	await expect(page.locator(SPROUT_MASCOT)).toBeVisible();
 	await expect
 		.poll(() =>
 			page
@@ -494,7 +513,7 @@ async function measureRun(browser: Browser) {
 	const riseIntervals = await frameIntervals(
 		page,
 		async () => {
-			await page.getByRole("button", OPEN_CHAT).click();
+			await chatTrigger(page).click();
 			for (let i = 0; i < 6; i += 1) {
 				await page.waitForTimeout(80);
 				peak = Math.max(peak, await layers.count(page));
@@ -569,7 +588,11 @@ async function measureReportRun(browser: Browser) {
 		percentile(intervals, 95),
 	);
 	await throttleCpu(session, 1);
-	await page.waitForTimeout(1500);
+	// 送达后的笑脸会停留一段时间，回到平静后才开始量空闲帧。
+	await expect(
+		page.locator(`${MORPH} .eyes:not([data-hover-face])`),
+	).toHaveAttribute("data-mood", "idle");
+	await page.waitForTimeout(500);
 	await resetProbe(page);
 	await page.waitForTimeout(5000);
 	record(

@@ -38,8 +38,10 @@ for (const width of [375, 768, 1280]) {
 		await page.getByLabel("密码", { exact: true }).fill("student-password");
 		await page.locator('button[type="submit"]').click();
 		await expect(page).toHaveURL(/\/sprout/);
-		await page.getByRole("button", { name: "继续学习", exact: true }).click();
-		await expect(page).toHaveURL(/\/leaf\/year_3_course_2/);
+		await page.getByRole("button", { name: "开始学习", exact: true }).click();
+		await expect(page).toHaveURL(/\/leaf\/year_3_course_2$/);
+		await expect(page.locator(".leaf-page h1")).toBeVisible();
+		await expect(page.locator(".leaf-op-title")).toContainText("需求拆解");
 		await page.getByRole("link", { name: /章节测验/ }).click();
 		await page.getByRole("button", { name: "查看章节" }).first().click();
 		await page
@@ -59,15 +61,22 @@ for (const width of [375, 768, 1280]) {
 		);
 		expect(recovered.status()).toBe(200);
 		expect(await recovered.json()).toEqual(originalResult);
-		const stats = page.locator(".forest-overlay-panel");
-		await expect(stats.getByText("0 / 2", { exact: true })).toBeVisible();
-		await expect(stats.getByText("1 章", { exact: true })).toBeVisible();
-		await expect(stats.getByText(/\d+(\.\d+)? 小时/)).toBeVisible();
-		await expect(stats).toHaveCSS("opacity", "1");
+		const result = page.getByRole("dialog", { name: "测验结果" });
+		await expect(result.getByText("/ 100 · 已通过")).toBeVisible();
+		await expect(result.getByText(/本章最高 100 分/)).toBeVisible();
+		await expect(
+			result.getByRole("heading", { name: "批改摘要" }),
+		).toBeVisible();
+		await expect(page.locator(".forest-overlay-panel")).toHaveCSS(
+			"opacity",
+			"1",
+		);
 		await page.screenshot({
 			path: test.info().outputPath(`real-result-${width}.png`),
 		});
-		await page.getByRole("button", { name: /解锁下一章/ }).click();
+		await page.getByRole("button", { name: /开始下一章/ }).click();
 		await expect(page).toHaveURL(/\/leaf\/year_3_course_2\?section_id=2/);
+		await expect(page.locator(".leaf-op-title")).toBeVisible();
+		await page.unrouteAll({ behavior: "wait" });
 	});
 }

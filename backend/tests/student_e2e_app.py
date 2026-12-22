@@ -9,7 +9,8 @@ from sqlmodel import Session, create_engine
 
 from app.core.security import hash_password
 from app.main import create_app
-from app.models import User, UserCourseKnowledgeOutline
+from app.models import User, UserCourseKnowledgeOutline, UserProfile
+from app.orchestration.grade_contract import REQUIRED_CONFIRMED_INFO_KEYS
 from app.services.forest_service import generate_or_read_quiz
 from tests.postgres import postgresql_test_url
 from tests.test_forest_api import _seed_forest_data
@@ -34,6 +35,23 @@ def create_student_e2e_app():
         user = session.get(User, uid)
         user.password_hash = hash_password("student-password")
         session.add(user)
+        # 画像完整，萌芽首页才会给出当前课程的下一步，浏览器用例从那里进入学习。
+        session.add(
+            UserProfile(
+                user_uid=uid,
+                profile_data={
+                    "type": "basic_profile",
+                    "stage": "generated",
+                    "confirmed_info": {
+                        **dict.fromkeys(REQUIRED_CONFIRMED_INFO_KEYS, "未填写"),
+                        "current_grade": "大三",
+                        "major": "软件工程",
+                    },
+                    "text": "大三，软件工程专业。",
+                },
+                profile_text="大三，软件工程专业。",
+            )
+        )
         outline_row = session.get(UserCourseKnowledgeOutline, (uid, "year_3_course_2"))
         outline = dict(outline_row.outline_data)
         outline["sections"] = [
