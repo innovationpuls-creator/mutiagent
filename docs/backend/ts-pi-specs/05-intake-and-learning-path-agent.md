@@ -71,18 +71,18 @@
    - 严格按草案顺序强制回填每门课的 `course_or_chapter_theme`、`source_textbook_id`、`source_textbook_title`、`source_outline_section_ids`。
    - 程序自动生成所有 `course_node_id`、`chapter_nodes`、`knowledge_hierarchy`、`knowledge_relations`（含 `contains` 与 `prerequisite` 边）、`critical_paths`、`resource_generation_contract`、`dynamic_update_contract`，确保 100% 符合 `learning_path.v2.course_node` 契约。
 3. **已有进度延续器（纯确定性模块）**
-   - 若该年级存在既有进度快照，自动将 `current_learning_course` 定位到对应进行中课程或已完成态。
+   - 逐门按课程身份比对（教材课 = 教材 ID + 小节 ID，通用课 = 规范化课名；目标措辞不算身份）。身份相同的课保留 `course_node_id`、大纲、讲解、测验和通过记录；新课分配新 ID，从零开始。`current_learning_course` 定位到第一门未完成的课（`services/course_identity.py`）。
 4. **原子落库（调 Python 内部接口）**
-   - 写入 `UserYearLearningPath` 并按既有简单策略清空该年级旧的 `UserCourseKnowledgeOutline`；同时更新会话状态并流式输出以 `"学习路径已生成"` 开头的收口摘要（兼容前端结构化卡片挂载）。
+   - 写入 `UserYearLearningPath` 并只删除该年级里真正被替换的课程的内容（`services/course_content_service.py`），其他年级和路径之外的课程（如培养方案课程）不动；同时更新会话状态并流式输出以 `"学习路径已生成"` 开头的收口摘要（兼容前端结构化卡片挂载）。
 
 ---
 
 ## 4. Python 内部接口契约新增
 
 - `GET /internal/knowledge-base/published-textbooks`（全部已发布教材的紧凑目录）、`GET /internal/knowledge-base/published-textbooks/{id}/outline`（小节 ID 与标题）、`POST /internal/knowledge-base/gaps`（登记知识缺口，同一主题去重并返回 `gap_id`）。教材与小节由模型自己判断选哪些，Python 不再做关键词匹配（此段为 M5 原设计，M9 后由 agent 工具取代原 `textbook-context-for-intake` 检索接口）。
-- `GET /internal/students/{user_uid}/protected-courses`：返回已有大纲或已开始/已完成学习的受保护课程标题及保护原因，供确定性风险检测使用。
+- `POST /internal/students/{user_uid}/learning-paths/{grade_year}/impact`：入参 `intake_courses`，返回按这份草案保存时将被删除的内容（`removed_courses` 与可直接展示的 `warnings`）。草案修改和每次确认时都调用；与学生已看过的风险不一致就再次请学生确认。取消时恢复修改前的草案（`previous_draft`），之前没有草案则清除。
 - `GET /internal/students/{user_uid}/learning-paths/progress-snapshots`：返回各年级既有学习进度快照。
-- `PUT /internal/students/{user_uid}/learning-paths/{grade_year}`：在单个数据库事务内保存新按年学习路径，并清空该年级旧的课程大纲。
+- `PUT /internal/students/{user_uid}/learning-paths/{grade_year}`：在单个数据库事务内保存新按年学习路径，并只删除被替换课程的内容。
 
 ---
 
@@ -100,6 +100,6 @@
 | **AC-1** | 草案问答不误触发 | 生成草案后提问“第 2 门课会不会太难？为什么排在这里？” | 模型直接结合草案与教材目录解答，草案状态保持 `draft`，不误触发正式路径生成。 |
 | **AC-2** | 来源绑定校验与自纠 | 单元测试中模拟模型首次输出伪造 `section_id`，验证 Pi 工具循环 | 确定性校验拦截伪造 ID，模型在同轮内自纠替换为目录中真实存在的 `section_id`。 |
 | **AC-3** | 修改遇知识缺口保留原草案 | 已有草案后输入“把第 3 门换成量子力学” （知识库无对应教材） | 后端新增一条 `KnowledgeGap` 待办；原草案完整保留未被清空；回复明确提示并允许继续确认原草案。 |
-| **AC-4** | 风险二次确认与取消回滚 | 对已有大纲或已开始学习的课程执行删除/替换修改 → 先回复“算了先不改” → 再重新修改并回复“确认覆盖” | 首次修改进入 `risk_pending` 并列出受影响课程；取消后回滚为普通草稿不改路径；确认覆盖后推进正式路径生成。 |
-| **AC-5** | 草案确认同轮无缝出路径 | 回复“可以，按这个生成吧” | 同一次 SSE 请求内自动由草案节点跳至路径节点；生成路径严格满足 `learning_path.v2.course_node`、课程顺序与教材绑定 100% 一致、旧年级大纲被清空、繁枝页渲染正常。 |
+| **AC-4** | 风险二次确认与取消回滚 | 对已有大纲或已开始学习的课程执行删除/替换修改 → 先回复“算了先不改” → 再重新修改并回复“确认覆盖” | 首次修改进入 `risk_pending` 并列出将删除的内容；取消后恢复修改前的草案、不改路径；确认覆盖后推进正式路径生成。 |
+| **AC-5** | 草案确认同轮无缝出路径 | 回复“可以，按这个生成吧” | 同一次 SSE 请求内自动由草案节点跳至路径节点；生成路径严格满足 `learning_path.v2.course_node`、课程顺序与教材绑定 100% 一致、只有被替换的课程内容被删除、繁枝页渲染正常。 |
 | **AC-6** | 已有进度正确延续 | 在已有 1 门已完成课程的年级刷新路径 | 新路径 `current_learning_course` 准确延续定位到对应后续课程节点。 |

@@ -133,7 +133,7 @@
 
 
 ### 2.2 GET `/branch/overview` — 获取全学年路径总览
-拉取大一到大四的完整课程拓扑路线图及当前活跃节点状态。
+拉取大一到大四的完整课程拓扑路线图及当前活跃节点状态；有大五课程时多返回 `year_5`。
 
 * **响应参数** `200 OK` (对应 `BranchOverviewReadResponse` 模式)
   ```json
@@ -623,3 +623,17 @@
 ### 学生测验与生成的一致性
 
 题目生成使用生成前的章节内容快照，在 User 协调锁内重新读取章节内容和解锁状态；内容变化时返回 409，未解锁返回 403，不覆盖已有题目。课程大纲生成在同一协调锁内对照生成前后年度课程列表的 ID、主题、目标及顺序，路径替换后不回写旧大纲。批改不持数据库锁，结果落库时再次校验权限和题目版本。
+
+---
+
+## 附：学生当前状态接口
+
+### GET `/profile/grade`、PUT `/profile/grade` — 查询、单独更新年级
+* 请求体（PUT）：`{ "current_grade": "大三" }`，接受本科大一到大五、专科一到三年级的常见写法，保存为规范写法。
+* 响应 `200`：`{ "current_grade": "大三", "grade_year": "year_3", "next_grade": "大四" }`。`next_grade` 用于规划下一学年，大四、大五、专科三年级为 `null`。
+* 只改年级，不动其他画像字段，也不影响任何年级已有的路径、大纲和进度。
+* `409`：还没有完整画像。`422`：年级不在支持范围，`detail` 是可以直接显示的说明。
+
+### GET `/chat/drafts/latest` — 最近一份未完成的课程草案
+* 响应 `200`：`{ "draft": null }`，或 `draft` 含 `session_id`、`status`（`draft` / `risk_pending` / `confirmed`）、`grade_year`、`grade_name`、`learning_topic`、`courses[]`（`title`、`purpose`、`source_mode`、`source_textbook_title`）、`risk_warnings[]`、`updated_at`。
+* 用返回的 `session_id` 继续对话即可接着确认或修改。草案之后同一年级已生成过路径的，不再返回。
