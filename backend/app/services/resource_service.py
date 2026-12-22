@@ -44,9 +44,9 @@ from app.services.forest_service import (
     first_generatable_chapter_id,
 )
 from app.services.knowledge_base_service import require_student_visible_textbooks
+from app.services.leaf_service import is_current_leaf_course
 from app.services.learning_path_service import (
     get_all_year_learning_paths,
-    get_current_course_id_from_year_learning_paths,
     get_latest_grade_year,
 )
 from app.services.student_lock import lock_student
@@ -129,10 +129,9 @@ def prepare_generation(
 
     Returns a status of `refused` (message), `needs_focus`, `busy` or `ready`.
     """
+    lock_student(session, user_uid)
     outline = get_user_course_knowledge_outline(session, user_uid, course_id)
-    year_paths = get_all_year_learning_paths(session, user_uid)
-    latest = get_latest_grade_year(session, user_uid)
-    if course_id != get_current_course_id_from_year_learning_paths(year_paths, latest):
+    if not is_current_leaf_course(session, user_uid, course_id):
         return {"status": "refused", "message": "只能为当前课程生成教学内容。"}
     ref = chapter_ref.strip()
     if not ref or ref in {"default", "__default__"}:

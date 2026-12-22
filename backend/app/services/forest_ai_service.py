@@ -6,6 +6,7 @@ The gateway owns every model call; this module only reads data and enforces cont
 from __future__ import annotations
 
 import json
+import re
 
 from fastapi import HTTPException
 from sqlmodel import Session, select
@@ -73,6 +74,38 @@ def _markdown_of(outline: dict, section_id: str) -> str:
     return ""
 
 
+_FENCED_BLOCK = re.compile(
+    r"^[ \t]*(?P<fence>`{3,}|~{3,})[ \t]*(?P<lang>[^\s`~]*)[^\n]*\n"
+    r"(?P<body>.*?)^[ \t]*(?P=fence)[`~]*[ \t]*$",
+    re.MULTILINE | re.DOTALL,
+)
+# 代码块的语言标签；数据格式（json、csv）、图示（mermaid）、公式和纯文本不算编程内容。
+_PROGRAM_FENCE_LABELS = frozenset(
+    """
+    asm assembly awk bash c c++ c# clojure cpp cs csharp css dart delphi elixir erlang
+    fortran fsharp go golang groovy haskell html java javascript js jsx julia kotlin
+    lisp lua matlab nasm objective-c objc ocaml octave pascal perl php plsql powershell
+    pseudo pseudocode py python python3 r racket rb ruby rust sas scala scheme sh shell
+    solidity sql stata swift systemverilog ts tsx typescript vb vba verilog vhdl vue zig
+    zsh
+    """.split()
+)
+
+
+def quiz_code_evidence(outline: dict, chapter: dict) -> dict[str, str]:
+    """本章哪些小节的讲解或练习里确有代码块；只有这些小节可以出代码题。"""
+    chapter_id = _clean(chapter.get("section_id"))
+    evidence = {}
+    for section in _children(outline, chapter_id) or [chapter]:
+        sid = _clean(section.get("section_id"))
+        for match in _FENCED_BLOCK.finditer(_markdown_of(outline, sid)):
+            body = match["body"].strip()
+            if sid and body and match["lang"].lower() in _PROGRAM_FENCE_LABELS:
+                evidence[sid] = f"{match['lang']}\n{body[:1500]}"
+                break
+    return evidence
+
+
 def quiz_generation_material(
     session: Session, uid: str, course_node_id: str, chapter: dict
 ) -> dict:
@@ -105,6 +138,7 @@ def quiz_generation_material(
         "chapter_title": _clean(chapter.get("title")),
         "description": _clean(chapter.get("description")),
         "knowledge_point_ids": extract_knowledge_point_ids(chapter),
+        "code_evidence": quiz_code_evidence(outline, chapter),
         "sections": sections,
     }
 

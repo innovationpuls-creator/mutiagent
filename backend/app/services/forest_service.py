@@ -428,6 +428,38 @@ def generate_or_read_quiz(
     if existing is not None and existing.status == "ready" and not regenerate:
         return _quiz_to_read(existing)
 
+    _require_quiz_code_evidence(questions, leaf.outline or {}, current_chapter)
+    return _save_quiz(
+        session, user_uid, course_node_id, chapter_id, questions, existing
+    )
+
+
+def _require_quiz_code_evidence(
+    questions: list[dict], outline: dict, chapter: dict
+) -> None:
+    from app.orchestration.agents.quiz import validate_quiz_code_evidence
+    from app.services.forest_ai_service import quiz_code_evidence
+
+    if not any(question.get("type") == "code" for question in questions):
+        return
+    try:
+        validate_quiz_code_evidence(
+            questions, set(quiz_code_evidence(outline, chapter))
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409, detail="章节的编程内容依据已变更，请重新生成测验"
+        ) from exc
+
+
+def _save_quiz(
+    session: Session,
+    user_uid: str,
+    course_node_id: str,
+    chapter_id: str,
+    questions: list[dict],
+    existing: ChapterQuiz | None,
+) -> ForestQuizRead:
     now = datetime.now(timezone.utc)
     if existing is None:
         quiz = ChapterQuiz(

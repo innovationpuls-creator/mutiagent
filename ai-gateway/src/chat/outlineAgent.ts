@@ -1,6 +1,7 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { arr, obj, str } from "@earendil-works/pi-schema";
-import type { BackendClient, OutlineSourceContext, OutlineSourceCourse } from "../backendClient.js";
+import type { BackendClient, OutlineRebuildImpact, OutlineSourceContext, OutlineSourceCourse } from "../backendClient.js";
+import { OutlineRebuildConflict } from "../backendClient.js";
 import { BackendBusinessError, GatewayError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
@@ -11,7 +12,7 @@ export const ALL_CURRENT_GRADE = "__all_current_grade__";
 /** One in-place repair of the Chinese naming; the compliance check itself lives in the backend. */
 export const MAX_NAMING_CORRECTIONS = 1;
 export const DEFAULT_OUTLINE_CONCURRENCY = 2;
-export const PATH_CHANGED_TEXT = "学习路径在生成期间已更新，本次大纲未保存，请重新生成课程大纲。";
+export const ALREADY_SAVED_TEXT = "这些课程在生成期间已经有了大纲，本次没有改动。";
 
 const NAMING_SCHEMA = obj({
 	personalization_summary: str(),
@@ -41,6 +42,8 @@ export type OutlineOutcome =
 			gradeYear: string;
 	  }
 	| { kind: "blocked"; text: string }
+	/** 重写会失去已有内容：什么都没改，等学生确认。 */
+	| { kind: "needs_confirmation"; text: string; impact: OutlineRebuildImpact }
 	| { kind: "path_changed"; text: string }
 	| { kind: "failed"; text: string };
 
@@ -49,6 +52,8 @@ export interface OutlineAgentInput {
 	backend: BackendClient;
 	userUid: string;
 	courseRef: string;
+	/** 学生已确认的重写影响。 */
+	confirmedImpact?: string;
 	userText: string;
 	concurrency?: number;
 	signal?: AbortSignal;
@@ -247,7 +252,7 @@ export function outlineSummaryText(
 		head = `本年级 ${outlines.length} 门课程的章节大纲已生成。`;
 	} else {
 		const name = String(outlines[0]?.course_name ?? "").trim();
-		const summary = String(outlines[0]?.personalization_summary ?? "").trim();
+		const summary = String(outlines[0]?.personalization_summary ?? "").trim().replace(/[。．.]+$/u, "");
 		head = `${[`课程大纲已生成：《${name}》`, summary].filter(Boolean).join("，")}。`;
 	}
 	const retryable = failures.filter((f) => !f.sourceProblem);
@@ -263,6 +268,46 @@ function sourceProblemText(failures: OutlineFailure[]): string {
 	return reasons.length > 0 ? `\n\n以下课程暂时不能生成大纲：\n${reasons.join("\n")}` : "";
 }
 
+function needsConfirmation(impact: OutlineRebuildImpact): OutlineOutcome {
+	return {
+		kind: "needs_confirmation",
+		impact,
+		text: `《${impact.course_name}》已有大纲。重写后章节可能变化，会删除：${impact.losses.join("、")}。确认重写请直接告诉我；不确认就保持现状。`,
+	};
+}
+
+/** 单门课的重写带上课程 id 和影响指纹；批量只补缺，不带。 */
+async function saveAndSummarize(
+	input: OutlineAgentInput,
+	context: OutlineSourceContext,
+	outlines: Record<string, unknown>[],
+	failures: OutlineFailure[],
+): Promise<OutlineOutcome> {
+	const allGrade = input.courseRef.trim() === ALL_CURRENT_GRADE;
+	try {
+		const { saved_course_ids: saved } = await input.backend.saveOutlines(
+			input.userUid,
+			context.path_fingerprints,
+			outlines,
+			allGrade ? undefined : context.courses[0]!.course_node_id,
+			context.rebuild_impact?.fingerprint,
+		);
+		const written = outlines.filter((outline) => saved.includes(String(outline.course_id)));
+		if (written.length === 0) return { kind: "blocked", text: ALREADY_SAVED_TEXT };
+		return {
+			kind: "generated",
+			text: outlineSummaryText(written, context.courses, failures, allGrade),
+			savedCourseIds: saved,
+			failures,
+			gradeYear: context.grade_year,
+		};
+	} catch (error) {
+		if (error instanceof OutlineRebuildConflict) return needsConfirmation(error.impact);
+		if (error instanceof BackendBusinessError && error.status === 409) return { kind: "path_changed", text: error.detail };
+		throw error;
+	}
+}
+
 export async function runOutlineAgent(input: OutlineAgentInput): Promise<OutlineOutcome> {
 	let context: OutlineSourceContext;
 	try {
@@ -272,7 +317,8 @@ export async function runOutlineAgent(input: OutlineAgentInput): Promise<Outline
 		if (error instanceof BackendBusinessError && error.status === 422) return { kind: "blocked", text: error.detail };
 		throw error;
 	}
-	const allGrade = input.courseRef.trim() === ALL_CURRENT_GRADE;
+	const impact = context.rebuild_impact;
+	if (impact && impact.losses.length > 0 && impact.fingerprint !== input.confirmedImpact) return needsConfirmation(impact);
 	const total = context.courses.length;
 	const outlines: Record<string, unknown>[] = [];
 	const failures: OutlineFailure[] = (context.failed_courses ?? []).map((item) => ({
@@ -309,17 +355,5 @@ export async function runOutlineAgent(input: OutlineAgentInput): Promise<Outline
 	// Keep path order regardless of which lane finished first.
 	const order = new Map(context.courses.map((c, i) => [c.course_node_id, i]));
 	outlines.sort((a, b) => (order.get(String(a.course_id)) ?? 0) - (order.get(String(b.course_id)) ?? 0));
-	try {
-		const saved = await input.backend.saveOutlines(input.userUid, context.path_fingerprints, outlines);
-		return {
-			kind: "generated",
-			text: outlineSummaryText(outlines, context.courses, failures, allGrade),
-			savedCourseIds: saved.saved_course_ids,
-			failures,
-			gradeYear: context.grade_year,
-		};
-	} catch (error) {
-		if (error instanceof BackendBusinessError && error.status === 409) return { kind: "path_changed", text: PATH_CHANGED_TEXT };
-		throw error;
-	}
+	return saveAndSummarize(input, context, outlines, failures);
 }

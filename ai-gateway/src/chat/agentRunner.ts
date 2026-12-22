@@ -8,6 +8,10 @@ const MAX_HISTORY_MESSAGES = 24;
 /** Hard bound on model<->tool round trips within one graph node. */
 export const MAX_AGENT_TURNS = 8;
 
+/** 所有智能体共用的文风规则，由 runAgent 统一接在系统提示词末尾；各提示词不再重复。 */
+export const STYLE_RULE =
+	"文风：所有给学生看的文字（包括通过工具提交的文字）都用简洁的功能性中文，直接说明结果和下一步，不寒暄、不夸赞、不喊口号；不使用任何表情符号（emoji）或颜文字，历史消息里出现过也不要沿用。篇幅和格式以上面的具体要求为准。";
+
 const ZERO_USAGE = {
 	input: 0,
 	output: 0,
@@ -108,7 +112,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
 	let turns = 0;
 	const agent = new Agent({
 		initialState: {
-			systemPrompt: input.systemPrompt,
+			systemPrompt: `${input.systemPrompt}\n\n${STYLE_RULE}`,
 			model: input.handle.model,
 			thinkingLevel: "off",
 			tools: input.tools,

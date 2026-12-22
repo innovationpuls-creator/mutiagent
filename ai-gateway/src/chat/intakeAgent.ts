@@ -1,6 +1,6 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { arr, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
-import type { BackendClient, ChatContext, TextbookOutline } from "../backendClient.js";
+import type { BackendClient, ChatContext, PathImpact, TextbookOutline } from "../backendClient.js";
 import { BackendBusinessError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
@@ -96,7 +96,7 @@ export function buildIntakePrompt(input: {
 		`当前草案状态：${status}（none=还没有草案；draft=待确认；risk_pending=按草案生成路径会删除已有内容，需要二次确认；confirmed=已确认）。`,
 		"可用工具由当前状态决定，规则：",
 		"1. 学生想要生成/调整课程（首次规划、增删换课、换主题）：先用 list_textbooks 看知识库里有哪些已发布教材，自己判断哪些相关（教材可能是英文标题，别靠字面匹配），再用 get_textbook_outline 查看相关教材的小节目录，最后调用 propose_or_revise_draft 提交完整草案。",
-		"2. 有合适的已发布教材就必须用（source_mode=textbook）：source_textbook_id 与 source_outline_section_ids 逐字复制你查看过的目录里出现的 ID（每门课 1-7 个小节，需连续），purpose 说明教材小节覆盖的具体学习边界。不允许编造教材或小节，也不要硬凑不相关的教材。",
+		"2. 有合适的已发布教材就必须用（source_mode=textbook）：source_textbook_id 与 source_outline_section_ids 逐字复制你查看过的目录里出现的 ID（每门课 1-7 个小节，在教材目录中连续，可以跨教材章），purpose 说明教材小节覆盖的具体学习边界。不允许编造教材或小节，也不要硬凑不相关的教材。",
 		"3. 某门课确实没有合适的已发布教材时：先调用 report_missing_textbook 登记缺口，然后继续规划，这门课用 source_mode=general，不填教材和小节，在 no_textbook_reason 写明为什么现有教材都不合适，purpose 写清课程的学习边界。同一份草案可以同时有两种课程。不要因为缺教材就停下来，也不要在标题或 purpose 里写教材名。",
 		"   课程顺序就是学习先后顺序。修改草案时 courses 要给出修改后的完整列表；没改动的课程保持原来的 source_mode、绑定和课名不变，这样会保留原有大纲、讲解、测验和进度。会删除什么由系统计算并提示学生，你不要自己判断或承诺。",
 		"4. 学生明确同意当前草案（或在风险提示后明确同意删除）：调用 confirm_draft。",
@@ -227,7 +227,16 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 			const gradeYear = gradeYearFromCurrentGrade(
 				(context.profile?.confirmed_info as Record<string, unknown> | undefined)?.current_grade,
 			);
-			const { warnings: risks } = await backend.getPathImpact(input.userUid, gradeYear, courses);
+			let impact: PathImpact;
+			try {
+				impact = await backend.getPathImpact(input.userUid, gradeYear, courses);
+			} catch (error) {
+				if (!(error instanceof BackendBusinessError) || error.status !== 422) throw error;
+				failures += 1;
+				if (failures <= MAX_INTAKE_CORRECTIONS) return text(error.detail, { isError: true });
+				outcome = { kind: "failed", text: error.detail, corrections: failures - 1 };
+				return text(error.detail, { terminate: true, isError: true });
+			}
 			const draft = buildDraft({
 				profile: context.profile,
 				previous: intake,
@@ -237,7 +246,7 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 					? params.recommendation_reasons.map((r: unknown) => String(r).trim()).filter(Boolean)
 					: [],
 				modificationSummary: String(params.user_modification_summary ?? "").trim() || (intake ? input.userText : ""),
-				risks,
+				impact,
 			});
 			outcome = { kind: "proposed", draft, text: draftResponseText(draft) };
 			return text("草案已生成。", { terminate: true });
@@ -252,13 +261,20 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 		async execute() {
 			if (!intake) return text("当前没有草案可确认。", { isError: true });
 			// 每次确认都按当前数据重新计算：学生可能在提示之后又学了内容。
-			const { warnings: risks } = await backend.getPathImpact(input.userUid, intake.grade_year, intake.courses);
-			if (!risksAcknowledged(intake, risks)) {
-				const draft = riskPendingDraft(intake, risks);
+			let impact: PathImpact;
+			try {
+				impact = await backend.getPathImpact(input.userUid, intake.grade_year, intake.courses);
+			} catch (error) {
+				if (!(error instanceof BackendBusinessError) || error.status !== 422) throw error;
+				outcome = { kind: "answer", text: `${error.detail} 请先修改课程草案。` };
+				return text(error.detail, { terminate: true, isError: true });
+			}
+			if (!risksAcknowledged(intake, impact)) {
+				const draft = riskPendingDraft(intake, impact);
 				outcome = { kind: "proposed", draft, text: draftResponseText(draft) };
 				return text("会删除已有内容，已请学生再次确认。", { terminate: true });
 			}
-			outcome = { kind: "confirmed", draft: confirmedDraft(intake, risks) };
+			outcome = { kind: "confirmed", draft: confirmedDraft(intake, impact) };
 			return text("草案已确认。", { terminate: true });
 		},
 	};

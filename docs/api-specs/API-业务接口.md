@@ -44,6 +44,9 @@
   | :--- | :--- | :--- | :--- |
   | `session_id` | str | 是 | 会话 ID |
   | `message` | str | 是 | 用户输入的提问或指令 |
+  | `turn_id` | str | 否 | 1～80 字符，由前端为每条消息生成；重试同一条消息时沿用。同一会话同一 `turn_id` 只保留一份学生消息：没有回复或上次失败的，重新处理并把回复补写到原回合；已成功的，直接返回原回复。用于另一条消息时报错。不传则每次都追加新消息 |
+
+* **保存失败**：回复与会话状态、画像在同一事务里保存。没有保存成功时不发 `message_completed`，改发 `retryable: true` 的 `error`，学生的消息会保留。画像的同一字段刚在别处改过时也按此处理。
 
 * **响应** `200 OK` (内容类型 `text/event-stream`)
   每一行返回符合下述格式的事件帧：
@@ -280,6 +283,7 @@
   }
   ```
   * `outline.source_mode` 与 `sections[].source_mode`：`textbook`（依据教材）或 `general`（AI 编写，未引用教材）；旧大纲没有这个字段，按 `textbook` 处理。不要用教材字段是否为空来判断。
+  * `can_generate`：这门课是不是它所属学年的当前课程；生成接口用同一判断，规划了下一学年也不影响上一学年正在学的课。
   * `generation_blocked_reason`：课程可以查看但不能生成大纲和讲解的原因，可直接显示。目前用于只在班级培养方案里、还没排进学习路径的课程，此时 `can_generate` 为 `false`、`first_generatable_chapter_id` 为 `null`；其他情况为 `null`。
   * `section_progress`：各小节四个阶段（文案、视频、动画、拼装）的检查点状态，只出现 `completed` / `failed`；`null` 表示该阶段尚未运行。页面刷新后据此显示“已暂停，可继续”，继续生成时已完成的阶段直接复用。
 

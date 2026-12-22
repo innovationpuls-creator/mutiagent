@@ -68,6 +68,15 @@ describe("backend client", () => {
 		await expect(c.getInternalHealth()).rejects.toBeInstanceOf(BackendBusinessError);
 	});
 
+	it("carries the new impact of a 409 so the student can be asked again", async () => {
+		const pathImpact = { fingerprint: "p", removed_courses: [], warnings: ["《A》：课程大纲"] };
+		const outlineImpact = { course_id: "c", course_name: "A", losses: ["已学完状态"], fingerprint: "o" };
+		const path = client((async () => json({ detail: { message: "x", path_impact: pathImpact } }, 409)) as unknown as typeof fetch).client;
+		await expect(path.saveYearLearningPath("u", "year_1", "t", {}, "old")).rejects.toMatchObject({ status: 409, impact: pathImpact });
+		const outline = client((async () => json({ detail: { message: "x", outline_impact: outlineImpact } }, 409)) as unknown as typeof fetch).client;
+		await expect(outline.saveOutlines("u", {}, [])).rejects.toMatchObject({ status: 409, impact: outlineImpact });
+	});
+
 	it("encodes the user uid in the path", async () => {
 		const fetchImpl = vi.fn(async () => json({ user_uid: "a/b", exists: true, role: "student", is_active: true }));
 		const { client: c } = client(fetchImpl as unknown as typeof fetch);

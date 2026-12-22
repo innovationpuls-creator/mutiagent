@@ -1,4 +1,4 @@
-import type { TextbookOutline } from "../backendClient.js";
+import type { PathImpact, TextbookOutline } from "../backendClient.js";
 import { gradeYearFromCurrentGrade } from "./profileContract.js";
 
 export const MIN_COURSES = 4;
@@ -35,8 +35,8 @@ export interface IntakeDraft {
 	user_modification_summary: string;
 	risk_warnings: string[];
 	requires_second_confirmation: boolean;
-	/** 学生已经确认过的风险；重试生成路径时，同样的风险不再问一遍。 */
-	acknowledged_risks?: string[];
+	/** 学生看到的影响快照（后端计算）；保存时后端核对，内容变了就要重新确认。 */
+	impact_fingerprint?: string;
 	/** 仅 risk_pending：这次修改之前的草案，学生反悔时恢复；为空表示之前没有草案。 */
 	previous_draft?: IntakeDraft | null;
 }
@@ -118,6 +118,7 @@ function checkTextbookCourse(name: string, raw: DraftToolCourse, course: IntakeC
 	if (sectionIds.length < 1 || sectionIds.length > MAX_SOURCE_SECTIONS) {
 		errors.push(`${name}必须绑定 1-${MAX_SOURCE_SECTIONS} 个教材小节。`);
 	}
+	if (new Set(sectionIds).size !== sectionIds.length) errors.push(`${name}绑定的教材小节不能重复。`);
 	const textbook = catalog.get(textbookId);
 	if (textbook) {
 		course.source_textbook_title = textbook.title;
@@ -216,29 +217,43 @@ export function draftBeforeRevision(intake: IntakeDraft | null): IntakeDraft | n
 }
 
 /** 学生是否已经看过并同意这些风险；内容有变化就要重新确认。 */
-export function risksAcknowledged(intake: IntakeDraft, risks: string[]): boolean {
-	const seen = new Set(intake.status === "risk_pending" ? intake.risk_warnings : (intake.acknowledged_risks ?? []));
-	return risks.every((risk) => seen.has(risk));
+export function risksAcknowledged(intake: IntakeDraft, impact: PathImpact): boolean {
+	return impact.warnings.length === 0 || (
+		(intake.status === "risk_pending" || intake.status === "confirmed")
+		&& intake.impact_fingerprint === impact.fingerprint
+	);
 }
 
-export function confirmedDraft(intake: IntakeDraft, risks: string[]): IntakeDraft {
+export function confirmedDraft(intake: IntakeDraft, impact: PathImpact): IntakeDraft {
 	return {
-		...withoutHistory(intake),
+		...intake,
 		status: "confirmed",
 		requires_second_confirmation: false,
 		risk_warnings: [],
-		acknowledged_risks: risks,
+		impact_fingerprint: impact.fingerprint,
 	};
 }
 
-/** 确认时才发现（或又新增）风险：停下来等第二次确认，草案内容不变。 */
-export function riskPendingDraft(intake: IntakeDraft, risks: string[]): IntakeDraft {
+/** 反悔时恢复的草案：修改前的那一份；草案没被改过时就是它自己。 */
+function draftToRestore(intake: IntakeDraft): IntakeDraft | null {
+	if (intake.previous_draft !== undefined) return intake.previous_draft;
+	return intake.status === "risk_pending" ? null : { ...withoutHistory(intake), status: "draft" };
+}
+
+/** 保存时发现内容变了：有要删的就等二次确认，没有就等学生重新确认草案。 */
+export function draftAfterImpactChange(intake: IntakeDraft, impact: PathImpact): IntakeDraft {
+	if (impact.warnings.length > 0) return riskPendingDraft(intake, impact);
+	return { ...withoutHistory(intake), status: "draft", impact_fingerprint: impact.fingerprint };
+}
+
+export function riskPendingDraft(intake: IntakeDraft, impact: PathImpact): IntakeDraft {
 	return {
 		...withoutHistory(intake),
 		status: "risk_pending",
 		requires_second_confirmation: true,
-		risk_warnings: risks,
-		previous_draft: intake.status === "risk_pending" ? (intake.previous_draft ?? null) : withoutHistory(intake),
+		risk_warnings: impact.warnings,
+		impact_fingerprint: impact.fingerprint,
+		previous_draft: draftToRestore(intake),
 	};
 }
 
@@ -249,11 +264,11 @@ export function buildDraft(input: {
 	courses: IntakeCourse[];
 	reasons: string[];
 	modificationSummary: string;
-	risks: string[];
+	impact: PathImpact;
 }): IntakeDraft {
 	const confirmed = ((input.profile?.confirmed_info as Record<string, unknown> | undefined) ?? {}) as Record<string, unknown>;
 	const gradeName = asText(confirmed.current_grade);
-	const risky = input.risks.length > 0;
+	const risky = input.impact.warnings.length > 0;
 	return {
 		type: "learning_path_intake",
 		status: risky ? "risk_pending" : "draft",
@@ -263,7 +278,8 @@ export function buildDraft(input: {
 		courses: input.courses,
 		recommendation_reasons: input.reasons.length > 0 ? input.reasons : [`目标是学习${input.learningTopic}`],
 		user_modification_summary: input.modificationSummary,
-		risk_warnings: input.risks,
+		risk_warnings: input.impact.warnings,
+		impact_fingerprint: input.impact.fingerprint,
 		requires_second_confirmation: risky,
 		...(risky ? { previous_draft: draftBeforeRevision(input.previous) } : {}),
 	};
@@ -273,9 +289,17 @@ export function courseSourceText(course: IntakeCourse): string {
 	return sourceModeOf(course) === "general" ? GENERAL_SOURCE_NOTE : `依据教材《${course.source_textbook_title}》`;
 }
 
-export function draftResponseText(intake: IntakeDraft): string {
+export function impactChangedText(draft: IntakeDraft): string {
+	const reason = draft.status === "risk_pending" ? "你确认之后，要删除的内容有了变化" : "你确认之后，学习路径已在别处更新";
+	return draftResponseText(draft, `${reason}，这份草稿还没有生成学习路径，请重新确认。`);
+}
+
+export function draftResponseText(
+	intake: IntakeDraft,
+	opening = "基础画像已经完成，我先把正式学习路径生成前的课程草稿整理出来。",
+): string {
 	const lines = [
-		"基础画像已经完成，我先把正式学习路径生成前的课程草稿整理出来。",
+		opening,
 		`推荐理由：${intake.recommendation_reasons.join("；")}。`,
 		`年级：${intake.grade_name}；主题：${intake.learning_topic}。`,
 		"课程草稿：",
@@ -304,7 +328,7 @@ export function riskCancelledText(restored: IntakeDraft | null): string {
 
 /** 给模型看的草案：不带内部的历史与确认记录。 */
 export function draftForPrompt(intake: IntakeDraft): Record<string, unknown> {
-	const { previous_draft: _previous, acknowledged_risks: _acknowledged, ...rest } = intake;
+	const { previous_draft: _previous, impact_fingerprint: _fingerprint, ...rest } = intake;
 	return rest;
 }
 

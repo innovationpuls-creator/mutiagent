@@ -44,15 +44,21 @@ export const SECONDARY_KEYS: readonly ConfirmedKey[] = CONFIRMED_KEYS.filter(
 	(key) => !CORE_KEYS.includes(key),
 );
 
+/** 学生授权按默认补全后仍然必须由学生回答的字段。 */
+export const ALWAYS_ASK_KEYS: readonly ConfirmedKey[] = ["current_grade", "major", "short_term_goal"];
+
 export const UNKNOWN_VALUE = "未知";
+
+/** 模型引用原话时常把标点换成半角，核对时只比较文字。 */
+const wordsOnly = (text: string) => text.normalize("NFKC").replace(/[\p{P}\p{S}\s]/gu, "");
 
 /**
  * The model judges whether the student asked for defaults; code only proves the
  * quote it cites is really in the student's message (no keyword list).
  */
 export function quotesStudent(userText: string, quote: unknown): boolean {
-	const cited = typeof quote === "string" ? quote.trim() : "";
-	return cited.length >= 2 && userText.includes(cited);
+	const cited = typeof quote === "string" ? wordsOnly(quote) : "";
+	return cited.length >= 2 && wordsOnly(userText).includes(cited);
 }
 
 export function isEmpty(key: ConfirmedKey, value: unknown): boolean {
@@ -183,6 +189,8 @@ export function buildBasicProfile(input: {
 	confirmed: ConfirmedInfo;
 	defaulted: string[];
 	summary: string;
+	/** 接在总结后面的说明，只出现在回复里，不进 summary_text。 */
+	note?: string;
 }): BasicProfile {
 	return {
 		type: "basic_profile",
@@ -192,7 +200,7 @@ export function buildBasicProfile(input: {
 		defaulted_fields: input.defaulted,
 		question_md: "画像已生成，是否进入学习路径草案智能体？",
 		question_box: NEXT_STEP_BOX,
-		text: input.summary,
+		text: [input.summary, input.note].filter(Boolean).join("\n\n"),
 		summary_text: input.summary,
 	};
 }
@@ -229,6 +237,7 @@ export function nextQuestionCard(
 	confirmed: ConfirmedInfo,
 	defaulted: string[] = [],
 	account: RegisteredAccount | null = null,
+	order: readonly ConfirmedKey[] = CORE_KEYS,
 ): CollectingProfile {
 	const grade = String(confirmed.current_grade ?? "").trim();
 	if (grade && !isSupportedGrade(grade)) {
@@ -240,14 +249,6 @@ export function nextQuestionCard(
 			defaulted,
 		});
 	}
-	const order: ConfirmedKey[] = [
-		"current_grade",
-		"major",
-		"learning_stage",
-		"short_term_goal",
-		"weekly_available_time",
-		"learning_method_preference",
-	];
 	const key = order.find((candidate) => isEmpty(candidate, confirmed[candidate]));
 	if (key) {
 		const preset = FIELD_QUESTIONS[key]!;

@@ -113,12 +113,27 @@ def normalize_quiz_questions(value: object) -> list[dict[str, Any]]:
     return normalized
 
 
-def validate_generated_quiz(value: object) -> list[dict[str, Any]]:
+CODE_EVIDENCE_ERROR = "该小节没有编程内容依据，请把代码题改为 short_answer（文字作答）"
+
+
+def validate_quiz_code_evidence(questions: list[dict], code_sections: set[str]) -> None:
+    for question in questions:
+        if (
+            question.get("type") == "code"
+            and question.get("source_section_id") not in code_sections
+        ):
+            raise ValueError(CODE_EVIDENCE_ERROR)
+
+
+def validate_generated_quiz(
+    value: object, *, code_sections: set[str] | None = None
+) -> list[dict[str, Any]]:
     questions = normalize_quiz_questions(value)
     if len(questions) != 3 or sum(q["type"] == "single_choice" for q in questions) != 1:
         raise ValueError("测验必须包含 1 道单选和 2 道非单选题")
     if any(q["type"] == "code" and not q["starter_code"] for q in questions):
         raise ValueError("代码题必须提供 starter_code")
+    validate_quiz_code_evidence(questions, code_sections or set())
     return questions
 
 

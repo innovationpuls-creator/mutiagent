@@ -1,11 +1,12 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import type { BackendClient, ChatContext, RawProgressSnapshot } from "../backendClient.js";
+import { PathImpactConflict } from "../backendClient.js";
 import { BackendBusinessError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
 import { profileForPrompt } from "./profileContract.js";
-import { type IntakeDraft, MAX_COURSES, MIN_COURSES, courseSourceText } from "./intakeContract.js";
+import { type IntakeDraft, MAX_COURSES, MIN_COURSES, courseSourceText, draftAfterImpactChange, impactChangedText } from "./intakeContract.js";
 
 /** One in-place repair of the lightweight plan; the contract itself is assembled by the backend. */
 export const MAX_PLAN_CORRECTIONS = 1;
@@ -37,6 +38,8 @@ const PLAN_SCHEMA = obj({
 
 export type PathOutcome =
 	| { kind: "generated"; gradeYear: string; path: Record<string, unknown>; text: string }
+	/** 学生确认之后内容变了：没有保存，草案带着新的影响等学生重新确认。 */
+	| { kind: "reconfirm"; draft: IntakeDraft; text: string }
 	| { kind: "failed"; text: string; reason: string };
 
 export interface PathAgentInput {
@@ -162,7 +165,16 @@ export async function runPathAgent(input: PathAgentInput): Promise<PathOutcome> 
 				if (error instanceof BackendBusinessError && error.status === 422) return fail(error.detail);
 				throw error;
 			}
-			await backend.saveYearLearningPath(input.userUid, intake.grade_year, intake.learning_topic, pathData);
+			try {
+				({ path_data: pathData } = await backend.saveYearLearningPath(
+					input.userUid, intake.grade_year, intake.learning_topic, pathData, intake.impact_fingerprint,
+				));
+			} catch (error) {
+				if (!(error instanceof PathImpactConflict)) throw error;
+				const draft = draftAfterImpactChange(intake, error.impact);
+				outcome = { kind: "reconfirm", draft, text: impactChangedText(draft) };
+				return text("内容有变化，已请学生重新确认。", { terminate: true });
+			}
 			outcome = {
 				kind: "generated",
 				gradeYear: intake.grade_year,

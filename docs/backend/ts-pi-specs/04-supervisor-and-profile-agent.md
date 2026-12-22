@@ -75,7 +75,7 @@ M4 切流 `POST /api/chat/message` 时，尚未迁完的下游节点（M5 课程
 2. **Python 内部接口新增**：
    - `GET /internal/chat/sessions/{session_id}/context?user_uid=...`：校验会话归属，一次性返回会话历史、`session_state`、画像、补充中的画像草稿 `profile_draft`、注册资料 `account`、测验薄弱点 `quiz_weaknesses`（独立字段，不拼进画像）、按年学习路径、当前课程大纲。
    - `POST /internal/chat/sessions/{session_id}/turn`：原子追加本轮消息（遵循先全量、异常兜底仅存用户消息原则）并更新 `session_state`。
-   - `PUT /internal/students/{user_uid}/profile`：保存画像（支持 `collecting` 与 `basic_profile`），已有完整画像时 `collecting` 存为草稿，不覆盖画像；任何画像更新都不删除大纲。
+   - 画像随 `POST …/turn` 的 `profile_update` 保存：`collecting` 存为该会话的草稿，`basic_profile` 只把本轮改过的字段合并进画像；任何画像更新都不删除大纲。
    - `GET /internal/students/{user_uid}/learning-overview`：供 Supervisor 只读工具查询进度、路径摘要与大纲摘要。
 
 ---

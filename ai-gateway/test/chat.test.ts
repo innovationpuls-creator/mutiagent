@@ -352,6 +352,60 @@ describe("AC-6 persistence order and failures", () => {
 	});
 });
 
+describe("turn_id and save results", () => {
+	const errorOf = (frames: { event: string; data: any }[]) => frames.find((f) => f.event === "error")?.data;
+
+	it("passes turn_id to the context read and the save, and rejects a bad one", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t1`, baseContext("t1"));
+		const read = vi.spyOn(h.backend, "getChatContext");
+		h.primary.queue.push({ text: "好的" });
+		await h.send("t1", "你好", { turnId: "turn-1" });
+		expect(read).toHaveBeenCalledWith("t1", CHAT_USER, "turn-1");
+		expect(h.backend.turns[0]!.turn.turn_id).toBe("turn-1");
+		expect((await h.send("t1", "你好", { turnId: "" })).status).toBe(422);
+		expect((await h.send("t1", "你好", { turnId: "x".repeat(81) })).status).toBe(422);
+	});
+
+	it("a turn that already has its reply is replayed without calling the model", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t2`, { ...baseContext("t2"), turn_reply: { assistant_message: "原回复" } });
+		h.backend.turnResults.push({ persisted: "full", replayed: true, assistant_message: "原回复" });
+		const res = await h.send("t2", "你好", { turnId: "turn-2" });
+		expect(h.primary.requests).toHaveLength(0);
+		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toBe("原回复");
+	});
+
+	it("a reply that was not saved ends in a retryable error, never in completion", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t3`, baseContext("t3"));
+		h.backend.turnResults.push({ persisted: "user_only" });
+		h.primary.queue.push({ text: "好的" });
+		const res = await h.send("t3", "你好");
+		expect(errorOf(res.frames)).toMatchObject({ message: "回复保存失败，请重试。", retryable: true });
+		expect(names(res.frames)).not.toContain("message_completed");
+	});
+
+	it("a profile conflict is reported before anything claims the profile was saved", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t4`, baseContext("t4"));
+		h.backend.turnResults.push({ persisted: "user_only", conflict: "画像已在别处更新。" });
+		h.primary.queue.push(delegateProfile, { tool: "save_student_profile", args: { confirmed_info: FULL_CONFIRMED, summary_text: "总结" } });
+		const res = await h.send("t4", "更新画像");
+		expect(errorOf(res.frames)).toMatchObject({ message: "画像已在别处更新。", retryable: true });
+		expect(names(res.frames)).not.toContain("message_completed");
+		expect(res.frames.some((f) => f.data.update_type === "profile_saved")).toBe(false);
+	});
+});
+
+describe("shared writing style", () => {
+	it("every agent prompt carries the one no-emoji rule exactly once", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:st`, baseContext("st"));
+		h.primary.queue.push(delegateProfile, { tool: "ask_profile_question", args: { partial_confirmed: {}, question_md: "你的专业是？", field: "major" } });
+		await h.send("st", "你好");
+		expect(h.primary.requests).toHaveLength(2);
+		for (const { body } of h.primary.requests) {
+			expect(JSON.stringify(body.messages).split("不使用任何表情符号")).toHaveLength(2);
+		}
+	});
+});
+
 describe("entry routing", () => {
 	it("the explicit leaf-resource protocol skips the supervisor but still needs a configured model", async () => {
 		h.backend.contexts.set(`${UNCONFIGURED_USER}:s-l`, { ...baseContext("s-l"), user_uid: UNCONFIGURED_USER });

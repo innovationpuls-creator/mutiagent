@@ -12,9 +12,9 @@ beforeEach(() => {
 
 const GOOD = {
 	questions: [
-		{ type: "single_choice", prompt: "进程是什么？", options: [{ option_id: "A", text: "资源分配单位" }, { option_id: "B", text: "文件" }], correct_option_id: "A", points: "30", knowledge_point_ids: ["kp1"] },
-		{ type: "code", prompt: "写出 fork 示例", starter_code: "int main(){}", points: "40", knowledge_point_ids: ["kp1"] },
-		{ type: "image_upload", prompt: "上传运行截图", image_prompt: "请上传 ps 输出截图", points: "30", knowledge_point_ids: [] },
+		{ type: "single_choice", source_section_id: "1.1", prompt: "进程是什么？", options: [{ option_id: "A", text: "资源分配单位" }, { option_id: "B", text: "文件" }], correct_option_id: "A", points: "30", knowledge_point_ids: ["kp1"] },
+		{ type: "code", source_section_id: "1.2", prompt: "写出 fork 示例", starter_code: "int main(){}", points: "40", knowledge_point_ids: ["kp1"] },
+		{ type: "image_upload", source_section_id: "1.1", prompt: "上传运行截图", image_prompt: "请上传 ps 输出截图", points: "30", knowledge_point_ids: [] },
 	],
 };
 const bad = (patch: Record<string, unknown>) => ({ questions: GOOD.questions.map((q, i) => (i === 1 ? { ...q, ...patch } : q)) });
@@ -28,13 +28,23 @@ async function internal(path: string, body: unknown) {
 	return { status: res.status, json: (await res.json()) as any };
 }
 
-const MATERIAL = { user_uid: CHAT_USER, chapter_id: "1", chapter_title: "进程管理", knowledge_point_ids: ["kp1"], sections: [] };
+const SECTIONS = ["1.1", "1.2"].map((section_id) => ({
+	section_id,
+	title: section_id,
+	key_knowledge_points: ["kp1"],
+	practice_task: "验证进程状态",
+	check_criteria: "",
+}));
+// 契约变化：代码题只能来自后端给出「编程依据」的小节，因此材料里带上 1.2 的代码依据。
+const CODE_EVIDENCE = { "1.2": "c\nint pid = fork();" };
+const MATERIAL = { user_uid: CHAT_USER, chapter_id: "1", chapter_title: "进程管理", knowledge_point_ids: ["kp1"], sections: SECTIONS, code_evidence: CODE_EVIDENCE };
 
 describe("quiz validator", () => {
 	it("accepts the contract and rejects each violation", () => {
-		expect(validateQuiz(GOOD.questions, ["kp1"]).ok).toBe(true);
+		const coded = new Set(["1.2"]);
+		expect(validateQuiz(GOOD.questions, ["kp1"], [], coded).ok).toBe(true);
 		const issues = (raw: unknown, kps = ["kp1"]) => {
-			const r = validateQuiz(raw, kps);
+			const r = validateQuiz(raw, kps, [], coded);
 			return r.ok ? [] : r.issues.join("|");
 		};
 		expect(issues(bad({ points: "50" }).questions)).toContain("100");
@@ -62,24 +72,21 @@ describe("AC-1 quiz generation", () => {
 				source_section_id: index === 1 ? "1.2" : "1.1",
 			})),
 		};
-		const material = {
-			...MATERIAL,
-			sections: ["1.1", "1.2"].map((section_id) => ({
-				section_id,
-				title: section_id,
-				key_knowledge_points: ["kp1"],
-				practice_task: "验证进程状态",
-				check_criteria: "",
-			})),
-		};
 		h.primary.queue.push(
 			{ tool: "submit_quiz", args: bad({ source_section_id: "2.1" }) },
 			{ tool: "submit_quiz", args: sourced },
 		);
-		const res = await internal("/quiz/generate", material);
+		const res = await internal("/quiz/generate", MATERIAL);
 		expect(res.status).toBe(200);
 		expect(res.json.questions.map((q: any) => q.source_section_id)).toEqual(["1.1", "1.2", "1.1"]);
 		expect(h.primary.requests).toHaveLength(2);
+	});
+	it("sends a code question without code evidence back to become a written one", async () => {
+		const written = bad({ type: "short_answer", starter_code: "" });
+		h.primary.queue.push({ tool: "submit_quiz", args: GOOD }, { tool: "submit_quiz", args: written });
+		const res = await internal("/quiz/generate", { ...MATERIAL, code_evidence: {} });
+		expect(JSON.stringify(h.primary.requests[1]!.body.messages)).toContain("请把该题改为 short_answer");
+		expect(res.json.questions.map((q: any) => q.type)).toEqual(["single_choice", "short_answer", "image_upload"]);
 	});
 	it("returns an explicit error, never filler questions, when the model keeps failing", async () => {
 		h.primary.queue.push({ tool: "submit_quiz", args: bad({ points: "50" }) }, { tool: "submit_quiz", args: bad({ points: "60" }) });

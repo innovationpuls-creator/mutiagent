@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { canonicalGrade } from "../src/chat/gradeContract.js";
-import { CORE_DEFAULTS, FIELD_QUESTIONS, SECONDARY_DEFAULTS } from "../src/chat/profileQuestions.js";
+import { DEFAULT_VALUES, FIELD_QUESTIONS } from "../src/chat/profileQuestions.js";
 import {
 	CONFIRMED_KEYS,
 	quotesStudent,
@@ -67,17 +67,19 @@ describe("profile contract builders", () => {
 	});
 
 	it("preset options and defaults presume no particular major", () => {
-		const values = [FIELD_QUESTIONS, SECONDARY_DEFAULTS, CORE_DEFAULTS].map((item) => JSON.stringify(item)).join();
+		const values = [FIELD_QUESTIONS, DEFAULT_VALUES].map((item) => JSON.stringify(item)).join();
 		expect(values).not.toMatch(/代码|编程|前端|后端|全栈|Python|Web|调试|开发者/);
-		for (const key of ["knowledge_foundation", "strengths", "weaknesses", "experience"]) {
-			expect(SECONDARY_DEFAULTS[key]).toBe("尚未确认");
+		for (const key of ["knowledge_foundation", "strengths", "weaknesses", "experience"] as const) {
+			expect(DEFAULT_VALUES[key]).toBe("尚未确认");
 		}
 	});
 
 	it("a default-fill quote must really be in the student's message", () => {
 		expect(quotesStudent("直接按默认帮我生成画像", "按默认帮我生成")).toBe(true);
 		expect(quotesStudent("你们看着办吧，我不想答了", "你们看着办吧")).toBe(true);
+		expect(quotesStudent("按你的建议来，其余按默认补全就行", "按你的建议来,其余按默认补全")).toBe(true);
 		expect(quotesStudent("我大三软件工程", "按默认补全")).toBe(false);
+		expect(quotesStudent("好，继续。", "，。")).toBe(false);
 		expect(quotesStudent("我大三软件工程", "")).toBe(false);
 		expect(quotesStudent("我大三软件工程", undefined)).toBe(false);
 	});

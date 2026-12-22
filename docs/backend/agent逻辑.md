@@ -53,7 +53,8 @@ flowchart LR
 
 - `POST /api/chat/start`、`GET /api/chat/sessions/{session_id}`：仍由 Python（[orchestration.py](../../backend/app/api/orchestration.py)）提供，创建会话并返回消息历史、画像、按年路径和当前课程大纲状态。
 - `POST /api/chat/message`：**由 AI 网关提供**（[chat/routes.ts](../../ai-gateway/src/chat/routes.ts)），同样校验 JWT 与会话归属后返回 SSE。Python 不再有该路由。
-- 对话上下文与持久化通过 `/internal/chat/sessions/*`（[chat_context_service.py](../../backend/app/services/chat_context_service.py)）：`context` 返回历史、画像、路径、大纲与 `session_state`；`turn` 以“先整轮、失败回退只存用户消息”的方式追加消息。
+- 对话上下文与持久化通过 `/internal/chat/sessions/*`（[chat_context_service.py](../../backend/app/services/chat_context_service.py)）：`context` 返回历史、画像、路径、大纲与 `session_state`；`turn` 锁住会话行，把学生消息、回复、`session_state` 和画像修改放在同一事务里提交，失败时只保留学生消息；同一 `turn_id` 重试时补写到原回合。
+- 画像草稿属于提问的会话。保存完整画像时只写回本轮改过的字段；同一字段在别处也改过则报冲突，不覆盖。
 
 ---
 
@@ -72,11 +73,11 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 | 节点 | 模块 | 核心职责 | 主要工具 |
 |---|---|---|---|
 | `entry` | `chat/graph.ts` | 入口：发出 `session_started` 与上下文装载事件；大纲按钮（`[COURSE_OUTLINE_GENERATION]` + `course_node_id`，[outlineRequest.ts](../../ai-gateway/src/chat/outlineRequest.ts)）直达 `outline_agent`，资源生成按钮协议/待确认的重新生成回答直达 `resource_agent`（不靠关键词猜测）；模型未配置时在此拦截，不写任何数据 | — |
-| `supervisor` | `chat/supervisor.ts` | 三阶段工具门禁（画像未完善只能走画像；无路径不能生成大纲等），防止越阶段调用 | `delegate_course_knowledge`、`delegate_course_resources` |
-| `profile_agent` | `chat/profileAgent.ts` + `profileContract.ts` | 对话采集画像、问题卡片、自纠、保存 | `ask_profile_question`、`save_student_profile` |
+| `supervisor` | `chat/supervisor.ts` | 三阶段工具门禁（画像未完善只能走画像；无路径不能生成大纲等），防止越阶段调用 | `delegate_course_knowledge`、`delegate_course_resources`；等学生确认重写大纲时另有 `confirm_outline_rebuild` |
+| `profile_agent` | `chat/profileAgent.ts` + `profileContract.ts` | 对话采集画像、问题卡片、自纠、保存；学生授权按默认补全后（`profileDefaults.ts`），只追问年级、专业和近期目标，其余补默认值并在回复里说明 | `ask_profile_question`、`save_student_profile` |
 | `intake_agent` | `chat/intakeAgent.ts` + `intakeContract.ts` | 课程草案：问答、风险确认；没有合适教材的课程登记缺口后以 `general` 继续规划 | `list_textbooks`、`get_textbook_outline`、`report_missing_textbook`、`propose_or_revise_draft`、`confirm_draft`、`cancel_risk_revision` |
-| `learning_path_agent` | `chat/pathAgent.ts` | 基于已确认草案生成按年路径，装配由 Python 完成 | `submit_learning_path_plan` |
-| `outline_agent` | `chat/outlineAgent.ts` + `generalOutline.ts` | 教材课只命名（骨架/拆节由 Python 完成）；无教材课由模型提交全部章和小节。合规校验与带指纹原子保存由 Python 完成，支持全年并发 | `submit_outline_naming` |
+| `learning_path_agent` | `chat/pathAgent.ts` | 基于已确认草案生成按年路径，装配由 Python 完成；保存时影响已变（`409`）则草案退回等确认，不写路径 | `submit_learning_path_plan` |
+| `outline_agent` | `chat/outlineAgent.ts` + `generalOutline.ts` | 教材课只命名（骨架/拆节由 Python 完成）；无教材课由模型提交全部章和小节。合规校验与带指纹原子保存由 Python 完成，支持全年并发。批量只补缺少的大纲；重写已有大纲先确认影响 | `submit_outline_naming` |
 | `resource_agent` | `chat/resourceAgent.ts` | 小节多模态资源：markdown → 视频/动画并行 → compose；检查点续跑、视频逐小节降级、重新生成需侧重点、章节锁 | `submit_section_markdown`、`submit_section_animations` |
 
 工具调用统一经 [agentRunner.ts](../../ai-gateway/src/chat/agentRunner.ts) 运行 Pi `Agent`，工具失败会把可读原因回喂模型自纠，超过上限后以“可重试”错误收口。
@@ -88,7 +89,8 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 - `textbook`（缺省值）：必须绑定完整的教材与小节，缺任何一项都报错。
 - `general`：教材字段必须全空。只有本轮调用过 `list_textbooks` 才能提交，并写明 `no_textbook_reason`；新出现的无教材课一定登记知识缺口，模型没登记时由程序补登。
 - 一份草案可以混排。取大纲来源时逐门检查，有问题的课进 `failed_courses` 并带原因，其余照常生成；全部有问题才返回 `422`。
-- 无教材课的大纲由 [general_outline.py](../../backend/app/services/general_outline.py) 校验：3-10 章、每章 1-8 个小节、编号连续、父子对应、文案完整、不得引用教材。不合规时把全部问题退回模型，最多修正 2 次。
+- 教材课绑定教材目录中一段连续的小节（1-7 个，可以跨教材章），草案和装配时由后端统一校验。通用课按课名认身份：忽略大小写、全半角、空白和括号引号，保留 `+`、`#` 等符号。
+- 无教材课的大纲由 [general_outline.py](../../backend/app/services/general_outline.py) 校验：3-10 章、每章 1-8 个小节、编号连续、父子对应、文案完整、不得引用教材（包括 `personalization_summary`）。不合规时把全部问题退回模型，最多修正 2 次。
 - 正文提示词按模式分开（[markdown_prompts.py](../../backend/app/orchestration/agents/course_resources/markdown_prompts.py)）。教材课以证据包为唯一依据；无教材课以本科阶段通行知识为准，没有把握的地方写明，输入里没有证据包字段。无教材课正文出现教材名加页码一类引用会被退回，`## 来源` 由程序写“AI 编写，未引用教材”。
 - `## 步骤讲解` 接受编号步骤、分步小标题、“第 N 步”标记（均至少 3 步）、表格或代码块（[markdown_steps.py](../../backend/app/orchestration/agents/course_resources/markdown_steps.py)）。
 - 动画颜色只检查和改写 `<style>` 声明值、`style` 属性和颜色属性，正文里的色值、字符实体、选择器不动（[animation_colors.py](../../backend/app/orchestration/agents/course_resources/animation_colors.py)）。
@@ -111,7 +113,7 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 
 ## 6. 其他 AI 能力（同样在网关）
 
-- **测验出题与批改**（[ai/quiz.ts](../../ai-gateway/src/ai/quiz.ts)）：Python 的 `forest.py` 通过 `/internal/ai/quiz/generate|grade` 调用。出题用 `submit_quiz` 工具并允许一次自纠，失败返回明确错误（**没有兜底假题**）；单选题按规则判分，代码题用 `course_resources` 场景，图片题用 `quiz_vision` 视觉场景；总分 > 70 视为通过。通过线只在后端 `app/core/quiz_policy.py`（`PASSING_SCORE`、`is_passing_score`）定义，章节通过、解锁下一章、最后一章通过后推进下一门课都用它；判分请求带 `passing_score` 给网关，网关只拿它写评语，`passed` 以后端重算为准。支持断流恢复与幂等提交快照。
+- **测验出题与批改**（[ai/quiz.ts](../../ai-gateway/src/ai/quiz.ts)）：Python 的 `forest.py` 通过 `/internal/ai/quiz/generate|grade` 调用。出题用 `submit_quiz` 工具并允许一次自纠，失败返回明确错误（**没有兜底假题**）；只有讲解或练习里确有程序代码块的小节可以出代码题：后端在材料的 `code_evidence` 里列出这些小节，网关据此退回不合规的代码题并要求改为文字作答，后端保存前再核对一次。单选题按规则判分，代码题用 `course_resources` 场景，图片题用 `quiz_vision` 视觉场景；总分 > 70 视为通过。通过线只在后端 `app/core/quiz_policy.py`（`PASSING_SCORE`、`is_passing_score`）定义，章节通过、解锁下一章、最后一章通过后推进下一门课都用它；判分请求带 `passing_score` 给网关，网关只拿它写评语，`passed` 以后端重算为准。支持断流恢复与幂等提交快照。
 - **Forest AI 答疑**（`POST /api/forest/ai/stream`，[ai/forestAi.ts](../../ai-gateway/src/ai/forestAi.ts)）：提交前走苏格拉底式引导，提交后给完整解析；是否已提交由服务端判断，不信任前端；通过 `read_chapter_learning_material` 读取本章材料。
   - 上下文来源：网关先读 `GET /internal/forest/chapters/{course}/{chapter}/material?quiz_id=...`。已有提交时，后端返回该测验题目（含正确选项）和最新一次 `attempt`（总分、是否通过、学生答案、`grading_result`）；`buildForestBrief` 据此逐题写出题干、选项与正确选项、学生答案、得分与判题评语、总评，并标出学生当前正在看的题。未提交时只写前端传来的当前题目与草稿答案，不带答案键。
   - 图片：图片题作答（服务端记录或草稿）和学生提问附带的图片都以图片内容随用户消息发送，提示词里用「附图 N」对应编号，base64 不进提示词文本。有图片时用 `quiz_vision` 场景取模型；若该模型不支持图片，提示词会说明没看到图片，以判题评语里的描述为准。

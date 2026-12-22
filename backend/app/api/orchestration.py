@@ -67,7 +67,7 @@ def create_orchestration_router(session_dependency: SessionDependency) -> APIRou
             get_current_course_id_from_year_learning_paths,
             get_latest_grade_year,
         )
-        from app.services.profile_service import get_profile_draft, get_user_profile
+        from app.services.profile_service import get_user_profile
 
         conv = load_conv(session, session_id)
         if conv is None or conv.user_uid != current_user.uid:
@@ -76,9 +76,9 @@ def create_orchestration_router(session_dependency: SessionDependency) -> APIRou
             )
 
         profile = get_user_profile(session, current_user.uid)
-        if (conv.session_state or {}).get("pending_profile_followup"):
-            # 这个会话正在补充画像：给出草稿，页面才能显示待回答的问题。
-            profile = get_profile_draft(session, current_user.uid) or profile
+        draft = (conv.session_state or {}).get("profile_draft")
+        if draft:
+            profile = draft["profile"]
         year_paths = get_all_year_learning_paths(session, current_user.uid)
         latest_grade_year = get_latest_grade_year(session, current_user.uid)
         current_course_id = get_current_course_id_from_year_learning_paths(

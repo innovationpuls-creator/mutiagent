@@ -11,6 +11,7 @@ import { toolNamesForStatus } from "../src/chat/intakeAgent.js";
 import { validatePlan } from "../src/chat/pathAgent.js";
 import type { PublishedTextbook, TextbookOutline } from "../src/backendClient.js";
 import { CHAT_USER, baseContext, completeProfile, setupChatHarness } from "./chatHarness.js";
+import { impactOf } from "./helpers.js";
 import { TITLES, delegate, intake, plan } from "./pathScript.js";
 
 const h = setupChatHarness();
@@ -309,7 +310,7 @@ describe("AC-4 risk second confirmation and rollback", () => {
 
 	it("cancelling, then confirming the restored draft warns again", async () => {
 		h.backend.impactWarnings = () => [osLoss];
-		const risky = riskPendingDraft(intake("draft"), [osLoss]);
+		const risky = riskPendingDraft(intake("draft"), impactOf([osLoss]));
 		ctx("s4c", { learning_path_intake: risky });
 		h.primary.queue.push(delegate, { tool: "cancel_risk_revision", args: {} });
 		await h.send("s4c", "先不改");
@@ -339,11 +340,13 @@ describe("AC-4 risk second confirmation and rollback", () => {
 
 	it("several risky revisions in a row still roll back to the original draft", () => {
 		const original = intake("draft");
-		const first = riskPendingDraft(original, ["a"]);
-		const second = riskPendingDraft({ ...first, learning_topic: "再改一次" }, ["a", "b"]);
+		const first = riskPendingDraft(original, impactOf(["a"]));
+		const second = riskPendingDraft({ ...first, learning_topic: "再改一次" }, impactOf(["a", "b"]));
 		expect(draftBeforeRevision(second)).toEqual(original);
-		expect(risksAcknowledged(second, ["a"])).toBe(true);
-		expect(risksAcknowledged(second, ["c"])).toBe(false);
+		expect(risksAcknowledged(second, impactOf(["a", "b"]))).toBe(true);
+		// 提示文字相同但内容已变（指纹不同），也要重新确认。
+		expect(risksAcknowledged(second, { ...impactOf(["a", "b"]), fingerprint: "changed" })).toBe(false);
+		expect(risksAcknowledged(second, impactOf(["c"]))).toBe(false);
 	});
 
 	it("the impact is asked for the student's own grade and with the exact draft", async () => {
@@ -356,6 +359,56 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		);
 		await h.send("s4e", "规划数据结构");
 		expect(h.backend.impactCalls).toEqual([{ gradeYear: "year_3", titles: TITLES }]);
+	});
+});
+
+describe("content changed between the confirmation and the save", () => {
+	const loss = "《操作系统》：课程大纲";
+	const text = (res: Awaited<ReturnType<typeof h.send>>) => res.frames.find((f) => f.event === "message_completed")?.data.full_text as string;
+	const confirmAndPlan = [
+		delegate,
+		{ tool: "confirm_draft", args: {} },
+		{ tool: "submit_learning_path_plan", args: plan() },
+	] as const;
+
+	it("saves with the confirmed fingerprint, and asks only once when nothing is lost", async () => {
+		ctx("c1", { learning_path_intake: intake("draft") });
+		h.primary.queue.push(...confirmAndPlan);
+		const res = await h.send("c1", "可以");
+		expect(h.backend.savedPaths.map((saved) => saved.impactFingerprint)).toEqual([impactOf([]).fingerprint]);
+		expect(text(res)).toMatch(/^学习路径已生成/);
+	});
+
+	it("puts the draft back to risk_pending with the new losses, then saves after the second yes", async () => {
+		ctx("c2", { learning_path_intake: intake("draft") });
+		h.backend.pathConflicts = [impactOf([loss])];
+		h.primary.queue.push(...confirmAndPlan);
+		const res = await h.send("c2", "可以");
+		expect(h.backend.savedPaths).toHaveLength(0);
+		expect(text(res)).toContain(loss);
+		expect(res.frames.some((f) => f.event === "error")).toBe(false);
+		expect(res.frames.some((f) => f.data.update_type === "learning_path_generated")).toBe(false);
+		const pending = savedIntake(0);
+		expect(pending).toMatchObject({ status: "risk_pending", risk_warnings: [loss], impact_fingerprint: impactOf([loss]).fingerprint });
+		// 反悔时恢复成确认前的草案，而不是把它清掉。
+		expect(draftBeforeRevision(pending)).toMatchObject({ status: "draft", learning_topic: "数据结构" });
+
+		h.backend.impactWarnings = () => [loss];
+		ctx("c2", { learning_path_intake: pending });
+		h.primary.queue.push(...confirmAndPlan);
+		await h.send("c2", "确认删除");
+		expect(h.backend.savedPaths.map((saved) => saved.impactFingerprint)).toEqual([impactOf([loss]).fingerprint]);
+	});
+
+	it("another plan was saved first: nothing to delete, but the draft waits for a new yes", async () => {
+		ctx("c3", { learning_path_intake: intake("draft") });
+		h.backend.pathConflicts = [{ ...impactOf([]), fingerprint: "other-path" }];
+		h.primary.queue.push(...confirmAndPlan);
+		const res = await h.send("c3", "可以");
+		expect(h.backend.savedPaths).toHaveLength(0);
+		expect(savedIntake(0)).toMatchObject({ status: "draft", risk_warnings: [], impact_fingerprint: "other-path" });
+		expect(text(res)).toContain("学习路径已在别处更新");
+		expect(text(res)).not.toContain("风险提示");
 	});
 });
 

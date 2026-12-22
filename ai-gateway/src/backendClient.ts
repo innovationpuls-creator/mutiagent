@@ -52,6 +52,8 @@ export interface ChatContext {
 	/** 已保存的画像；补充中的草稿在 `profile_draft`，测验薄弱点在 `quiz_weaknesses`，都不混进来。 */
 	profile: Record<string, unknown> | null;
 	profile_draft: Record<string, unknown> | null;
+	profile_draft_version?: string;
+	turn_reply?: { assistant_message: string };
 	/** 注册时填写的资料，只作预填。 */
 	account: { school: string; major: string; class_name: string } | null;
 	quiz_weaknesses: string[];
@@ -93,6 +95,8 @@ export interface OutlineSourceContext {
 	courses: OutlineSourceCourse[];
 	/** 来源有问题、这次不能生成的课程；其余课程照常生成。 */
 	failed_courses?: Array<{ course_node_id: string; course_name: string; reason: string }>;
+	/** 指定的这门课已有大纲时，重写会失去的内容；没有大纲或批量补生成时为空。 */
+	rebuild_impact?: OutlineRebuildImpact | null;
 }
 
 /** A section document as the markdown agent submits it, with its own video and animation plan. */
@@ -126,7 +130,25 @@ export type ResourcePrepare =
 			sections: ResourceSectionInfo[];
 	  };
 
+export interface ProfileTurnUpdate {
+	profile: Record<string, unknown>;
+	base: Record<string, unknown> | null;
+	draft_version?: string;
+}
+
+export interface TurnResult {
+	persisted: string;
+	assistant_message?: string;
+	/** 同一 turn_id 已有成功的回复：返回的是原回复，这次的结果没有写入。 */
+	replayed?: boolean;
+	conflict?: string;
+}
+
 export interface TurnPayload {
+	turn_id?: string;
+	profile_update?: ProfileTurnUpdate;
+	/** 这份回复是失败说明；同一 turn_id 重试时会重新处理并替换它。 */
+	turn_failed?: boolean;
 	user_message: string;
 	image_attachment?: string | null;
 	assistant_message?: string | null;
@@ -180,8 +202,28 @@ export interface TextbookOutline {
 
 /** 按草案保存某个年级的路径，后端算出的将被删除的内容；`warnings` 可直接给学生看。 */
 export interface PathImpact {
+	fingerprint: string;
 	removed_courses: Array<{ course_node_id: string; title: string; losses: string[] }>;
 	warnings: string[];
+}
+
+export interface OutlineRebuildImpact {
+	course_id: string;
+	course_name: string;
+	losses: string[];
+	fingerprint: string;
+}
+
+export class PathImpactConflict extends BackendBusinessError {
+	constructor(readonly impact: PathImpact) {
+		super(409, "学习路径或待删除内容已更新。");
+	}
+}
+
+export class OutlineRebuildConflict extends BackendBusinessError {
+	constructor(readonly impact: OutlineRebuildImpact) {
+		super(409, "重建大纲前请确认影响。");
+	}
 }
 
 export interface RawProgressSnapshot {
@@ -251,7 +293,8 @@ export interface BackendClient {
 		gradeYear: string,
 		learningTopic: string,
 		pathData: Record<string, unknown>,
-	): Promise<void>;
+		impactFingerprint?: string,
+	): Promise<{ path_data: Record<string, unknown> }>;
 	getOutlineSourceContext(userUid: string, courseRef: string): Promise<OutlineSourceContext>;
 	composeOutline(
 		userUid: string,
@@ -262,6 +305,8 @@ export interface BackendClient {
 		userUid: string,
 		pathFingerprints: Record<string, string>,
 		outlines: Record<string, unknown>[],
+		courseRef?: string,
+		impactFingerprint?: string,
 	): Promise<{ saved_course_ids: string[] }>;
 	prepareResourceGeneration(
 		userUid: string,
@@ -340,9 +385,8 @@ export interface BackendClient {
 		details: Record<string, string>,
 	): Promise<{ ok: true; report: Record<string, unknown> } | { ok: false; issue: string }>;
 	getInternalHealth(): Promise<BackendHealth>;
-	getChatContext(sessionId: string, userUid: string): Promise<ChatContext>;
-	persistTurn(sessionId: string, userUid: string, turn: TurnPayload): Promise<{ persisted: string }>;
-	putStudentProfile(userUid: string, profileData: Record<string, unknown>): Promise<void>;
+	getChatContext(sessionId: string, userUid: string, turnId?: string): Promise<ChatContext>;
+	persistTurn(sessionId: string, userUid: string, turn: TurnPayload): Promise<TurnResult>;
 	getLearningOverview(userUid: string): Promise<LearningOverview>;
 	getUserAuthStatus(userUid: string): Promise<UserAuthStatus>;
 	getModelRuntimeConfig(userUid: string): Promise<RuntimeConfig>;
@@ -375,14 +419,21 @@ export interface BackendClientOptions {
 	fetchImpl?: typeof fetch;
 }
 
-async function readDetail(response: Response): Promise<string> {
+async function readBusinessError(response: Response): Promise<BackendBusinessError> {
+	let detail: unknown;
 	try {
-		const body = (await response.json()) as { detail?: unknown };
-		if (typeof body.detail === "string") return body.detail;
+		detail = ((await response.json()) as { detail?: unknown }).detail;
 	} catch {
-		// fall through
+		return new BackendBusinessError(response.status, `后端请求失败（${response.status}）`);
 	}
-	return `后端请求失败（${response.status}）`;
+	if (response.status === 409 && detail && typeof detail === "object") {
+		const conflict = detail as { path_impact?: PathImpact; outline_impact?: OutlineRebuildImpact };
+		if (conflict.path_impact) return new PathImpactConflict(conflict.path_impact);
+		if (conflict.outline_impact) return new OutlineRebuildConflict(conflict.outline_impact);
+	}
+	return new BackendBusinessError(
+		response.status, typeof detail === "string" ? detail : `后端请求失败（${response.status}）`,
+	);
 }
 
 const courseBase = (userUid: string, courseId: string) =>
@@ -443,28 +494,22 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 			throw internalServiceUnavailable();
 		}
 		if (!response.ok) {
-			throw new BackendBusinessError(response.status, await readDetail(response));
+			throw await readBusinessError(response);
 		}
 		return response;
 	}
 
 	return {
 		getInternalHealth: () => request<BackendHealth>("/internal/health"),
-		getChatContext: (sessionId, userUid) =>
+		getChatContext: (sessionId, userUid, turnId) =>
 			request<ChatContext>(
-				`/internal/chat/sessions/${encodeURIComponent(sessionId)}/context?user_uid=${encodeURIComponent(userUid)}`,
+				`/internal/chat/sessions/${encodeURIComponent(sessionId)}/context?${new URLSearchParams({ user_uid: userUid, ...(turnId === undefined ? {} : { turn_id: turnId }) })}`,
 			),
 		persistTurn: (sessionId, userUid, turn) =>
-			request<{ persisted: string }>(
+			request<TurnResult>(
 				`/internal/chat/sessions/${encodeURIComponent(sessionId)}/turn`,
 				{ method: "POST", body: { user_uid: userUid, ...turn } },
 			),
-		async putStudentProfile(userUid, profileData) {
-			await request(`/internal/students/${encodeURIComponent(userUid)}/profile`, {
-				method: "PUT",
-				body: { profile_data: profileData },
-			});
-		},
 		getKnowledgeBaseOverview: () => request<Record<string, unknown>>("/internal/knowledge-base/overview"),
 		verifyTextbookSource: (candidate) =>
 			request<TextbookSourceVerdict>("/internal/knowledge-base/verify-source", {
@@ -510,12 +555,11 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 				`/internal/students/${encodeURIComponent(userUid)}/learning-paths/${encodeURIComponent(gradeYear)}/assemble`,
 				{ method: "POST", body, timeoutMs: 60_000 },
 			),
-		async saveYearLearningPath(userUid, gradeYear, learningTopic, pathData) {
-			await request(
+		saveYearLearningPath: (userUid, gradeYear, learningTopic, pathData, impactFingerprint) =>
+			request<{ path_data: Record<string, unknown> }>(
 				`/internal/students/${encodeURIComponent(userUid)}/learning-paths/${encodeURIComponent(gradeYear)}`,
-				{ method: "PUT", body: { learning_topic: learningTopic, path_data: pathData } },
-			);
-		},
+				{ method: "PUT", body: { learning_topic: learningTopic, path_data: pathData, impact_fingerprint: impactFingerprint } },
+			),
 		getOutlineSourceContext: (userUid, courseRef) =>
 			request<OutlineSourceContext>(
 				`/internal/students/${encodeURIComponent(userUid)}/outline-source-context`,
@@ -526,10 +570,10 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 				`/internal/students/${encodeURIComponent(userUid)}/course-outlines/compose`,
 				{ method: "POST", body: { course, naming } },
 			),
-		saveOutlines: (userUid, pathFingerprints, outlines) =>
+		saveOutlines: (userUid, pathFingerprints, outlines, courseRef, impactFingerprint) =>
 			request<{ saved_course_ids: string[] }>(
 				`/internal/students/${encodeURIComponent(userUid)}/course-outlines/batch`,
-				{ method: "POST", body: { path_fingerprints: pathFingerprints, outlines }, timeoutMs: 60_000 },
+				{ method: "POST", body: { path_fingerprints: pathFingerprints, outlines, course_ref: courseRef, impact_fingerprint: impactFingerprint }, timeoutMs: 60_000 },
 			),
 		prepareResourceGeneration: (userUid, courseId, chapterRef, mode) =>
 			request<ResourcePrepare>(

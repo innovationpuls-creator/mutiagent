@@ -29,9 +29,22 @@ def course_title_of(course: dict) -> str:
     ).strip()
 
 
+def _half_width(char: str) -> str:
+    if unicodedata.decomposition(char).startswith(("<wide>", "<narrow>")):
+        return unicodedata.normalize("NFKC", char)
+    return char
+
+
 def _normalized_title(course: dict) -> str:
-    text = unicodedata.normalize("NFKC", course_title_of(course)).casefold()
-    return "".join(char for char in text if char.isalnum())
+    """统一大小写、全半角，去掉空白和括号引号；+、#、. 等能区分课程的符号保留。"""
+    text = "".join(_half_width(char) for char in course_title_of(course))
+    return "".join(
+        char
+        for char in unicodedata.normalize("NFC", text).casefold()
+        if not char.isspace()
+        and unicodedata.category(char) not in {"Ps", "Pe", "Pi", "Pf"}
+        and char not in "\"'"
+    )
 
 
 def source_identity(course: dict) -> tuple[str, ...]:
@@ -44,6 +57,33 @@ def source_identity(course: dict) -> tuple[str, ...]:
         return ("textbook", textbook_id, *sections)
     # 早期数据没有教材绑定：只能认同一个节点上的同名课。
     return ("unbound", course_id_of(course), _normalized_title(course))
+
+
+def same_course_source(previous: dict, upcoming: dict) -> bool:
+    old, new = source_identity(previous), source_identity(upcoming)
+    if old == new:
+        return True
+    # 无完整绑定的旧节点，修复绑定时只认原 ID 上的同名教材课。
+    return (
+        old[0] == "unbound"
+        and new[0] == "textbook"
+        and bool(course_id_of(previous))
+        and course_id_of(previous) == course_id_of(upcoming)
+        and _can_restore_binding(previous, upcoming)
+    )
+
+
+def _can_restore_binding(previous: dict, upcoming: dict) -> bool:
+    old, new = course_source_of(previous), course_source_of(upcoming)
+    return (
+        source_identity(previous)[0] == "unbound"
+        and source_identity(upcoming)[0] == "textbook"
+        and _normalized_title(previous) == _normalized_title(upcoming)
+        and old["source_textbook_id"] in ("", new["source_textbook_id"])
+        and set(old["source_outline_section_ids"]).issubset(
+            new["source_outline_section_ids"]
+        )
+    )
 
 
 def match_courses(previous: list[dict], upcoming: list[dict]) -> list[dict | None]:
@@ -59,7 +99,7 @@ def match_courses(previous: list[dict], upcoming: list[dict]) -> list[dict | Non
                 (
                     old
                     for old in remaining
-                    if source_identity(old) == source_identity(course)
+                    if same_course_source(old, course)
                     and (
                         not require_same_title
                         or _normalized_title(old) == _normalized_title(course)
@@ -70,6 +110,21 @@ def match_courses(previous: list[dict], upcoming: list[dict]) -> list[dict | Non
             if found is not None:
                 matched[index] = found
                 remaining = [old for old in remaining if old is not found]
+    # 草案还没有节点 ID，只有两侧都能唯一配对时才修复旧绑定。
+    available = [
+        course for course, old in zip(upcoming, matched, strict=True) if old is None
+    ]
+    for index, course in enumerate(upcoming):
+        if matched[index] is not None:
+            continue
+        candidates = [old for old in remaining if _can_restore_binding(old, course)]
+        if (
+            len(candidates) == 1
+            and sum(_can_restore_binding(candidates[0], item) for item in available)
+            == 1
+        ):
+            matched[index] = candidates[0]
+            remaining = [old for old in remaining if old is not candidates[0]]
     return matched
 
 

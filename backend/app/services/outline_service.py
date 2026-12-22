@@ -23,13 +23,28 @@ from app.orchestration.source_mode import (
     GENERAL,
     course_source_issue,
     course_source_of,
+    fabricated_citation,
     source_mode_of,
+)
+from app.services.course_content_service import (
+    course_content_snapshot,
+    delete_course_content,
+    stable_fingerprint,
+)
+from app.services.course_generation_status_service import get_course_generation_status
+from app.services.course_identity import course_id_of
+from app.services.course_knowledge_service import (
+    SECTION_GENERATED_ASSET_KEYS,
+    _outline_sections_changed,
+    get_user_course_knowledge_outline,
+    list_user_course_outlines,
+    upsert_user_course_knowledge_outline,
 )
 from app.services.general_outline import build_general_sections
 from app.services.knowledge_base_service import (
     _section_available_content,
-    get_textbook_section_binding_context,
     require_student_visible_textbooks,
+    validate_course_textbook_binding,
 )
 from app.services.learning_path_service import (
     _course_identity,
@@ -37,6 +52,8 @@ from app.services.learning_path_service import (
     get_grade_courses,
     get_latest_grade_year,
     get_year_learning_path,
+    is_course_completed,
+    reopen_course_after_outline_rebuild,
 )
 
 ALL_CURRENT_GRADE = legacy.ALL_CURRENT_GRADE_COURSES_ID
@@ -50,6 +67,9 @@ _SENTENCE_END = re.compile(r"[。！？!?；;]+[ \t]*\n?|\n")
 
 class OutlineSourceError(ValueError):
     """The request cannot be served; the message is safe to show the student."""
+
+
+GENERATION_RUNNING = "这门课正在生成讲解，请等生成结束后再重写大纲。"
 
 
 class PathChangedError(Exception):
@@ -222,12 +242,11 @@ def _select_courses(
         return legacy._select_grade_courses_for_outlines(year_paths, latest_grade_year)
     course = legacy._select_course_for_outline(year_paths, ref, latest_grade_year)
     grade_year = legacy._clean_text(course.get("grade_id")) or latest_grade_year
-    current = ""
-    for path in year_paths.values():
-        node = path.get("current_learning_course") if isinstance(path, dict) else None
-        if isinstance(node, dict):
-            current = legacy._clean_text(node.get("course_node_id"))
-            break
+    path = year_paths.get(grade_year) or {}
+    node = path.get("current_learning_course")
+    current = (
+        legacy._clean_text(node.get("course_node_id")) if isinstance(node, dict) else ""
+    )
     return grade_year, [course], current
 
 
@@ -246,11 +265,13 @@ def _textbook_outline_source(session: Session, course: dict) -> list[dict]:
     except ValueError:
         raise _unavailable(course) from None
     try:
-        rows = get_textbook_section_binding_context(session, textbook_id, section_ids)
+        rows = validate_course_textbook_binding(session, textbook_id, section_ids)
         contents = _content_by_section(session, textbook_id, section_ids)
         return build_skeleton(course, rows, contents)
     except ValueError as exc:
-        raise OutlineSourceError(f"课程《{name}》：{exc}") from None
+        raise OutlineSourceError(
+            f"课程《{name}》：{exc} 请修改课程草案后重新生成学习路径。"
+        ) from None
 
 
 def _course_outline_source(session: Session, original: dict, grade_year: str) -> dict:
@@ -300,6 +321,40 @@ def _collect_outline_sources(
     return courses, failed
 
 
+def _courses_to_outline(
+    session: Session, user_uid: str, course_ref: str, picked: list[dict]
+) -> list[dict]:
+    """批量只补没有大纲的课；没指明课程时也不重写已有的大纲。"""
+    existing = {row.course_id for row in list_user_course_outlines(session, user_uid)}
+    missing = [item for item in picked if course_id_of(item) not in existing]
+    ref = course_ref.strip()
+    if ref == ALL_CURRENT_GRADE:
+        if not missing:
+            raise OutlineSourceError(
+                "本学年的课程都已有大纲，没有需要补的。想重写某一门，请告诉我课程名。"
+            )
+        return missing
+    if not ref and not missing:
+        name = legacy._clean_text(picked[0].get("course_or_chapter_theme"))
+        raise OutlineSourceError(
+            f"当前课程《{name}》已有大纲。想重写，请说“重新生成《{name}》的大纲”。"
+        )
+    return picked
+
+
+def _requested_rebuild_impact(
+    session: Session, user_uid: str, course_ref: str, course: dict, path_version: str
+) -> dict | None:
+    course_id = course["course_node_id"]
+    if course_ref.strip() == ALL_CURRENT_GRADE:
+        return None
+    if get_user_course_knowledge_outline(session, user_uid, course_id) is None:
+        return None
+    if get_course_generation_status(user_uid, course_id) is not None:
+        raise OutlineSourceError(GENERATION_RUNNING)
+    return _rebuild_impact(session, user_uid, course, path_version)
+
+
 def source_context(session: Session, user_uid: str, course_ref: str) -> dict:
     from app.services.leaf_service import program_course_block_reason
 
@@ -315,15 +370,18 @@ def source_context(session: Session, user_uid: str, course_ref: str) -> dict:
         reason = program_course_block_reason(session, user_uid, course_ref)
         raise OutlineSourceError(reason or str(exc)) from None
 
+    picked = _courses_to_outline(session, user_uid, course_ref, picked)
     courses, failed = _collect_outline_sources(session, picked, grade_year)
+    path_version = path_fingerprint(year_paths.get(grade_year), grade_year)
     return {
         "grade_year": grade_year,
         "current_course_id": current_course_id,
-        "path_fingerprints": {
-            grade_year: path_fingerprint(year_paths.get(grade_year), grade_year)
-        },
+        "path_fingerprints": {grade_year: path_version},
         "courses": courses,
         "failed_courses": failed,
+        "rebuild_impact": _requested_rebuild_impact(
+            session, user_uid, course_ref, courses[0], path_version
+        ),
     }
 
 
@@ -348,6 +406,10 @@ def compose_outline(skeleton_course: dict, naming: dict) -> dict:
         if issue := course_source_issue(skeleton_course):
             raise ValueError(f"课程{issue}。")
         summary = legacy._personalization_summary(naming)
+        if citation := fabricated_citation(summary):
+            raise ValueError(
+                f"personalization_summary 引用了教材「{citation}」，请改写成课程安排"
+            )
         sections, texts = build_general_sections(naming.get("sections"))
     else:
         sections = skeleton_course["skeleton"]
@@ -369,35 +431,104 @@ def compose_outline(skeleton_course: dict, naming: dict) -> dict:
         raise ValueError(f"大纲结构校验失败：{exc}") from None
 
 
+class OutlineRebuildImpactChanged(Exception):
+    def __init__(self, impact: dict):
+        self.impact = impact
+
+
+def _rebuild_impact(
+    session: Session, user_uid: str, course: dict, path_version: str
+) -> dict:
+    """重写这门课的大纲会失去什么；生成前的提示和保存时的核对都用它。"""
+    course_id = course["course_node_id"]
+    losses, version = course_content_snapshot(
+        session, user_uid, course_id, include_outline=False
+    )
+    if is_course_completed(session, user_uid, course["grade_year"], course_id):
+        losses.append("已学完状态")
+    return {
+        "course_id": course_id,
+        "course_name": course["course_name"],
+        "losses": losses,
+        "fingerprint": stable_fingerprint(
+            [user_uid, course_id, path_version, version, losses]
+        ),
+    }
+
+
+def _rebuild_outline(
+    session: Session,
+    user_uid: str,
+    existing: dict,
+    outline: dict,
+    path_version: str,
+    confirmed_impact: str | None,
+) -> dict:
+    """章节没变就保留讲解、测验和进度；变了则核对确认过的影响，再清掉它们。"""
+    if not _outline_sections_changed(existing, outline):
+        kept = {k: existing[k] for k in SECTION_GENERATED_ASSET_KEYS if k in existing}
+        return {**outline, **kept}
+    course_id = str(outline["course_id"])
+    if get_course_generation_status(user_uid, course_id) is not None:
+        raise PathChangedError(GENERATION_RUNNING)
+    course = {
+        "course_node_id": course_id,
+        "course_name": str(outline.get("course_name", "")),
+        "grade_year": str(outline["grade_year"]),
+    }
+    impact = _rebuild_impact(session, user_uid, course, path_version)
+    if impact["losses"] and confirmed_impact != impact["fingerprint"]:
+        raise OutlineRebuildImpactChanged(impact)
+    delete_course_content(session, user_uid, {course_id}, include_outline=False)
+    reopen_course_after_outline_rebuild(
+        session, user_uid, course["grade_year"], course_id
+    )
+    return outline
+
+
 def save_outlines(
     session: Session,
     user_uid: str,
     path_fingerprints: dict[str, str],
     outlines: list[dict],
+    course_ref: str = "",
+    confirmed_impact: str | None = None,
 ) -> list[str]:
-    """Atomic save; refuses outlines made against a path that has since changed."""
-    from app.services.course_knowledge_service import (
-        upsert_user_course_knowledge_outline,
-    )
+    """Atomic save with a create-only default and an explicit single-course rebuild."""
     from app.services.leaf_service import read_leaf_course
     from app.services.student_lock import lock_student
 
+    saved = []
     try:
         lock_student(session, user_uid)
         for outline in outlines:
+            course_id = str(outline.get("course_id", ""))
             grade_year = str(outline.get("grade_year", ""))
-            expected = path_fingerprints.get(grade_year)
             current = path_fingerprint(
                 get_year_learning_path(session, user_uid, grade_year), grade_year
             )
-            if expected is None or expected != current:
-                raise PathChangedError("学习路径已更新，请重新生成课程大纲。")
-            read_leaf_course(session, user_uid, str(outline.get("course_id", "")))
+            if path_fingerprints.get(grade_year) != current:
+                raise PathChangedError(
+                    "学习路径已更新，本次大纲未保存，请重新生成课程大纲。"
+                )
+            read_leaf_course(session, user_uid, course_id)
+            existing = get_user_course_knowledge_outline(session, user_uid, course_id)
+            if existing is not None:
+                if (
+                    len(outlines) != 1
+                    or course_ref != course_id
+                    or course_ref == ALL_CURRENT_GRADE
+                ):
+                    continue
+                outline = _rebuild_outline(
+                    session, user_uid, existing, outline, current, confirmed_impact
+                )
             upsert_user_course_knowledge_outline(
                 session, user_uid, outline, commit=False
             )
+            saved.append(course_id)
         session.commit()
     except Exception:
         session.rollback()
         raise
-    return [str(outline.get("course_id", "")) for outline in outlines]
+    return saved

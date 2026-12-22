@@ -4,8 +4,10 @@ import type {
 	ChatContext,
 	ForestMaterial,
 	LearningOverview,
+	OutlineRebuildImpact,
 	OutlineSourceContext,
 	OutlineSourceCourse,
+	PathImpact,
 	ResourcePhase,
 	ResourcePrepare,
 	ResourceSectionInfo,
@@ -13,9 +15,11 @@ import type {
 	PublishedTextbook,
 	TextbookOutline,
 	TurnPayload,
+	TurnResult,
 	UsageReport,
 	UserAuthStatus,
 } from "../src/backendClient.js";
+import { OutlineRebuildConflict, PathImpactConflict } from "../src/backendClient.js";
 import type { RuntimeConfig } from "../src/models/types.js";
 import { createApp } from "../src/app.js";
 import { type GatewayConfig, loadConfig } from "../src/config.js";
@@ -64,14 +68,22 @@ export interface FakeBackend extends BackendClient {
 	/** When set, assemble answers 422 with this detail (once per entry). */
 	assembleFailures: string[];
 	assembled: Array<{ gradeYear: string; plan: any }>;
-	savedPaths: Array<{ userUid: string; gradeYear: string; topic: string; path: Record<string, unknown> }>;
+	/** 下一次保存回合时返回的结果；空则按有没有回复返回 full / user_only。 */
+	turnResults: TurnResult[];
+	savedPaths: Array<{ userUid: string; gradeYear: string; topic: string; path: Record<string, unknown>; impactFingerprint?: string }>;
+	/** 保存路径时后端发现内容变了，依次返回这些新影响。 */
+	pathConflicts: PathImpact[];
 	/** Source context served to the outline agent; a string makes the lookup answer 422 with it. */
 	outlineContext: OutlineSourceContext | string;
 	outlineLookups: string[];
 	/** Course names whose compose should always answer 422 (simulates an unrecoverable failure). */
 	composeAlwaysFail: Set<string>;
 	composed: Array<{ course: string; naming: any }>;
-	savedOutlines: Array<{ pathFingerprints: Record<string, string>; outlines: Record<string, unknown>[] }>;
+	savedOutlines: Array<{ pathFingerprints: Record<string, string>; outlines: Record<string, unknown>[]; courseRef?: string; impactFingerprint?: string }>;
+	/** 保存大纲时后端要求先确认的影响。 */
+	outlineConflicts: OutlineRebuildImpact[];
+	/** 保存时已有大纲、被后端跳过的课程。 */
+	outlinesAlreadySaved: Set<string>;
 	/** When true the batch save answers 409 (path changed meanwhile). */
 	saveConflict: boolean;
 	resource: FakeResources;
@@ -133,6 +145,9 @@ function composeGeneralOutline(course: OutlineSourceCourse, sections: Array<Reco
 	};
 }
 
+/** 假后端的影响快照：指纹随内容变化。 */
+export const impactOf = (warnings: string[]): PathImpact => ({ removed_courses: [], warnings, fingerprint: `fp:${warnings.join("|")}` });
+
 export function fakeBackend(): FakeBackend {
 	const backend: FakeBackend = {
 		users: new Map(),
@@ -156,12 +171,16 @@ export function fakeBackend(): FakeBackend {
 		snapshots: [],
 		assembleFailures: [],
 		assembled: [],
+		turnResults: [],
 		savedPaths: [],
+		pathConflicts: [],
 		outlineContext: "请先生成学习路径。",
 		outlineLookups: [],
 		composeAlwaysFail: new Set(),
 		composed: [],
 		savedOutlines: [],
+		outlineConflicts: [],
+		outlinesAlreadySaved: new Set(),
 		saveConflict: false,
 		forest: {
 			material: { chapter_title: "进程管理", sections: [{ section_id: "1.1", title: "进程", markdown: "进程是资源分配的基本单位。" }], submitted: false },
@@ -338,11 +357,13 @@ export function fakeBackend(): FakeBackend {
 				},
 			};
 		},
-		async saveOutlines(_userUid, pathFingerprints, outlines) {
+		async saveOutlines(_userUid, pathFingerprints, outlines, courseRef, impactFingerprint) {
 			if (backend.saveConflict) throw new BackendBusinessError(409, "学习路径已更新，请重新生成课程大纲。");
 			backend.order.push("save_outlines");
-			backend.savedOutlines.push({ pathFingerprints, outlines });
-			return { saved_course_ids: outlines.map((o) => String(o.course_id)) };
+			const conflict = backend.outlineConflicts.shift();
+			if (conflict) throw new OutlineRebuildConflict(conflict);
+			backend.savedOutlines.push({ pathFingerprints, outlines, courseRef, impactFingerprint });
+			return { saved_course_ids: outlines.map((o) => String(o.course_id)).filter((id) => !backend.outlinesAlreadySaved.has(id)) };
 		},
 		async getKnowledgeBaseOverview() {
 			return structuredClone(backend.kb.overview);
@@ -388,7 +409,7 @@ export function fakeBackend(): FakeBackend {
 		async getPathImpact(_userUid, gradeYear, intakeCourses) {
 			const courses = intakeCourses as Array<{ title: string }>;
 			backend.impactCalls.push({ gradeYear, titles: courses.map((course) => course.title) });
-			return { removed_courses: [], warnings: backend.impactWarnings(gradeYear, courses) };
+			return impactOf(backend.impactWarnings(gradeYear, courses));
 		},
 		async getProgressSnapshots() {
 			return structuredClone(backend.snapshots);
@@ -413,9 +434,12 @@ export function fakeBackend(): FakeBackend {
 				},
 			};
 		},
-		async saveYearLearningPath(userUid, gradeYear, topic, path) {
+		async saveYearLearningPath(userUid, gradeYear, topic, path, impactFingerprint) {
+			const conflict = backend.pathConflicts.shift();
+			if (conflict) throw new PathImpactConflict(conflict);
 			backend.order.push("save_path");
-			backend.savedPaths.push({ userUid, gradeYear, topic, path });
+			backend.savedPaths.push({ userUid, gradeYear, topic, path, impactFingerprint });
+			return { path_data: path };
 		},
 		async getChatContext(sessionId, userUid) {
 			backend.calls.push(`context:${sessionId}`);
@@ -424,13 +448,13 @@ export function fakeBackend(): FakeBackend {
 			return structuredClone(context);
 		},
 		async persistTurn(sessionId, userUid, turn) {
+			if (turn.profile_update) {
+				backend.order.push("profile");
+				backend.profiles.push({ userUid, profile: turn.profile_update.profile });
+			}
 			backend.order.push("persist");
 			backend.turns.push({ sessionId, userUid, turn });
-			return { persisted: turn.assistant_message ? "full" : "user_only" };
-		},
-		async putStudentProfile(userUid, profile) {
-			backend.order.push("profile");
-			backend.profiles.push({ userUid, profile });
+			return backend.turnResults.shift() ?? { persisted: turn.assistant_message ? "full" : "user_only" };
 		},
 		async getLearningOverview(userUid) {
 			backend.calls.push(`overview:${userUid}`);

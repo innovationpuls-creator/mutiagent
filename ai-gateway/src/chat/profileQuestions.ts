@@ -230,8 +230,11 @@ export const FIELD_QUESTIONS: Partial<Record<ConfirmedKey, FieldQuestion>> = {
 /** 默认值里表示“学生没说”的写法；下游据 defaulted_fields 识别，不当作学生自述。 */
 export const UNSTATED = "尚未确认";
 
-/** Neutral fallbacks for secondary fields when the student asked for defaults. */
-export const SECONDARY_DEFAULTS: Record<string, string | string[]> = {
+/** 学生授权按默认补全时用的中性值；年级、专业和近期目标没有默认值，必须由学生说。 */
+export const DEFAULT_VALUES: Partial<Record<ConfirmedKey, string | string[]>> = {
+	learning_stage: UNSTATED,
+	learning_method_preference: "系统课程学习",
+	weekly_available_time: "每周 6-10 小时",
 	has_clear_goal: "大致有方向",
 	learning_pace_preference: "按阶段推进",
 	content_preference: ["文档", "案例"],
@@ -242,11 +245,4 @@ export const SECONDARY_DEFAULTS: Record<string, string | string[]> = {
 	experience: UNSTATED,
 	long_term_goal: UNSTATED,
 	constraints: UNSTATED,
-};
-
-export const CORE_DEFAULTS: Record<string, string> = {
-	learning_stage: UNSTATED,
-	learning_method_preference: "系统课程学习",
-	short_term_goal: "学好本学年的专业课程",
-	weekly_available_time: "每周 6-10 小时",
 };

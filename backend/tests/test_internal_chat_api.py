@@ -12,6 +12,7 @@ from app.core.config import DEFAULT_INTERNAL_API_TOKEN
 from app.database import DEMO_USER_UID
 from app.main import create_app
 from app.models import ChapterWeakness, ConversationSession
+from app.services.profile_service import upsert_user_profile
 from tests.postgres import postgresql_test_url
 
 INTERNAL = {"X-Internal-Token": DEFAULT_INTERNAL_API_TOKEN}
@@ -35,10 +36,10 @@ CONFIRMED = {
 }
 
 
-def _profile(kind: str = "basic_profile") -> dict:
+def _profile() -> dict:
     return {
-        "type": kind,
-        "stage": "generated" if kind == "basic_profile" else "basic_info",
+        "type": "basic_profile",
+        "stage": "generated",
         "question_mode": "question_box",
         "confirmed_info": CONFIRMED,
         "defaulted_fields": [],
@@ -254,48 +255,128 @@ def test_turn_on_foreign_session_is_404_and_writes_nothing(ctx) -> None:
     assert messages == []
 
 
-def test_put_profile_saves_both_types_and_rejects_others(ctx) -> None:
+def _turn(client, session_id: str, message: str, reply: str | None, **extra):
+    return client.post(
+        f"/internal/chat/sessions/{session_id}/turn",
+        headers=INTERNAL,
+        json={
+            "user_uid": DEMO_USER_UID,
+            "user_message": message,
+            "assistant_message": reply,
+            **extra,
+        },
+    )
+
+
+def _context(client, session_id: str, turn_id: str = "") -> dict:
+    suffix = f"&turn_id={turn_id}" if turn_id else ""
+    return client.get(
+        f"/internal/chat/sessions/{session_id}/context"
+        f"?user_uid={DEMO_USER_UID}{suffix}",
+        headers=INTERNAL,
+    ).json()
+
+
+def _contents(engine, session_id: str) -> list[str]:
+    with Session(engine) as session:
+        row = session.get(ConversationSession, session_id)
+        return [message["data"]["content"] for message in row.messages]
+
+
+def test_retry_with_the_same_turn_id_completes_the_original_turn(ctx) -> None:
     client, engine = ctx
-    for kind in ("collecting", "basic_profile"):
-        response = client.put(
-            f"/internal/students/{DEMO_USER_UID}/profile",
-            headers=INTERNAL,
-            json={"profile_data": _profile(kind)},
+    _new_session(engine, "retry")
+    assert _turn(client, "retry", "甲", None, turn_id="t1").json() == {
+        "persisted": "user_only"
+    }
+    _turn(client, "retry", "乙", "乙的回复", turn_id="t2")
+    # 重试时，历史里不再重复出现这条消息。
+    history = _context(client, "retry", "t1")["history"]
+    assert [item["content"] for item in history] == ["乙", "乙的回复"]
+
+    _turn(client, "retry", "甲", "甲的回复", turn_id="t1")
+    assert _contents(engine, "retry") == ["甲", "甲的回复", "乙", "乙的回复"]
+
+    # 已完成的回合再次提交：返回原回复，不改数据。
+    again = _turn(client, "retry", "甲", "另一份回复", turn_id="t1").json()
+    assert again["replayed"] is True and again["assistant_message"] == "甲的回复"
+    reply = _context(client, "retry", "t1")["turn_reply"]
+    assert reply == {"assistant_message": "甲的回复"}
+    assert len(_contents(engine, "retry")) == 4
+
+
+def test_failed_reply_is_replaced_on_retry_not_replayed(ctx) -> None:
+    client, engine = ctx
+    _new_session(engine, "failed")
+    _turn(client, "failed", "确认", "路径生成失败", turn_id="t", turn_failed=True)
+    assert "turn_reply" not in _context(client, "failed", "t")
+    _turn(client, "failed", "确认", "学习路径已生成", turn_id="t")
+    assert _contents(engine, "failed") == ["确认", "学习路径已生成"]
+
+
+def test_turn_id_cannot_be_reused_for_another_message(ctx) -> None:
+    client, engine = ctx
+    _new_session(engine, "reuse")
+    _turn(client, "reuse", "甲", "好", turn_id="t")
+    assert _turn(client, "reuse", "乙", "好", turn_id="t").status_code == 409
+    assert _turn(client, "reuse", "乙", "好", turn_id="x" * 81).status_code == 422
+    assert _contents(engine, "reuse") == ["甲", "好"]
+
+
+def test_turns_without_turn_id_are_appended_as_before(ctx) -> None:
+    client, engine = ctx
+    _new_session(engine, "old")
+    _turn(client, "old", "甲", None)
+    _turn(client, "old", "甲", "好")
+    assert _contents(engine, "old") == ["甲", "甲", "好"]
+
+
+def test_concurrent_turns_are_all_kept(ctx) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    client, engine = ctx
+    _new_session(engine, "busy")
+    with ThreadPoolExecutor(8) as pool:
+        responses = list(
+            pool.map(
+                lambda n: _turn(client, "busy", f"问{n}", f"答{n}", turn_id=str(n % 8)),
+                range(8),
+            )
         )
-        assert response.status_code == 200, response.text
-        assert response.json()["type"] == kind
-    with engine.connect() as conn:
-        saved = conn.execute(
-            text("select profile_data from userprofile where user_uid=:u"),
-            {"u": DEMO_USER_UID},
-        ).scalar_one()
-    assert saved["type"] == "basic_profile"
-    assert (
-        client.put(
-            f"/internal/students/{DEMO_USER_UID}/profile",
-            headers=INTERNAL,
-            json={"profile_data": {"type": "bogus"}},
-        ).status_code
-        == 422
+    assert {response.status_code for response in responses} == {200}
+    contents = _contents(engine, "busy")
+    assert sorted(contents) == sorted(
+        [f"问{n}" for n in range(8)] + [f"答{n}" for n in range(8)]
     )
-    assert (
-        client.put(
-            "/internal/students/ghost/profile",
-            headers=INTERNAL,
-            json={"profile_data": _profile()},
-        ).status_code
-        == 404
-    )
+
+
+def test_state_failure_rolls_the_reply_back_too(ctx, monkeypatch) -> None:
+    from app.services import chat_context_service
+
+    client, engine = ctx
+    _new_session(engine, "atomic")
+
+    def broken(_row, _patch):
+        raise RuntimeError("state write failed")
+
+    monkeypatch.setattr(chat_context_service, "apply_session_state_patch", broken)
+    body = _turn(
+        client,
+        "atomic",
+        "给我草案",
+        "这是草案",
+        turn_id="t",
+        session_state_patch={"learning_path_intake": {"status": "draft"}},
+    ).json()
+    assert body == {"persisted": "user_only"}
+    assert _contents(engine, "atomic") == ["给我草案"]
 
 
 def test_context_keeps_quiz_weaknesses_out_of_the_profile(ctx) -> None:
     client, engine = ctx
     _new_session(engine, "weak-1")
-    client.put(
-        f"/internal/students/{DEMO_USER_UID}/profile",
-        headers=INTERNAL,
-        json={"profile_data": _profile()},
-    )
+    with Session(engine) as session:
+        upsert_user_profile(session, DEMO_USER_UID, _profile())
     # No current course -> nothing to report; the profile is returned verbatim.
     body = client.get(
         f"/internal/chat/sessions/weak-1/context?user_uid={DEMO_USER_UID}",

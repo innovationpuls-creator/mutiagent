@@ -5,6 +5,7 @@ import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
 import {
 	CONFIRMED_KEYS,
+	ALWAYS_ASK_KEYS,
 	CORE_KEYS,
 	type ConfirmedInfo,
 	type ConfirmedKey,
@@ -25,16 +26,15 @@ import {
 	quizWeaknessNote,
 	registeredMajorQuestion,
 } from "./profileContract.js";
+import { carriesAuthorization, defaultsNote, defaultsRule, fillDefaults } from "./profileDefaults.js";
 import { SUPPORTED_GRADES_TEXT } from "./gradeContract.js";
 import {
-	CORE_DEFAULTS,
 	FIELD_QUESTIONS,
 	FREE_TEXT_OPTION,
 	MAJOR_SPECIFIC_KEYS,
 	MAX_MODEL_OPTIONS,
 	MIN_MAJOR_OPTIONS,
 	type ProfileOption,
-	SECONDARY_DEFAULTS,
 	registeredMajorOptions,
 } from "./profileQuestions.js";
 
@@ -65,7 +65,6 @@ export interface ProfileAgentInput {
 	quizWeaknesses?: string[];
 	pendingFollowup: unknown;
 	signal?: AbortSignal;
-	savePersisted: (profile: Record<string, unknown>) => Promise<void>;
 	emitProgress: (message: string) => void;
 }
 
@@ -154,12 +153,11 @@ export function buildProfileSystemPrompt(input: {
 		"规则：",
 		"1. 每一轮必须以调用且仅调用一个工具结束，不要只回复文字。",
 		"2. 只记录学生真实表达过的信息，不得编造；学生没说的字段不要写进 partial_confirmed。",
-		`3. 核心字段（${CORE_KEYS.join("、")}）必须来自学生的真实表达；次要字段（${SECONDARY_KEYS.join("、")}）学生未提及时可以合理推断，但必须在 defaulted_fields 中列出。`,
+		`3. 核心字段（${CORE_KEYS.join("、")}）必须来自学生的真实表达（学生授权按默认补全时见第 6 条）；次要字段（${SECONDARY_KEYS.join("、")}）学生未提及时可以合理推断，但必须在 defaulted_fields 中列出。`,
 		`4. 年级支持${SUPPORTED_GRADES_TEXT}（写成“大一”…“大五”或“专科一年级”…“专科三年级”）。研究生、高中等不在范围内——不要换算成本科年级保存，改调 ask_profile_question 说明并请学生确认年级。学生只说升了年级或改某一项时，只改那一项，其余沿用草稿，信息齐全就直接 save_student_profile。`,
 		`5. 追问尽量针对缺口最大的核心字段，并把 field 设为该字段名。${MAJOR_SPECIFIC_KEYS.join("、")} 这几项的选项因专业而异：必须在 options 里给出 ${MIN_MAJOR_OPTIONS}-${MAX_MODEL_OPTIONS} 个贴合学生专业的选项（例如问知识基础，护理学可以有“学过人体解剖学”，法学可以有“学过民法总论”，机械可以有“会看工程图”），不要套用别的专业。其他字段系统有标准选项，不要自己编。`,
-		"6. 只有学生在【本轮消息】里明确表示“不想再回答、请你按默认/自行补全”时，才可将 use_defaults 设为 true，并把学生原话中表达这一意思的片段逐字复制到 defaults_quote（系统会核对它确实出现在本轮消息里）；学生只是回答问题或提到“默认”这个词作他用时不要使用。使用默认值时，缺失字段需在 defaulted_fields 中列出。",
+		defaultsRule(carriesAuthorization(input.pendingFollowup)),
 		"7. 工具返回错误时，按错误原因修正后重试；无法修正就改为向学生追问。",
-		"8. 回复语言：简体中文，语气友好简洁。",
 		"",
 		`当前已记录的画像草稿（空字符串/空数组表示还未确认）：\n${JSON.stringify(input.draft, null, 2)}`,
 		input.pendingFollowup
@@ -188,7 +186,9 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 	const unconfirmedAccount = pendingField(input.pendingFollowup) === "major" ? null : account;
 	const inherited = (confirmed: ConfirmedInfo) => carriedDefaults(input.existingProfile, confirmed);
 	let askedForOptions = false;
-	const defaultsAllowed = (quote: unknown) => quotesStudent(input.userText, quote);
+	// 授权由学生的原话取得，本次画像收集期间一直有效。
+	let authorized = carriesAuthorization(input.pendingFollowup);
+	const authorize = (quote: unknown) => (authorized ||= quotesStudent(input.userText, quote));
 	let draft = applyPendingOptionAnswer(
 		draftFromProfile(input.existingProfile),
 		input.pendingFollowup,
@@ -201,21 +201,28 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 		outcome = value;
 	};
 
-	const askTool: AgentTool<any> = {
-		name: "ask_profile_question",
-		label: "追问画像信息",
-		description:
-			"保存本轮提取到的画像字段并向学生提出一个追问（需要学生点选或输入）。信息不足、年级不合法、或需要澄清时调用。",
-		parameters: obj({
+	const askSchema = obj({
 			partial_confirmed: obj(EDITABLE_PARTIAL, { open: false }),
 			missing_fields: opt(arr(str())),
 			question_md: str(),
+			defaults_quote: opt(str()),
 			field: opt(str()),
 			options: opt(
 				arr(obj({ label: str(), value: opt(str()), description: opt(str()) })),
 			),
-		}),
-		async execute(_id, params: any): Promise<AgentToolResult<unknown>> {
+		});
+	const askTool: AgentTool<typeof askSchema> = {
+		name: "ask_profile_question",
+		label: "追问画像信息",
+		description:
+			"保存本轮提取到的画像字段并向学生提出一个追问（需要学生点选或输入）。信息不足、年级不合法、或需要澄清时调用。",
+		parameters: askSchema,
+		async execute(_id, params): Promise<AgentToolResult<unknown>> {
+			const quote = String(params.defaults_quote ?? "").trim();
+			if (quote && !authorize(quote)) {
+				corrections += 1;
+				return toolResult("defaults_quote 不是学生本轮消息里的原话。学生确实授权了就逐字引用；没有授权就不要填这一项。", { isError: true });
+			}
 			const incoming = normalizeConfirmed(params.partial_confirmed);
 			let merged = mergeConfirmed(draft, incoming);
 			const grade = String(merged.current_grade ?? "").trim();
@@ -228,6 +235,17 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 			}
 			const rawField: unknown = params.field;
 			const field = isKey(rawField) ? rawField : undefined;
+			const needed = missingKeys(merged, ALWAYS_ASK_KEYS);
+			if (authorized && !(field && needed.includes(field))) {
+				draft = merged;
+				corrections += 1;
+				return toolResult(
+					needed.length > 0
+						? `学生已授权按默认补全，不要追问其他信息。现在只缺 ${needed.join("、")}，请把 field 设为其中一项再追问。`
+						: "学生已授权按默认补全，年级、专业和近期目标也已齐全，不要再追问。请调用 save_student_profile，并将 use_defaults 设为 true。",
+					{ isError: true },
+				);
+			}
 			const preset = field ? FIELD_QUESTIONS[field] : undefined;
 			if (field && isFilled(draft[field]) && !isFilled(incoming[field]) && !inherited(draft).includes(field)) {
 				corrections += 1;
@@ -279,32 +297,34 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 			profile: profile as unknown as Record<string, unknown>,
 			text: profile.text,
 			kind: "collecting",
-			statePatch: { pending_profile_followup: followupState(missing, question, field, options) },
+			statePatch: { pending_profile_followup: followupState(missing, question, field, options, authorized) },
 			selfCorrections: corrections,
 			usedFallback: false,
 		});
 		return toolResult("已向学生提出追问，等待学生回复。", { terminate: true });
 	}
 
-	const saveTool: AgentTool<any> = {
-		name: "save_student_profile",
-		label: "保存学习画像",
-		description:
-			"16 个字段全部确认后保存完整画像。字段缺失、年级不支持、核心字段无来源时会返回错误，请按错误修正。",
-		parameters: obj({
+	const saveSchema = obj({
 			// Fields stay optional at the schema level: our validator names exactly what is missing.
 			confirmed_info: obj(EDITABLE_PARTIAL),
 			summary_text: str(),
 			use_defaults: opt(bool()),
 			defaults_quote: opt(str()),
 			defaulted_fields: opt(arr(str())),
-		}),
-		async execute(_id, params: any): Promise<AgentToolResult<unknown>> {
+		});
+	const saveTool: AgentTool<typeof saveSchema> = {
+		name: "save_student_profile",
+		label: "保存学习画像",
+		description:
+			"16 个字段全部确认后保存完整画像。字段缺失、年级不支持、核心字段无来源时会返回错误，请按错误修正。",
+		parameters: saveSchema,
+		async execute(_id, params): Promise<AgentToolResult<unknown>> {
 			const fail = (reason: string): AgentToolResult<unknown> => {
 				corrections += 1;
 				return toolResult(reason, { isError: true });
 			};
-			const confirmed = mergeConfirmed(draft, params.confirmed_info);
+			const known = draft;
+			const confirmed = mergeConfirmed(known, params.confirmed_info);
 			// Keep whatever the student really told us even if this save is rejected.
 			draft = confirmed;
 			const defaulted = keyList(params.defaulted_fields);
@@ -314,35 +334,22 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 				);
 			}
 			const wantsDefaults = params.use_defaults === true;
-			if (wantsDefaults && !defaultsAllowed(params.defaults_quote)) {
+			if (wantsDefaults && !authorize(params.defaults_quote)) {
 				return fail(
 					"use_defaults 需要学生在本轮消息里明确要求按默认补全，并在 defaults_quote 里逐字引用那句原话；找不到这样的原话，use_defaults 必须为 false。请改为追问缺失字段。",
 				);
 			}
-			const useDefaults = wantsDefaults;
-			const coreDefaulted = defaulted.filter((key) => CORE_KEYS.includes(key));
-			if (coreDefaulted.length > 0 && !useDefaults) {
+			const studentOnly = authorized ? ALWAYS_ASK_KEYS : CORE_KEYS;
+			const coreDefaulted = defaulted.filter((key) => studentOnly.includes(key));
+			if (coreDefaulted.length > 0) {
+				// 模型自己承认是推断的年级、专业或目标，不能留在草稿里当成学生说的。
+				if (authorized) for (const key of coreDefaulted) draft = { ...draft, [key]: known[key] };
 				return fail(
 					`核心字段 ${coreDefaulted.join("、")} 必须来自学生的真实表达，不能标记为默认。请调用 ask_profile_question 追问。`,
 				);
 			}
 			// Fill what the student asked us to default; only secondary fields otherwise.
-			const filled = { ...confirmed };
-			const autoDefaulted = new Set<string>(defaulted);
-			if (useDefaults) {
-				for (const key of missingKeys(filled)) {
-					const fallback = key in CORE_DEFAULTS ? CORE_DEFAULTS[key] : SECONDARY_DEFAULTS[key];
-					if (key === "major" && account?.major) {
-						// 学生要求按默认补全：专业用他注册时填的，不再追问。
-						filled.major = account.major;
-						autoDefaulted.add(key);
-						continue;
-					}
-					if (key === "current_grade" || key === "major" || fallback === undefined) continue;
-					(filled as Record<string, unknown>)[key] = fallback;
-					autoDefaulted.add(key);
-				}
-			}
+			const { filled, added } = authorized ? fillDefaults(confirmed) : { filled: confirmed, added: [] };
 			const stillMissing = missingKeys(filled);
 			if (stillMissing.length > 0) {
 				const coreMissing = missingCoreKeys(filled);
@@ -359,22 +366,16 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 			}
 			const summary = String(params.summary_text ?? "").trim();
 			if (!summary) return fail("summary_text 不能为空，请用一两句话总结学生画像。");
-			// Secondary fields the model inferred without the student saying so.
-			const defaultedFields = [...autoDefaulted].filter((key) => !CORE_KEYS.includes(key as ConfirmedKey) || useDefaults);
-			const profile = buildBasicProfile({
-				confirmed: filled,
-				defaulted: [...new Set([...defaultedFields, ...inherited(filled)])],
-				summary,
-			});
 			draft = filled;
-			record({
-				profile: profile as unknown as Record<string, unknown>,
-				text: profile.summary_text,
-				kind: "basic_profile",
-				statePatch: { pending_profile_followup: null },
-				selfCorrections: corrections,
-				usedFallback: false,
-			});
+			record(
+				completedOutcome({
+					confirmed: filled,
+					defaulted: [...new Set([...defaulted, ...added, ...inherited(filled)])],
+					summary,
+					corrections,
+					authorized,
+				}),
+			);
 			return toolResult("画像已保存。", { terminate: true });
 		},
 	};
@@ -396,11 +397,32 @@ export async function runProfileAgent(input: ProfileAgentInput): Promise<Profile
 		shouldStop: () => outcome !== undefined || corrections > MAX_SELF_CORRECTIONS,
 	});
 
-	const result: ProfileOutcome =
-		outcome ??
-		fallbackOutcome(draft, corrections, inherited(draft), unconfirmedAccount);
-	await input.savePersisted(result.profile);
-	return result;
+	return outcome ?? fallbackOutcome(draft, corrections, inherited(draft), unconfirmedAccount, authorized);
+}
+
+function completedOutcome(input: {
+	confirmed: ConfirmedInfo;
+	defaulted: ConfirmedKey[];
+	summary: string;
+	corrections: number;
+	authorized: boolean;
+	usedFallback?: boolean;
+}): ProfileOutcome {
+	const { confirmed, defaulted, summary } = input;
+	const profile = buildBasicProfile({
+		confirmed,
+		defaulted,
+		summary,
+		note: input.authorized ? defaultsNote(defaulted) : "",
+	});
+	return {
+		profile: profile as unknown as Record<string, unknown>,
+		text: profile.text,
+		kind: "basic_profile",
+		statePatch: { pending_profile_followup: null },
+		selfCorrections: input.corrections,
+		usedFallback: input.usedFallback ?? false,
+	};
 }
 
 /** 记下问了哪个字段、给了哪些选项，下一轮学生点选时才能直接记录。 */
@@ -409,6 +431,7 @@ function followupState(
 	question: string,
 	field: ConfirmedKey | undefined,
 	options: ProfileOption[],
+	authorized: boolean,
 ): Record<string, unknown> {
 	const choices = options
 		.filter((option) => option.target_fields.length > 0)
@@ -417,6 +440,7 @@ function followupState(
 		missing_fields: missing,
 		question,
 		...(field ? { field } : {}),
+		...(authorized ? { defaults_authorized: true } : {}),
 		...(choices.length > 0 ? { options: choices } : {}),
 	};
 }
@@ -425,16 +449,31 @@ function followupState(
 function fallbackOutcome(
 	draft: ConfirmedInfo,
 	corrections: number,
-	defaulted: string[],
+	inherited: ConfirmedKey[],
 	account: RegisteredAccount | null,
+	authorized: boolean,
 ): ProfileOutcome {
-	const card = nextQuestionCard(draft, defaulted, account);
-	const missing = missingCoreKeys(card.confirmed_info);
+	const askable = authorized ? ALWAYS_ASK_KEYS : CORE_KEYS;
+	if (authorized && isSupportedGrade(draft.current_grade) && missingKeys(draft, askable).length === 0) {
+		// 学生已经授权，必答项也齐了：直接补全保存，不因模型出错再问一轮。
+		const { filled, added } = fillDefaults(draft);
+		return completedOutcome({
+			confirmed: filled,
+			defaulted: [...new Set([...added, ...inherited])],
+			summary: `${filled.current_grade}，${filled.major}专业，近期目标：${filled.short_term_goal}。`,
+			corrections,
+			authorized,
+			usedFallback: true,
+		});
+	}
+	const card = nextQuestionCard(draft, inherited, account, askable);
+	const missing = missingKeys(card.confirmed_info, askable);
+	const followup = followupState(missing, card.text, missing[0], card.question_box.options, authorized);
 	return {
 		profile: card as unknown as Record<string, unknown>,
 		text: card.text,
 		kind: "collecting",
-		statePatch: { pending_profile_followup: followupState(missing, card.text, missing[0], card.question_box.options) },
+		statePatch: { pending_profile_followup: followup },
 		selfCorrections: corrections,
 		usedFallback: true,
 	};

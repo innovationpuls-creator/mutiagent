@@ -20,6 +20,7 @@ from app.models import (
     UserCourseKnowledgeOutline,
     UserYearLearningPath,
 )
+from app.services.profile_service import upsert_user_profile
 from tests.postgres import postgresql_test_url
 from tests.test_profile_api import _register
 
@@ -40,14 +41,38 @@ def ctx(tmp_path: Path):
     return client, create_engine(url), uid, {"Authorization": f"Bearer {token}"}
 
 
-def _put_profile(client, uid: str, profile: dict) -> dict:
-    response = client.put(
-        f"/internal/students/{uid}/profile",
+def _put_profile(engine, uid: str, profile: dict) -> None:
+    with Session(engine) as session:
+        upsert_user_profile(session, uid, profile)
+
+
+def _profile_turn(client, uid: str, session_id: str, profile: dict, **extra) -> dict:
+    """像网关那样提交一轮画像：先读上下文，再带着基准和草稿版本保存。"""
+    context = extra.pop("context", None) or _context(client, uid, session_id)
+    followup = {"field": "long_term_goal"} if profile["type"] == "collecting" else None
+    response = client.post(
+        f"/internal/chat/sessions/{session_id}/turn",
         headers=INTERNAL,
-        json={"profile_data": profile},
+        json={
+            "user_uid": uid,
+            "user_message": "改一下画像",
+            "assistant_message": profile["text"],
+            "session_state_patch": {"pending_profile_followup": followup},
+            "profile_update": {
+                "profile": profile,
+                "base": context["profile"],
+                "draft_version": context.get("profile_draft_version"),
+            },
+            **extra,
+        },
     )
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def _edited(profile: dict = None, **confirmed) -> dict:
+    base = profile or COMPLETE
+    return {**base, "confirmed_info": {**base["confirmed_info"], **confirmed}}
 
 
 def _collecting(**confirmed) -> dict:
@@ -104,30 +129,30 @@ def _outline_ids(engine) -> set[str]:
 
 def test_profile_updates_never_delete_outlines(ctx) -> None:
     client, engine, uid, _auth = ctx
-    _put_profile(client, uid, COMPLETE)
+    _put_profile(engine, uid, COMPLETE)
     _add_outline(engine, uid, "a", "year_1")
     _add_outline(engine, uid, "b", "year_2")
+    _add_session(engine, uid, "s", {})
 
-    _put_profile(client, uid, _collecting(long_term_goal=""))
-    _put_profile(client, uid, {**COMPLETE, "summary_text": "新的总结"})
+    _profile_turn(client, uid, "s", _collecting(long_term_goal=""))
+    _profile_turn(client, uid, "s", {**COMPLETE, "summary_text": "新的总结"})
 
     assert _outline_ids(engine) == {"a", "b"}
 
 
-def test_collecting_is_kept_as_a_draft_beside_the_complete_profile(ctx) -> None:
+def test_draft_belongs_to_the_session_that_asked(ctx) -> None:
     client, engine, uid, auth = ctx
-    _put_profile(client, uid, COMPLETE)
-    followup = {"pending_profile_followup": {"field": "long_term_goal"}}
-    _add_session(engine, uid, "answering", followup)
+    _put_profile(engine, uid, COMPLETE)
+    _add_session(engine, uid, "answering", {})
     _add_session(engine, uid, "other", {})
 
-    saved = _put_profile(client, uid, _collecting(long_term_goal="考研"))
-    assert saved["as_draft"] is True
+    _profile_turn(client, uid, "answering", _collecting(long_term_goal="考研"))
 
     context = _context(client, uid, "answering")
     assert context["has_complete_profile"] is True
     assert context["profile"] == COMPLETE
     assert context["profile_draft"]["confirmed_info"]["long_term_goal"] == "考研"
+    assert _context(client, uid, "other")["profile_draft"] is None
     # 正在回答问题的会话能看到问题卡，其他会话看到的仍是完整画像。
     answering = client.get("/api/chat/sessions/answering", headers=auth).json()
     assert answering["profile"]["type"] == "collecting"
@@ -136,18 +161,90 @@ def test_collecting_is_kept_as_a_draft_beside_the_complete_profile(ctx) -> None:
     dashboard = client.get("/api/profile/dashboard", headers=auth).json()
     assert dashboard["hasCompleteProfile"] is True
 
-    _put_profile(client, uid, COMPLETE)
-    assert _context(client, uid, "answering")["profile_draft"] is None
+    _profile_turn(client, uid, "answering", _edited(long_term_goal="考研"))
+    done = _context(client, uid, "answering")
+    assert done["profile_draft"] is None
+    assert done["profile"]["confirmed_info"]["long_term_goal"] == "考研"
 
 
-def test_first_time_collecting_is_the_profile_itself(ctx) -> None:
+def test_two_sessions_editing_different_fields_keep_both_changes(ctx) -> None:
+    client, engine, uid, _auth = ctx
+    _put_profile(engine, uid, COMPLETE)
+    _add_session(engine, uid, "a", {})
+    _add_session(engine, uid, "b", {})
+    _profile_turn(client, uid, "a", _collecting(strengths="会查文献"))
+    _profile_turn(client, uid, "b", _collecting(constraints="周末兼职"))
+
+    _profile_turn(client, uid, "b", _edited(constraints="周末兼职"))
+    _profile_turn(client, uid, "a", _edited(strengths="会查文献"))
+
+    saved = _context(client, uid, "a")["profile"]["confirmed_info"]
+    assert (saved["strengths"], saved["constraints"]) == ("会查文献", "周末兼职")
+
+
+def test_stale_profile_turn_does_not_revert_the_grade(ctx) -> None:
+    client, engine, uid, auth = ctx
+    _put_profile(engine, uid, _edited(current_grade="大二"))
+    _add_session(engine, uid, "s", {})
+    context = _context(client, uid, "s")
+    updated = client.put(
+        "/api/profile/grade", headers=auth, json={"current_grade": "大三"}
+    )
+    assert updated.status_code == 200, updated.text
+
+    # 按大二的旧快照写成的完整画像，本轮只改了优势；回复末尾带按默认补全的说明。
+    stale = _edited(current_grade="大二", strengths="会查文献")
+    stale = {**stale, "summary_text": "大二学生。", "text": "大二学生。\n\n默认说明"}
+    result = _profile_turn(client, uid, "s", stale, context=context)
+
+    profile = _context(client, uid, "s")["profile"]
+    assert profile["confirmed_info"]["current_grade"] == "大三"
+    assert profile["confirmed_info"]["strengths"] == "会查文献"
+    assert "大二" not in result["assistant_message"]
+    assert result["assistant_message"].endswith("默认说明")
+
+
+def test_same_field_conflict_is_reported_and_a_retry_can_succeed(ctx) -> None:
+    client, engine, uid, _auth = ctx
+    _put_profile(engine, uid, COMPLETE)
+    _add_session(engine, uid, "s", {})
+    _profile_turn(client, uid, "s", _collecting(strengths="甲"))
+    _put_profile(engine, uid, _edited(strengths="乙"))
+
+    refused = _profile_turn(client, uid, "s", _edited(strengths="甲"), turn_id="t")
+    assert refused["persisted"] == "user_only"
+    assert "没有保存" in refused["conflict"]
+    after = _context(client, uid, "s")
+    assert after["profile"]["confirmed_info"]["strengths"] == "乙"
+    assert after["profile_draft"] is None
+
+    retried = _profile_turn(client, uid, "s", _edited(strengths="甲"), turn_id="t")
+    assert retried["persisted"] == "full"
+    final = _context(client, uid, "s")
+    assert final["profile"]["confirmed_info"]["strengths"] == "甲"
+
+
+def test_outdated_draft_version_is_refused_and_keeps_the_newer_draft(ctx) -> None:
+    client, engine, uid, _auth = ctx
+    _add_session(engine, uid, "s", {})
+    old = _context(client, uid, "s")
+    _profile_turn(client, uid, "s", _collecting(strengths="新"))
+    refused = _profile_turn(client, uid, "s", _collecting(strengths="旧"), context=old)
+    assert refused["conflict"]
+    draft = _context(client, uid, "s")["profile_draft"]
+    assert draft["confirmed_info"]["strengths"] == "新"
+
+
+def test_first_time_collecting_stays_in_the_session(ctx) -> None:
     client, engine, uid, _auth = ctx
     _add_session(engine, uid, "first", {})
-    saved = _put_profile(client, uid, _collecting(major=""))
-    assert saved["as_draft"] is False
+    _profile_turn(client, uid, "first", _collecting(major=""))
     context = _context(client, uid, "first")
-    assert context["profile"]["type"] == "collecting"
-    assert context["profile_draft"] is None
+    assert context["profile"] is None
+    assert context["profile_draft"]["type"] == "collecting"
+
+    _profile_turn(client, uid, "first", COMPLETE)
+    assert _context(client, uid, "first")["has_complete_profile"] is True
 
 
 def test_grade_can_be_updated_alone(ctx) -> None:
@@ -156,7 +253,7 @@ def test_grade_can_be_updated_alone(ctx) -> None:
         "/api/profile/grade", headers=auth, json={"current_grade": "大三"}
     )
     assert early.status_code == 409
-    _put_profile(client, uid, COMPLETE)
+    _put_profile(engine, uid, COMPLETE)
     _add_outline(engine, uid, "a", "year_2")
     assert client.get("/api/profile/grade", headers=auth).json() == {
         "current_grade": "大二",
@@ -239,7 +336,7 @@ def test_latest_unfinished_draft(ctx) -> None:
 
 def test_chat_context_matches_the_shared_contract(ctx) -> None:
     client, engine, uid, _auth = ctx
-    _put_profile(client, uid, COMPLETE)
+    _put_profile(engine, uid, COMPLETE)
     _add_session(engine, uid, "contract-1", {})
     course = {"course_node_id": "c1", "course_or_chapter_theme": "基础护理"}
     with Session(engine) as session:

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ChatContext } from "../src/backendClient.js";
+import { emptyConfirmedInfo } from "../src/chat/profileContract.js";
 import { CHAT_USER, FULL_CONFIRMED, baseContext, completeProfile, setupChatHarness } from "./chatHarness.js";
 
 const h = setupChatHarness();
@@ -82,17 +83,105 @@ describe("registered major", () => {
 		expect(saved(1).confirmed_info.major).toBe("护理学");
 	});
 
-	it("is used, and marked as a default, when the student asks for defaults", async () => {
+	// 契约变化：专业缺失时即使授权了默认补全也要问；注册专业仍须学生确认，不再直接写入。
+	it("is still confirmed first when the student asks for defaults", async () => {
 		ctx("a2", { account });
+		h.primary.queue.push(
+			delegate,
+			{
+				tool: "save_student_profile",
+				args: { confirmed_info: { current_grade: "大二", short_term_goal: "过护士资格考试" }, summary_text: "总结", use_defaults: true, defaults_quote: "其他按默认" },
+			},
+			ask("major"),
+		);
+		await h.send("a2", "我大二，想过护士资格考试，其他按默认");
+		expect(saved().type).toBe("collecting");
+		expect(saved().confirmed_info).toMatchObject({ current_grade: "大二", major: "", short_term_goal: "过护士资格考试" });
+		expect(labels()).toEqual(["是，护理学", "其他"]);
+	});
+});
+
+describe("the student authorises defaults", () => {
+	const known = { ...emptyConfirmedInfo(), current_grade: "大三", major: "历史学", short_term_goal: "准备考研" };
+	const draft = (info: Record<string, unknown> = known) => ({ ...completeProfile(), type: "collecting", confirmed_info: info });
+	const pending = (extra: Record<string, unknown> = {}) => ({
+		pending_profile_followup: { field: "weekly_available_time", question: "每周多少时间？", ...extra },
+	});
+	const quote = "其余按默认补全";
+	const text = "按你的建议来，其余按默认补全就行";
+	const patch = (index = 0) => h.backend.turns[index]!.turn.session_state_patch as { pending_profile_followup: Record<string, unknown> | null };
+	const reply = (frames: Array<{ event: string; data: Record<string, unknown> }>) =>
+		String(frames.find((frame) => frame.event === "message_completed")?.data.full_text);
+
+	it("finishes in that turn: asking again is refused, the rest is filled and named in the reply", async () => {
+		ctx("d1", { profile_draft: draft(), session_state: pending() });
+		h.primary.queue.push(
+			delegate,
+			ask("weekly_available_time", { defaults_quote: quote }),
+			{
+				tool: "save_student_profile",
+				args: { confirmed_info: { learning_stage: "有基础" }, defaulted_fields: ["learning_stage"], summary_text: "大三历史学，准备考研。", use_defaults: true, defaults_quote: quote },
+			},
+		);
+		const { frames } = await h.send("d1", text);
+		expect(systemPrompt(2)).toContain("不要再追问");
+		expect(saved().type).toBe("basic_profile");
+		expect(saved().confirmed_info).toMatchObject({ learning_stage: "有基础", weekly_available_time: "每周 6-10 小时" });
+		expect(saved().defaulted_fields).toEqual(expect.arrayContaining(["learning_stage", "weekly_available_time", "learning_method_preference"]));
+		for (const key of ["current_grade", "major", "short_term_goal"]) expect(saved().defaulted_fields).not.toContain(key);
+		expect(reply(frames)).toMatch(/^大三历史学，准备考研。\n\n以下信息是按默认填的，可以随时改：.*学习阶段.*每周时间/);
+		expect(saved().text).toBe(reply(frames));
+		expect((saved() as unknown as { summary_text: string }).summary_text).toBe("大三历史学，准备考研。");
+		expect(patch().pending_profile_followup).toBeNull();
+	});
+
+	it("only the missing goal is asked, and the authorisation carries to the next turn", async () => {
+		const noGoal = { ...known, short_term_goal: "" };
+		ctx("d2", { profile_draft: draft(noGoal), session_state: pending() });
+		h.primary.queue.push(delegate, ask("learning_stage", { defaults_quote: quote }), ask("short_term_goal"));
+		await h.send("d2", text);
+		expect(systemPrompt(2)).toContain("现在只缺 short_term_goal");
+		expect(saved().type).toBe("collecting");
+		expect(patch().pending_profile_followup).toMatchObject({ field: "short_term_goal", defaults_authorized: true });
+
+		ctx("d2", { profile_draft: saved() as unknown as Record<string, unknown>, session_state: patch() });
 		h.primary.queue.push(delegate, {
 			tool: "save_student_profile",
-			args: { confirmed_info: { current_grade: "大二" }, summary_text: "总结", use_defaults: true, defaults_quote: "其他按默认" },
+			args: { confirmed_info: { short_term_goal: "准备考研" }, summary_text: "总结" },
 		});
-		await h.send("a2", "我大二，其他按默认");
+		await h.send("d2", "准备考研");
+		expect(systemPrompt(4)).toContain("学生此前已经授权");
+		expect(saved(1).type).toBe("basic_profile");
+		expect(saved(1).confirmed_info.weekly_available_time).toBe("每周 6-10 小时");
+	});
+
+	it("a guessed goal is neither saved nor kept in the draft", async () => {
+		ctx("d3", { profile_draft: draft({ ...known, short_term_goal: "" }), session_state: pending({ defaults_authorized: true }) });
+		const guess = {
+			tool: "save_student_profile",
+			args: { confirmed_info: { short_term_goal: "学好专业课" }, defaulted_fields: ["short_term_goal"], summary_text: "总结" },
+		};
+		h.primary.queue.push(delegate, guess, guess, guess);
+		await h.send("d3", "继续");
+		expect(saved().type).toBe("collecting");
+		expect(saved().confirmed_info.short_term_goal).toBe("");
+		expect(saved().text).toBe("你的近期目标是什么？");
+	});
+
+	it("completes even when the model keeps asking", async () => {
+		ctx("d4", { profile_draft: draft(), session_state: pending({ defaults_authorized: true }) });
+		h.primary.queue.push(delegate, ask("learning_stage"), ask("learning_method_preference"), ask("weekly_available_time"));
+		const { frames } = await h.send("d4", "继续");
 		expect(saved().type).toBe("basic_profile");
-		expect(saved().confirmed_info.major).toBe("护理学");
-		expect(saved().confirmed_info.weaknesses).toBe("尚未确认");
-		expect(saved().defaulted_fields).toEqual(expect.arrayContaining(["major", "weaknesses", "content_preference"]));
+		expect(reply(frames)).toContain("可以随时改");
+	});
+
+	it("without the student's own words nothing changes: the question is still asked", async () => {
+		ctx("d5", { profile_draft: draft(), session_state: pending() });
+		h.primary.queue.push(delegate, ask("learning_stage", { defaults_quote: quote }), ask("learning_stage"));
+		await h.send("d5", "每周 8 小时左右");
+		expect(saved().type).toBe("collecting");
+		expect(patch().pending_profile_followup).not.toHaveProperty("defaults_authorized");
 	});
 });
 

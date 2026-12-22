@@ -82,9 +82,9 @@
 ## 4. Python 内部接口契约新增
 
 - `GET /internal/knowledge-base/published-textbooks`（全部已发布教材的紧凑目录）、`GET /internal/knowledge-base/published-textbooks/{id}/outline`（小节 ID 与标题）、`POST /internal/knowledge-base/gaps`（登记知识缺口，同一主题去重并返回 `gap_id`）。教材与小节由模型自己判断选哪些，Python 不再做关键词匹配（此段为 M5 原设计，M9 后由 agent 工具取代原 `textbook-context-for-intake` 检索接口）。
-- `POST /internal/students/{user_uid}/learning-paths/{grade_year}/impact`：入参 `intake_courses`，返回按这份草案保存时将被删除的内容（`removed_courses` 与可直接展示的 `warnings`）。草案修改和每次确认时都调用；与学生已看过的风险不一致就再次请学生确认。取消时恢复修改前的草案（`previous_draft`），之前没有草案则清除。
+- `POST /internal/students/{user_uid}/learning-paths/{grade_year}/impact`：入参 `intake_courses`，返回按这份草案保存时将被删除的内容（`removed_courses` 与可直接展示的 `warnings`）和影响指纹 `fingerprint`。指纹覆盖当前路径版本、待删内容的版本和草案课程，草案保存为 `impact_fingerprint`。新绑定的教材小节必须在教材目录中连续且不重复，可以跨教材章，不符合返回 `422`；绑定没变的旧课不拦。草案修改和每次确认时都调用；与学生已看过的风险不一致就再次请学生确认。取消时恢复修改前的草案（`previous_draft`），之前没有草案则清除。
 - `GET /internal/students/{user_uid}/learning-paths/progress-snapshots`：返回各年级既有学习进度快照。
-- `PUT /internal/students/{user_uid}/learning-paths/{grade_year}`：在单个数据库事务内保存新按年学习路径，并只删除被替换课程的内容。
+- `PUT /internal/students/{user_uid}/learning-paths/{grade_year}`：在单个数据库事务内保存新按年学习路径，并只删除被替换课程的内容。入参带 `impact_fingerprint`；后端取得学生锁后重算影响，指纹不一致，或装配之后路径已被另一份规划替换，返回 `409`，`detail.path_impact` 是新的影响，什么都不改。网关把草案退回 `risk_pending`（没有要删的内容时退回 `draft`）并请学生重新确认。没有要删的内容、路径也没变时，一次确认就保存。返回 `path_data` 为实际保存的路径。
 
 ---
 

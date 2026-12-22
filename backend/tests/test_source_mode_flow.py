@@ -14,6 +14,7 @@ from app.database import DEMO_USER_UID
 from app.models import Textbook
 from app.orchestration.source_mode import GENERAL_SOURCE_NOTE, course_source_issue
 from app.services import course_generation_status_service as lock_service
+from app.services.course_knowledge_service import upsert_user_course_knowledge_outline
 from tests.test_internal_outline_api import (  # noqa: F401
     ALL,
     _compose,
@@ -61,6 +62,8 @@ def _assemble(client, courses: list[dict]):
 
 
 def _save_path(client, path: dict) -> None:
+    """直接改库里的路径，不是重新规划，所以不带装配时的路径版本。"""
+    path = {key: value for key, value in path.items() if key != "_base_path_version"}
     client.put(
         f"{BASE}/learning-paths/year_3",
         headers=INTERNAL,
@@ -378,15 +381,17 @@ def test_general_document_cannot_invent_a_textbook(mixed) -> None:
 
 
 def test_outline_that_lost_its_binding_cannot_generate_documents(mixed) -> None:
-    client, _, path = mixed
-    context, outlines = _outline_all(client)
+    client, engine, path = mixed
+    _, outlines = _outline_all(client)
     # 直接写入一份丢了绑定的旧大纲，模拟数据损坏。
     broken = copy.deepcopy(outlines[1])
     for section in broken["sections"]:
         section.pop("source_mode")
         section["source_section_ids"] = []
-    assert _save_outlines(client, context, [broken]).status_code == 200
     course_id = broken["course_id"]
+    # 不指明重写时保存不会覆盖已有大纲，所以坏数据只能直接写库。
+    with Session(engine) as session:
+        upsert_user_course_knowledge_outline(session, DEMO_USER_UID, broken)
     prompt = client.post(
         _section_url(course_id, "1.1", "markdown/prompt"), headers=INTERNAL, json={}
     )

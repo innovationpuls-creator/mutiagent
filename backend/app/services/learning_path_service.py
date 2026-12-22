@@ -20,10 +20,13 @@ from app.orchestration.grade_contract import YEAR_ORDER
 from app.services.course_content_service import delete_course_content
 from app.services.course_identity import (
     COMPLETED,
+    completed_course_ids,
     course_id_of,
     course_statuses,
     next_unfinished_index,
+    same_course_source,
     source_identity,
+    with_inherited_progress,
 )
 from app.services.student_lock import lock_student
 
@@ -145,14 +148,18 @@ def removed_course_ids(
     previous_path_data: dict, next_path_data: dict, grade_year: str
 ) -> set[str]:
     """换成新路径后不再存在（或同一 id 换成了别的课）的课程 id。"""
-    kept = {
-        _course_identity(course)
+    upcoming = {
+        course_id_of(course): course
         for course in get_grade_courses(next_path_data, grade_year)
     }
     return {
-        course_id_of(course)
+        course_id
         for course in get_grade_courses(previous_path_data, grade_year)
-        if course_id_of(course) and _course_identity(course) not in kept
+        if (course_id := course_id_of(course))
+        and (
+            course_id not in upcoming
+            or not same_course_source(course, upcoming[course_id])
+        )
     }
 
 
@@ -644,6 +651,41 @@ def _course_to_current(course: dict) -> dict:
         "progress_state": "in_progress",
         "next_action": "开始本课程第一项学习任务",
     }
+
+
+def _completed_in_year(path: dict, grade_year: str) -> set[str]:
+    return completed_course_ids(
+        get_grade_courses(path, grade_year),
+        get_current_learning_course(path),
+        grade_year,
+    )
+
+
+def is_course_completed(
+    session: Session, user_uid: str, grade_year: str, course_id: str
+) -> bool:
+    path = get_year_learning_path(session, user_uid, grade_year) or {}
+    return course_id in _completed_in_year(path, grade_year)
+
+
+def reopen_course_after_outline_rebuild(
+    session: Session, user_uid: str, grade_year: str, course_id: str
+) -> None:
+    """大纲重写后这门课要重新学；其他课的完成状态不变。"""
+    # 先复制再改：就地改动会连同 ORM 里的旧值一起变，更新可能被判为没有变化。
+    path = copy.deepcopy(get_year_learning_path(session, user_uid, grade_year) or {})
+    completed = _completed_in_year(path, grade_year)
+    if course_id not in completed:
+        return
+    for course in get_grade_courses(path, grade_year):
+        if course_id_of(course) == course_id:
+            course.pop("progress_state", None)
+    path.pop("current_learning_course", None)
+    path.pop("current_learning_courses", None)
+    row = _persisted_year_row(session, user_uid, grade_year)
+    row.path_data = with_inherited_progress(path, grade_year, completed - {course_id})
+    row.updated_at = datetime.now(timezone.utc)
+    session.add(row)
 
 
 def _persisted_year_row(

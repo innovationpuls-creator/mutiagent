@@ -64,7 +64,9 @@ async def generate_quiz_questions(uid: str, material: dict) -> list[dict]:
         "/internal/ai/quiz/generate", {"user_uid": uid, **material}
     )
     try:
-        return validate_generated_quiz(generated.get("questions"))
+        return validate_generated_quiz(
+            generated.get("questions"), code_sections=set(material["code_evidence"])
+        )
     except ValueError as exc:
         raise HTTPException(
             status_code=502, detail="出题结果不合规，请稍后重试"

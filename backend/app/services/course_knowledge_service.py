@@ -31,6 +31,9 @@ SECTION_SOURCE_SIGNATURE_KEYS = (
     "source_section_ids",
     "source_section_titles",
     "source_content_chars",
+    "source_chunk_index",
+    "source_chunk_total",
+    "source_char_range",
 )
 
 

@@ -8,17 +8,24 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlmodel import Session, select
 
 from app.orchestration.grade_contract import is_complete_profile_data
 from app.services.conversation_session_service import (
-    append_messages,
+    apply_session_state_patch,
     latest_learning_path_intake,
     load_session,
-    update_session_state,
+    lock_session,
 )
+from app.services.profile_service import (
+    ProfileConflictError,
+    ProfileFieldConflictError,
+    save_profile_turn,
+)
+from app.services.student_lock import lock_student
 
 logger = logging.getLogger(__name__)
 
@@ -174,14 +181,16 @@ def load_owned_session_row(session: Session, session_id: str, user_uid: str):
     return row
 
 
-def build_chat_context(session: Session, session_id: str, user_uid: str) -> dict:
+def build_chat_context(
+    session: Session, session_id: str, user_uid: str, turn_id: str | None = None
+) -> dict:
     from app.services.course_knowledge_service import get_user_course_knowledge_outline
     from app.services.learning_path_service import (
         get_all_year_learning_paths,
         get_current_course_id_from_year_learning_paths,
         get_latest_grade_year,
     )
-    from app.services.profile_service import get_profile_draft, get_user_profile
+    from app.services.profile_service import get_user_profile
 
     row = load_owned_session_row(session, session_id, user_uid)
     raw_messages = list(row.messages or [])
@@ -196,13 +205,18 @@ def build_chat_context(session: Session, session_id: str, user_uid: str) -> dict
         if course_id
         else None
     )
+    state = effective_session_state(row.session_state, raw_messages)
+    draft = state.pop("profile_draft", None)
+    previous = _turn_reply(raw_messages, turn_id)
     return {
+        **({"turn_reply": previous} if previous else {}),
+        **({"profile_draft_version": draft["version"]} if draft else {}),
         "session_id": session_id,
         "user_uid": user_uid,
-        "history": history_for_gateway(raw_messages),
-        "session_state": effective_session_state(row.session_state, raw_messages),
+        "history": history_for_gateway(_other_turns(raw_messages, turn_id)),
+        "session_state": state,
         "profile": profile,
-        "profile_draft": get_profile_draft(session, user_uid),
+        "profile_draft": draft["profile"] if draft else None,
         "account": _registered_account(session, user_uid),
         "quiz_weaknesses": unconsumed_quiz_weaknesses(session, user_uid, course_id),
         "has_complete_profile": is_complete_profile_data(profile),
@@ -239,6 +253,111 @@ def _user_message(text: str, image_attachment: str | None) -> dict:
     return _stored_message("human", text)
 
 
+class TurnConflictError(ValueError):
+    """A turn identifier was reused with different input."""
+
+
+def _in_turn(message: object, turn_id: str | None) -> bool:
+    return bool(
+        turn_id and isinstance(message, dict) and message.get("turn_id") == turn_id
+    )
+
+
+def _other_turns(messages: list, turn_id: str | None) -> list:
+    return [message for message in messages if not _in_turn(message, turn_id)]
+
+
+def _turn_reply(messages: list, turn_id: str | None) -> dict | None:
+    """这一轮已经成功的回复；失败的回复不算，重试时要重新处理。"""
+    for message in messages:
+        if (
+            _in_turn(message, turn_id)
+            and message.get("type") == "ai"
+            and not message.get("turn_failed")
+        ):
+            return {"assistant_message": message["data"]["content"]}
+    return None
+
+
+def _human_position(messages: list, human: dict, turn_id: str) -> int | None:
+    for index, message in enumerate(messages):
+        if not _in_turn(message, turn_id) or message.get("type") != "human":
+            continue
+        if message["data"]["content"] != human["data"]["content"]:
+            raise TurnConflictError("turn_id 已用于另一条消息。")
+        return index
+    return None
+
+
+def _write_turn(
+    session: Session,
+    session_id: str,
+    user_uid: str,
+    human: dict,
+    assistant: dict | None,
+    patch: dict,
+    profile_update: dict | None,
+) -> dict:
+    if profile_update is not None:
+        lock_student(session, user_uid)
+    row = lock_session(session, session_id)
+    if row is None or row.user_uid != user_uid:
+        raise SessionNotFoundError(session_id)
+    messages = list(row.messages or [])
+    turn_id = human.get("turn_id")
+    index = _human_position(messages, human, turn_id) if turn_id else None
+    previous = _turn_reply(messages, turn_id)
+    if previous:
+        session.commit()
+        return {"persisted": "full", "replayed": True, **previous}
+    if index is None:
+        index = len(messages)
+        messages.append(human)
+    if assistant:
+        if profile_update is not None:
+            saved_text = save_profile_turn(session, row, profile_update, patch)
+            if saved_text is not None:
+                assistant["data"]["content"] = saved_text
+        # 重试成功后，用新回复替换这一轮上次失败的回复。
+        messages = [
+            message
+            for message in messages
+            if not (_in_turn(message, turn_id) and message.get("type") == "ai")
+        ]
+        messages.insert(index + 1, assistant)
+    if patch:
+        apply_session_state_patch(row, patch)
+    row.messages = messages
+    row.updated_at = datetime.now(timezone.utc)
+    session.add(row)
+    session.commit()
+    if assistant:
+        return {"persisted": "full", "assistant_message": assistant["data"]["content"]}
+    return {"persisted": "user_only"}
+
+
+def _turn_messages(
+    user_message: str,
+    image_attachment: str | None,
+    assistant_message: str | None,
+    turn_id: str | None,
+    turn_failed: bool,
+) -> tuple[dict, dict | None]:
+    human = _user_message(user_message, image_attachment)
+    assistant = (
+        _stored_message("ai", assistant_message)
+        if assistant_message and assistant_message.strip()
+        else None
+    )
+    if turn_id:
+        human["turn_id"] = turn_id
+        if assistant:
+            assistant["turn_id"] = turn_id
+            if turn_failed:
+                assistant["turn_failed"] = True
+    return human, assistant
+
+
 def persist_turn(
     session: Session,
     session_id: str,
@@ -248,33 +367,38 @@ def persist_turn(
     image_attachment: str | None,
     assistant_message: str | None,
     session_state_patch: dict | None,
+    turn_id: str | None = None,
+    profile_update: dict | None = None,
+    turn_failed: bool = False,
 ) -> dict:
-    """Atomically append one turn. Full write first; on failure fall back to the
-    user message alone so a refresh never loses what the student typed."""
-    load_owned_session_row(session, session_id, user_uid)
-    human = _user_message(user_message, image_attachment)
-    new = [human]
-    if assistant_message and assistant_message.strip():
-        new.append(_stored_message("ai", assistant_message))
+    """回复、会话状态和画像同一事务提交；失败时只保留学生的消息。"""
+    human, assistant = _turn_messages(
+        user_message, image_attachment, assistant_message, turn_id, turn_failed
+    )
+    patch = dict(session_state_patch or {})
     try:
-        append_messages(session, session_id, new)
-        if session_state_patch:
-            update_session_state(session, session_id, session_state_patch)
-        return {"persisted": "full" if len(new) == 2 else "user_only"}
+        return _write_turn(
+            session, session_id, user_uid, human, assistant, patch, profile_update
+        )
+    except (SessionNotFoundError, TurnConflictError):
+        raise
+    except ProfileConflictError as exc:
+        session.rollback()
+        # 草稿的基准已过期：清掉它，重试时从最新画像开始，不会一直冲突。
+        stale = isinstance(exc, ProfileFieldConflictError)
+        reset = (
+            {"profile_draft": None, "pending_profile_followup": None} if stale else {}
+        )
+        result = _write_turn(session, session_id, user_uid, human, None, reset, None)
+        return result if result.get("replayed") else {**result, "conflict": str(exc)}
     except Exception:
+        session.rollback()
+        if assistant is None:
+            raise
         logger.exception(
             "conversation_turn_persistence_failed", extra={"session_id": session_id}
         )
-        session.rollback()
-        try:
-            append_messages(session, session_id, [human])
-        except Exception:
-            logger.exception(
-                "conversation_turn_user_fallback_persistence_failed",
-                extra={"session_id": session_id},
-            )
-            raise
-        return {"persisted": "user_only"}
+        return _write_turn(session, session_id, user_uid, human, None, {}, None)
 
 
 def _grade_name_from_path(year: str, path: dict) -> str:

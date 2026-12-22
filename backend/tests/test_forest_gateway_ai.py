@@ -110,6 +110,73 @@ def test_generation_sends_chapter_material_and_stores_the_gateway_questions(
     ]
 
 
+def _outline(markdown: str) -> dict:
+    return {
+        "sections": [
+            {"section_id": "1", "title": "第一章", "parent_section_id": None},
+            {"section_id": "1.1", "title": "第一节", "parent_section_id": "1"},
+        ],
+        "section_markdowns": {"1.1": {"markdown": markdown}},
+    }
+
+
+@pytest.mark.parametrize(
+    ("markdown", "allowed"),
+    [
+        ("```python\nprint(1)\n```", True),
+        ("~~~SQL\nselect 1;\n~~~", True),
+        ("10. 运行：\n\n    ```python\n    print(1)\n    ```\n", True),
+        ("正文提到 Python，但没有代码。", False),
+        ("```mermaid\ngraph TD\n```", False),
+        ("```\n病史 -> 查体 -> 诊断\n```", False),
+        ("```python\n\n```", False),
+    ],
+)
+def test_code_questions_need_program_code_in_the_section(
+    markdown: str, allowed: bool
+) -> None:
+    from app.orchestration.agents.quiz import validate_generated_quiz
+    from app.services.forest_ai_service import quiz_code_evidence
+
+    outline = _outline(markdown)
+    evidence = quiz_code_evidence(outline, outline["sections"][0])
+    assert set(evidence) == ({"1.1"} if allowed else set())
+    code = {**MIXED[2], "type": "code", "starter_code": "x", "source_section_id": "1.1"}
+    if allowed:
+        assert (
+            len(validate_generated_quiz([*MIXED[:2], code], code_sections={*evidence}))
+            == 3
+        )
+        with pytest.raises(ValueError):
+            validate_generated_quiz(
+                [*MIXED[:2], {**code, "source_section_id": "1.2"}],
+                code_sections={*evidence},
+            )
+    else:
+        with pytest.raises(ValueError, match="文字作答"):
+            validate_generated_quiz([*MIXED[:2], code], code_sections={*evidence})
+
+
+def test_code_question_without_evidence_is_never_stored(tmp_path: Path) -> None:
+    client, uid, url = _client(tmp_path, "forest-gw-code")
+
+    async def fake_gateway(path, body, timeout=240):
+        assert body["code_evidence"] == {}
+        return {
+            "questions": [*MIXED[:2], {**MIXED[2], "type": "code", "starter_code": "x"}]
+        }
+
+    with patch("app.api.forest.acall_gateway_ai", fake_gateway):
+        response = client.post(
+            GENERATE, json={"regenerate": False}, headers=_auth_headers(uid)
+        )
+    assert response.status_code == 502
+    from sqlalchemy import create_engine
+
+    with Session(create_engine(url)) as session:
+        assert session.exec(select(ChapterQuiz)).all() == []
+
+
 def test_gateway_failure_never_stores_filler_questions(tmp_path: Path) -> None:
     client, uid, url = _client(tmp_path, "forest-gw-fail")
 

@@ -60,6 +60,18 @@ def _find_course(
     return None
 
 
+def course_allows_resource_generation(
+    found: tuple[dict, str, dict, int, str] | None,
+) -> bool:
+    return found is not None and found[-1] == "current"
+
+
+def is_current_leaf_course(session: Session, user_uid: str, course_id: str) -> bool:
+    return course_allows_resource_generation(
+        _find_course(get_all_year_learning_paths(session, user_uid), course_id)
+    )
+
+
 def _grade_id_for_program_course(course: dict) -> str:
     time_arrangement = course.get("time_arrangement")
     semester_scope = (
@@ -266,7 +278,7 @@ def read_leaf_course(
             locked_reason="这门课程还未解锁。",
         )
 
-    can_generate = course_status == "current" and blocked_reason is None
+    can_generate = course_allows_resource_generation(found)
     first_chapter_id = (
         first_generatable_chapter_id(session, user_uid, course_node_id, outline)
         if can_generate

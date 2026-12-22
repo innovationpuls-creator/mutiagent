@@ -2,7 +2,7 @@ import type { WebConfig } from "../tools/web.js";
 import { Hono } from "hono";
 import { type AuthVariables, jwtAuth } from "../auth.js";
 import type { BackendClient } from "../backendClient.js";
-import { GatewayError } from "../errors.js";
+import { BackendBusinessError, GatewayError } from "../errors.js";
 import type { ModelRuntime } from "../models/runtime.js";
 import type { Logger } from "../observability.js";
 import {
@@ -10,11 +10,12 @@ import {
 	errorEventFromGatewayError,
 	errorEventPayload,
 } from "../sse.js";
-import { type ChatGraphDeps, buildChatGraph } from "./graph.js";
+import { type ChatGraphDeps, SAVE_FAILED, buildChatGraph } from "./graph.js";
 import type { GraphChunk } from "./types.js";
 
 const MAX_MESSAGE_CHARS = 4000;
 const MAX_SESSION_ID_CHARS = 80;
+const MAX_TURN_ID_CHARS = 80;
 
 export interface ChatRouteDeps {
 	jwtSecret: string;
@@ -26,6 +27,7 @@ export interface ChatRouteDeps {
 }
 
 interface ChatBody {
+	turn_id?: string;
 	session_id: string;
 	message: string;
 	image_attachment: string | null;
@@ -47,11 +49,15 @@ async function parseBody(request: Request): Promise<ChatBody> {
 	if (typeof message !== "string" || message.length < 1 || message.length > MAX_MESSAGE_CHARS) {
 		throw new GatewayError(422, undefined, `message 长度需在 1-${MAX_MESSAGE_CHARS} 之间`);
 	}
+	const turnId = body.turn_id;
+	if (turnId !== undefined && (typeof turnId !== "string" || [...turnId].length < 1 || [...turnId].length > MAX_TURN_ID_CHARS)) {
+		throw new GatewayError(422, undefined, "turn_id 长度需在 1–80 字符之间");
+	}
 	const image = body.image_attachment;
 	if (image !== undefined && image !== null && typeof image !== "string") {
 		throw new GatewayError(422, undefined, "image_attachment 无效");
 	}
-	return { session_id: sessionId, message, image_attachment: (image as string | null | undefined) ?? null };
+	return { session_id: sessionId, turn_id: turnId, message, image_attachment: (image as string | null | undefined) ?? null };
 }
 
 /** `POST /api/chat/message` — same path, auth and SSE contract as the Python route it replaces. */
@@ -62,7 +68,7 @@ export function chatRoutes(deps: ChatRouteDeps) {
 		const { userUid } = c.get("auth");
 		const body = await parseBody(c.req.raw);
 		// Same pre-flight as before: unknown/foreign session is an HTTP 404, not an SSE error.
-		const context = await deps.backend.getChatContext(body.session_id, userUid);
+		const context = await deps.backend.getChatContext(body.session_id, userUid, body.turn_id);
 
 		return createSseResponse(
 			async (writer) => {
@@ -74,6 +80,7 @@ export function chatRoutes(deps: ChatRouteDeps) {
 					web: deps.web,
 					userUid,
 					sessionId: body.session_id,
+					turnId: body.turn_id,
 					query: body.message,
 					imageAttachment: body.image_attachment,
 					signal: writer.signal,
@@ -116,11 +123,15 @@ async function reportFailure(
 	deps: ChatRouteDeps,
 	writer: { send: (name: "error", payload: Record<string, unknown>) => void },
 ): Promise<void> {
-	if (error instanceof GatewayError) {
+	if (error instanceof BackendBusinessError && error.status === 409) {
+		writer.send("error", errorEventPayload({ message: error.detail }));
+	} else if (error instanceof GatewayError) {
 		writer.send("error", errorEventFromGatewayError(error));
 	} else {
 		deps.logger.error(`chat_stream_failed name=${error instanceof Error ? error.name : "unknown"}`);
-		writer.send("error", errorEventPayload({ message: "对话请求失败，请稍后重试。" }));
+		writer.send("error", errorEventPayload(progress.persisting
+			? { message: SAVE_FAILED, retryable: true }
+			: { message: "对话请求失败，请稍后重试。" }));
 	}
 	// Nothing was handled for an unconfigured model; for every other failure keep what
 	// the student typed (never an empty AI row).
@@ -135,6 +146,7 @@ async function reportFailure(
 async function keepUserMessage(body: ChatBody, userUid: string, deps: ChatRouteDeps): Promise<void> {
 	try {
 		await deps.backend.persistTurn(body.session_id, userUid, {
+			turn_id: body.turn_id,
 			user_message: body.message,
 			image_attachment: body.image_attachment,
 		});

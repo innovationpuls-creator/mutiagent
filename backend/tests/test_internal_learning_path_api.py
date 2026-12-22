@@ -16,6 +16,9 @@ from app.models import (
     ChapterQuiz,
     ChapterQuizAttempt,
     KnowledgeGap,
+    KnowledgeSource,
+    Textbook,
+    TextbookSectionContent,
     UserCourseKnowledgeOutline,
     UserYearLearningPath,
 )
@@ -42,7 +45,73 @@ INTERNAL = {"X-Internal-Token": DEFAULT_INTERNAL_API_TOKEN}
 def ctx(tmp_path: Path):
     url = postgresql_test_url(tmp_path, "internal-path")
     client = TestClient(create_app(database_url=url))
-    return client, create_engine(url)
+    engine = create_engine(url)
+    _seed_textbooks(engine)
+    return client, engine
+
+
+NEW_COURSES = (
+    "换进来的课",
+    "插到最前的新课",
+    "新课",
+    *(f"新方向{i}" for i in range(5)),
+)
+
+
+def _seed_textbooks(engine) -> None:
+    """草案绑定的教材要真实存在；每门新课占目录里相邻的两节。"""
+    with Session(engine) as session:
+        session.add(
+            KnowledgeSource(
+                source_id="src-p",
+                name="来源",
+                base_url="https://example.test/s",
+                status="enabled",
+                source_kind="open_textbook",
+                download_requirement="公开下载",
+                ai_search_requirement="允许搜索",
+                download_status="verified",
+                parse_status="supported",
+                license_review_status="approved",
+                human_review_status="reviewed",
+            )
+        )
+        session.flush()
+        for index in range(1, 6):
+            book = f"textbook-{index}"
+            prefixes = (f"{book}-section", *NEW_COURSES)
+            ids = [f"{prefix}-{part}" for prefix in prefixes for part in (1, 2)]
+            session.add(
+                Textbook(
+                    textbook_id=book,
+                    source_id="src-p",
+                    title=f"数据结构教材 {index}",
+                    original_title="Data Structures",
+                    language="en",
+                    translated_language="zh",
+                    description="数据结构",
+                    tags=[],
+                    download_url="https://example.test/b.pdf",
+                    file_asset_url="https://example.test/b.md",
+                    outline={"sections": [{"section_id": s, "title": s} for s in ids]},
+                    ingestion_status="completed",
+                    outline_review_status="approved",
+                    student_availability_status="published",
+                )
+            )
+            session.flush()
+            session.add_all(
+                TextbookSectionContent(
+                    section_content_id=f"{book}:{order}",
+                    textbook_id=book,
+                    section_id=section_id,
+                    order_index=order,
+                    title=section_id,
+                    content_zh="正文",
+                )
+                for order, section_id in enumerate(ids, start=1)
+            )
+        session.commit()
 
 
 def _assemble(client, intake: dict, plan: dict, grade_year: str = "year_3"):
@@ -81,6 +150,11 @@ def test_new_endpoints_require_token(ctx) -> None:
 
 def test_catalog_is_empty_and_gap_registration_is_idempotent(ctx) -> None:
     client, engine = ctx
+    with Session(engine) as session:
+        for book in session.exec(select(Textbook)).all():
+            book.student_availability_status = "archived"
+            session.add(book)
+        session.commit()
     listed = client.get(
         "/internal/knowledge-base/published-textbooks", headers=INTERNAL
     )
@@ -135,7 +209,8 @@ def test_assemble_save_and_progress_continuation(ctx) -> None:
     assert saved.status_code == 200
 
     # Mark first course completed, then refresh: current course must continue to #2.
-    stored = dict(path)
+    # 这里直接写库模拟进度变化，不是一次重新规划，所以不带装配时的路径版本。
+    stored = {k: v for k, v in path.items() if k != "_base_path_version"}
     stored["grade_plans"]["year_3"]["course_nodes"][0]["progress_state"] = "completed"
     stored["current_learning_course"] = {
         **path["current_learning_course"],
@@ -203,18 +278,35 @@ def test_save_keeps_outlines_of_other_years_and_of_courses_outside_the_path(
     assert _content_ids(engine)["outlines"] == {"program-course", "c-y2"}
 
 
-def _save(client, intake: dict, path: dict, grade_year: str = "year_3") -> None:
-    saved = client.put(
+def _put_path(
+    client,
+    intake: dict,
+    path: dict,
+    grade_year: str = "year_3",
+    fingerprint: str | None = None,
+):
+    return client.put(
         f"/internal/students/{DEMO_USER_UID}/learning-paths/{grade_year}",
         headers=INTERNAL,
-        json={"learning_topic": intake["learning_topic"], "path_data": path},
+        json={
+            "learning_topic": intake["learning_topic"],
+            "path_data": path,
+            "impact_fingerprint": fingerprint,
+        },
     )
+
+
+def _save(client, intake: dict, path: dict, grade_year: str = "year_3") -> None:
+    saved = _put_path(client, intake, path, grade_year)
     assert saved.status_code == 200, saved.text
 
 
 def _generate(client, intake: dict, grade_year: str = "year_3") -> list[dict]:
+    """与网关同序：学生确认当时的影响，装配，再带着这份影响保存。"""
+    fingerprint = _impact(client, intake, grade_year)["fingerprint"]
     path = _assemble(client, intake, _plan_for(intake), grade_year).json()["path_data"]
-    _save(client, intake, path, grade_year)
+    saved = _put_path(client, intake, path, grade_year, fingerprint)
+    assert saved.status_code == 200, saved.text
     return path["grade_plans"][grade_year]["course_nodes"]
 
 
@@ -327,7 +419,8 @@ def test_replacing_one_course_only_drops_that_course(ctx) -> None:
 
     changed = _replace_course(intake, len(old) - 1, "换进来的课")
     # 被换掉的课没有任何内容，不算风险。
-    assert _impact(client, changed) == {"removed_courses": [], "warnings": []}
+    impact = _impact(client, changed)
+    assert (impact["removed_courses"], impact["warnings"]) == ([], [])
     new = _generate(client, changed)
 
     assert [n["course_node_id"] for n in new[:-1]] == [

@@ -16,6 +16,7 @@ export interface QuizMaterial {
 	chapter_title: string;
 	description?: string;
 	knowledge_point_ids: string[];
+	code_evidence?: Record<string, string>;
 	sections: Array<{
 		section_id: string;
 		title: string;
@@ -86,6 +87,7 @@ export function validateQuiz(
 	raw: unknown,
 	allowedKnowledgePoints: string[],
 	allowedSections: string[] = [],
+	codeSections: ReadonlySet<string> = new Set(),
 ): { ok: true; questions: QuizQuestion[] } | { ok: false; issues: string[] } {
 	const issues: string[] = [];
 	const items = Array.isArray(raw) ? raw : [];
@@ -106,7 +108,12 @@ export function validateQuiz(
 			if (q.options.length < 2 || ids.size !== q.options.length) issues.push("单选题至少 2 个选项且选项 ID 不能重复");
 			else if (!ids.has(q.correct_option_id)) issues.push("单选题 correct_option_id 必须是某个选项的 ID");
 		}
-		if (q.type === "code" && !q.starter_code) issues.push("代码题必须提供 starter_code");
+		if (q.type === "code") {
+			if (!codeSections.has(q.source_section_id ?? "")) {
+				issues.push(`${q.question_id} 的小节没有编程内容依据，请把该题改为 short_answer（文字作答）`);
+			}
+			if (!q.starter_code) issues.push("代码题必须提供 starter_code");
+		}
 		if (q.type === "image_upload" && !q.image_prompt) issues.push("图片题必须在 image_prompt 说明图片要求");
 		if (allowedKnowledgePoints.length > 0) {
 			const bad = q.knowledge_point_ids.filter((id) => !allowedKnowledgePoints.includes(id));
@@ -127,11 +134,12 @@ function quizPrompt(material: QuizMaterial): string {
 		知识点: s.key_knowledge_points,
 		练习任务: s.practice_task || "（尚未生成正文，请依据小节标题与知识点出题）",
 		检查标准: s.check_criteria || "（无）",
+		编程依据: material.code_evidence?.[s.section_id] || undefined,
 	}));
 	return [
 		"你是 OneTree 的章节测验出题智能体。调用 submit_quiz 提交恰好 3 道题：1 道 single_choice，另 2 道从 short_answer、code、image_upload 中按本章内容选择，可以重复。",
 		"要求：",
-		"1. 紧密结合小节的练习任务与检查标准。单选考核心概念。简答可考解释、论述或计算过程，例如解释史料、比较护理措施或推导数量关系。只有本章实际考察编程时才可以出代码题，并且必须给 starter_code。只有需要观察图像成果时才出图片题，在 image_prompt 写明具体要求，例如素描作品或实验观察图。",
+		"1. 紧密结合小节的练习任务与检查标准。单选考核心概念。简答可考解释、论述或计算过程，例如解释史料、比较护理措施或推导数量关系。只可从提供「编程依据」的小节出代码题，并且必须给 starter_code。只有需要观察图像成果时才出图片题，在 image_prompt 写明具体要求，例如素描作品或实验观察图。",
 		"2. 三题 points 为整数且总和严格等于 100。",
 		"2a. 只考察「练习任务」不是“尚未生成正文”的小节；这些小节学生还没学到，不要出题。若所有小节都未生成，才依据标题与知识点出题。",
 		"2b. 这是一章的随堂小测，学生应在 10～15 分钟内做完：代码题只要求写一小段（约 30 行以内）即可验证的代码或伪代码，不要求运行脚本、实测耗时；图片题只要求一张图（由题目内容决定，如图表、草图或作品照片），不要同时要求多项产出。",
@@ -162,6 +170,7 @@ export async function generateQuiz(runtime: ModelRuntime, material: QuizMaterial
 				params?.questions,
 				material.knowledge_point_ids,
 				material.sections.map((section) => section.section_id).filter(Boolean),
+				new Set(Object.keys(material.code_evidence ?? {})),
 			);
 			if (verdict.ok) {
 				result = verdict.questions;
