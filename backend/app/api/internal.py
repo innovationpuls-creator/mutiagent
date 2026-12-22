@@ -295,7 +295,7 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
             raise HTTPException(status_code=422, detail="画像类型无效")
         with Session(engine) as session:
             _require_user(session, user_uid)
-            return chat_service.save_student_profile(session, user_uid, profile)
+            return profile_service.save_student_profile(session, user_uid, profile)
 
     @router.get("/students/{user_uid}/learning-overview")
     def learning_overview(user_uid: str) -> JSONResponse:

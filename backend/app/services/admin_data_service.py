@@ -26,6 +26,7 @@ from app.services.cultivation_program_service import (
     delete_program_for_cohort,
     to_program_read,
 )
+from app.services.profile_service import public_profile
 
 
 def get_data_overview(session: Session) -> DataOverviewResponse:
@@ -151,7 +152,7 @@ def read_user_learning_data(session: Session, uid: str) -> UserLearningDataRead:
     profile = session.get(UserProfile, uid)
     return UserLearningDataRead(
         user=to_user_read(user),
-        profile=profile.profile_data if profile else None,
+        profile=public_profile(profile.profile_data) if profile else None,
         year_learning_paths=[
             _model_dict(row)
             for row in session.exec(

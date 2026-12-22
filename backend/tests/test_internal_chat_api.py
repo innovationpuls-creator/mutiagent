@@ -288,7 +288,7 @@ def test_put_profile_saves_both_types_and_rejects_others(ctx) -> None:
     )
 
 
-def test_context_injects_unconsumed_weaknesses(ctx) -> None:
+def test_context_keeps_quiz_weaknesses_out_of_the_profile(ctx) -> None:
     client, engine = ctx
     _new_session(engine, "weak-1")
     client.put(
@@ -296,37 +296,38 @@ def test_context_injects_unconsumed_weaknesses(ctx) -> None:
         headers=INTERNAL,
         json={"profile_data": _profile()},
     )
-    # No current course -> nothing injected; the profile is returned verbatim.
+    # No current course -> nothing to report; the profile is returned verbatim.
     body = client.get(
         f"/internal/chat/sessions/weak-1/context?user_uid={DEMO_USER_UID}",
         headers=INTERNAL,
     ).json()
-    assert body["profile"]["confirmed_info"]["weaknesses"] == "缺少项目经验"
+    assert body["profile"] == _profile()
+    assert body["quiz_weaknesses"] == []
     assert body["has_complete_profile"] is True
 
 
-def test_inject_unconsumed_weaknesses_appends_suffix(ctx) -> None:
-    from app.services.chat_context_service import inject_unconsumed_weaknesses
+def test_unconsumed_quiz_weaknesses_lists_each_point_once(ctx) -> None:
+    from app.services.chat_context_service import unconsumed_quiz_weaknesses
 
     _, engine = ctx
     with Session(engine) as session:
-        session.add(
-            ChapterWeakness(
-                weakness_id="w1",
-                user_uid=DEMO_USER_UID,
-                course_node_id="course-1",
-                chapter_id="ch1",
-                knowledge_point_id="kp1",
-                knowledge_point_name="指针",
-                consumed=False,
+        for index in range(2):
+            session.add(
+                ChapterWeakness(
+                    weakness_id=f"w{index}",
+                    user_uid=DEMO_USER_UID,
+                    course_node_id="course-1",
+                    chapter_id="ch1",
+                    knowledge_point_id="kp1",
+                    knowledge_point_name="指针",
+                    consumed=False,
+                )
             )
-        )
         session.commit()
-        profile = inject_unconsumed_weaknesses(
-            session, DEMO_USER_UID, {"weaknesses": "原有"}, "course-1"
-        )
-    assert profile["weaknesses"].startswith("原有\n[Adaptive Weaknesses]")
-    assert "指针" in profile["weaknesses"]
+        names = unconsumed_quiz_weaknesses(session, DEMO_USER_UID, "course-1")
+        other = unconsumed_quiz_weaknesses(session, DEMO_USER_UID, "course-2")
+    assert names == ["指针"]
+    assert other == []
 
 
 def test_learning_overview_empty_account(ctx) -> None:

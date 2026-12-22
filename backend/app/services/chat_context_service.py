@@ -131,30 +131,40 @@ def effective_session_state(session_state: dict | None, raw_messages: list) -> d
     return state
 
 
-def inject_unconsumed_weaknesses(
-    session: Session, user_uid: str, profile: dict | None, course_id: str
-) -> dict | None:
-    if not profile or not course_id:
-        return profile
+def unconsumed_quiz_weaknesses(
+    session: Session, user_uid: str, course_id: str
+) -> list[str]:
+    """测验暴露、还没被后续内容消化的知识点名；与学生自述的薄弱点分开传。"""
+    if not course_id:
+        return []
     from app.models import ChapterWeakness
 
-    stmt = select(ChapterWeakness).where(
-        ChapterWeakness.user_uid == user_uid,
-        ChapterWeakness.course_node_id == course_id,
-        ChapterWeakness.consumed.is_(False),
-    )
-    unconsumed = session.exec(stmt).all()
-    kp_names = list(
+    rows = session.exec(
+        select(ChapterWeakness)
+        .where(
+            ChapterWeakness.user_uid == user_uid,
+            ChapterWeakness.course_node_id == course_id,
+            ChapterWeakness.consumed.is_(False),
+        )
+        .order_by(ChapterWeakness.created_at.desc())
+    ).all()
+    return list(
         dict.fromkeys(
-            w.knowledge_point_name for w in unconsumed if w.knowledge_point_name
+            row.knowledge_point_name for row in rows if row.knowledge_point_name
         )
     )
-    if not kp_names:
-        return profile
-    suffix = f"[Adaptive Weaknesses] Recently struggled with: {', '.join(kp_names)}"
-    original = profile.get("weaknesses", "")
-    profile["weaknesses"] = f"{original}\n{suffix}" if original else suffix
-    return profile
+
+
+def _registered_account(session: Session, user_uid: str) -> dict[str, str]:
+    """注册时填写的学校、专业、班级；只用来预填，由学生在对话里确认。"""
+    from app.models import User
+
+    user = session.get(User, user_uid)
+    return {
+        "school": user.school.strip() if user else "",
+        "major": user.major.strip() if user else "",
+        "class_name": user.class_name.strip() if user else "",
+    }
 
 
 def load_owned_session_row(session: Session, session_id: str, user_uid: str):
@@ -171,7 +181,7 @@ def build_chat_context(session: Session, session_id: str, user_uid: str) -> dict
         get_current_course_id_from_year_learning_paths,
         get_latest_grade_year,
     )
-    from app.services.profile_service import get_user_profile
+    from app.services.profile_service import get_profile_draft, get_user_profile
 
     row = load_owned_session_row(session, session_id, user_uid)
     raw_messages = list(row.messages or [])
@@ -186,13 +196,15 @@ def build_chat_context(session: Session, session_id: str, user_uid: str) -> dict
         if course_id
         else None
     )
-    profile = inject_unconsumed_weaknesses(session, user_uid, profile, course_id)
     return {
         "session_id": session_id,
         "user_uid": user_uid,
         "history": history_for_gateway(raw_messages),
         "session_state": effective_session_state(row.session_state, raw_messages),
         "profile": profile,
+        "profile_draft": get_profile_draft(session, user_uid),
+        "account": _registered_account(session, user_uid),
+        "quiz_weaknesses": unconsumed_quiz_weaknesses(session, user_uid, course_id),
         "has_complete_profile": is_complete_profile_data(profile),
         "year_learning_paths": year_paths or None,
         "latest_grade_year": latest_grade_year or None,
@@ -265,20 +277,6 @@ def persist_turn(
         return {"persisted": "user_only"}
 
 
-def save_student_profile(session: Session, user_uid: str, profile_data: dict) -> dict:
-    from app.services.course_knowledge_service import delete_user_course_outlines
-    from app.services.profile_service import upsert_user_profile
-    from app.services.student_lock import lock_student
-
-    lock_student(session, user_uid)
-    upsert_user_profile(session, user_uid, profile_data, commit=False)
-    # Same invariant as the legacy persist: any profile rewrite invalidates outlines.
-    if profile_data.get("type") in {"basic_profile", "collecting"}:
-        delete_user_course_outlines(session, user_uid, commit=False)
-    session.commit()
-    return {"saved": True, "type": profile_data.get("type")}
-
-
 def _grade_name_from_path(year: str, path: dict) -> str:
     grade_plans = path.get("grade_plans")
     if isinstance(grade_plans, dict):
@@ -318,7 +316,7 @@ def _course_title(course: dict) -> str:
 def _format_learning_path_text(
     year_paths: dict[str, dict], latest_grade_year: str = ""
 ) -> str:
-    from app.services.learning_path_service import YEAR_ORDER
+    from app.orchestration.grade_contract import YEAR_ORDER
 
     lines = ["你的学习路径里已经有这些课程："]
     ordered_years = [year for year in YEAR_ORDER if year in year_paths]

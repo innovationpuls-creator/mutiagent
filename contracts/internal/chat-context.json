@@ -1,0 +1,41 @@
+{
+	"session_id": "contract-1",
+	"user_uid": "u-chat-1",
+	"history": [],
+	"session_state": {},
+	"profile": {
+		"type": "basic_profile",
+		"stage": "generated",
+		"question_mode": "question_box",
+		"confirmed_info": {
+			"current_grade": "大二",
+			"major": "护理学",
+			"learning_stage": "有基础",
+			"has_clear_goal": "是",
+			"learning_method_preference": "系统课程学习",
+			"learning_pace_preference": "每天少量",
+			"content_preference": ["文档"],
+			"need_guidance": "需要轻量提醒",
+			"knowledge_foundation": "学过人体解剖学",
+			"strengths": "记忆力好",
+			"weaknesses": "临床经验少",
+			"experience": "参加过见习",
+			"short_term_goal": "通过期末考试",
+			"long_term_goal": "成为执业护士",
+			"weekly_available_time": "每周 6-10 小时",
+			"constraints": "平时课程多"
+		},
+		"defaulted_fields": [],
+		"question_md": "下一步？",
+		"question_box": { "question": "下一步？", "options": [] },
+		"text": "总结",
+		"summary_text": "总结"
+	},
+	"profile_draft": null,
+	"account": { "school": "示例大学", "major": "护理学", "class_name": "护理一班" },
+	"quiz_weaknesses": ["静脉输液的滴速计算"],
+	"has_complete_profile": true,
+	"year_learning_paths": null,
+	"latest_grade_year": null,
+	"course_knowledge": null
+}

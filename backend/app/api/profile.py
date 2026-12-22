@@ -2,14 +2,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session
 
 from app.core.security import create_get_current_user
 from app.models import User, UserProfile
 from app.orchestration.grade_contract import (
+    SUPPORTED_GRADES_TEXT,
+    grade_year_from_current_grade,
     is_complete_profile_data,
     is_supported_current_grade,
+    next_grade,
     unsupported_current_grade_error,
 )
 from app.schemas import ProfileDashboardReadResponse
@@ -20,6 +23,13 @@ from app.services.learning_path_service import (
     get_latest_grade_year,
     iter_year_learning_paths,
 )
+from app.services.profile_service import (
+    ProfileNotReadyError,
+    UnsupportedGradeError,
+    get_user_profile,
+    update_current_grade,
+)
+from app.student_state_schemas import ProfileGradeRead, ProfileGradeUpdateRequest
 
 SessionDependency = Callable[[], Generator[Session, None, None]]
 
@@ -97,7 +107,7 @@ def _summary_from_profile(profile_data: dict, profile: dict) -> str:
     ):
         return (
             f"{unsupported_current_grade_error(confirmed.get('current_grade'))}"
-            " 继续把本科年级补充清楚后，我会再生成更准确的学习建议。"
+            " 把年级补充清楚后，我会再生成更准确的学习建议。"
         )
 
     text = profile_data.get("text")
@@ -255,9 +265,9 @@ def _dashboard_from_profile(
             "profileSummaryText": _summary_from_profile(profile_data, profile),
             "todayLearning": today_from_path
             or {
-                "title": "先确认本科年级",
+                "title": "先确认年级",
                 "description": (
-                    "当前学习路径只支持大一到大四。确认本科年级后，"
+                    f"当前学习路径支持{SUPPORTED_GRADES_TEXT}。确认年级后，"
                     "我会继续生成对应阶段的学习建议。"
                 ),
                 "source": "等待画像修正",
@@ -294,6 +304,14 @@ def _dashboard_from_profile(
     }
 
 
+def _grade_read(current_grade: str) -> ProfileGradeRead:
+    return ProfileGradeRead(
+        current_grade=current_grade,
+        grade_year=grade_year_from_current_grade(current_grade),
+        next_grade=next_grade(current_grade) or None,
+    )
+
+
 def create_profile_router(session_dependency: SessionDependency) -> APIRouter:
     router = APIRouter(prefix="/api/profile", tags=["profile"])
     get_current_user = create_get_current_user(session_dependency)
@@ -313,5 +331,36 @@ def create_profile_router(session_dependency: SessionDependency) -> APIRouter:
             year_learning_paths,
             latest_grade_year,
         )
+
+    @router.get("/grade", response_model=ProfileGradeRead)
+    def read_grade(
+        current_user: User = Depends(get_current_user),
+        session: Session = Depends(session_dependency),
+    ) -> ProfileGradeRead:
+        profile = get_user_profile(session, current_user.uid) or {}
+        confirmed = profile.get("confirmed_info")
+        grade = confirmed.get("current_grade") if isinstance(confirmed, dict) else ""
+        return _grade_read(str(grade or ""))
+
+    @router.put("/grade", response_model=ProfileGradeRead)
+    def put_grade(
+        payload: ProfileGradeUpdateRequest,
+        current_user: User = Depends(get_current_user),
+        session: Session = Depends(session_dependency),
+    ) -> ProfileGradeRead:
+        """只更新年级，用于升入下一学年；各年级已有的学习内容和进度不变。"""
+        try:
+            grade = update_current_grade(
+                session, current_user.uid, payload.current_grade
+            )
+        except UnsupportedGradeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+            ) from None
+        except ProfileNotReadyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+            ) from None
+        return _grade_read(grade)
 
     return router

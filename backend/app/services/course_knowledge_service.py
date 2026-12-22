@@ -51,45 +51,6 @@ def list_user_course_outlines(
     return list(session.exec(stmt).all())
 
 
-def delete_user_course_outlines(
-    session: Session, user_uid: str, *, commit: bool = True
-) -> int:
-    lock_student(session, user_uid)
-    stmt = select(UserCourseKnowledgeOutline).where(
-        UserCourseKnowledgeOutline.user_uid == user_uid
-    )
-    rows = list(session.exec(stmt).all())
-    for row in rows:
-        session.delete(row)
-    if rows:
-        session.flush()
-        if commit:
-            session.commit()
-    return len(rows)
-
-
-def delete_user_course_outlines_by_grade_year(
-    session: Session,
-    user_uid: str,
-    grade_year: str,
-    *,
-    commit: bool = True,
-) -> int:
-    lock_student(session, user_uid)
-    stmt = select(UserCourseKnowledgeOutline).where(
-        UserCourseKnowledgeOutline.user_uid == user_uid,
-        UserCourseKnowledgeOutline.grade_year == grade_year,
-    )
-    rows = list(session.exec(stmt).all())
-    for row in rows:
-        session.delete(row)
-    if rows:
-        session.flush()
-        if commit:
-            session.commit()
-    return len(rows)
-
-
 def get_latest_user_course_knowledge_outline(
     session: Session, user_uid: str
 ) -> dict | None:
