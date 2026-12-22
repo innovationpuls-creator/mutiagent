@@ -128,8 +128,18 @@ describe("AC-2/3/4 profile collection", () => {
 		expect(saved.confirmed_info.current_grade).toBe("");
 		expect(saved.confirmed_info.major).toBe("软件工程");
 		expect(saved.text).toContain("研二");
-		expect(saved.text).toContain("大一到大四");
-		expect(saved.question_box.options.map((o: any) => o.value)).toEqual(["大一", "大二", "大三", "大四", "__free_text__"]);
+		expect(saved.text).toContain("本科大一到大五、专科一到三年级");
+		expect(saved.question_box.options.map((o: any) => o.value)).toEqual([
+			"大一",
+			"大二",
+			"大三",
+			"大四",
+			"大五",
+			"专科一年级",
+			"专科二年级",
+			"专科三年级",
+			"__free_text__",
+		]);
 		expect(names(res.frames)).not.toContain("error");
 	});
 

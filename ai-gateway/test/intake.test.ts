@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { catalogOf, detectRisks, validateDraftCourses } from "../src/chat/intakeContract.js";
+import {
+	catalogOf,
+	draftBeforeRevision,
+	riskPendingDraft,
+	risksAcknowledged,
+	validateDraftCourses,
+} from "../src/chat/intakeContract.js";
 import { toolNamesForStatus } from "../src/chat/intakeAgent.js";
 import { validatePlan } from "../src/chat/pathAgent.js";
 import type { PublishedTextbook, TextbookOutline } from "../src/backendClient.js";
@@ -223,13 +229,19 @@ describe("AC-3 knowledge gap keeps the existing draft", () => {
 });
 
 describe("AC-4 risk second confirmation and rollback", () => {
-	const protectedOs = [{ title: "操作系统", reason: "已开始学习" }];
+	const osLoss = "《操作系统》：课程大纲、2 个小节的讲解";
+	const lossUnless = (kept: string) => (_grade: string, courses: Array<{ title: string }>) =>
+		courses.some((item) => item.title === kept) ? [] : [osLoss];
+	const text = (res: Awaited<ReturnType<typeof h.send>>) =>
+		String(res.frames.find((f) => f.event === "message_completed")?.data.full_text);
 
 	it("a draft that drops a started course becomes risk_pending; cancel rolls back; confirm proceeds", async () => {
-		h.backend.protectedCourses = protectedOs;
+		h.backend.impactWarnings = lossUnless("操作系统");
 		stockLibrary();
 		// Turn 1: modification that does not include 操作系统.
-		ctx("s4", { learning_path_intake: intake("draft") });
+		const original = { ...intake("draft"), learning_topic: "操作系统方向" };
+		original.courses[0] = { ...original.courses[0]!, title: "操作系统" };
+		ctx("s4", { learning_path_intake: original });
 		h.primary.queue.push(
 			delegate,
 			...browse,
@@ -239,13 +251,15 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		const risky = patchOf(0)?.learning_path_intake as any;
 		expect(risky.status).toBe("risk_pending");
 		expect(risky.requires_second_confirmation).toBe(true);
-		expect(risky.risk_warnings).toEqual(["替换/删除已开始学习的课程《操作系统》"]);
+		expect(risky.risk_warnings).toEqual([osLoss]);
 		expect(t1.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("风险提示");
 
-		// Turn 2: change of heart -> back to a plain draft, no path written.
+		expect(text(t1)).toContain(osLoss);
+
+		// Turn 2: change of heart -> the draft from before the revision comes back, no path written.
 		ctx("s4", { learning_path_intake: risky });
 		h.primary.queue.push(delegate, { tool: "cancel_risk_revision", args: {} });
-		await h.send("s4", "算了先不改");
+		const t2 = await h.send("s4", "算了先不改");
 		expect(h.toolNames(h.primary, 5)).toEqual([
 			"cancel_risk_revision",
 			"confirm_draft",
@@ -258,6 +272,8 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		expect(rolled.status).toBe("draft");
 		expect(rolled.risk_warnings).toEqual([]);
 		expect(rolled.requires_second_confirmation).toBe(false);
+		expect(rolled).toEqual(original);
+		expect(text(t2)).toContain("《操作系统》");
 		expect(h.backend.savedPaths).toHaveLength(0);
 
 		// Turn 3: the user insists -> confirm overrides and the path is generated in the same turn.
@@ -268,12 +284,77 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		expect(t3.frames.find((f) => f.event === "message_completed")?.data.full_text).toMatch(/^学习路径已生成/);
 	});
 
-	it("risk detection unit: only dropped protected courses are reported", () => {
-		const courses = intake("draft").courses;
-		expect(detectRisks(courses, [{ title: "线性结构实践", reason: "已有课程大纲" }])).toEqual([]);
-		expect(detectRisks(courses, [{ title: "编译原理", reason: "已有课程大纲" }])).toEqual([
-			"替换/删除已有课程大纲的课程《编译原理》",
-		]);
+	it("confirming recomputes the risk: content created after the draft is never dropped silently", async () => {
+		h.backend.impactWarnings = () => [osLoss];
+		ctx("s4b", { learning_path_intake: intake("draft") });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} });
+		const first = await h.send("s4b", "确认");
+		expect(h.backend.savedPaths).toHaveLength(0);
+		expect(text(first)).toContain(osLoss);
+		expect(savedIntake(0).status).toBe("risk_pending");
+
+		// 看过提示后又多出新的损失：再提示一次；内容相同才继续。
+		h.backend.impactWarnings = () => [osLoss, "《编译原理》：课程大纲"];
+		ctx("s4b", { learning_path_intake: savedIntake(0) });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} });
+		expect(text(await h.send("s4b", "确认"))).toContain("《编译原理》：课程大纲");
+		expect(h.backend.savedPaths).toHaveLength(0);
+
+		ctx("s4b", { learning_path_intake: savedIntake(1) });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} }, { tool: "submit_learning_path_plan", args: plan() });
+		await h.send("s4b", "确认");
+		expect(h.backend.savedPaths).toHaveLength(1);
+	});
+
+	it("cancelling, then confirming the restored draft warns again", async () => {
+		h.backend.impactWarnings = () => [osLoss];
+		const risky = riskPendingDraft(intake("draft"), [osLoss]);
+		ctx("s4c", { learning_path_intake: risky });
+		h.primary.queue.push(delegate, { tool: "cancel_risk_revision", args: {} });
+		await h.send("s4c", "先不改");
+		ctx("s4c", { learning_path_intake: savedIntake(0) });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} });
+		expect(text(await h.send("s4c", "确认"))).toContain("风险提示");
+		expect(h.backend.savedPaths).toHaveLength(0);
+	});
+
+	it("cancelling a first-time draft clears it instead of leaving it confirmable", async () => {
+		h.backend.impactWarnings = () => [osLoss];
+		stockLibrary();
+		ctx("s4d");
+		h.primary.queue.push(
+			delegate,
+			...browse,
+			{ tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } },
+		);
+		await h.send("s4d", "重新规划");
+		expect(savedIntake(0).previous_draft).toBeNull();
+		ctx("s4d", { learning_path_intake: savedIntake(0) });
+		h.primary.queue.push(delegate, { tool: "cancel_risk_revision", args: {} });
+		const res = await h.send("s4d", "先不改");
+		expect(patchOf(1)).toEqual({ learning_path_intake: null });
+		expect(text(res)).toContain("已清除");
+	});
+
+	it("several risky revisions in a row still roll back to the original draft", () => {
+		const original = intake("draft");
+		const first = riskPendingDraft(original, ["a"]);
+		const second = riskPendingDraft({ ...first, learning_topic: "再改一次" }, ["a", "b"]);
+		expect(draftBeforeRevision(second)).toEqual(original);
+		expect(risksAcknowledged(second, ["a"])).toBe(true);
+		expect(risksAcknowledged(second, ["c"])).toBe(false);
+	});
+
+	it("the impact is asked for the student's own grade and with the exact draft", async () => {
+		stockLibrary();
+		ctx("s4e");
+		h.primary.queue.push(
+			delegate,
+			...browse,
+			{ tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } },
+		);
+		await h.send("s4e", "规划数据结构");
+		expect(h.backend.impactCalls).toEqual([{ gradeYear: "year_3", titles: TITLES }]);
 	});
 });
 

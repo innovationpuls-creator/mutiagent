@@ -195,13 +195,17 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		const emit = writerOf(config);
 		const stepId = "profile-agent";
 		emit("agent_calling", { stepId, kind: "agent", agent: "profile_agent", label: "画像智能体", message: "正在整理你的学习画像" });
+		const pendingFollowup = state.context.session_state.pending_profile_followup;
 		const outcome = await runProfileAgent({
 			handle: handle!,
 			history: state.context.history,
 			userText: deps.query,
 			imageDataUrl: deps.imageAttachment,
-			existingProfile: state.context.profile,
-			pendingFollowup: state.context.session_state.pending_profile_followup,
+			// 草稿只在问出这个问题的会话里续写；别的会话从已保存的画像开始。
+			existingProfile: (pendingFollowup ? state.context.profile_draft : null) ?? state.context.profile,
+			pendingFollowup,
+			account: state.context.account,
+			quizWeaknesses: state.context.quiz_weaknesses,
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "profile_agent", message }),
 			savePersisted: (profile) => deps.backend.putStudentProfile(deps.userUid, profile),
@@ -256,14 +260,14 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			patch = { learning_path_intake: outcome.draft };
 			emit("data_update", {
 				update_type: "learning_path_intake",
-				summary: outcome.draft.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已更新",
+				summary: outcome.draft?.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已更新",
 			});
 		}
 		if (outcome.kind === "no_textbook") {
 			emit("data_update", { update_type: "knowledge_gap_recorded", gap_id: outcome.gapId, summary: `已登记知识缺口：${outcome.topic}` });
 		}
 		done(
-			outcome.kind === "proposed" ? "课程草案已生成" : outcome.kind === "failed" ? "课程草案生成失败" : "已回复",
+			outcome.kind === "proposed" ? (outcome.draft.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已生成") : outcome.kind === "failed" ? "课程草案生成失败" : "已回复",
 			outcome.kind !== "failed",
 		);
 		emit("text_chunk", { chunk: outcome.text });

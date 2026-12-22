@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { canonicalGrade } from "../src/chat/gradeContract.js";
+import { CORE_DEFAULTS, FIELD_QUESTIONS, SECONDARY_DEFAULTS } from "../src/chat/profileQuestions.js";
 import {
 	CONFIRMED_KEYS,
 	quotesStudent,
 	buildBasicProfile,
 	buildCollectingProfile,
 	emptyConfirmedInfo,
+	gradeYearFromCurrentGrade,
 	isCompleteProfile,
 	isSupportedGrade,
 	mergeConfirmed,
@@ -49,7 +53,25 @@ describe("profile contract builders", () => {
 
 	it("grade support matches the frontend map", () => {
 		for (const ok of ["大一", "大2", "三年级", "我是大四"]) expect(isSupportedGrade(ok)).toBe(true);
-		for (const bad of ["研二", "大五", "高三", "", undefined]) expect(isSupportedGrade(bad)).toBe(false);
+		for (const bad of ["研二", "高三", "", undefined]) expect(isSupportedGrade(bad)).toBe(false);
+	});
+
+	it("grades map exactly as in the backend and the frontend (shared cases)", () => {
+		const { cases } = JSON.parse(
+			readFileSync(new URL("../../contracts/internal/grade-cases.json", import.meta.url), "utf8"),
+		) as { cases: Array<{ text: string; grade_year: string }> };
+		expect(cases.length).toBeGreaterThan(20);
+		for (const { text, grade_year } of cases) expect([text, gradeYearFromCurrentGrade(text)]).toEqual([text, grade_year]);
+		expect(canonicalGrade("我是大2")).toBe("大二");
+		expect(canonicalGrade("大专二年级")).toBe("专科二年级");
+	});
+
+	it("preset options and defaults presume no particular major", () => {
+		const values = [FIELD_QUESTIONS, SECONDARY_DEFAULTS, CORE_DEFAULTS].map((item) => JSON.stringify(item)).join();
+		expect(values).not.toMatch(/代码|编程|前端|后端|全栈|Python|Web|调试|开发者/);
+		for (const key of ["knowledge_foundation", "strengths", "weaknesses", "experience"]) {
+			expect(SECONDARY_DEFAULTS[key]).toBe("尚未确认");
+		}
 	});
 
 	it("a default-fill quote must really be in the student's message", () => {

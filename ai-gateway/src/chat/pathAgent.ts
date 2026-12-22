@@ -4,6 +4,7 @@ import type { BackendClient, ChatContext, RawProgressSnapshot } from "../backend
 import { BackendBusinessError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
+import { profileForPrompt } from "./profileContract.js";
 import { type IntakeDraft, MAX_COURSES, MIN_COURSES } from "./intakeContract.js";
 
 /** One in-place repair of the lightweight plan; the contract itself is assembled by the backend. */
@@ -109,11 +110,11 @@ export function buildPathPrompt(input: PathAgentInput, snapshots: RawProgressSna
 		"规则：",
 		"1. course_specs 必须与已确认课程草案一一对应：数量相同、顺序相同；每门课给出学期范围、预计周期、节奏理由、课程目标、阶段标题（≥3）、核心知识点（≥3）、重难点（≥1）、验收标准（≥1）和难度等级（入门/基础/中级/高级）。",
 		"2. 课程标题与教材来源由系统按草案回填，你不要更改课程方向，也不要增删课程。",
-		"3. 如果已有学习进度，要在其基础上延续，不要让学生从第一门课重新开始。",
+		"3. 教材绑定没变的课程由系统保留原有内容和进度，新课从头开始；你只写规划，不要改动或描述学生的完成情况。",
 		"4. 工具返回错误时按错误信息修正后重新提交。",
 		"5. 一次提交即可，不要输出自然语言长文。",
 		`已确认课程草案：\n${intake.courses.map((c, i) => `${i + 1}. ${c.title}：${c.purpose}`).join("\n")}`,
-		`学生画像：${JSON.stringify(input.context.profile?.confirmed_info ?? {})}`,
+		profileForPrompt(input.context.profile, input.context.quiz_weaknesses),
 		`学习主题：${intake.learning_topic}`,
 		formatSnapshots(snapshots),
 		`学生最新输入：${input.userText}`,

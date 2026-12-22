@@ -4,7 +4,7 @@ export const TITLES = ["数据结构入门", "线性结构实践", "树与递归
 
 export function intake(status: "draft" | "risk_pending" | "confirmed", titles = TITLES) {
 	return {
-		type: "learning_path_intake",
+		type: "learning_path_intake" as const,
 		status,
 		grade_year: "year_3",
 		grade_name: "大三",

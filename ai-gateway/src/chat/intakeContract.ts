@@ -1,4 +1,4 @@
-import type { ProtectedCourse, TextbookOutline } from "../backendClient.js";
+import type { TextbookOutline } from "../backendClient.js";
 import { gradeYearFromCurrentGrade } from "./profileContract.js";
 
 export const MIN_COURSES = 4;
@@ -26,6 +26,10 @@ export interface IntakeDraft {
 	user_modification_summary: string;
 	risk_warnings: string[];
 	requires_second_confirmation: boolean;
+	/** 学生已经确认过的风险；重试生成路径时，同样的风险不再问一遍。 */
+	acknowledged_risks?: string[];
+	/** 仅 risk_pending：这次修改之前的草案，学生反悔时恢复；为空表示之前没有草案。 */
+	previous_draft?: IntakeDraft | null;
 }
 
 const asText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -139,16 +143,48 @@ export function validateDraftCourses(
 	return { courses, errors };
 }
 
-/** Programmatic risk detection: protected courses that the new draft drops or replaces. */
-export function detectRisks(courses: IntakeCourse[], protectedCourses: ProtectedCourse[]): string[] {
-	const titles = new Set(courses.map((course) => course.title.trim()));
-	return protectedCourses
-		.filter((entry) => !titles.has(entry.title.trim()))
-		.map((entry) => `替换/删除${entry.reason}的课程《${entry.title}》`);
+/** 草案不嵌套保存更早的草案。 */
+function withoutHistory(intake: IntakeDraft): IntakeDraft {
+	const { previous_draft: _dropped, ...rest } = intake;
+	return rest;
+}
+
+/** 修改前的草案：连续几次修改都在等确认时，仍然回到最初那一份。 */
+export function draftBeforeRevision(intake: IntakeDraft | null): IntakeDraft | null {
+	if (!intake) return null;
+	return intake.status === "risk_pending" ? (intake.previous_draft ?? null) : withoutHistory(intake);
+}
+
+/** 学生是否已经看过并同意这些风险；内容有变化就要重新确认。 */
+export function risksAcknowledged(intake: IntakeDraft, risks: string[]): boolean {
+	const seen = new Set(intake.status === "risk_pending" ? intake.risk_warnings : (intake.acknowledged_risks ?? []));
+	return risks.every((risk) => seen.has(risk));
+}
+
+export function confirmedDraft(intake: IntakeDraft, risks: string[]): IntakeDraft {
+	return {
+		...withoutHistory(intake),
+		status: "confirmed",
+		requires_second_confirmation: false,
+		risk_warnings: [],
+		acknowledged_risks: risks,
+	};
+}
+
+/** 确认时才发现（或又新增）风险：停下来等第二次确认，草案内容不变。 */
+export function riskPendingDraft(intake: IntakeDraft, risks: string[]): IntakeDraft {
+	return {
+		...withoutHistory(intake),
+		status: "risk_pending",
+		requires_second_confirmation: true,
+		risk_warnings: risks,
+		previous_draft: intake.status === "risk_pending" ? (intake.previous_draft ?? null) : withoutHistory(intake),
+	};
 }
 
 export function buildDraft(input: {
 	profile: Record<string, unknown> | null;
+	previous: IntakeDraft | null;
 	learningTopic: string;
 	courses: IntakeCourse[];
 	reasons: string[];
@@ -169,6 +205,7 @@ export function buildDraft(input: {
 		user_modification_summary: input.modificationSummary,
 		risk_warnings: input.risks,
 		requires_second_confirmation: risky,
+		...(risky ? { previous_draft: draftBeforeRevision(input.previous) } : {}),
 	};
 }
 
@@ -181,10 +218,10 @@ export function draftResponseText(intake: IntakeDraft): string {
 		...intake.courses.map((course, index) => `${index + 1}. ${course.title}：${course.purpose}`),
 	];
 	if (intake.status === "risk_pending") {
-		lines.push("\n⚠️【风险提示】检测到本次修改包含以下敏感操作：");
+		lines.push("\n⚠️【风险提示】按这份草稿生成学习路径，会删除以下已有内容：");
 		lines.push(...intake.risk_warnings.map((warning) => `- ${warning}`));
 		lines.push(
-			"这会导致相关课程的已生成内容或进度丢失。下一步是确认是否继续替换或删除这些课程。如果确认继续，直接告诉我即可；如果想保留原路径，也可以说“先不改”。",
+			"没有列出的课程，内容和进度都会保留。确认删除并继续，请直接告诉我；想保留原路径，可以说“先不改”。",
 		);
 	} else {
 		lines.push(
@@ -194,8 +231,18 @@ export function draftResponseText(intake: IntakeDraft): string {
 	return lines.join("\n");
 }
 
-export const riskCancelledText = (intake: IntakeDraft): string =>
-	`好的，已保留原学习路径，不做本次修改。${intake.learning_topic ? `${intake.learning_topic}的` : ""}课程草稿已回到普通草稿状态，你也可以继续告诉我哪里需要修改。`;
+/** `restored` 是取消后留下的草案；为 null 表示之前没有草案，这份修改已清除。 */
+export function riskCancelledText(restored: IntakeDraft | null): string {
+	if (!restored) return "好的，学习路径没有改动，这份修改草稿已清除。想调整时再告诉我。";
+	const titles = restored.courses.map((course) => `《${course.title}》`).join("、");
+	return `好的，学习路径没有改动，课程草稿已恢复到这次修改之前：${titles}。你也可以继续告诉我哪里需要修改。`;
+}
+
+/** 给模型看的草案：不带内部的历史与确认记录。 */
+export function draftForPrompt(intake: IntakeDraft): Record<string, unknown> {
+	const { previous_draft: _previous, acknowledged_risks: _acknowledged, ...rest } = intake;
+	return rest;
+}
 
 export function noTextbookText(topic: string, hasDraft: boolean): string {
 	return hasDraft

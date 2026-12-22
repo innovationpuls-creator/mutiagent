@@ -8,15 +8,20 @@ import {
 	type IntakeDraft,
 	buildDraft,
 	catalogOf,
-	detectRisks,
+	confirmedDraft,
+	draftBeforeRevision,
+	draftForPrompt,
 	draftResponseText,
 	intakeStatusOf,
 	noTextbookText,
 	outlineText,
 	readIntake,
 	riskCancelledText,
+	riskPendingDraft,
+	risksAcknowledged,
 	validateDraftCourses,
 } from "./intakeContract.js";
+import { gradeYearFromCurrentGrade, profileForPrompt } from "./profileContract.js";
 
 /** Source-binding / schema failures the model may repair in-place within one turn. */
 export const MAX_INTAKE_CORRECTIONS = 2;
@@ -25,7 +30,7 @@ export const INTAKE_FAILED_TEXT = "课程草案生成失败，请重试生成学
 export type IntakeOutcome =
 	| { kind: "proposed"; draft: IntakeDraft; text: string }
 	| { kind: "confirmed"; draft: IntakeDraft }
-	| { kind: "cancelled"; draft: IntakeDraft; text: string }
+	| { kind: "cancelled"; draft: IntakeDraft | null; text: string }
 	| { kind: "answer"; text: string }
 	| { kind: "no_textbook"; topic: string; gapId: string | null; text: string }
 	| { kind: "failed"; text: string; corrections: number };
@@ -83,22 +88,21 @@ export function buildIntakePrompt(input: {
 }): string {
 	const { context, intake } = input;
 	const status = intakeStatusOf(intake);
-	const confirmed = (context.profile?.confirmed_info ?? {}) as Record<string, unknown>;
 	return [
 		"你是 OneTree 的「课程草案智能体」。你根据学生画像，从知识库已发布教材中规划 4-8 门课程的草案，并处理学生对草案的确认、修改、取消与追问。",
-		`当前草案状态：${status}（none=还没有草案；draft=待确认；risk_pending=修改会替换/删除已开始或已有大纲的课程，需要二次确认；confirmed=已确认）。`,
+		`当前草案状态：${status}（none=还没有草案；draft=待确认；risk_pending=按草案生成路径会删除已有内容，需要二次确认；confirmed=已确认）。`,
 		"可用工具由当前状态决定，规则：",
 		"1. 学生想要生成/调整课程（首次规划、增删换课、换主题）：先用 list_textbooks 看知识库里有哪些已发布教材，自己判断哪些相关（教材可能是英文标题，别靠字面匹配），再用 get_textbook_outline 查看相关教材的小节目录，最后调用 propose_or_revise_draft 提交完整草案。",
 		"2. courses 里每门课的 source_textbook_id 与 source_outline_section_ids 必须逐字复制你查看过的目录里出现的 ID（每门课 1-7 个小节，需连续），课程顺序就是学习先后顺序，purpose 要说明教材小节覆盖的具体学习边界。不允许编造教材或小节。",
-		"3. 知识库里确实没有适合该方向的教材时，调用 report_missing_textbook 登记缺口（不要硬凑不相关的教材）。修改草案时 courses 要给出修改后的完整列表；没改动的课程保持原绑定不变。",
-		"4. 学生明确同意当前草案（或在风险提示后明确同意覆盖）：调用 confirm_draft。",
-		"5. 仅 risk_pending 时：学生反悔、想保留原路径：调用 cancel_risk_revision。",
+		"3. 知识库里确实没有适合该方向的教材时，调用 report_missing_textbook 登记缺口（不要硬凑不相关的教材）。修改草案时 courses 要给出修改后的完整列表；没改动的课程保持原绑定不变——绑定不变的课会保留原有大纲、讲解、测验和进度。会删除什么由系统计算并提示学生，你不要自己判断或承诺。",
+		"4. 学生明确同意当前草案（或在风险提示后明确同意删除）：调用 confirm_draft。",
+		"5. 仅 risk_pending 时：学生反悔、想保留原路径：调用 cancel_risk_revision，草案会恢复到修改之前。",
 		"6. 学生只是追问（某门课难不难、为什么这样排、前置要求等）：直接用文字回答，不调用任何工具，不改动草案。",
 		"7. 工具返回错误时，按错误信息逐项修正后再调用，不要重复同样的错误。",
 		"8. 回答使用简体中文，简洁友好。",
-		`学生画像：${JSON.stringify(confirmed)}`,
-		`画像摘要：${String(context.profile?.summary_text ?? context.profile?.text ?? "")}`,
-		intake ? `当前课程草案：${JSON.stringify(intake)}` : "当前还没有课程草案。",
+		profileForPrompt(context.profile, context.quiz_weaknesses),
+		`画像摘要（年级以画像 current_grade 为准）：${String(context.profile?.summary_text ?? context.profile?.text ?? "")}`,
+		intake ? `当前课程草案：${JSON.stringify(draftForPrompt(intake))}` : "当前还没有课程草案。",
 		input.pathText ? `学生已有学习路径：\n${input.pathText}` : "",
 	]
 		.filter(Boolean)
@@ -209,9 +213,13 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 				}
 				return text(`课程草案校验未通过，请逐项修正后重新提交：\n- ${errors.join("\n- ")}`, { isError: true });
 			}
-			const risks = detectRisks(courses, await backend.getProtectedCourses(input.userUid));
+			const gradeYear = gradeYearFromCurrentGrade(
+				(context.profile?.confirmed_info as Record<string, unknown> | undefined)?.current_grade,
+			);
+			const { warnings: risks } = await backend.getPathImpact(input.userUid, gradeYear, courses);
 			const draft = buildDraft({
 				profile: context.profile,
+				previous: intake,
 				learningTopic: topic,
 				courses,
 				reasons: Array.isArray(params.recommendation_reasons)
@@ -228,14 +236,18 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 	const confirm: AgentTool<any> = {
 		name: "confirm_draft",
 		label: "确认课程草案",
-		description: "学生明确同意当前草案（或在风险提示后明确同意覆盖）时调用。",
+		description: "学生明确同意当前草案（或在风险提示后明确同意删除）时调用。",
 		parameters: EMPTY,
 		async execute() {
 			if (!intake) return text("当前没有草案可确认。", { isError: true });
-			outcome = {
-				kind: "confirmed",
-				draft: { ...intake, status: "confirmed", requires_second_confirmation: false, risk_warnings: [] },
-			};
+			// 每次确认都按当前数据重新计算：学生可能在提示之后又学了内容。
+			const { warnings: risks } = await backend.getPathImpact(input.userUid, intake.grade_year, intake.courses);
+			if (!risksAcknowledged(intake, risks)) {
+				const draft = riskPendingDraft(intake, risks);
+				outcome = { kind: "proposed", draft, text: draftResponseText(draft) };
+				return text("会删除已有内容，已请学生再次确认。", { terminate: true });
+			}
+			outcome = { kind: "confirmed", draft: confirmedDraft(intake, risks) };
 			return text("草案已确认。", { terminate: true });
 		},
 	};
@@ -243,11 +255,11 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 	const cancel: AgentTool<any> = {
 		name: "cancel_risk_revision",
 		label: "取消风险修改",
-		description: "仅风险待确认时：学生反悔、决定保留原路径时调用，草案回到普通草稿状态。",
+		description: "仅风险待确认时：学生反悔、决定保留原路径时调用，草案恢复到这次修改之前。",
 		parameters: EMPTY,
 		async execute() {
 			if (!intake) return text("当前没有草案。", { isError: true });
-			const draft: IntakeDraft = { ...intake, status: "draft", requires_second_confirmation: false, risk_warnings: [] };
+			const draft = draftBeforeRevision(intake);
 			outcome = { kind: "cancelled", draft, text: riskCancelledText(draft) };
 			return text("已取消本次风险修改。", { terminate: true });
 		},

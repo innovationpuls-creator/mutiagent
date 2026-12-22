@@ -5,7 +5,6 @@ import type {
 	ForestMaterial,
 	LearningOverview,
 	OutlineSourceContext,
-	ProtectedCourse,
 	ResourcePhase,
 	ResourcePrepare,
 	ResourceSectionInfo,
@@ -57,7 +56,9 @@ export interface FakeBackend extends BackendClient {
 	/** Every textbook-catalog call in order: "list", "outline:<id>". */
 	textbookLookups: string[];
 	gaps: Array<{ topic: string; summary: string; gapId: string }>;
-	protectedCourses: ProtectedCourse[];
+	/** 后端算出的“将删除的内容”；按调用时的草案返回。 */
+	impactWarnings: (gradeYear: string, courses: Array<{ title: string }>) => string[];
+	impactCalls: Array<{ gradeYear: string; titles: string[] }>;
 	snapshots: RawProgressSnapshot[];
 	/** When set, assemble answers 422 with this detail (once per entry). */
 	assembleFailures: string[];
@@ -135,7 +136,8 @@ export function fakeBackend(): FakeBackend {
 		textbookOutlines: new Map(),
 		textbookLookups: [],
 		gaps: [],
-		protectedCourses: [],
+		impactWarnings: () => [],
+		impactCalls: [],
 		snapshots: [],
 		assembleFailures: [],
 		assembled: [],
@@ -367,8 +369,10 @@ export function fakeBackend(): FakeBackend {
 			backend.gaps.push({ topic, summary, gapId });
 			return gapId;
 		},
-		async getProtectedCourses() {
-			return structuredClone(backend.protectedCourses);
+		async getPathImpact(_userUid, gradeYear, intakeCourses) {
+			const courses = intakeCourses as Array<{ title: string }>;
+			backend.impactCalls.push({ gradeYear, titles: courses.map((course) => course.title) });
+			return { removed_courses: [], warnings: backend.impactWarnings(gradeYear, courses) };
 		},
 		async getProgressSnapshots() {
 			return structuredClone(backend.snapshots);

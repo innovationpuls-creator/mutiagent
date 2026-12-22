@@ -49,7 +49,12 @@ export interface ChatContext {
 	user_uid: string;
 	history: HistoryMessage[];
 	session_state: Record<string, unknown>;
+	/** 已保存的画像；补充中的草稿在 `profile_draft`，测验薄弱点在 `quiz_weaknesses`，都不混进来。 */
 	profile: Record<string, unknown> | null;
+	profile_draft: Record<string, unknown> | null;
+	/** 注册时填写的资料，只作预填。 */
+	account: { school: string; major: string; class_name: string } | null;
+	quiz_weaknesses: string[];
 	has_complete_profile: boolean;
 	year_learning_paths: Record<string, unknown> | null;
 	latest_grade_year: string | null;
@@ -169,9 +174,10 @@ export interface TextbookOutline {
 	offset?: number;
 }
 
-export interface ProtectedCourse {
-	title: string;
-	reason: string;
+/** 按草案保存某个年级的路径，后端算出的将被删除的内容；`warnings` 可直接给学生看。 */
+export interface PathImpact {
+	removed_courses: Array<{ course_node_id: string; title: string; losses: string[] }>;
+	warnings: string[];
 }
 
 export interface RawProgressSnapshot {
@@ -228,7 +234,7 @@ export interface BackendClient {
 	getTextbookOutline(textbookId: string, page?: { offset?: number; limit?: number }): Promise<TextbookOutline>;
 	/** Record a topic the library cannot serve; returns the gap id. */
 	registerKnowledgeGap(topic: string, studentGoalSummary: string): Promise<string>;
-	getProtectedCourses(userUid: string): Promise<ProtectedCourse[]>;
+	getPathImpact(userUid: string, gradeYear: string, intakeCourses: unknown[]): Promise<PathImpact>;
 	getProgressSnapshots(userUid: string): Promise<RawProgressSnapshot[]>;
 	/** Expand the model's lightweight plan into the v2 contract; 422 BackendBusinessError if unusable. */
 	assembleLearningPath(
@@ -484,12 +490,11 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 					body: { topic, student_goal_summary: studentGoalSummary },
 				})
 			).gap_id,
-		getProtectedCourses: async (userUid) =>
-			(
-				await request<{ courses: ProtectedCourse[] }>(
-					`/internal/students/${encodeURIComponent(userUid)}/protected-courses`,
-				)
-			).courses,
+		getPathImpact: (userUid, gradeYear, intakeCourses) =>
+			request<PathImpact>(
+				`/internal/students/${encodeURIComponent(userUid)}/learning-paths/${encodeURIComponent(gradeYear)}/impact`,
+				{ method: "POST", body: { intake_courses: intakeCourses } },
+			),
 		getProgressSnapshots: async (userUid) =>
 			(
 				await request<{ snapshots: RawProgressSnapshot[] }>(
