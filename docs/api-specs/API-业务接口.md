@@ -168,6 +168,7 @@
     "updated_at": "2026-06-19T10:30:00Z"
   }
   ```
+  * `courses[].source_mode`：`textbook`（依据教材）或 `general`（AI 编写，未引用教材）。`GET /leaf/courses/{course_node_id}` 的 `course` 也有这个字段。
   * `status` 的枚举值：`locked` (未解锁) / `current` (当前进行中) / `completed` (已通关/完成)。
 
 ### 2.3 GET `/learning-path/me` — 获取用户自己的全部学年路径列表

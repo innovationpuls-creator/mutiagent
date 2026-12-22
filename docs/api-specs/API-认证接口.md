@@ -95,6 +95,7 @@ uv run uvicorn app.main:app --port 8000 --reload
 | 状态码 | detail | 说明 |
 |---|---|---|
 | 401 | 账号或密码不正确 | 账号不存在或密码错误 |
+| 403 | 账号已被禁用 | 密码正确但账号已禁用，`error_code` 为 `ACCOUNT_DISABLED` |
 
 ---
 
@@ -133,6 +134,8 @@ Authorization: Bearer <access_token>
 | 401 | 无效的认证凭证 | Token 缺失/过期/格式错误 |
 | 401 | 用户不存在 | Token 中的 uid 在数据库中找不到 |
 | 403 | 账号已被禁用 | 用户 is_active=false |
+
+登录失效的 401 响应带 `error_code: "AUTH_INVALID"`，账号禁用的 403 响应带 `error_code: "ACCOUNT_DISABLED"`。前端按 `error_code` 判断是否退出登录，不比对文案。
 
 ---
 
