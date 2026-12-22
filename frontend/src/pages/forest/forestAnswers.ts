@@ -58,6 +58,7 @@ export const QUESTION_TYPE_LABELS: Record<ForestQuizQuestion["type"], string> =
 		single_choice: "单选",
 		code: "代码",
 		image_upload: "图片",
+		short_answer: "简答",
 	};
 
 /** 题干末尾的“评分要点”是给批改用的，不应展示给作答的学生。 */

@@ -712,7 +712,7 @@ class LeafCourseReadResponse(BaseModel):
     locked_reason: str | None = None
 
 
-ForestQuestionType = Literal["single_choice", "code", "image_upload"]
+ForestQuestionType = Literal["single_choice", "code", "image_upload", "short_answer"]
 ForestProgressState = Literal["locked", "available", "passed"]
 ForestQuizStatus = Literal["generating", "ready", "error"]
 

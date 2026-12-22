@@ -16,7 +16,8 @@ export function isModelGuidanceError(
 ): info is ModelErrorInfo {
 	return (
 		info?.errorCode === "MODEL_NOT_CONFIGURED" ||
-		info?.errorCode === "MODEL_OAUTH_EXPIRED"
+		info?.errorCode === "MODEL_OAUTH_EXPIRED" ||
+		info?.errorCode === "MODEL_CAPABILITY_MISMATCH"
 	);
 }
 
@@ -63,14 +64,18 @@ export function ModelGuidanceCard({ info }: { info: ModelErrorInfo }) {
 		);
 	}
 
+	const mismatch = info.errorCode === "MODEL_CAPABILITY_MISMATCH";
 	return (
-		<div className="mgc" role="alert" data-code="MODEL_NOT_CONFIGURED">
+		<div className="mgc" role="alert" data-code={info.errorCode}>
 			<Settings2 aria-hidden="true" size={18} />
 			<div className="mgc-body">
-				<strong>请先配置你的个人 AI 模型</strong>
+				<strong>
+					{mismatch ? "当前模型缺少所需能力" : "请先配置你的个人 AI 模型"}
+				</strong>
 				<p>
-					AI 功能使用你自己配置的模型。添加 API Key 或 OAuth 登录后，30
-					秒即可开始使用。
+					{mismatch
+						? "请在模型配置中为当前功能绑定支持所需能力的模型。"
+						: "AI 功能使用你自己配置的模型。添加 API Key 或 OAuth 登录后，30 秒即可开始使用。"}
 				</p>
 			</div>
 			<Link className="mgc-action" to={path}>

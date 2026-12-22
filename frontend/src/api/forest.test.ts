@@ -199,7 +199,7 @@ describe("forest api", () => {
 	test("parses submitForestQuizAttemptStream error event", async () => {
 		const sseChunks = [
 			'event: status\ndata: {"phase":"grading","message":"正在判题…"}\n\n',
-			'event: error\ndata: {"message":"内部错误"}\n\n',
+			'event: error\ndata: {"message":"模型能力不匹配","status_code":422,"error_code":"MODEL_CAPABILITY_MISMATCH","provider":"example","action":"open_model_settings"}\n\n',
 		];
 		const encoder = new TextEncoder();
 		vi.stubGlobal(
@@ -225,9 +225,15 @@ describe("forest api", () => {
 				{ answers: { q1: "A" } },
 				(event) => events.push(event),
 			),
-		).rejects.toThrow("内部错误");
+		).rejects.toMatchObject({
+			message: "模型能力不匹配",
+			status: 422,
+			errorCode: "MODEL_CAPABILITY_MISMATCH",
+			provider: "example",
+			action: "open_model_settings",
+		});
 		expect(events).toHaveLength(2);
 		expect(events[0].event).toBe("status");
-		expect(events[1]).toEqual({ event: "error", message: "内部错误" });
+		expect(events[1]).toEqual({ event: "error", message: "模型能力不匹配" });
 	});
 });

@@ -41,7 +41,7 @@ from app.database import (
     set_engine,
 )
 from app.migration_state import assert_schema_at_head
-from app.services.ai_gateway_client import HttpAiGatewayClient
+from app.services.ai_gateway_client import AiGatewayError, HttpAiGatewayClient
 from app.services.model_config_service import ModelConfigError
 
 logger = logging.getLogger(__name__)
@@ -105,6 +105,12 @@ def create_app(
     app.include_router(create_leaf_router(create_session_dependency(engine)))
     app.include_router(create_forest_router(create_session_dependency(engine)))
     app.include_router(create_knowledge_base_router(create_session_dependency(engine)))
+
+    @app.exception_handler(AiGatewayError)
+    async def _ai_gateway_error(_request, exc: AiGatewayError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status, content={"detail": exc.detail, **exc.metadata()}
+        )
 
     return app
 

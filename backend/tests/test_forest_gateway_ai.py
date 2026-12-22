@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -32,6 +33,49 @@ GOOD = [
 ]
 
 
+MIXED = [
+    {**GOOD[0], "points": 30},
+    {"question_id": "q2", "type": "short_answer", "prompt": "说明论据", "points": 35},
+    {"question_id": "q3", "type": "short_answer", "prompt": "比较观点", "points": 35},
+]
+
+
+@pytest.mark.parametrize("question_type", ["code", "unsupported", "single_choice"])
+def test_generated_quiz_rejects_invalid_open_question(question_type: str) -> None:
+    from app.orchestration.agents.quiz import validate_generated_quiz
+
+    with pytest.raises(ValueError):
+        validate_generated_quiz([*MIXED[:2], {**MIXED[2], "type": question_type}])
+
+
+def test_http_gateway_error_retains_model_guidance() -> None:
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    from app.services.ai_gateway_client import HttpAiGatewayClient, call_gateway_ai
+
+    body = BytesIO(
+        b'{"detail":"Unsupported model","error_code":"MODEL_CAPABILITY_MISMATCH",'
+        b'"provider":"example","action":"open_model_settings"}'
+    )
+    failure = HTTPError("http://gateway.test", 422, "Unsupported", {}, body)
+    with (
+        patch("urllib.request.urlopen", side_effect=failure),
+        patch(
+            "app.services.ai_gateway_client.HttpAiGatewayClient",
+            return_value=HttpAiGatewayClient("http://gateway.test", "test", timeout=1),
+        ),
+        pytest.raises(AiGatewayError) as error,
+    ):
+        call_gateway_ai("/internal/ai/quiz/grade", {})
+    assert error.value.status == 422
+    assert error.value.metadata() == {
+        "error_code": "MODEL_CAPABILITY_MISMATCH",
+        "provider": "example",
+        "action": "open_model_settings",
+    }
+
+
 def _client(tmp_path: Path, name: str):
     url = postgresql_test_url(tmp_path, name)
     client = TestClient(create_app(database_url=url))
@@ -46,7 +90,7 @@ def test_generation_sends_chapter_material_and_stores_the_gateway_questions(
 
     async def fake_gateway(path, body, timeout=240):
         sent.append((path, body))
-        return {"questions": GOOD}
+        return {"questions": MIXED}
 
     with patch("app.api.forest.acall_gateway_ai", fake_gateway):
         response = client.post(
@@ -59,13 +103,24 @@ def test_generation_sends_chapter_material_and_stores_the_gateway_questions(
     assert body["user_uid"] == uid and body["chapter_id"] == "1"
     assert "sections" in body and "knowledge_point_ids" in body
     assert response.json()["questions"][0]["question_id"] == "q1"
+    assert [q["type"] for q in response.json()["questions"]] == [
+        "single_choice",
+        "short_answer",
+        "short_answer",
+    ]
 
 
 def test_gateway_failure_never_stores_filler_questions(tmp_path: Path) -> None:
     client, uid, url = _client(tmp_path, "forest-gw-fail")
 
     async def not_configured(*_a, **_k):
-        raise AiGatewayError(428, "尚未配置可用的个人模型", "MODEL_NOT_CONFIGURED")
+        raise AiGatewayError(
+            428,
+            "尚未配置可用的个人模型",
+            "MODEL_NOT_CONFIGURED",
+            provider="test-provider",
+            action="open_model_settings",
+        )
 
     with patch("app.api.forest.acall_gateway_ai", not_configured):
         response = client.post(
@@ -73,6 +128,9 @@ def test_gateway_failure_never_stores_filler_questions(tmp_path: Path) -> None:
         )
     assert response.status_code == 428
     assert "模型" in response.json()["detail"]
+    assert response.json()["error_code"] == "MODEL_NOT_CONFIGURED"
+    assert response.json()["provider"] == "test-provider"
+    assert response.json()["action"] == "open_model_settings"
     from sqlalchemy import create_engine
 
     with Session(create_engine(url)) as session:

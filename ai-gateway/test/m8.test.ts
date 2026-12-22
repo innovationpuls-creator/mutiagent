@@ -122,6 +122,22 @@ describe("AC-2 mixed grading", () => {
 		expect(res.json.passed).toBe(true);
 		expect(h.primary.requests).toHaveLength(2); // q1 never reached a model
 	});
+	it("grades short answers as text and rejects unknown types before calling a model", async () => {
+		gradeModel();
+		const short = { ...QUESTIONS[1], type: "short_answer", starter_code: "", prompt: "说明论据" };
+		const answers = { q2: "先列史料。\n再解释因果。" };
+		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [short], answers });
+		expect(res.status).toBe(200);
+		expect(res.json.score).toBe(35);
+		expect(h.primary.requests[0]?.body.messages?.[0]?.content).toContain("再解释因果。");
+		const bad = await internal("/quiz/grade", {
+			user_uid: CHAT_USER, questions: [{ ...short, type: "essay" }], answers,
+		});
+		expect(bad.status).toBe(422);
+		expect(bad.json.detail).toBe("题目类型不支持");
+		expect(h.primary.requests).toHaveLength(1);
+	});
+
 	it("a wrong single choice scores 0 and names the right answer without a model", async () => {
 		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[0]], answers: { q1: "B" } });
 		expect(res.json.score).toBe(0);
@@ -148,6 +164,20 @@ describe("AC-2 mixed grading", () => {
 		expect(request.model).toBe("m-vision");
 		expect(JSON.stringify(request.messages)).toContain("image_url");
 	});
+	it("uses each image question's own answer", async () => {
+		gradeModel();
+		const q = QUESTIONS[2]!;
+		const res = await internal("/quiz/grade", {
+			user_uid: CHAT_USER,
+			questions: [q, { ...q, question_id: "q4" }],
+			answers: { q3: "第一张图有圆", q4: "第二张图有直线" },
+		});
+		expect(res.status).toBe(200);
+		expect(h.primary.requests.map((r) => r.body.messages?.[0]?.content).sort()).toEqual([
+			expect.stringContaining("第一张图有圆"), expect.stringContaining("第二张图有直线"),
+		]);
+	});
+
 	it("without a separate vision model, an image-capable main model grades the image", async () => {
 		gradeModel();
 		const cfg = h.backend.runtimeConfigs.get(CHAT_USER)!;

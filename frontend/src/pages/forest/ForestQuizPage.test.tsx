@@ -171,7 +171,7 @@ const oldAttempt: ForestAttempt = {
 	created_at: "",
 };
 
-function mockRetakeSubmission() {
+function mockRetakeSubmission(attempt = oldAttempt) {
 	submitForestQuizAttemptStreamMock.mockImplementation(
 		async (
 			_token: string,
@@ -182,7 +182,7 @@ function mockRetakeSubmission() {
 			onEvent({
 				event: "done",
 				doneData: {
-					attempt: oldAttempt,
+					attempt,
 					weaknesses: [],
 					canopy_overview: {
 						courses: [],
@@ -490,6 +490,83 @@ describe("ForestQuizPage", () => {
 		});
 	});
 
+	it("restores a multiline short answer draft, submits it, and shows it on review", async () => {
+		const quiz: ForestQuiz = {
+			...newQuiz,
+			quiz_id: "quiz_short_answer",
+			questions: [
+				{
+					...newQuiz.questions[0],
+					type: "short_answer",
+					options: [],
+					prompt: "比较两种观点",
+				},
+			],
+		};
+		const answer = "第一段论据。\n第二段结论。";
+		const attempt = {
+			...oldAttempt,
+			quiz_id: quiz.quiz_id,
+			quiz_version: quiz.quiz_version,
+			answers: { q2: answer },
+			grading_result: { summary: "简答批改结果" },
+		};
+		fetchForestQuizSessionMock.mockResolvedValue(forestSession({ quiz }));
+		mockRetakeSubmission(attempt);
+		streamForestAiMock.mockResolvedValue(undefined);
+		const draftView = renderForest();
+		const field = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+			name: "简答答案",
+		});
+		await waitFor(() => expect(field.disabled).toBe(false));
+		fireEvent.change(field, { target: { value: answer } });
+		await screen.findByText(/已保存到本机/);
+		draftView.unmount();
+
+		const restoredView = renderForest();
+		const restored = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+			name: "简答答案",
+		});
+		await waitFor(() => expect(restored.value).toBe(answer));
+		fireEvent.click(screen.getByRole("button", { name: "提交测验" }));
+		await waitFor(() =>
+			expect(submitForestQuizAttemptStreamMock).toHaveBeenCalledWith(
+				"token-1",
+				quiz.quiz_id,
+				expect.objectContaining({ answers: { q2: answer } }),
+				expect.any(Function),
+			),
+		);
+		await screen.findByRole("dialog", { name: "测验结果" });
+		restoredView.unmount();
+
+		fetchForestQuizSessionMock.mockResolvedValue(
+			forestSession({ quiz, latest_attempt: attempt }),
+		);
+		renderForest();
+		const reviewed = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+			name: "简答答案",
+		});
+		await waitFor(() => expect(reviewed.value).toBe(answer));
+		await screen.findByText("简答批改结果");
+	});
+
+	it("links to model configuration when generation reports a capability mismatch", async () => {
+		fetchForestQuizSessionMock.mockResolvedValue(forestSession());
+		generateForestQuizMock.mockRejectedValue(
+			new ForestSubmissionError(
+				"模型能力不匹配",
+				422,
+				"MODEL_CAPABILITY_MISMATCH",
+			),
+		);
+		renderForest();
+		fireEvent.click(await screen.findByRole("button", { name: "生成测验" }));
+		expect(
+			await screen.findByRole("link", { name: "去配置模型" }),
+		).toBeTruthy();
+	});
+
 	it("keeps the real rejection message when grading is refused before saving (428)", async () => {
 		fetchForestQuizSessionMock.mockResolvedValue(forestSession());
 		generateForestQuizMock.mockResolvedValue({
@@ -519,6 +596,7 @@ describe("ForestQuizPage", () => {
 			throw new ForestSubmissionError(
 				"尚未配置可用的视觉模型，请先前往“模型配置”完成设置。",
 				428,
+				"MODEL_NOT_CONFIGURED",
 			);
 		});
 
@@ -541,6 +619,7 @@ describe("ForestQuizPage", () => {
 		fireEvent.click(submitButton);
 
 		await screen.findByText(/尚未配置可用的视觉模型/);
+		expect(screen.getByRole("link", { name: "去配置模型" })).toBeTruthy();
 		expect(screen.queryByText(/尚未确认本次提交是否保存/)).toBeNull();
 	}, 15_000); // 内部两段等待各允许 5s，整条测试的上限要容得下它们
 });

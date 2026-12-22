@@ -31,7 +31,8 @@ const frame = (event: string, payload: Record<string, unknown>) => `event: ${eve
 
 function failurePayload(error: unknown, fallback: string): Record<string, unknown> {
 	if (error instanceof GatewayError) {
-		return { message: error.detail, ...(error.errorCode ? { error_code: error.errorCode } : {}) };
+		const { detail, ...metadata } = error.toBody();
+		return { message: detail, ...metadata };
 	}
 	return { message: fallback };
 }

@@ -14,6 +14,7 @@ import {
 } from "../types/forest";
 import {
 	API_BASE_URL,
+	getApiErrorAction,
 	getApiErrorCode,
 	getApiErrorProvider,
 	notifyAuthInvalidFromError,
@@ -26,6 +27,7 @@ export class ForestSubmissionError extends Error {
 		public status: number,
 		public errorCode: string | null = null,
 		public provider: string | null = null,
+		public action: string | null = null,
 	) {
 		super(message);
 	}
@@ -138,6 +140,7 @@ async function readForestError(
 		response.status,
 		getApiErrorCode(error),
 		getApiErrorProvider(error),
+		getApiErrorAction(error),
 	);
 }
 
@@ -227,6 +230,12 @@ export async function streamForestAi(
 		const data = frameJson(frame) as Record<string, unknown>;
 		onEvent({
 			event: event as ForestAiEvent["event"],
+			...(event === "forest_error" && {
+				message: stringOrNull(data.message) ?? undefined,
+				errorCode: stringOrNull(data.error_code),
+				provider: stringOrNull(data.provider),
+				action: stringOrNull(data.action),
+			}),
 			chunk: typeof data.chunk === "string" ? data.chunk : undefined,
 		});
 	}
@@ -276,6 +285,9 @@ export async function submitForestQuizAttemptStream(
 			throw new ForestSubmissionError(
 				message,
 				typeof data.status_code === "number" ? data.status_code : 500,
+				stringOrNull(data.error_code),
+				stringOrNull(data.provider),
+				stringOrNull(data.action),
 			);
 		}
 	}

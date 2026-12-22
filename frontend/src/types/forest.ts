@@ -1,7 +1,11 @@
 import type { components } from "./api";
 import type { LeafCourse, LeafSection } from "./leaf";
 
-export type ForestQuestionType = "single_choice" | "code" | "image_upload";
+export type ForestQuestionType =
+	| "single_choice"
+	| "code"
+	| "image_upload"
+	| "short_answer";
 export type ForestProgressState = "locked" | "available" | "passed";
 export type ForestQuizStatus = "generating" | "ready" | "error";
 
@@ -94,6 +98,9 @@ export interface ForestAiEvent {
 	event: "forest_ai_text_chunk" | "forest_ai_completed" | "forest_error";
 	chunk?: string;
 	message?: string;
+	errorCode?: string | null;
+	provider?: string | null;
+	action?: string | null;
 }
 
 export type CanopyOverview = components["schemas"]["CanopyOverviewResponse"] & {

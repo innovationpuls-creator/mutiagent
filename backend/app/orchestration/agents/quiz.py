@@ -5,7 +5,7 @@ from typing import Any
 from app.core.quiz_policy import PASSING_SCORE, is_passing_score
 
 __all__ = ["PASSING_SCORE", "normalize_grading_result", "normalize_quiz_questions"]
-SUPPORTED_QUESTION_TYPES = {"single_choice", "code", "image_upload"}
+SUPPORTED_QUESTION_TYPES = {"single_choice", "code", "image_upload", "short_answer"}
 
 
 def _clean_text(value: object) -> str:
@@ -111,6 +111,15 @@ def normalize_quiz_questions(value: object) -> list[dict[str, Any]]:
             }
         )
     return normalized
+
+
+def validate_generated_quiz(value: object) -> list[dict[str, Any]]:
+    questions = normalize_quiz_questions(value)
+    if len(questions) != 3 or sum(q["type"] == "single_choice" for q in questions) != 1:
+        raise ValueError("测验必须包含 1 道单选和 2 道非单选题")
+    if any(q["type"] == "code" and not q["starter_code"] for q in questions):
+        raise ValueError("代码题必须提供 starter_code")
+    return questions
 
 
 def normalize_grading_result(value: object) -> dict[str, Any]:

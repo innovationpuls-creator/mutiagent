@@ -4,11 +4,7 @@ import type {
 	ForestQuizQuestion,
 } from "../../types/forest";
 
-const TYPE_LABELS: Record<ForestQuizQuestion["type"], string> = {
-	single_choice: "单选题",
-	code: "代码题",
-	image_upload: "图片题",
-};
+import { QUESTION_TYPE_LABELS } from "./forestAnswers";
 
 interface Suggestion {
 	label: string;
@@ -46,6 +42,16 @@ function answeringSuggestions(type: ForestQuizQuestion["type"]): Suggestion[] {
 					"这道题的图里应该包含哪些关键要素？请只列要点，不要给出完整答案。",
 			},
 			hint,
+		];
+	}
+	if (type === "short_answer") {
+		return [
+			first,
+			hint,
+			{
+				label: "我的论述还缺什么？",
+				prompt: "请指出我当前答案还需要说明的一个要点，不要替我写答案。",
+			},
 		];
 	}
 	return [
@@ -127,7 +133,7 @@ export function ForestAiStarter({
 			{question && index >= 0 ? (
 				<p className="forest-ai-starter-context">
 					<span className="forest-ai-starter-index">第 {index + 1} 题</span>
-					<span>{TYPE_LABELS[question.type]}</span>
+					<span>{QUESTION_TYPE_LABELS[question.type]}题</span>
 					<span>{question.points} 分</span>
 				</p>
 			) : null}

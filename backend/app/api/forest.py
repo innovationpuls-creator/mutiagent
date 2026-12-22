@@ -15,7 +15,7 @@ from app.database import run_db, session_factory_from_session
 from app.models import User
 from app.orchestration.agents.quiz import (
     normalize_grading_result,
-    normalize_quiz_questions,
+    validate_generated_quiz,
 )
 from app.schemas import (
     ForestAttemptRead,
@@ -53,8 +53,6 @@ async def _gateway(path: str, body: dict) -> dict:
     """Run one AI job on the student's own model; surface gateway errors faithfully."""
     try:
         return await acall_gateway_ai(path, body)
-    except AiGatewayError as exc:
-        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
     except AiGatewayUnavailableError as exc:
         raise HTTPException(
             status_code=503, detail="AI 服务暂时不可用，请稍后重试"
@@ -66,7 +64,7 @@ async def generate_quiz_questions(uid: str, material: dict) -> list[dict]:
         "/internal/ai/quiz/generate", {"user_uid": uid, **material}
     )
     try:
-        return normalize_quiz_questions(generated.get("questions"))
+        return validate_generated_quiz(generated.get("questions"))
     except ValueError as exc:
         raise HTTPException(
             status_code=502, detail="出题结果不合规，请稍后重试"
@@ -247,6 +245,15 @@ def create_forest_router(session_dependency: SessionDependency) -> APIRouter:  #
                     grading,
                 )
                 yield _sse("done", result)
+            except AiGatewayError as exc:
+                yield _sse(
+                    "error",
+                    {
+                        "message": exc.detail,
+                        "status_code": exc.status,
+                        **exc.metadata(),
+                    },
+                )
             except HTTPException as exc:
                 yield _sse(
                     "error",

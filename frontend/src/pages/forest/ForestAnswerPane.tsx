@@ -3,7 +3,9 @@ import { ArrowRight } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef } from "react";
 import { MarkdownRenderer } from "../../components/markdown/MarkdownRenderer";
 import { SlideToSubmit } from "../../components/ui/SlideToSubmit";
+import { TextAreaField } from "../../components/ui/TextField";
 import { FOREST_SUBMIT_ANCHOR } from "../../lib/ai-action";
+import { useVerb } from "../../lib/motion";
 import { anchorProps } from "../../lib/presence";
 import { motionTokens } from "../../styles/motion-tokens";
 import type {
@@ -68,7 +70,20 @@ function ForestAnswerInput({
 			<ForestImageAnswer {...answerProps} onImageReading={onImageReading} />
 		);
 	}
-	return <ForestCodeAnswer {...answerProps} />;
+	if (question.type === "code") return <ForestCodeAnswer {...answerProps} />;
+	if (question.type === "short_answer") {
+		return (
+			<TextAreaField
+				label="简答答案"
+				rows={6}
+				value={typeof selectedAnswer === "string" ? selectedAnswer : ""}
+				onChange={(event) =>
+					onUpdateAnswer(question.question_id, event.target.value)
+				}
+			/>
+		);
+	}
+	return <p role="alert">暂不支持此题型。</p>;
 }
 
 /** 一道题：左题干、右作答。换题时只淡入淡出加 8px 位移（减少动效时只淡入淡出）。 */
@@ -274,13 +289,13 @@ function questionEyebrow(quiz: ForestQuiz, question: ForestQuizQuestion) {
 export function ForestQuestionPanel(props: ForestQuestionPanelProps) {
 	const { quiz, selectedQuestion, reduceMotion, errorMessage, footer, locked } =
 		props;
+	const reveal = useVerb("reveal");
 	return (
 		<motion.div
 			className="forest-question-panel brand-ink"
 			data-type={selectedQuestion?.type}
-			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-			transition={motionTokens.editorial}
+			initial={reveal.pose({ opacity: 0, y: 16 })}
+			animate={{ opacity: 1, y: 0, transition: reveal.enter }}
 		>
 			<fieldset className="forest-answer-fieldset" disabled={locked}>
 				<legend className="sr-only">作答</legend>

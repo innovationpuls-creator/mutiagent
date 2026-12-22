@@ -129,13 +129,16 @@ def _quiz_to_read(quiz: ChapterQuiz) -> ForestQuizRead:
     questions = []
     for question in quiz.questions:
         if isinstance(question, dict):
+            question_type = question.get("type") or "single_choice"
             questions.append(
                 ForestQuizQuestionRead(
                     question_id=question.get("question_id") or "",
-                    type=question.get("type") or "single_choice",
+                    type=question_type,
                     prompt=question.get("prompt") or "",
                     options=_normalize_options(question.get("options")),
-                    starter_code=question.get("starter_code") or "",
+                    starter_code=(question.get("starter_code") or "")
+                    if question_type == "code"
+                    else "",
                     image_prompt=question.get("image_prompt") or "",
                     points=question.get("points") or 0,
                 )

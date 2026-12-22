@@ -11,6 +11,7 @@ import {
 import { ForestQuizOverlay } from "../../components/forest/ForestQuizOverlay";
 import {
 	type ModelErrorInfo,
+	ModelGuidanceCard,
 	modelErrorInfo,
 } from "../../components/models/ModelGuidanceCard";
 import { useAuth } from "../../contexts/AuthContext";
@@ -81,6 +82,7 @@ export function ForestQuizPage() {
 		null,
 	);
 	const [answers, setAnswers] = useState<ForestAnswerDraft[]>([]);
+	const [quizGuidance, setQuizGuidance] = useState<ModelErrorInfo | null>(null);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [isGenerating, setIsGenerating] = useState(false);
 	const [submissionInvalid, setSubmissionInvalid] = useState(false);
@@ -135,6 +137,7 @@ export function ForestQuizPage() {
 		setStatus("loading");
 		setImageReading(false);
 		setErrorMessage(null);
+		setQuizGuidance(null);
 		// 换章节时上一章还在进行的出题、提交失效状态不能带过来。
 		setIsGenerating(false);
 		setSubmissionInvalid(false);
@@ -267,6 +270,7 @@ export function ForestQuizPage() {
 			const requestIdentity = routeIdentity;
 			setIsGenerating(true);
 			setErrorMessage(null);
+			setQuizGuidance(null);
 			try {
 				const nextQuiz = await generateForestQuiz(
 					token,
@@ -281,6 +285,7 @@ export function ForestQuizPage() {
 				setAnswers(initAnswers(nextQuiz.questions));
 			} catch (error) {
 				if (requestIdentity !== routeIdentityRef.current) return;
+				setQuizGuidance(modelErrorInfo(error));
 				setErrorMessage(
 					error instanceof Error ? error.message : "章节测验生成失败",
 				);
@@ -348,6 +353,7 @@ export function ForestQuizPage() {
 							);
 						}
 						if (event.event === "forest_error") {
+							setAiGuidance(modelErrorInfo(event));
 							setAiStatus("error");
 							setMessages((prev) =>
 								prev.map((msg) =>
@@ -414,6 +420,7 @@ export function ForestQuizPage() {
 			doneDataRef.current = result;
 			setOverlayOpen(true);
 			setErrorMessage(null);
+			setQuizGuidance(null);
 			setSubmitStatusMessage(null);
 			try {
 				await draft.complete();
@@ -494,6 +501,7 @@ export function ForestQuizPage() {
 		submissionBusyRef.current = true;
 		setIsSubmitting(true);
 		setErrorMessage(null);
+		setQuizGuidance(null);
 		const pending = draft.pending ?? {
 			client_submission_id: crypto.randomUUID(),
 			quiz_version: quiz.quiz_version,
@@ -531,7 +539,10 @@ export function ForestQuizPage() {
 			if (identity === scopeIdentityRef.current) {
 				const message = error instanceof Error ? error.message : "测验提交失败";
 				setErrorMessage(message);
+				const guidance = modelErrorInfo(error);
+				setQuizGuidance(guidance);
 				run.fail(message);
+				if (guidance) return;
 				if (
 					error instanceof ForestSubmissionError &&
 					[403, 404, 409].includes(error.status)
@@ -655,6 +666,9 @@ export function ForestQuizPage() {
 		/>
 	);
 
+	const guidanceCard = quizGuidance && (
+		<ModelGuidanceCard info={quizGuidance} />
+	);
 	const absent = (
 		<ForestQuizAbsent
 			session={session}
@@ -665,7 +679,12 @@ export function ForestQuizPage() {
 			onGenerate={(regenerate) => void handleGenerateQuiz(regenerate)}
 			onReload={() => void loadSession()}
 			headingRef={retakeFocus.statusHeading}
-			footer={reviewLine}
+			footer={
+				<>
+					{guidanceCard}
+					{reviewLine}
+				</>
+			}
 		/>
 	);
 
@@ -733,6 +752,7 @@ export function ForestQuizPage() {
 					saveStatus={<ForestSaveStatus draft={draft} />}
 					footer={
 						<>
+							{guidanceCard}
 							{reviewLine}
 							<ForestDraftActions
 								draft={draft}

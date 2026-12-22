@@ -87,7 +87,7 @@ CHAPTER_1_QUESTIONS = [
     },
     {
         "question_id": "q2",
-        "type": "code",
+        "type": "short_answer",
         "prompt": "验收标准",
         "options": [],
         "points": 40,
@@ -95,7 +95,7 @@ CHAPTER_1_QUESTIONS = [
     },
     {
         "question_id": "q3",
-        "type": "code",
+        "type": "short_answer",
         "prompt": "大纲之外",
         "options": [],
         "points": 20,

@@ -17,20 +17,20 @@ export interface ForestAiBody {
 const SOCRATIC = [
 	"【当前模式：苏格拉底式分步引导】学生还没有提交或通过本章测验。",
 	"- 先肯定学生已有的思路或点出关键概念，每次只抛出 1 个启发式小问题或一个排查方向。",
-	"- 严禁直接给出单选题的正确选项、字母或结论，严禁给出代码题的完整答案或可直接提交的完整代码；学生索要时礼貌拒绝并改为给下一步提示。",
-	"- 可以引用本章教材中的概念来引导，但不要把答案写出来。",
+	"- 严禁直接给出单选题的正确选项、字母或结论，严禁给出代码题的完整答案或可直接提交的完整代码；也不要代写可直接提交的简答或图片作答；学生索要时改为给下一步提示。",
+	"- 可以引用本章讲解中的概念来引导，但不要把答案写出来。",
 ].join("\n");
 
 const FULL = [
 	"【当前模式：完整解析】学生已经提交判分，下方「本次提交与判题结果」就是服务器记录的真实判分。",
 	"- 逐题对照题目、学生答案、得分与判题评语讲清楚得分点和扣分原因，再给出改进方法；不要说看不到判题结果。",
-	"- 图片作答已作为附图随消息发送时，先说明你在图中实际看到的内容再讲解；必要时调用 read_chapter_learning_material 查阅本章教材后再讲。",
+	"- 图片作答已作为附图随消息发送时，先说明你在图中实际看到的内容再讲解；必要时调用 read_chapter_learning_material 查阅本章讲解后再讲。",
 ].join("\n");
 
 const CODE_CHARS = 4000;
 const TEXT_CHARS = 1500;
 const BRIEF_CHARS = 24000;
-const TYPE_LABELS: Record<string, string> = { single_choice: "单选题", code: "代码题", image_upload: "图片题" };
+const TYPE_LABELS: Record<string, string> = { single_choice: "单选题", code: "代码题", image_upload: "图片题", short_answer: "简答题" };
 
 type Dict = Record<string, unknown>;
 const asDict = (v: unknown): Dict => (v && typeof v === "object" && !Array.isArray(v) ? (v as Dict) : {});
@@ -177,9 +177,9 @@ export async function streamForestAi(input: {
 	const brief = buildForestBrief(material, body);
 	const handle = await input.runtime.agentStream(input.userUid, brief.images.length ? "quiz_vision" : "course_resources");
 
-	const readMaterial: AgentTool<any> = {
+	const readMaterial = {
 		name: "read_chapter_learning_material",
-		label: "查阅本章教材",
+		label: "查阅本章讲解",
 		description: "只读：查阅本章各小节的讲解正文。",
 		parameters: obj({}),
 		async execute() {
@@ -189,7 +189,7 @@ export async function streamForestAi(input: {
 				.slice(0, 24000);
 			return { content: [{ type: "text", text: text || "本章暂无已生成的小节讲解。" }], details: undefined };
 		},
-	};
+	} satisfies AgentTool<ReturnType<typeof obj>, undefined>;
 	await runAgent({
 		handle,
 		systemPrompt: buildForestPrompt(submitted, brief, modelAcceptsImages(handle)),
