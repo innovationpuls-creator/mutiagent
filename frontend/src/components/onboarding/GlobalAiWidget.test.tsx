@@ -10,6 +10,8 @@ import React from "react";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { AiWidgetProvider, useAiWidget } from "../../contexts/AiWidgetContext";
 import { AuthProvider, useAuth } from "../../contexts/AuthContext";
+import { motionBudget } from "../../lib/motion/budget";
+import { installFakeWebAnimations } from "../../lib/motion/testing/fakeWebAnimations";
 import { PageAiMascot } from "../brand/PageAiMascot";
 import { GlobalAiWidget } from "./GlobalAiWidget";
 
@@ -640,4 +642,66 @@ test("打开对话的页面角色卸载且没有其他可见角色时，焦点�
 	await collapseWidget();
 	expect(frame().dataset.yield).toBeUndefined();
 	expect(document.activeElement).toBe(globalButton());
+});
+
+/** 页面里有 AI 角色，但对话是由另一个按钮打开的：变形起点和触发控件不是同一个。 */
+async function openFromPageButton() {
+	const waapi = installFakeWebAnimations();
+	onTestFinished(() => {
+		cleanup();
+		waapi.restore();
+		motionBudget.reset();
+	});
+	const observer = mockMascotObserver();
+	stubLoggedInAuth();
+	// 对话打开后会读草案：不拦的话会打到本机后端，被 401 登出。
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async () => new Response("{}", { status: 404 })),
+	);
+	window.sessionStorage.setItem("mutiagent-ai-widget-state", "WIDGET");
+	render(
+		<AuthProvider>
+			<AiWidgetProvider>
+				<WidgetControls />
+				<PageAiMascot label="页面角色" />
+				<GlobalAiWidget />
+			</AiWidgetProvider>
+		</AuthProvider>,
+	);
+	const mascot = mascotButton("页面角色");
+	observer.report(mascot, mascot);
+	const opener = screen.getByRole("button", { name: "expanded" });
+	opener.focus();
+	fireEvent.click(opener);
+	await act(async () => waapi.finishAll());
+	screen.getByLabelText("发送给 AI 的消息").focus();
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.getByTestId("global-ai-widget-shell").dataset.widgetState).toBe(
+		"EXPANDED",
+	);
+	const finish = async () => {
+		await act(async () => waapi.finishAll());
+		await waitFor(() =>
+			expect(
+				screen.getByTestId("global-ai-widget-shell").dataset.widgetState,
+			).toBe("WIDGET"),
+		);
+	};
+	return { opener, finish };
+}
+
+test("由页面按钮打开的对话，收起时焦点回到那个按钮，不停在页面角色上", async () => {
+	const { opener, finish } = await openFromPageButton();
+	expect(document.activeElement).toBe(opener);
+	await finish();
+	expect(document.activeElement).toBe(opener);
+});
+
+test("收起动画途中焦点移到了页面别的控件，播完不抢回来", async () => {
+	const { finish } = await openFromPageButton();
+	const next = screen.getByRole("button", { name: "center" });
+	next.focus();
+	await finish();
+	expect(document.activeElement).toBe(next);
 });

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
-import { INSTANT, useMotionTier } from "../../lib/motion";
+import { ExitGuard, INSTANT, useMotionTier } from "../../lib/motion";
 import {
 	DURATION_INSTANT,
 	DURATION_ROUTE_STUDENT,
@@ -95,6 +95,7 @@ export function Navbar() {
 	const reduceMotion = useMotionTier() === "minimal";
 	const dropdownId = useId();
 	const dropdownRef = useRef<HTMLDivElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
 	const [isScrolled, setIsScrolled] = useState(false);
 	const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 	const [hasEntered, setHasEntered] = useState(false);
@@ -250,6 +251,7 @@ export function Navbar() {
 						<AnimatePresence>
 							{isDropdownOpen && (
 								<motion.div
+									ref={menuRef}
 									id={dropdownId}
 									className={styles.dropdownMenu}
 									role="menu"
@@ -264,6 +266,7 @@ export function Navbar() {
 										reduceMotion ? { duration: DURATION_INSTANT } : undefined
 									}
 								>
+									<ExitGuard within={menuRef} />
 									<div className={styles.dropdownHeader}>
 										<span className={styles.dropdownName}>
 											{isLoggedIn ? auth.user?.username : "个人空间"}

@@ -1,6 +1,7 @@
 import {
 	API_BASE_URL,
 	ApiRequestError,
+	authenticatedFetch,
 	getApiErrorDetail,
 	notifyAuthInvalidFromError,
 	readApiError,
@@ -31,7 +32,7 @@ async function request(
 	fallback: string,
 	init: RequestInit = {},
 ): Promise<unknown> {
-	const response = await fetch(`${API_BASE_URL}${path}`, {
+	const response = await authenticatedFetch(`${API_BASE_URL}${path}`, {
 		...init,
 		headers: {
 			Authorization: `Bearer ${token}`,
@@ -40,7 +41,7 @@ async function request(
 	});
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new ApiRequestError(
 			getApiErrorDetail(error) ?? fallback,
 			response.status,

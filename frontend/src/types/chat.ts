@@ -538,6 +538,7 @@ export interface AgentRunStep {
 }
 
 export interface ChatMessage {
+	turnId?: string;
 	id: string;
 	role: MessageRole;
 	content: string;

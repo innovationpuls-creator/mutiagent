@@ -1,5 +1,10 @@
 import type { AuthRole, AuthUser } from "../types/auth";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 export interface AdminAccountPayload {
 	username: string;
@@ -50,7 +55,7 @@ async function requestAdmin<TResponse>(
 	path: string,
 	init: RequestInit = {},
 ): Promise<TResponse> {
-	const response = await fetch(`${API_BASE_URL}${path}`, {
+	const response = await authenticatedFetch(`${API_BASE_URL}${path}`, {
 		...init,
 		headers: {
 			...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -61,7 +66,7 @@ async function requestAdmin<TResponse>(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"后台账号操作失败",
@@ -119,14 +124,17 @@ export const adminApi: AdminAccountApi = {
 		);
 	},
 	async exportAccounts(token: string) {
-		const response = await fetch(`${API_BASE_URL}/api/admin/accounts/export`, {
-			headers: {
-				Authorization: `Bearer ${token}`,
+		const response = await authenticatedFetch(
+			`${API_BASE_URL}/api/admin/accounts/export`,
+			{
+				headers: {
+					Authorization: `Bearer ${token}`,
+				},
 			},
-		});
+		);
 		if (!response.ok) {
 			const error = await readApiError(response);
-			notifyAuthInvalidFromError(response.status, error);
+			notifyAuthInvalidFromError(response, error);
 			throw new Error(
 				(typeof error?.detail === "string" ? error.detail : null) ??
 					"账号导出失败",

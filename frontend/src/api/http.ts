@@ -1,3 +1,5 @@
+import { captureAuthGeneration } from "../lib/authGeneration";
+
 export const API_ERROR_CODES = [
 	"AUTH_INVALID",
 	"ACCOUNT_DISABLED",
@@ -94,11 +96,28 @@ function endsSession(status: number, error: ApiErrorResponse | null): boolean {
 	return status === 401 && getApiErrorDetail(error) === INVALID_AUTH_DETAIL;
 }
 
+const requestGenerations = new WeakMap<Response, AbortSignal>();
+
+export async function authenticatedFetch(url: string, init: RequestInit) {
+	const token = new Headers(init.headers)
+		.get("Authorization")
+		?.slice("Bearer ".length);
+	const generation = captureAuthGeneration(token);
+	const response = await fetch(url, init);
+	requestGenerations.set(response, generation);
+	return response;
+}
+
 export function notifyAuthInvalidFromError(
-	status: number,
+	response: Response,
 	error: ApiErrorResponse | null,
 ): void {
-	if (!endsSession(status, error)) {
+	const generation = requestGenerations.get(response);
+	if (
+		!generation ||
+		generation.aborted ||
+		!endsSession(response.status, error)
+	) {
 		return;
 	}
 
@@ -106,7 +125,9 @@ export function notifyAuthInvalidFromError(
 		return;
 	}
 
-	window.dispatchEvent(new Event(AUTH_INVALID_EVENT));
+	window.dispatchEvent(
+		new CustomEvent(AUTH_INVALID_EVENT, { detail: generation }),
+	);
 }
 
 function getBrowserApiBaseUrl(): string {

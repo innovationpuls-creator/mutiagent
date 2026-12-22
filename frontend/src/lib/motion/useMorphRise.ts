@@ -18,6 +18,7 @@ import {
 	supportsMorph,
 } from "./containerMorph";
 import type { MotionTier } from "./environment";
+import { suspendInteraction } from "./exitInteraction";
 import { type OriginRect, rectOf, settledRectOf } from "./origin";
 import { holdStageWait } from "./stage";
 import { useMotionTier } from "./useMotionTier";
@@ -49,6 +50,8 @@ export interface MorphRiseOptions {
 	 * 此时右下角的角色让位隐藏）。返回 null 时用元素自己收起时的样子。
 	 */
 	origin?: () => HTMLElement | null;
+	/** 收起一开始焦点交还给谁：打开对话的控件，不一定是变形的起点。 */
+	returnFocus?: () => HTMLElement | null;
 }
 
 /** 收起时遮罩可能让可见性观察暂时失效，优先测量本次打开时使用的入口。 */
@@ -117,7 +120,7 @@ interface Shared {
 	rest: OriginRect | null;
 	release: (() => void) | null;
 	/** 收起途中放开了点击：切换状态后恢复。 */
-	restorePointer: (() => void) | null;
+	restorePointer: ((restoreFocus?: boolean) => void) | null;
 	/** 展开期间让页面略缩；收起一开始就放开。 */
 	releaseStage: (() => void) | null;
 	options: MorphRiseOptions;
@@ -129,7 +132,7 @@ function finish(m: Shared) {
 	m.running = null;
 	m.release?.();
 	m.release = null;
-	m.restorePointer?.();
+	m.restorePointer?.(false);
 	m.restorePointer = null;
 	if (m.openingOrigin) showSource(m.openingOrigin);
 }
@@ -174,7 +177,15 @@ function collapse(m: Shared, el: HTMLElement | null, commit: () => boolean) {
 		return;
 	}
 	// 对话框外层写死了可点：收起一开始就放开，不挡身后的页面。
-	m.restorePointer = letPointerThrough(el.parentElement ?? el);
+	const restorePointer = letPointerThrough(el.parentElement ?? el);
+	const restoreInteraction = suspendInteraction(
+		el,
+		m.options.returnFocus?.() ?? null,
+	);
+	m.restorePointer = (restoreFocus) => {
+		restorePointer();
+		restoreInteraction(restoreFocus);
+	};
 	const now = snapshotMorph(parts);
 	m.running?.stop();
 	const run = morphClose(parts, m.rest ?? rectOf(el), to.rect, now);

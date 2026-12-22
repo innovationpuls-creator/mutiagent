@@ -14,7 +14,12 @@ import type {
 	LeafSectionResourceError,
 	LeafVideoBlock,
 } from "../types/leaf";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object";
@@ -271,7 +276,7 @@ export async function fetchLeafCourse(
 	token: string,
 	courseNodeId: string,
 ): Promise<LeafCourseResponse> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/leaf/courses/${encodeURIComponent(courseNodeId)}`,
 		{
 			headers: { Authorization: `Bearer ${token}` },
@@ -280,7 +285,7 @@ export async function fetchLeafCourse(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"叶茂数据加载失败",

@@ -1,5 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+	type MutableRefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+} from "react";
 import { useAiWidget, type WidgetState } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import {
@@ -55,9 +60,11 @@ function isVisibleTrigger(trigger: HTMLElement): boolean {
  * 页面角色在视口里时，右下角的角色让位（每屏一个角色，文档 16）。只在收起态让位；
  * 隐藏让位后的右下角角色，释放它的玻璃和动画合成层。
  */
-function useYieldToPage(widgetState: WidgetState) {
+function useYieldToPage(
+	widgetState: WidgetState,
+	trigger: MutableRefObject<HTMLElement | null>,
+) {
 	const frameRef = useRef<HTMLDivElement>(null);
-	const trigger = useRef<HTMLElement | null>(null);
 	const pageMascot = useVisiblePageMascot();
 	const previous = useRef(widgetState);
 	const stayed = previous.current === widgetState;
@@ -80,6 +87,15 @@ function useYieldToPage(widgetState: WidgetState) {
 		if (wasExpanded && widgetState !== "EXPANDED") {
 			const source = trigger.current;
 			trigger.current = null;
+			// 收起动画途中学生已经移到页面里别的控件上：不把焦点抢回来。
+			const now = document.activeElement;
+			if (
+				now !== null &&
+				now !== document.body &&
+				now !== source &&
+				!frameRef.current?.contains(now)
+			)
+				return;
 			if (source?.isConnected && isVisibleTrigger(source) && focusEntry(source))
 				return;
 			if (!focusEntry(pageMascot) && !yielded && widgetState !== "HIDDEN") {
@@ -90,7 +106,7 @@ function useYieldToPage(widgetState: WidgetState) {
 		} else if (yielded && frameRef.current?.contains(active)) {
 			focusEntry(pageMascot);
 		}
-	}, [active, opening, pageMascot, widgetState, yielded]);
+	}, [active, opening, pageMascot, trigger, widgetState, yielded]);
 	return { yielded, frameRef };
 }
 
@@ -110,6 +126,8 @@ export function GlobalAiWidget() {
 	const reveal = useVerb("reveal");
 	// 对话由 AI 角色长成、收起时缩回 AI 角色（容器变形，M6）。
 	const morphRef = useRef<HTMLDivElement>(null);
+	/** 打开对话的控件：收起时焦点还给它。 */
+	const trigger = useRef<HTMLElement | null>(null);
 	useMorphRise(morphRef, widgetState, "EXPANDED", {
 		contentSelector: ".session-panel",
 		// 两层都是 AnimatePresence 的直接子元素，不能挂 ref（framer 会读 props.ref 报警告），按标识找。
@@ -117,8 +135,9 @@ export function GlobalAiWidget() {
 		backdrop: () => document.querySelector(OVERLAY),
 		registerCollapse,
 		origin: visiblePageMascot,
+		returnFocus: () => trigger.current,
 	});
-	const { yielded, frameRef } = useYieldToPage(widgetState);
+	const { yielded, frameRef } = useYieldToPage(widgetState, trigger);
 	const expandedLayout = getExpandedLayout();
 	const isDockedExpanded =
 		widgetState === "EXPANDED" && expandedLayout === "docked";

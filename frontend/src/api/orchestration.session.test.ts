@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getMyLearningPath } from "./learningPath";
 import {
+	fetchSessionRecoveryData,
 	type SessionAgentEvent,
 	startSession,
 	streamSession,
@@ -597,5 +598,18 @@ describe("session orchestration API", () => {
 		await expect(getMyLearningPath("token-1")).rejects.toThrow(
 			"学习路径数据格式不正确",
 		);
+	});
+
+	it("读会话时响应体一直没传完：到期报错，不会一直等", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(new ReadableStream({ start() {} }))),
+		);
+		const failed = vi.fn();
+		void fetchSessionRecoveryData("token-1", "s-1").catch(failed);
+		await vi.advanceTimersByTimeAsync(20_000);
+		vi.useRealTimers();
+		expect(failed).toHaveBeenCalledTimes(1);
 	});
 });

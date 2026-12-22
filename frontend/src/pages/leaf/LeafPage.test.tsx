@@ -571,6 +571,38 @@ describe("LeafPage", () => {
 		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
 	});
 
+	it("首屏还在加载时收到大纲更新：旧快照作废，再读一次", async () => {
+		const base = leafPayload();
+		let answerOld: (value: unknown) => void = () => {};
+		fetchLeafCourseMock
+			.mockReturnValueOnce(
+				new Promise((resolve) => {
+					answerOld = resolve;
+				}),
+			)
+			.mockResolvedValue(base);
+		renderLeaf();
+		await waitFor(() => expect(fetchLeafCourseMock).toHaveBeenCalledTimes(1));
+
+		notifyLeafDataChanged("year_3_course_1");
+		answerOld(
+			leafPayload({
+				course: {
+					...(base.course as Record<string, unknown>),
+					has_outline: false,
+				},
+				outline: null,
+				sections: [],
+				section_composed_markdowns: {},
+				first_generatable_chapter_id: "1",
+			}),
+		);
+
+		expect(await findSelectedLeafHeading("1.1 学习目标")).toBeTruthy();
+		expect(outlineButton()).toBeNull();
+		expect(fetchLeafCourseMock).toHaveBeenCalledTimes(2);
+	});
+
 	it("hides the generation entry when the selected chapter is not the first generatable chapter", async () => {
 		const base = leafPayload({
 			sections: [

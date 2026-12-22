@@ -2,6 +2,7 @@ import "./primitives.css";
 
 export { bringIntoView } from "./bringIntoView";
 export { createMotionBudget, motionBudget, type TurnMilestone } from "./budget";
+export { ExitGuard } from "./ExitGuard";
 export {
 	degradeTier,
 	getMotionTier,

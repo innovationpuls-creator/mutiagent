@@ -248,6 +248,19 @@ describe("接到路由上", () => {
 		uninstall();
 	});
 
+	it("等目标页代码时按了后退：这次点击作废，不再把页面带走", async () => {
+		vi.useFakeTimers();
+		const { router, visited, uninstall } = setup({
+			loaded: () => false,
+			preload: () => new Promise(() => undefined),
+		});
+		void router.navigate("/leaf/course_1");
+		window.dispatchEvent(new PopStateEvent("popstate"));
+		await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS + 1);
+		expect(visited).toEqual([]);
+		uninstall();
+	});
+
 	it("换标签不拍照，新页面直接进来，挂着的状态随即收尾", async () => {
 		const { native } = fakeNative();
 		const { router, shown, uninstall } = setup();

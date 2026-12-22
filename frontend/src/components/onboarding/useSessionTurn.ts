@@ -3,6 +3,7 @@ import {
 	type MutableRefObject,
 	type SetStateAction,
 	useCallback,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -12,9 +13,11 @@ import {
 	SessionStreamError,
 	streamSession,
 } from "../../api/orchestration";
+import { captureAuthGeneration } from "../../lib/authGeneration";
 import { GENERATED_UPDATES } from "../../lib/chatAgents";
 import { isAbortError } from "../../lib/sse";
 import { type ChatAction, nextMessageId } from "../../onboarding/chatReducer";
+import { trackRunningTurn } from "../../onboarding/runningTurns";
 import type { useChatActions } from "../../onboarding/useChatActions";
 import { notifyLeafDataChanged } from "../../pages/leaf/leafDataEvents";
 import {
@@ -57,7 +60,7 @@ interface TurnDeps {
 	isPending: boolean;
 	dispatch: Dispatch<ChatAction>;
 	/** 改写输入框：发出后清空，消息没能发出时把原文和图片放回去。 */
-	setComposer: (draft: ComposerDraft) => void;
+	setComposer: Dispatch<SetStateAction<ComposerDraft>>;
 	setGlobalError: (message: string | null) => void;
 	chatActions: ReturnType<typeof useChatActions>;
 	clearInvalidSessionAnchor: (sessionId: string | null) => void;
@@ -93,6 +96,7 @@ interface EventContext {
 	messageId: string;
 	userMessageId: string;
 	draft: ComposerDraft;
+	turnId: string;
 	actionRun: ActionRun;
 	setAgentSteps: Dispatch<SetStateAction<AgentStepStatus[]>>;
 	setAgentEvents: Dispatch<SetStateAction<SessionAgentEvent[]>>;
@@ -195,9 +199,9 @@ function completeTurn(ctx: EventContext, event: SessionAgentEvent) {
 		hasProfile: event.has_profile ?? false,
 		hasPaths: event.has_paths ?? false,
 	});
-	shared.executionId.current = event.session_id ?? null;
+	turn.sessionId = event.session_id ?? turn.sessionId;
+	shared.executionId.current = turn.sessionId ?? null;
 	shared.hasCompleteProfile.current = event.has_profile ?? false;
-	turn.sessionId = event.session_id ?? undefined;
 	ctx.deps.dispatch({
 		type: "RUN_DONE",
 		messageId: ctx.messageId,
@@ -205,7 +209,7 @@ function completeTurn(ctx: EventContext, event: SessionAgentEvent) {
 		sessionMessage: null,
 		agentAnswer: null,
 		learningPath: null,
-		sessionId: event.session_id ?? undefined,
+		sessionId: turn.sessionId,
 	});
 	refs.finalText.current = "";
 	refs.accumulatedText.current = "";
@@ -295,7 +299,10 @@ function withdrawTurn(ctx: EventContext) {
 		type: "TURN_WITHDRAWN",
 		messageIds: [ctx.userMessageId, ctx.messageId],
 	});
-	deps.setComposer(ctx.draft);
+	const { text, image } = ctx.draft;
+	deps.setComposer((current) =>
+		current.text.trim() || current.image ? current : { text, image },
+	);
 	ctx.setAgentSteps(DEFAULT_AGENT_STEPS);
 	ctx.setAgentEvents([]);
 }
@@ -380,25 +387,46 @@ export function useSessionTurn(deps: TurnDeps) {
 	depsRef.current = deps;
 
 	const { token, isPending } = deps;
+	const generation = captureAuthGeneration();
+	useLayoutEffect(() => {
+		const invalidate = () => {
+			const current = refsRef.current;
+			current.runId.current += 1;
+			current.controller.current?.abort();
+			current.controller.current = null;
+		};
+		generation.addEventListener("abort", invalidate, { once: true });
+		// 只有换账号才中止。离开页面时这一轮继续跑完：生成的内容照常保存，页面照常收到刷新。
+		return () => {
+			if (refsRef.current.controller.current) return;
+			generation.removeEventListener("abort", invalidate);
+		};
+	}, [generation]);
 	const sendMessage = useCallback(
-		async (text: string, imageAttachmentArg?: string | null) => {
+		async (
+			text: string,
+			imageAttachmentArg?: string | null,
+			options: { turnId?: string; fromComposer?: boolean } = {},
+		) => {
 			const current = depsRef.current;
 			const query = text.trim();
-			if ((!query && !imageAttachmentArg) || isPending) return;
+			if ((!query && !imageAttachmentArg) || isPending || generation.aborted)
+				return;
 			if (!token) {
 				current.setGlobalError("请先登录后再开始基础画像对话。");
 				return;
 			}
+			const turnId = options.turnId ?? crypto.randomUUID();
+			if (options.fromComposer) current.setComposer({ text: "", image: null });
 			const ctx = startTurn(
 				current,
 				refsRef.current,
-				query,
-				imageAttachmentArg,
+				{ text: query, image: imageAttachmentArg ?? null, turnId },
 				{ setAgentSteps, setAgentEvents, setModelGuidance },
 			);
-			await runTurn(ctx, token, query, imageAttachmentArg, setModelGuidance);
+			await runTurn(ctx, token, setModelGuidance);
 		},
-		[isPending, token],
+		[generation, isPending, token],
 	);
 
 	const stop = useCallback(() => {
@@ -411,8 +439,7 @@ export function useSessionTurn(deps: TurnDeps) {
 function startTurn(
 	deps: TurnDeps,
 	refs: TurnRefs,
-	query: string,
-	imageAttachment: string | null | undefined,
+	draft: ComposerDraft & { turnId: string },
 	setters: {
 		setAgentSteps: Dispatch<SetStateAction<AgentStepStatus[]>>;
 		setAgentEvents: Dispatch<SetStateAction<SessionAgentEvent[]>>;
@@ -425,12 +452,12 @@ function startTurn(
 		shared.resetOnNextSend.current = false;
 	}
 	const userMessageId = nextMessageId();
-	deps.setComposer({ text: "", image: null });
 	dispatch({
 		type: "ADD_USER_MESSAGE",
 		id: userMessageId,
-		content: query,
-		imageAttachment: imageAttachment ?? null,
+		content: draft.text,
+		imageAttachment: draft.image,
+		turnId: draft.turnId,
 	});
 	const messageId = nextMessageId();
 	dispatch({ type: "ADD_ASSISTANT_MESSAGE", id: messageId });
@@ -453,10 +480,14 @@ function startTurn(
 	return {
 		deps,
 		refs,
-		turn: emptyTurn(),
+		turn: {
+			...emptyTurn(),
+			sessionId: shared.executionId.current ?? undefined,
+		},
 		messageId,
 		userMessageId,
-		draft: { text: query, image: imageAttachment ?? null },
+		draft,
+		turnId: draft.turnId,
 		actionRun: deps.chatActions.begin(),
 		setAgentSteps: setters.setAgentSteps,
 		setAgentEvents: setters.setAgentEvents,
@@ -466,8 +497,6 @@ function startTurn(
 async function runTurn(
 	ctx: EventContext,
 	token: string,
-	query: string,
-	imageAttachment: string | null | undefined,
 	setModelGuidance: (info: ModelErrorInfo | null) => void,
 ) {
 	const { refs, turn } = ctx;
@@ -475,14 +504,31 @@ async function runTurn(
 	const runId = refs.runId.current;
 	const signal = refs.controller.current?.signal;
 	const isCurrent = () => refs.runId.current === runId;
+	let finishTracking = () => {};
+	const track = (sessionId: string) => {
+		finishTracking();
+		finishTracking = trackRunningTurn(sessionId);
+	};
+	if (shared.executionId.current) track(shared.executionId.current);
 	try {
 		const result = await streamSession(
 			token,
-			query,
+			ctx.draft.text,
 			shared.executionId.current,
 			(event) => handleTurnEvent(ctx, runId, event),
-			imageAttachment,
-			{ signal },
+			ctx.draft.image,
+			{
+				signal,
+				turnId: ctx.turnId,
+				onSessionCreated: (sessionId) => {
+					if (!isCurrent()) return;
+					track(sessionId);
+					handleStreamEvent(ctx, {
+						event: "session_started",
+						session_id: sessionId,
+					});
+				},
+			},
 		);
 		if (!isCurrent()) return;
 		turn.sessionId = turn.sessionId ?? result.sessionId;
@@ -497,6 +543,8 @@ async function runTurn(
 		}
 		failTurn(ctx, err, setModelGuidance);
 	} finally {
+		finishTracking();
 		ctx.actionRun.end();
+		if (isCurrent()) refs.controller.current = null;
 	}
 }

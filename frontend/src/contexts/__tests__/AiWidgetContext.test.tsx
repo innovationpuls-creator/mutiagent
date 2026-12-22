@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { AiWidgetProvider, useAiWidget } from "../AiWidgetContext";
 
@@ -77,4 +77,36 @@ test("assigns unique pending message ids across rapid openWithMessage calls", ()
 	expect(firstId).not.toBe("");
 	expect(secondId).not.toBe("");
 	expect(secondId).not.toBe(firstId);
+});
+
+test("收起动画播到一半组件卸载：状态照样生效，之后还能打开，迟到的完成回调不算", () => {
+	let widget = {} as ReturnType<typeof useAiWidget>;
+	function Grab() {
+		widget = useAiWidget();
+		return null;
+	}
+	render(
+		<AiWidgetProvider>
+			<Grab />
+		</AiWidgetProvider>,
+	);
+	let finishAnimation: () => boolean | undefined = () => undefined;
+	let unmount: () => void = () => undefined;
+	act(() => {
+		widget.setWidgetState("EXPANDED");
+		unmount = widget.registerCollapse((commit) => {
+			finishAnimation = commit as () => boolean;
+		});
+	});
+	act(() => widget.setWidgetState("WIDGET"));
+	expect(widget.widgetState).toBe("EXPANDED");
+
+	act(() => unmount());
+	expect(widget.widgetState).toBe("WIDGET");
+	act(() => widget.setWidgetState("EXPANDED"));
+	expect(widget.widgetState).toBe("EXPANDED");
+	act(() => {
+		finishAnimation();
+	});
+	expect(widget.widgetState).toBe("EXPANDED");
 });

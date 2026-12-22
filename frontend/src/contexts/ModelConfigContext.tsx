@@ -20,6 +20,7 @@ import {
 	buildModelOptions,
 	type ModelOption,
 } from "../components/models/modelOptions";
+import { captureAuthGeneration } from "../lib/authGeneration";
 import { useAuth } from "./AuthContext";
 
 export interface ModelConfigState {
@@ -67,17 +68,24 @@ function isModelConfig(value: unknown): value is ModelConfigView {
 const ModelConfigContext = createContext<ModelConfigState>(DEFAULT_STATE);
 
 export function ModelConfigProvider({ children }: { children: ReactNode }) {
-	const { token, user } = useAuth();
+	const { token } = useAuth();
+	const authGeneration = captureAuthGeneration(token);
 	const [config, setConfig] = useState<ModelConfigView | null>(null);
 	const [catalog, setCatalog] = useState<CatalogProvider[]>([]);
 	const [catalogError, setCatalogError] = useState<string | null>(null);
 	const [isLoading, setIsLoading] = useState(false);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const generation = useRef(0);
-	const configOwner = useRef<string | null>(null);
+	const configOwner = useRef(authGeneration);
+	const writeConfig = useCallback(
+		(next: ModelConfigView) => {
+			if (!authGeneration.aborted) setConfig(next);
+		},
+		[authGeneration],
+	);
 
 	const refresh = useCallback(async () => {
-		if (!token) return;
+		if (!token || authGeneration.aborted) return;
 		const current = ++generation.current;
 		setIsLoading(true);
 		try {
@@ -85,7 +93,7 @@ export function ModelConfigProvider({ children }: { children: ReactNode }) {
 				modelConfigApi.get(token),
 				aiModelsApi.catalog(token),
 			]);
-			if (generation.current !== current) return;
+			if (authGeneration.aborted || generation.current !== current) return;
 			if (
 				nextConfig.status === "fulfilled" &&
 				isModelConfig(nextConfig.value)
@@ -111,25 +119,25 @@ export function ModelConfigProvider({ children }: { children: ReactNode }) {
 				setCatalogError("模型目录暂时无法加载，预置服务商的模型列表可能不完整");
 			}
 		} finally {
-			if (generation.current === current) setIsLoading(false);
+			if (!authGeneration.aborted && generation.current === current)
+				setIsLoading(false);
 		}
-	}, [token]);
+	}, [authGeneration, token]);
 
 	useEffect(() => {
 		generation.current += 1;
-		const uid = token && user ? user.uid : null;
-		if (configOwner.current !== uid || !uid) {
+		if (configOwner.current !== authGeneration || !token) {
 			// 换了账号（或登出）：上一个人的配置立刻清掉，不等新的请求回来。
-			configOwner.current = uid;
+			configOwner.current = authGeneration;
 			setConfig(null);
 			setCatalog([]);
 			setLoadError(null);
 			setCatalogError(null);
 			setIsLoading(false);
 		}
-		if (!uid) return;
+		if (!token) return;
 		void refresh();
-	}, [token, user, refresh]);
+	}, [authGeneration, token, refresh]);
 
 	const options = useMemo(
 		() => buildModelOptions(config, catalog),
@@ -155,16 +163,17 @@ export function ModelConfigProvider({ children }: { children: ReactNode }) {
 
 	const quickSwitch = useCallback<ModelConfigState["quickSwitch"]>(
 		async (input) => {
-			if (!token) return;
+			if (!token || authGeneration.aborted) return;
 			const preferences = await modelConfigApi.quickSwitch(token, {
 				model_ref: input.model_ref ?? undefined,
 				thinking_level: input.thinking_level ?? undefined,
 			});
+			if (authGeneration.aborted) return;
 			setConfig((previous) =>
 				previous ? { ...previous, preferences } : previous,
 			);
 		},
-		[token],
+		[authGeneration, token],
 	);
 
 	const value = useMemo<ModelConfigState>(
@@ -177,7 +186,7 @@ export function ModelConfigProvider({ children }: { children: ReactNode }) {
 			loadError,
 			needsSetup,
 			refresh,
-			setConfig,
+			setConfig: writeConfig,
 			quickSwitch,
 		}),
 		[
@@ -189,6 +198,7 @@ export function ModelConfigProvider({ children }: { children: ReactNode }) {
 			loadError,
 			needsSetup,
 			refresh,
+			writeConfig,
 			quickSwitch,
 		],
 	);

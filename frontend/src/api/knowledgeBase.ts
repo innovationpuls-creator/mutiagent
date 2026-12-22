@@ -1,6 +1,11 @@
 import { frameJson, readSseFrames } from "../lib/sse";
 import type { components } from "../types/api";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 export type KnowledgeGapFollowRead =
 	components["schemas"]["KnowledgeGapFollowRead"];
@@ -116,7 +121,7 @@ async function requestJson<TResponse>(
 	path: string,
 	init: RequestInit = {},
 ): Promise<TResponse> {
-	const response = await fetch(`${API_BASE_URL}${path}`, {
+	const response = await authenticatedFetch(`${API_BASE_URL}${path}`, {
 		...init,
 		headers: {
 			...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -127,7 +132,7 @@ async function requestJson<TResponse>(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"知识库操作失败",
@@ -186,7 +191,7 @@ async function streamAgent(
 	message: string,
 	onEvent: (event: KnowledgeBaseAgentStreamEvent) => void,
 ): Promise<KnowledgeBaseAgentResponse> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/admin/knowledge-base/agent/stream`,
 		{
 			method: "POST",
@@ -201,7 +206,7 @@ async function streamAgent(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"知识库 Agent 处理失败",
@@ -335,7 +340,7 @@ export async function followKnowledgeGap(
 	token: string,
 	gapId: string,
 ): Promise<KnowledgeGapFollowRead> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/knowledge-base/gaps/${encodeURIComponent(gapId)}/follow`,
 		{
 			method: "POST",
@@ -345,7 +350,7 @@ export async function followKnowledgeGap(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"关注主题失败，请稍后重试",
@@ -358,13 +363,16 @@ export async function followKnowledgeGap(
 export async function fetchKnowledgeGapNotices(
 	token: string,
 ): Promise<KnowledgeGapNoticeRead[]> {
-	const response = await fetch(`${API_BASE_URL}/api/knowledge-base/notices`, {
-		headers: { Authorization: `Bearer ${token}` },
-	});
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/knowledge-base/notices`,
+		{
+			headers: { Authorization: `Bearer ${token}` },
+		},
+	);
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"读取提醒失败，请稍后重试",

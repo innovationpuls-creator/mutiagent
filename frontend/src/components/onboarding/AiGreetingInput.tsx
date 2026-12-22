@@ -21,11 +21,7 @@ import { useModelConfig } from "../../contexts/ModelConfigContext";
 import { CHAT_AGENTS } from "../../lib/chatAgents";
 import { type Mood, presenceStore } from "../../lib/presence";
 import { hasCompleteBasicProfileSessionMessage } from "../../lib/profileContract";
-import {
-	clearUnsentMessage,
-	currentReturnPath,
-	readUnsentMessage,
-} from "../../lib/unsentMessage";
+import { currentReturnPath, readUnsentMessage } from "../../lib/unsentMessage";
 import { chatReducer, initialChatStore } from "../../onboarding/chatReducer";
 import {
 	type SessionRecoveryMeta,
@@ -138,6 +134,8 @@ export function AiGreetingInput() {
 	const hasCompleteProfileRef = useRef(false);
 	const recoveryMetaRef = useRef<SessionRecoveryMeta | null>(null);
 	const consumedPendingMessageIdRef = useRef<number | null>(null);
+	/** 页面最近一次填进输入框的文字：学生没改过它，就可以换成新的。 */
+	const prefilledTextRef = useRef<string | null>(null);
 	const resetConversationOnNextSendRef = useRef(false);
 	const hasKnowledgeGapMessage = store.messages.some(
 		(message) => message.sessionMessage?.gap_id,
@@ -241,10 +239,13 @@ export function AiGreetingInput() {
 		: null;
 
 	const {
+		recoveryStatus,
+		retryRecovery,
+		abandonRecovery,
 		persistSession,
 		clearSessionFromUrl,
 		clearPersistedSession,
-		writeSessionToUrl,
+		requestSession,
 	} = useChatSession(
 		store.currentSessionId,
 		token,
@@ -284,9 +285,12 @@ export function AiGreetingInput() {
 		if (widgetState === "EXPANDED") {
 			cardRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
 		} else if (wasExpanded) {
-			cardRef.current
-				?.querySelector<HTMLButtonElement>(".widget-shell")
-				?.focus();
+			// 收起动画途中学生已经移到页面里别的控件上：不把焦点抢回来。
+			const active = document.activeElement;
+			if (active === document.body || cardRef.current?.contains(active))
+				cardRef.current
+					?.querySelector<HTMLButtonElement>(".widget-shell")
+					?.focus();
 		}
 		const handleEscape = (event: KeyboardEvent) => {
 			if (
@@ -313,17 +317,17 @@ export function AiGreetingInput() {
 	const handleAccountFacts = useCallback(
 		(next: AccountFacts) => {
 			setFacts(next);
-			// 这一轮发出去了，之前存着的未发送内容不再需要。
-			clearUnsentMessage();
 			refreshDraft();
 		},
 		[refreshDraft],
 	);
 
+	// 要打开的会话还没读回来：先不发消息，否则会发进一段新会话。
+	const sendBlocked = pendingSession !== null || recoveryStatus !== "idle";
 	const { sendMessage, stop, agentSteps, agentEvents, modelGuidance } =
 		useSessionTurn({
 			token,
-			isPending,
+			isPending: isPending || sendBlocked,
 			dispatch,
 			setComposer,
 			setGlobalError,
@@ -344,13 +348,21 @@ export function AiGreetingInput() {
 	useEffect(() => {
 		if (widgetState !== "EXPANDED") return;
 		if (!pendingMessage) return;
-		if (isPending) return;
+		if (isPending || sendBlocked) return;
 		if (consumedPendingMessageIdRef.current === pendingMessage.id) return;
 
 		consumedPendingMessageIdRef.current = pendingMessage.id;
 		clearPendingMessage();
 		if (pendingMessage.mode === "draft") {
-			setComposer({ text: pendingMessage.text, image: null });
+			// 学生自己写了内容：留着他的。上一次填入的文字原样没动，则换成这次的。
+			const prefilled = prefilledTextRef.current;
+			prefilledTextRef.current = pendingMessage.text;
+			setComposer((current) => {
+				const own =
+					Boolean(current.image) ||
+					(current.text.trim() !== "" && current.text !== prefilled);
+				return own ? current : { text: pendingMessage.text, image: null };
+			});
 			return;
 		}
 		void sendMessage(pendingMessage.text);
@@ -358,6 +370,7 @@ export function AiGreetingInput() {
 		clearPendingMessage,
 		isPending,
 		pendingMessage,
+		sendBlocked,
 		sendMessage,
 		widgetState,
 	]);
@@ -367,16 +380,16 @@ export function AiGreetingInput() {
 		if (widgetState !== "EXPANDED" || !pendingSession || isPending) return;
 		clearPendingSession();
 		if (pendingSession.sessionId === store.currentSessionId) return;
-		writeSessionToUrl(pendingSession.sessionId);
+		requestSession(pendingSession.sessionId);
 		executionIdRef.current = null;
 		dispatch({ type: "NEW_SESSION" });
 	}, [
 		clearPendingSession,
 		isPending,
 		pendingSession,
+		requestSession,
 		store.currentSessionId,
 		widgetState,
-		writeSessionToUrl,
 	]);
 
 	// 撤回了唯一一条没发出的消息后，本机缓存也要跟着清掉，否则刷新会读回旧的一轮。
@@ -411,8 +424,9 @@ export function AiGreetingInput() {
 	};
 
 	const handleSubmit = () => {
+		if (isPending || sendBlocked) return;
 		if (!composer.text.trim() && !composer.image) return;
-		void sendMessage(composer.text, composer.image);
+		void sendMessage(composer.text, composer.image, { fromComposer: true });
 	};
 
 	// 失败后的通用重试：把出错回复之前最近的一条用户消息再发一次
@@ -422,7 +436,9 @@ export function AiGreetingInput() {
 			.reverse()
 			.find((m) => m.role === "user");
 		if (lastUser)
-			void sendMessage(lastUser.content, lastUser.imageAttachment ?? null);
+			void sendMessage(lastUser.content, lastUser.imageAttachment ?? null, {
+				turnId: lastUser.turnId,
+			});
 	}
 
 	const followGap = async (gapId: string) => {
@@ -627,7 +643,33 @@ export function AiGreetingInput() {
 											</Button>
 										</div>
 									)}
+									{recoveryStatus === "waiting" && (
+										<div className="composer-path-actions" role="status">
+											<p>AI 还在处理上一条消息，完成后显示在这里。</p>
+										</div>
+									)}
+									{recoveryStatus === "loading" && (
+										<div className="composer-path-actions" role="status">
+											<p>正在读取对话…</p>
+										</div>
+									)}
+									{recoveryStatus === "error" && (
+										<div className="composer-path-actions" role="alert">
+											<p>对话读取失败。</p>
+											<Button size="sm" onClick={retryRecovery}>
+												重新读取
+											</Button>
+											<Button
+												size="sm"
+												variant="secondary"
+												onClick={abandonRecovery}
+											>
+												开始新对话
+											</Button>
+										</div>
+									)}
 									<ChatComposer
+										sendBlocked={sendBlocked}
 										draft={composer}
 										isPending={isPending}
 										inputRef={composerRef}

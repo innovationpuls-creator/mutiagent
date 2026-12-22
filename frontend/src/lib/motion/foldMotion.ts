@@ -8,6 +8,7 @@
  */
 import { motionTokens } from "../../styles/motion-tokens";
 import { getMotionTier } from "./environment";
+import { suspendInteraction } from "./exitInteraction";
 
 /** 折叠的内容：能标记“不占高度”，能播不透明度。 */
 export interface FoldTarget {
@@ -184,20 +185,44 @@ const detailsTarget = (details: HTMLDetailsElement): FoldTarget => ({
 	pseudoElement: "::details-content",
 });
 
+/** 正在收起的 <details> 怎样恢复操作：再点开时用。 */
+const suspended = new WeakMap<
+	HTMLDetailsElement,
+	(restoreFocus: boolean) => void
+>();
+
+/** 收起一开始键盘就进不去内容；摘要还要能点，所以只停用摘要以外的部分。 */
+function suspendDetails(details: HTMLDetailsElement) {
+	const summary = details.querySelector<HTMLElement>(":scope > summary");
+	const resume = [...details.children]
+		.filter((el): el is HTMLElement => el instanceof HTMLElement)
+		.filter((el) => el !== summary)
+		.map((el) => suspendInteraction(el, summary));
+	suspended.set(details, (restoreFocus) => {
+		suspended.delete(details);
+		for (const undo of resume) undo(restoreFocus);
+	});
+}
+
 /** 开合一个 <details>；收起途中再点会接着展开。 */
 export function toggleDetails(details: HTMLDetailsElement) {
 	const target = detailsTarget(details);
 	const closing = details.dataset.folding !== undefined;
-	if (details.open && !closing)
+	if (details.open && !closing) {
+		suspendDetails(details);
 		foldAway(target, () => {
 			details.open = false;
+			// 已经收起：焦点留在摘要上，不送回看不见的内容里。
+			suspended.get(details)?.(false);
 			delete details.dataset.folding;
 			running.get(details)?.();
 		});
-	else
+	} else {
+		suspended.get(details)?.(true);
 		unfold(target, () => {
 			details.open = true;
 		});
+	}
 }
 
 /** 接管所有 <details>（只调一次）：新写的 <details> 不用做任何事。 */

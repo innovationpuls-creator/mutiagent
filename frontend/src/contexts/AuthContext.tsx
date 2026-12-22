@@ -8,6 +8,10 @@ import {
 } from "react";
 import { AUTH_INVALID_EVENT } from "../api/http";
 import { actionStore } from "../lib/ai-action";
+import {
+	advanceAuthGeneration,
+	captureAuthGeneration,
+} from "../lib/authGeneration";
 import { presenceStore } from "../lib/presence";
 import type { AuthResponse, AuthUser } from "../types/auth";
 
@@ -71,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		const stored = loadAuth();
 		if (stored) {
+			advanceAuthGeneration(stored.token);
 			setUser(stored.user);
 			setToken(stored.token);
 		}
@@ -82,7 +87,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			return undefined;
 		}
 
-		const handleAuthInvalid = () => {
+		const handleAuthInvalid = (event: Event) => {
+			// 上一次登录的请求迟到失败，与现在的登录无关。
+			if (
+				(event as CustomEvent<AbortSignal>).detail !== captureAuthGeneration()
+			)
+				return;
+			advanceAuthGeneration(null);
 			endSession();
 			setUser(null);
 			setToken(null);
@@ -96,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	const login = useCallback((authResponse: AuthResponse) => {
 		// 没有登出就换账号时，上一个人的运行状态也要清掉。
+		advanceAuthGeneration(authResponse.access_token);
 		endSession();
 		const user = normalizeUser(authResponse.user);
 		setUser(user);
@@ -104,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const logout = useCallback(() => {
+		advanceAuthGeneration(null);
 		endSession();
 		setUser(null);
 		setToken(null);

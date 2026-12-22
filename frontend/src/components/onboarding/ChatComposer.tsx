@@ -8,6 +8,7 @@ const MAX_HEIGHT = 160;
 
 interface ChatComposerProps {
 	draft: ComposerDraft;
+	sendBlocked?: boolean;
 	isPending: boolean;
 	inputRef: RefObject<HTMLTextAreaElement>;
 	onChange: (draft: ComposerDraft) => void;
@@ -73,6 +74,7 @@ function SendOrStop({
 /** 对话输入区。始终可用，不会被别的操作按钮替换。 */
 export function ChatComposer({
 	draft,
+	sendBlocked = false,
 	isPending,
 	inputRef,
 	onChange,
@@ -103,7 +105,7 @@ export function ChatComposer({
 				aria-describedby={HINT_ID}
 				onSubmit={(event) => {
 					event.preventDefault();
-					onSubmit();
+					if (!sendBlocked) onSubmit();
 				}}
 			>
 				<div className="composer-model">
@@ -122,7 +124,7 @@ export function ChatComposer({
 						// 输入法选词时的回车不是发送
 						if (event.nativeEvent.isComposing) return;
 						event.preventDefault();
-						onSubmit();
+						if (!sendBlocked) onSubmit();
 					}}
 				/>
 				<button
@@ -136,7 +138,7 @@ export function ChatComposer({
 				</button>
 				<SendOrStop
 					isPending={isPending}
-					canSend={Boolean(draft.text.trim() || draft.image)}
+					canSend={!sendBlocked && Boolean(draft.text.trim() || draft.image)}
 					onStop={onStop}
 				/>
 			</form>

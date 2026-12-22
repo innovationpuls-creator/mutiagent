@@ -49,6 +49,33 @@ describe("Unfold / Reveal", () => {
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
+	it("Unfold 收起一开始就停用，焦点还给打开它的按钮；中途再打开则恢复", () => {
+		const View = ({ open }: { open: boolean }) => (
+			<>
+				<button type="button">切换模型</button>
+				<AnimatePresence>
+					{open && (
+						<Unfold key="p">
+							<button type="button">选项</button>
+						</Unfold>
+					)}
+				</AnimatePresence>
+			</>
+		);
+		const { rerender } = render(<View open={false} />);
+		const opener = screen.getByRole("button", { name: "切换模型" });
+		opener.focus();
+		rerender(<View open />);
+		const option = screen.getByRole("button", { name: "选项" });
+		option.focus();
+		rerender(<View open={false} />);
+		expect(option.closest("[inert]")).not.toBeNull();
+		expect(document.activeElement).toBe(opener);
+		rerender(<View open />);
+		expect(option.closest("[inert]")).toBeNull();
+		expect(document.activeElement).toBe(option);
+	});
+
 	it("Reveal 渲染内容（减少动效时同样可见）", () => {
 		resetMotionEnvironmentForTest({ reducedMotion: true });
 		render(<Reveal className="x">章节</Reveal>);

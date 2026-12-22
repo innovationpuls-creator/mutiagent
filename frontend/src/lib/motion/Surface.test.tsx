@@ -146,6 +146,20 @@ describe("Surface（rise）", () => {
 		expect(screen.getByRole("dialog")).toBe(dialog);
 	});
 
+	it("关闭一开始焦点就回到起点控件、浮层停用；中途重新打开则恢复", async () => {
+		const button = originButton();
+		captureOrigin("submit", button);
+		const { rerender } = render(<Harness open />);
+		const close = screen.getByRole("button", { name: "关闭" });
+		close.focus();
+		rerender(<Harness open={false} />);
+		expect(close.closest("[inert]")).not.toBeNull();
+		expect(document.activeElement).toBe(button);
+		rerender(<Harness open />);
+		expect(close.closest("[inert]")).toBeNull();
+		expect(document.activeElement).toBe(close);
+	});
+
 	it("减少动效或预算已被占用时只淡入，不动 transform", async () => {
 		resetMotionEnvironmentForTest({ reducedMotion: true });
 		captureOrigin("submit", originButton());

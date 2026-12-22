@@ -23,6 +23,7 @@ export const initialChatStore: ChatStore = {
 export type ChatAction =
 	| {
 			type: "ADD_USER_MESSAGE";
+			turnId?: string;
 			id: string;
 			content: string;
 			imageAttachment?: string | null;
@@ -119,6 +120,7 @@ export function chatReducer(state: ChatStore, action: ChatAction): ChatStore {
 		case "ADD_USER_MESSAGE": {
 			const userMsg: ChatMessage = {
 				id: action.id,
+				turnId: action.turnId,
 				role: "user",
 				content: action.content,
 				status: "completed",

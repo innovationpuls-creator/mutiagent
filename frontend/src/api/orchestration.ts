@@ -12,6 +12,7 @@ import {
 	API_BASE_URL,
 	type ApiErrorResponse,
 	ApiRequestError,
+	authenticatedFetch,
 	getApiErrorAction,
 	getApiErrorCode,
 	getApiErrorProvider,
@@ -435,7 +436,7 @@ async function requestChat<TResponse>(
 	body: object,
 	signal?: AbortSignal,
 ): Promise<TResponse> {
-	const response = await fetch(`${API_BASE_URL}${path}`, {
+	const response = await authenticatedFetch(`${API_BASE_URL}${path}`, {
 		method: "POST",
 		signal,
 		headers: {
@@ -447,33 +448,33 @@ async function requestChat<TResponse>(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new ApiRequestError(getErrorMessage(error), response.status, error);
 	}
 
 	return (await response.json()) as TResponse;
 }
 
+/** 读一段已有对话最多等这么久：读完之前不能发消息，不能一直挂着。 */
+const SESSION_READ_TIMEOUT_MS = 20_000;
+
 async function requestSessionState(
 	token: string,
 	sessionId: string,
 ): Promise<SessionStateResponse> {
-	const response = await fetch(
-		`${API_BASE_URL}/api/chat/sessions/${sessionId}`,
-		{
-			headers: {
-				Authorization: `Bearer ${token}`,
-			},
-		},
-	);
-
-	if (!response.ok) {
-		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
-		throw new ApiRequestError(getErrorMessage(error), response.status, error);
-	}
-
-	return normalizeSessionStateResponse(await response.json());
+	// 期限包含读响应体：只等到响应头不算读完。
+	return withDeadline(async (signal) => {
+		const response = await authenticatedFetch(
+			`${API_BASE_URL}/api/chat/sessions/${sessionId}`,
+			{ headers: { Authorization: `Bearer ${token}` }, signal },
+		);
+		if (!response.ok) {
+			const error = await readApiError(response);
+			notifyAuthInvalidFromError(response, error);
+			throw new ApiRequestError(getErrorMessage(error), response.status, error);
+		}
+		return normalizeSessionStateResponse(await response.json());
+	}, SESSION_READ_TIMEOUT_MS);
 }
 
 export async function startSession(
@@ -540,7 +541,11 @@ export async function streamSession(
 	sessionId: string | null,
 	onEvent: (event: SessionAgentEvent) => void,
 	imageAttachment?: string | null,
-	options: { signal?: AbortSignal } = {},
+	options: {
+		signal?: AbortSignal;
+		turnId?: string;
+		onSessionCreated?: (sessionId: string) => void;
+	} = {},
 ): Promise<SessionTurn> {
 	// If no sessionId, create one first via /api/chat/start
 	let activeSessionId = sessionId;
@@ -557,12 +562,13 @@ export async function streamSession(
 		);
 		activeSessionId = startPayload.session_id;
 		greetingText = startPayload.reply_text ?? "";
+		options.onSessionCreated?.(activeSessionId);
 	}
 
 	// Now send the actual user message via SSE stream
 	const response = await withDeadline(
 		(signal) =>
-			fetch(`${API_BASE_URL}/api/chat/message`, {
+			authenticatedFetch(`${API_BASE_URL}/api/chat/message`, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
@@ -572,6 +578,7 @@ export async function streamSession(
 				body: JSON.stringify({
 					session_id: activeSessionId,
 					message: query,
+					turn_id: options.turnId,
 					image_attachment: imageAttachment || undefined,
 				}),
 				signal,
@@ -582,7 +589,7 @@ export async function streamSession(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new SessionStreamError(getErrorMessage(error), activeSessionId, {
 			errorCode: getApiErrorCode(error),
 			provider: getApiErrorProvider(error),
@@ -597,10 +604,6 @@ export async function streamSession(
 	}
 
 	let fullText = "";
-	let completedSessionId: string | null = null;
-	let hasProfile = false;
-	let hasPaths = false;
-	let hasOutline = false;
 
 	for await (const frame of readSseFrames(response.body, {
 		signal: options.signal,
@@ -615,7 +618,7 @@ export async function streamSession(
 		if (event.event === "error") {
 			throw new SessionStreamError(
 				event.message || event.error || "对话请求失败，请稍后重试",
-				completedSessionId ?? activeSessionId,
+				activeSessionId,
 				{
 					errorCode: event.error_code,
 					provider: event.provider,
@@ -633,22 +636,16 @@ export async function streamSession(
 		}
 
 		if (event.event === "session_completed") {
-			completedSessionId = event.session_id ?? activeSessionId;
-			hasProfile = event.has_profile ?? false;
-			hasPaths = event.has_paths ?? false;
-			hasOutline = event.has_outline ?? false;
+			return {
+				sessionId: event.session_id ?? activeSessionId,
+				text: fullText || greetingText,
+				hasProfile: event.has_profile ?? false,
+				hasPaths: event.has_paths ?? false,
+				hasOutline: event.has_outline ?? false,
+			};
 		}
 	}
 
 	// 流正常关闭却没有完成事件：服务中途重启或代理断开，按失败处理，不让界面一直等。
-	if (!completedSessionId) {
-		throw new SessionStreamError(STREAM_INCOMPLETE, activeSessionId);
-	}
-	return {
-		sessionId: completedSessionId,
-		text: fullText || greetingText,
-		hasProfile,
-		hasPaths,
-		hasOutline,
-	};
+	throw new SessionStreamError(STREAM_INCOMPLETE, activeSessionId);
 }

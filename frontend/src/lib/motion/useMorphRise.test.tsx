@@ -62,7 +62,14 @@ function Widget({
 						el.getBoundingClientRect = () => ({ ...RECTS[state] }) as DOMRect;
 				}}
 			>
-				{state === "EXPANDED" ? <div className="content">对话</div> : "眼睛"}
+				{state === "EXPANDED" ? (
+					<div className="content">
+						对话
+						<input aria-label="输入框" />
+					</div>
+				) : (
+					"眼睛"
+				)}
 			</div>
 		</div>
 	);
@@ -145,6 +152,27 @@ describe("useMorphRise：对话由 AI 角色长成、收起缩回 AI 角色", ()
 		);
 		expect(el.parentElement?.dataset.leaving).toBeUndefined();
 		expect(el.dataset.waiting).toBe("true");
+	});
+
+	it("收起一开始对话就停用，键盘进不去；途中又打开则恢复并还回焦点", async () => {
+		const { getByTestId, getByLabelText, rerender } = render(
+			<Widget state="WIDGET" />,
+		);
+		rerender(<Widget state="EXPANDED" />);
+		waapi.finishAll();
+		await frames(1);
+		const input = getByLabelText("输入框");
+		input.focus();
+		act(() => collapseWith?.(() => false));
+		expect(getByTestId("morph").hasAttribute("inert")).toBe(true);
+		expect(document.activeElement).not.toBe(input);
+		await act(async () => {
+			waapi.finishAll();
+			await Promise.resolve();
+		});
+		await frames(1);
+		expect(getByTestId("morph").hasAttribute("inert")).toBe(false);
+		expect(document.activeElement).toBe(input);
 	});
 
 	it("遮罩挡住页面角色时仍缩回本次打开的入口", async () => {

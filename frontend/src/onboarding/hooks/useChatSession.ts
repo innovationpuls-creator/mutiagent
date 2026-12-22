@@ -1,7 +1,16 @@
-import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
+import {
+	type MutableRefObject,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import { ApiRequestError } from "../../api/http";
 import { fetchSessionRecoveryData } from "../../api/orchestration";
+import { captureAuthGeneration } from "../../lib/authGeneration";
 import { hasCompleteBasicProfileSessionMessage } from "../../lib/profileContract";
 import type { ChatMessage } from "../../types/chat";
+import { runningTurn } from "../runningTurns";
 
 const SESSION_PARAM = "session_id";
 
@@ -33,6 +42,29 @@ function inferRecoveredHasCompleteProfile(
 	return null;
 }
 
+/** 地址里的会话读回来没有。没读完之前不能发消息，否则会发进一段新会话。 */
+export type RecoveryStatus = "idle" | "loading" | "waiting" | "error";
+
+function recoveryStatusOf(
+	storeSessionId: string | null,
+	recovered: string | null,
+	{ failed, waiting }: { failed: string | null; waiting: string | null },
+): RecoveryStatus {
+	const target = new URLSearchParams(window.location.search).get(SESSION_PARAM);
+	if (storeSessionId || !target || target === recovered) return "idle";
+	if (target === waiting) return "waiting";
+	return target === failed ? "error" : "loading";
+}
+
+/** 会话不存在或不属于这个账号：重试也读不回来。 */
+function isGone(error: unknown): boolean {
+	return (
+		error instanceof ApiRequestError &&
+		error.status >= 400 &&
+		error.status < 500
+	);
+}
+
 export function useChatSession(
 	storeSessionId: string | null,
 	token: string | null,
@@ -41,13 +73,25 @@ export function useChatSession(
 	recoveryMetaRef?: MutableRefObject<SessionRecoveryMeta | null>,
 ) {
 	const recoveredSessionIdRef = useRef<string | null>(null);
+	const generation = captureAuthGeneration();
+	const [failedSession, setFailedSession] = useState<string | null>(null);
+	/** 离开页面前发起的那一轮还没结束，正在等它。 */
+	const [waitingSession, setWaitingSession] = useState<string | null>(null);
+	const recoveryStatus = recoveryStatusOf(
+		storeSessionId,
+		recoveredSessionIdRef.current,
+		{ failed: failedSession, waiting: waitingSession },
+	);
 	// 调用方传的是行内函数，每次渲染都是新的：放进 ref 里取最新的，不让它进恢复 effect 的依赖。
 	// 否则恢复请求还在路上时任何一次重渲染都会取消它、再发一遍。
 	const onRecoveredRef = useRef(onSessionRecovered);
 	onRecoveredRef.current = onSessionRecovered;
 	// 正在恢复的会话：同一个会话的恢复只发一次请求，重渲染不会取消它重来；
 	// 换成别的会话（或开始了新会话）时它变掉，旧请求回来的结果就作废。
-	const pendingSessionIdRef = useRef<string | null>(null);
+	const pendingSessionIdRef = useRef<{
+		id: string;
+		generation: AbortSignal;
+	} | null>(null);
 	useEffect(
 		() => () => {
 			pendingSessionIdRef.current = null;
@@ -83,9 +127,16 @@ export function useChatSession(
 		}
 		const recoveredSessionId = sessionId;
 		if (recoveredSessionIdRef.current === recoveredSessionId) return;
-		if (pendingSessionIdRef.current === recoveredSessionId) return;
-		pendingSessionIdRef.current = recoveredSessionId;
-		const stale = () => pendingSessionIdRef.current !== recoveredSessionId;
+		if (failedSession === recoveredSessionId) return;
+		if (
+			pendingSessionIdRef.current?.id === recoveredSessionId &&
+			pendingSessionIdRef.current.generation === generation
+		)
+			return;
+		const request = { id: recoveredSessionId, generation };
+		pendingSessionIdRef.current = request;
+		const stale = () =>
+			generation.aborted || pendingSessionIdRef.current !== request;
 		const finish = () => {
 			pendingSessionIdRef.current = null;
 		};
@@ -94,6 +145,14 @@ export function useChatSession(
 			let cachedMessages: ChatMessage[] | null = null;
 			let cachedHasCompleteProfile: boolean | null = null;
 			let cachedHasInFlightAssistant = false;
+			let gone = false;
+			const unfinished = runningTurn(recoveredSessionId);
+			if (unfinished) {
+				setWaitingSession(recoveredSessionId);
+				await unfinished;
+				setWaitingSession(null);
+				if (stale()) return;
+			}
 			try {
 				const raw = localStorage.getItem(`session-${recoveredSessionId}`);
 				if (raw) {
@@ -175,8 +234,9 @@ export function useChatSession(
 				finish();
 				onRecoveredRef.current(recovered.messages, recoveredSessionId);
 				return;
-			} catch {
+			} catch (error) {
 				// Fall through to local cache fallback or stale URL cleanup below.
+				gone = isGone(error);
 			}
 
 			if (cachedMessages) {
@@ -195,7 +255,9 @@ export function useChatSession(
 			if (stale()) return;
 			finish();
 			recoveredSessionIdRef.current = null;
-			clearSessionFromUrl();
+			// 只是没读到（断网、服务出错）时留着地址里的会话，可以重试。
+			if (gone) clearSessionFromUrl();
+			setFailedSession(recoveredSessionId);
 		}
 
 		void recoverSession();
@@ -239,8 +301,27 @@ export function useChatSession(
 		}
 	}, []);
 
+	const retryRecovery = useCallback(() => setFailedSession(null), []);
+	/** 打开指定会话：不管它以前读到过还是读失败过，都重新读一次。 */
+	const requestSession = useCallback(
+		(sessionId: string) => {
+			recoveredSessionIdRef.current = null;
+			setFailedSession(null);
+			writeSessionToUrl(sessionId);
+		},
+		[writeSessionToUrl],
+	);
+	/** 不等这段对话了，从空白对话开始。 */
+	const abandonRecovery = useCallback(() => {
+		clearSessionFromUrl();
+		setFailedSession(null);
+	}, [clearSessionFromUrl]);
+
 	return {
-		writeSessionToUrl,
+		recoveryStatus,
+		retryRecovery,
+		abandonRecovery,
+		requestSession,
 		clearSessionFromUrl,
 		persistSession,
 		clearPersistedSession,

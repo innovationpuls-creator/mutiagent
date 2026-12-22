@@ -1,9 +1,15 @@
 import { useEffect } from "react";
-import { currentReturnPath, saveUnsentMessage } from "../../lib/unsentMessage";
+import {
+	clearUnsentMessage,
+	currentReturnPath,
+	readUnsentMessage,
+	saveUnsentMessage,
+} from "../../lib/unsentMessage";
 import type { ComposerDraft } from "./useSessionTurn";
 
 /**
  * 还没配置模型时，输入框里的内容随时存一份：去配置页会卸载对话框，回来要能接着发。
+ * 存着的那份始终跟着输入框走：改了就更新，清空或发出去了就删掉。
  */
 export function useUnsentMessage(
 	uid: string | null,
@@ -12,7 +18,12 @@ export function useUnsentMessage(
 	sessionId: string | null,
 ) {
 	useEffect(() => {
-		if (!uid || !blocked || (!draft.text.trim() && !draft.image)) return;
+		if (!uid) return;
+		if (!draft.text.trim() && !draft.image) {
+			clearUnsentMessage(uid);
+			return;
+		}
+		if (!blocked && !readUnsentMessage(uid)) return;
 		saveUnsentMessage(uid, {
 			...draft,
 			returnTo: currentReturnPath(sessionId),

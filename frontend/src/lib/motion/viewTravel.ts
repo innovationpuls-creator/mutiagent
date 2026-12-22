@@ -238,19 +238,21 @@ function depart(to: string, routes: TravelRoutes, isPop: boolean) {
 }
 
 /** 跳转：目标页的代码没到时先等一小会儿；期间又点了别处就作废。 */
-function wrapNavigate(navigate: Navigate, routes: TravelRoutes): Navigate {
-	let latest = 0;
+function wrapNavigate(
+	navigate: Navigate,
+	routes: TravelRoutes,
+	sequence: { latest: number },
+): Navigate {
 	return async (to, opts) => {
-		latest += 1;
+		const mine = ++sequence.latest;
 		const path = targetPathname(to);
 		if (path === null) return navigate(to, opts);
-		const mine = latest;
 		const travel = depart(path, routes, false);
 		if (!travel) return navigate(to, opts);
 		if (!routes.loaded(path)) {
 			const loading = routes.preload(path).catch(() => undefined);
 			await Promise.race([loading, delay(READY_TIMEOUT_MS)]);
-			if (mine !== latest) return;
+			if (mine !== sequence.latest) return;
 		}
 		travel.photo = routes.loaded(path) && canPhotograph(travel.plan);
 		return navigate(to, opts);
@@ -291,10 +293,12 @@ export function installViewTravel(
 		subscribe: (fn: Subscriber) => () => void;
 	};
 	const { navigate, subscribe } = patched;
-	patched.navigate = wrapNavigate(navigate.bind(router), routes);
+	const sequence = { latest: 0 };
+	patched.navigate = wrapNavigate(navigate.bind(router), routes, sequence);
 	patched.subscribe = (fn) => subscribe.call(router, wrapSubscriber(fn));
 	const onClick = (event: MouseEvent) => rememberPress(event.target);
 	const onPop = () => {
+		sequence.latest += 1;
 		const to = window.location.pathname;
 		const travel = depart(to, routes, true);
 		if (travel) travel.photo = routes.loaded(to) && canPhotograph(travel.plan);
@@ -303,6 +307,7 @@ export function installViewTravel(
 	// 捕获阶段：要在路由自己处理后退之前定好走法。
 	window.addEventListener("popstate", onPop, true);
 	return () => {
+		sequence.latest += 1;
 		patched.navigate = navigate;
 		patched.subscribe = subscribe;
 		document.removeEventListener("click", onClick, true);

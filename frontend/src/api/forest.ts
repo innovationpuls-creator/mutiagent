@@ -14,6 +14,7 @@ import {
 } from "../types/forest";
 import {
 	API_BASE_URL,
+	authenticatedFetch,
 	getApiErrorAction,
 	getApiErrorCode,
 	getApiErrorProvider,
@@ -134,7 +135,7 @@ async function readForestError(
 	fallback: string,
 ): Promise<Error> {
 	const error = await readApiError(response);
-	notifyAuthInvalidFromError(response.status, error);
+	notifyAuthInvalidFromError(response, error);
 	return new ForestSubmissionError(
 		(typeof error?.detail === "string" ? error.detail : null) ?? fallback,
 		response.status,
@@ -149,7 +150,7 @@ export async function fetchForestQuizSession(
 	courseNodeId: string,
 	chapterId: string,
 ): Promise<ForestQuizSession> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/courses/${encodeURIComponent(courseNodeId)}/chapters/${encodeURIComponent(chapterId)}/quiz`,
 		{ headers: { Authorization: `Bearer ${token}` } },
 	);
@@ -163,7 +164,7 @@ export async function generateForestQuiz(
 	chapterId: string,
 	regenerate: boolean,
 ): Promise<ForestQuiz> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/courses/${encodeURIComponent(courseNodeId)}/chapters/${encodeURIComponent(chapterId)}/quiz/generate`,
 		{
 			method: "POST",
@@ -183,7 +184,7 @@ export async function submitForestQuizAttempt(
 	quizId: string,
 	payload: ForestQuizAttemptCreateRequest,
 ): Promise<ForestAttempt> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/quizzes/${encodeURIComponent(quizId)}/attempts`,
 		{
 			method: "POST",
@@ -206,23 +207,26 @@ export async function streamForestAi(
 	imageAttachment?: string | null,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const response = await fetch(`${API_BASE_URL}/api/forest/ai/stream`, {
-		method: "POST",
-		signal,
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/forest/ai/stream`,
+		{
+			method: "POST",
+			signal,
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${token}`,
+			},
+			body: JSON.stringify({
+				course_node_id: context.course_node_id,
+				chapter_id: context.chapter_id,
+				quiz_id: context.quiz_id,
+				question_id: context.question_id,
+				message,
+				active_question_context: context,
+				image_attachment: imageAttachment || undefined,
+			}),
 		},
-		body: JSON.stringify({
-			course_node_id: context.course_node_id,
-			chapter_id: context.chapter_id,
-			quiz_id: context.quiz_id,
-			question_id: context.question_id,
-			message,
-			active_question_context: context,
-			image_attachment: imageAttachment || undefined,
-		}),
-	});
+	);
 	if (!response.ok) throw await readForestError(response, "AI 助教暂时不可用");
 	if (!response.body) return;
 	for await (const frame of readSseFrames(response.body, { signal })) {
@@ -248,7 +252,7 @@ export async function submitForestQuizAttemptStream(
 	onEvent: (event: ForestSubmitStreamEvent) => void,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/quizzes/${encodeURIComponent(quizId)}/attempts/stream`,
 		{
 			method: "POST",
@@ -299,7 +303,7 @@ export async function fetchForestSubmission(
 	quizId: string,
 	submissionId: string,
 ): Promise<ForestSubmitStreamDonePayload | null> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/quizzes/${encodeURIComponent(quizId)}/submissions/${encodeURIComponent(submissionId)}`,
 		{ headers: { Authorization: `Bearer ${token}` } },
 	);

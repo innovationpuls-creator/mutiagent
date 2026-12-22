@@ -1,5 +1,10 @@
 import { frameJson, readSseFrames, type SseFrame } from "../lib/sse";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 // The report stream is served by the TS AI gateway (not part of the Python OpenAPI),
 // so the event payload contract is declared here. It mirrors what the backend's
@@ -122,7 +127,7 @@ export async function streamGrowthReport(
 	signal: AbortSignal,
 	onFrame: (frame: ReportFrame) => void,
 ): Promise<GrowthReport> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/branch/canopy/report/stream`,
 		{
 			method: "POST",
@@ -132,7 +137,7 @@ export async function streamGrowthReport(
 	);
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			typeof error?.detail === "string"
 				? error.detail

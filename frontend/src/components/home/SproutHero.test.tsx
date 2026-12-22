@@ -25,6 +25,12 @@ const fetchLeafCourseMock = vi.fn(() =>
 vi.mock("../../api/leaf", () => ({
 	fetchLeafCourse: () => fetchLeafCourseMock(),
 }));
+// 学完一学年会查草案和年级：不拦的话会打到本机真实后端，被 401 登出。
+vi.mock("../../api/studentState", () => ({
+	fetchPendingDraft: () => Promise.resolve(null),
+	fetchStudentGrade: () => Promise.reject(new Error("not under test")),
+	updateStudentGrade: () => Promise.reject(new Error("not under test")),
+}));
 // 底边旁注的成森概览与测验题量：失败时只是不显示，不影响舞台。
 vi.mock("../../api/branch", () => ({
 	fetchCanopyOverview: () => Promise.reject(new Error("not under test")),

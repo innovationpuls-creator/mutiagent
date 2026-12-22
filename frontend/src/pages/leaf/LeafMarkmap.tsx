@@ -14,8 +14,9 @@ import {
 	type ReactNode,
 	useContext,
 	useMemo,
+	useRef,
 } from "react";
-import { Fold, FoldArrow, useVerb } from "../../lib/motion";
+import { ExitGuard, Fold, FoldArrow, useVerb } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafNavIndicator } from "./LeafNavIndicator";
@@ -118,6 +119,7 @@ function LeafMarkmapNode({
 		response.sections,
 		section.section_id,
 	);
+	const childToggleRef = useRef<HTMLButtonElement>(null);
 	const isCollapsed = collapsedSectionIds.has(section.section_id);
 	const hasChildren = childSections.length > 0;
 
@@ -230,6 +232,7 @@ function LeafMarkmapNode({
 				{hasChildren && (
 					<button
 						type="button"
+						ref={childToggleRef}
 						className="leaf-markmap-child-toggle"
 						aria-label={`${isCollapsed ? "展开" : "收起"}${getLeafSectionHeading(section)}的小节`}
 						aria-expanded={!isCollapsed}
@@ -250,7 +253,11 @@ function LeafMarkmapNode({
 			</div>
 
 			{hasChildren && (
-				<Fold open={!isCollapsed} className="leaf-markmap-journey-children">
+				<Fold
+					triggerRef={childToggleRef}
+					open={!isCollapsed}
+					className="leaf-markmap-journey-children"
+				>
 					{childSections.map((childSection, index) => {
 						const isLast = index === childSections.length - 1;
 						return (
@@ -319,6 +326,7 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 }: LeafMarkmapProps) {
 	const topLevelSections = getLeafChildSections(response.sections, null);
 	const reveal = useVerb("reveal");
+	const panelRef = useRef<HTMLElement>(null);
 	const progress = useMemo(
 		() => ({ key: progressKey, sectionIds: progressSectionIds }),
 		[progressKey, progressSectionIds],
@@ -327,6 +335,7 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 	return (
 		<LeafProgressContext.Provider value={progress}>
 			<motion.aside
+				ref={panelRef}
 				data-travel-part="self"
 				initial={reveal.pose({ opacity: 0, x: -40 })}
 				animate={{ opacity: 1, x: 0, transition: reveal.enter }}
@@ -337,6 +346,7 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 				}}
 				className="leaf-floating-markmap"
 			>
+				<ExitGuard within={panelRef} />
 				<div className="leaf-floating-markmap-head">
 					<div className="leaf-floating-markmap-title-block">
 						<h2>{response.course.course_or_chapter_theme}</h2>

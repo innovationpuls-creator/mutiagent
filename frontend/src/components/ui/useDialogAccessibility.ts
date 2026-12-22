@@ -69,11 +69,22 @@ function getTabStops(dialog: Element): HTMLElement[] {
 		.sort((a, b) => order(a) - order(b));
 }
 
+const dialogOf = (element: HTMLElement | null) =>
+	element?.closest('[role="dialog"], [role="alertdialog"]') ?? null;
+
+/** 焦点已经在对话框以外的某个控件上。 */
+function focusMovedOn(dialog: Element): boolean {
+	const active = document.activeElement;
+	return (
+		active !== null && active !== document.body && !dialog.contains(active)
+	);
+}
+
 function wrapDialogFocus(
 	event: KeyboardEvent,
 	initialFocus: HTMLElement | null,
 ) {
-	const dialog = initialFocus?.closest('[role="dialog"], [role="alertdialog"]');
+	const dialog = dialogOf(initialFocus);
 	if (!dialog) return;
 	const controls = getTabStops(dialog);
 	const boundary = event.shiftKey ? controls[0] : controls.at(-1);
@@ -100,6 +111,7 @@ export function useDialogAccessibility({
 	useEffect(() => {
 		if (!isOpen) return;
 
+		const dialog = dialogOf(initialFocusRef.current);
 		const activeElement = document.activeElement;
 		returnFocusRef.current =
 			activeElement instanceof HTMLElement ? activeElement : null;
@@ -126,7 +138,8 @@ export function useDialogAccessibility({
 			document.body.style.overflow = previousOverflow;
 			const target = returnFocusTarget.current?.() ?? returnFocusRef.current;
 			returnFocusRef.current = null;
-			if (!target) return;
+			// 退场动画播放时焦点已经交还；这期间学生移到了别处，就不再抢回来。
+			if (!target || (dialog && focusMovedOn(dialog))) return;
 			// 起点控件可能要等本次提交结束才解除禁用：那时下一轮再还焦点。
 			if (target.matches(":disabled"))
 				window.setTimeout(() => target.focus(), 0);

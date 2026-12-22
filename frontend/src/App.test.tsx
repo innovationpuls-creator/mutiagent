@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, createAppRouter } from "./App";
 import { AUTH_INVALID_EVENT } from "./api/http";
 import { AuthProvider } from "./contexts/AuthContext";
+import { captureAuthGeneration } from "./lib/authGeneration";
 import type { AuthRole } from "./types/auth";
 
 vi.mock("./components/auth/AuthPage", () => ({
@@ -244,7 +245,12 @@ describe("App routing", () => {
 		});
 
 		await act(async () => {
-			window.dispatchEvent(new Event(AUTH_INVALID_EVENT));
+			// 失效事件现在带着请求所属的认证世代，不带的一律不算（见 accountSwitch.test）。
+			window.dispatchEvent(
+				new CustomEvent(AUTH_INVALID_EVENT, {
+					detail: captureAuthGeneration(),
+				}),
+			);
 			await Promise.resolve();
 		});
 

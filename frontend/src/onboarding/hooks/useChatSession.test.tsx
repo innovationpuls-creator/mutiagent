@@ -62,6 +62,20 @@ function stubLocalStorage(initial: Record<string, string> = {}) {
 	});
 }
 
+/**
+ * 会话确实不存在。原来的用例没拦请求，实际测的是“连不上服务”；
+ * 现在连不上会保留地址、给出重试，只有服务端说不存在才清掉地址。
+ */
+function stubMissingSession() {
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(
+			async () =>
+				new Response(JSON.stringify({ detail: "会话不存在" }), { status: 404 }),
+		),
+	);
+}
+
 describe("useChatSession", () => {
 	it("恢复请求还在路上时页面重渲染，不会取消它再发一遍", async () => {
 		stubLocalStorage();
@@ -246,6 +260,7 @@ describe("useChatSession", () => {
 
 	it("clears stale session_id from the URL when no cached session exists", async () => {
 		stubLocalStorage();
+		stubMissingSession();
 		const onRecovered = vi.fn();
 		window.history.replaceState({}, "", "/sprout?session_id=missing-session");
 
@@ -267,6 +282,7 @@ describe("useChatSession", () => {
 		stubLocalStorage({
 			"session-bad-session": JSON.stringify({ savedAt: 1000 }),
 		});
+		stubMissingSession();
 		const onRecovered = vi.fn();
 		window.history.replaceState({}, "", "/sprout?session_id=bad-session");
 

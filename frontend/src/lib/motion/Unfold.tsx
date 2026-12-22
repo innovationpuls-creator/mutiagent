@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
+import { ExitGuard } from "./ExitGuard";
 import { useMotionTier } from "./useMotionTier";
 import { verbMotion } from "./verbs";
 
@@ -25,6 +26,7 @@ export function Unfold({
 	from = "top right",
 	...rest
 }: UnfoldProps) {
+	const ref = useRef<HTMLDivElement>(null);
 	const tier = useMotionTier();
 	const enter = verbMotion("grow", tier, "enter");
 	const exit = verbMotion("grow", tier, "exit");
@@ -35,12 +37,14 @@ export function Unfold({
 	return (
 		<motion.div
 			{...rest}
+			ref={ref}
 			className={className}
 			style={{ transformOrigin: from }}
 			initial={hidden}
 			animate={{ opacity: 1, scale: 1, y: 0, transition: enter.transition }}
 			exit={{ ...hidden, transition: exit.transition }}
 		>
+			<ExitGuard within={ref} />
 			{children}
 		</motion.div>
 	);

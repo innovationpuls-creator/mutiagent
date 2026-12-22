@@ -47,7 +47,9 @@ export function readUnsentMessage(uid: string | null): UnsentMessage | null {
 	}
 }
 
-export function clearUnsentMessage(): void {
+/** 只删这个账号自己的；别的账号存下的内容不动。 */
+export function clearUnsentMessage(uid: string): void {
+	if (!readUnsentMessage(uid)) return;
 	try {
 		window.sessionStorage.removeItem(STORAGE_KEY);
 	} catch {

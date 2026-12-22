@@ -1,22 +1,13 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ListTree } from "lucide-react";
-import {
-	startTransition,
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { fetchLeafCourse } from "../../api/leaf";
 import { useAddToPath } from "../../components/learning/PathStart";
 import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { type ActionState, isActive, leafUnitId } from "../../lib/ai-action";
-import { shareEqual } from "../../lib/data/shareEqual";
 import { useVerb } from "../../lib/motion";
 import { useRememberedSection } from "../../lib/readingPosition";
 import { buildCourseOutlineDraft } from "../../onboarding/learningPathFlow";
@@ -35,9 +26,9 @@ import {
 	getLeafSectionLabel,
 	getTopLevelSectionForLeaf,
 } from "./leafContentParser";
-import { onLeafDataChanged } from "./leafDataEvents";
 import { buildLeafOpener } from "./leafOpenerModel";
 import { useLeafAnnouncer } from "./useLeafAnnouncer";
+import { type LeafReload, useLeafCourse } from "./useLeafCourse";
 import { useCoalescedRefresh, useLeafGeneration } from "./useLeafGeneration";
 import { useLeafToc } from "./useLeafToc";
 import "../../styles/leaf.css";
@@ -46,8 +37,6 @@ import "../../styles/leaf-generation.css";
 import "../../styles/leaf-nav-v2.css";
 import "../../styles/leaf-reading.css";
 import "../../styles/leaf-editorial.css";
-
-type LeafPageStatus = "idle" | "loading" | "ready" | "error";
 
 function resolveSelectedSectionId(
 	response: LeafCourseResponse,
@@ -131,47 +120,6 @@ function growingPanel(
 	return !composed && touched ? "paused" : null;
 }
 
-function useLeafCourse(token: string | null, courseNodeId: string | undefined) {
-	const [status, setStatus] = useState<LeafPageStatus>("idle");
-	const [response, setResponse] = useState<LeafCourseResponse | null>(null);
-	const [errorMessage, setErrorMessage] = useState<string | null>(null);
-	const load = useCallback(
-		async (options?: { background?: boolean }) => {
-			if (!token || !courseNodeId) return null;
-			if (!options?.background) {
-				setStatus("loading");
-				setErrorMessage(null);
-			}
-			try {
-				const next = await fetchLeafCourse(token, courseNodeId);
-				if (options?.background) {
-					// 生成中的后台刷新不紧急：结构共享让没变的小节保持引用（memo 生效），
-					// transition 让渲染可中断，不挤占动画帧（PF-3）。
-					startTransition(() => {
-						setResponse((prev) => (prev ? shareEqual(prev, next) : next));
-					});
-					return next;
-				}
-				setResponse(next);
-				setStatus("ready");
-				return next;
-			} catch (error) {
-				if (options?.background) return null;
-				setErrorMessage(
-					error instanceof Error ? error.message : "课程加载失败",
-				);
-				setStatus("error");
-				return null;
-			}
-		},
-		[courseNodeId, token],
-	);
-	useEffect(() => {
-		void load();
-	}, [load]);
-	return { status, response, errorMessage, load };
-}
-
 function LeafPageStatus({
 	loading,
 	message,
@@ -220,11 +168,31 @@ function LeafPageStatus({
 export function LeafPage() {
 	const { courseNodeId } = useParams<{ courseNodeId: string }>();
 	const { token, user } = useAuth();
+	if (!token || !courseNodeId) return null;
+	// 换课或换账号就是另一份数据：整页重建，上一份的读取结果不会落到这里。
+	return (
+		<LeafCoursePage
+			key={JSON.stringify([token, courseNodeId])}
+			token={token}
+			courseNodeId={courseNodeId}
+			userUid={user?.uid}
+		/>
+	);
+}
+
+function LeafCoursePage({
+	token,
+	courseNodeId,
+	userUid,
+}: {
+	token: string;
+	courseNodeId: string;
+	userUid?: string;
+}) {
 	const { status, response, errorMessage, load } = useLeafCourse(
 		token,
 		courseNodeId,
 	);
-	if (!token || !courseNodeId) return null;
 	if (status === "loading" || status === "idle")
 		return <LeafPageStatus loading message={null} />;
 	if (status === "error" || !response)
@@ -238,7 +206,7 @@ export function LeafPage() {
 	return (
 		<LeafReadyPage
 			token={token}
-			userUid={user?.uid}
+			userUid={userUid}
 			response={response}
 			reload={load}
 		/>
@@ -249,9 +217,7 @@ interface LeafReadyPageProps {
 	token: string;
 	userUid: string | undefined;
 	response: LeafCourseResponse;
-	reload: (options?: {
-		background?: boolean;
-	}) => Promise<LeafCourseResponse | null>;
+	reload: LeafReload;
 }
 
 function useSectionSelection(
@@ -320,10 +286,6 @@ function useLeafPageGeneration(
 		chapterId: chapter?.section_id ?? null,
 		onSectionComposed: useCallback(() => void refresh(), [refresh]),
 	});
-	useEffect(
-		() => onLeafDataChanged(courseId, () => void refresh()),
-		[courseId, refresh],
-	);
 	const titleOf = useCallback(
 		(sectionId: string) => {
 			const section = findLeafSectionById(response.sections, sectionId);

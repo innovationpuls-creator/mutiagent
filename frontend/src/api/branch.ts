@@ -11,7 +11,12 @@ import type {
 	CanopyMilestone,
 	CanopyOverview,
 } from "../types/canopy";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object";
@@ -201,15 +206,18 @@ function normalizeYear(value: unknown): BranchYear {
 export async function fetchBranchOverview(
 	token: string,
 ): Promise<BranchOverview> {
-	const response = await fetch(`${API_BASE_URL}/api/branch/overview`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/branch/overview`,
+		{
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
 		},
-	});
+	);
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"繁枝数据加载失败",
@@ -241,15 +249,18 @@ export async function fetchBranchOverview(
 export async function fetchCanopyOverview(
 	token: string,
 ): Promise<CanopyOverview> {
-	const response = await fetch(`${API_BASE_URL}/api/branch/canopy`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/branch/canopy`,
+		{
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
 		},
-	});
+	);
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"成森数据加载失败",

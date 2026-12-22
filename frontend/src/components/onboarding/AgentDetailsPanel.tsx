@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import styled from "styled-components";
 import type { SessionAgentEvent } from "../../api/orchestration";
-import { Fold, FoldArrow, useVerb } from "../../lib/motion";
+import { ExitGuard, Fold, FoldArrow, useVerb } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import {
 	type AgentStepStatus,
@@ -44,8 +44,10 @@ export function AgentDetailsPanel({
 }: AgentDetailsPanelProps) {
 	const [showEventLog, setShowEventLog] = useState(false);
 	const reveal = useVerb("reveal");
+	const panelRef = useRef<HTMLElement>(null);
 	return (
 		<PanelShell
+			ref={panelRef}
 			id={id}
 			className="codex-agent-panel"
 			aria-label="多智能体调用状态"
@@ -54,6 +56,7 @@ export function AgentDetailsPanel({
 			animate={{ opacity: 1, x: 0, transition: reveal.enter }}
 			exit={{ ...reveal.pose({ opacity: 0, x: 24 }), transition: reveal.exit }}
 		>
+			<ExitGuard within={panelRef} />
 			<section className="agent-panel-section agent-panel-progress">
 				{agentEvents.length > 0 ? (
 					<button

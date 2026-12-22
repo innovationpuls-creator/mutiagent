@@ -153,16 +153,28 @@ const NEEDS_MODEL: ReadonlySet<SproutStageKind> = new Set([
 ]);
 const SETUP_ACTION = link("先配置模型", "/settings/models?return=%2Fsprout");
 
+/** 会发起规划的操作：主按钮、次按钮都一样要先有模型。 */
+const requiresModel = (action: SproutAction | null) =>
+	action?.kind === "next-year" || action?.kind === "start-path";
+
 /** 没配置模型：先引导去配置，配好后从配置页返回这里继续。 */
 export function withModelSetup(stage: StageContent): StageContent {
-	const usesAi =
-		NEEDS_MODEL.has(stage.kind) ||
-		stage.primary.kind === "next-year" ||
-		stage.primary.kind === "start-path";
-	if (!usesAi) return stage;
+	const primaryNeedsModel =
+		NEEDS_MODEL.has(stage.kind) || requiresModel(stage.primary);
+	const secondaryNeedsModel = requiresModel(stage.secondary);
+	if (!primaryNeedsModel && !secondaryNeedsModel) return stage;
 	return {
 		...stage,
-		lead: "这一步要用到 AI。先配置你自己的模型，再回来继续。",
-		primary: SETUP_ACTION,
+		lead: primaryNeedsModel
+			? "这一步要用到 AI。先配置你自己的模型，再回来继续。"
+			: stage.lead,
+		primary: primaryNeedsModel ? SETUP_ACTION : stage.primary,
+		secondary:
+			stage.secondary && secondaryNeedsModel
+				? {
+						...SETUP_ACTION,
+						label: `${stage.secondary.label}（先配置模型）`,
+					}
+				: stage.secondary,
 	};
 }

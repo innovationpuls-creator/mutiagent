@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import type { SessionAgentEvent } from "../api/orchestration";
 import {
 	type ActionAdapter,
@@ -65,8 +65,8 @@ function toFrame(event: SessionAgentEvent): ActionFrame {
  */
 export function useChatActions(uid: string | null) {
 	// 当前一轮的通道。每轮各自持有：上一轮迟到的 end() 不会关掉新一轮的通道。
+	// 对话框卸载时不关：这一轮还在跑，由它自己的 end() 收尾。
 	const current = useRef<Map<ChatAction, FrameChannel> | null>(null);
-	useEffect(() => () => closeRun(current.current), []);
 
 	const begin = useCallback((): ChatActionRun => {
 		closeRun(current.current);

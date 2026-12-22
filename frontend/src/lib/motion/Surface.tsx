@@ -25,6 +25,7 @@ import {
 	supportsMorph,
 } from "./containerMorph";
 import type { MotionTier } from "./environment";
+import { suspendInteraction } from "./exitInteraction";
 import {
 	type OriginRect,
 	peekOriginElement,
@@ -282,12 +283,15 @@ function useClosing(
 			safeToRemove?.();
 			return;
 		}
+		if (closing.current) return;
 		const rest = restRect.current ?? rectOf(p.panel);
+		const restoreInteraction = suspendInteraction(p.scrim, p.origin.source());
 		const restorePointer = letPointerThrough(p.scrim);
 		const run = riseOut(p, rest, running.current);
 		running.current = run;
 		const comeBack = (now: RiseParts) => {
 			restorePointer();
+			restoreInteraction();
 			return riseBack(now, rest, run);
 		};
 		closing.current = comeBack;

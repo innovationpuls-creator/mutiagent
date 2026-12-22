@@ -2,6 +2,7 @@ import type { components } from "../types/api";
 import {
 	API_BASE_URL,
 	ApiRequestError,
+	authenticatedFetch,
 	notifyAuthInvalidFromError,
 	readApiError,
 } from "./http";
@@ -134,7 +135,7 @@ async function request<T>(
 	path: string,
 	init: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-	const response = await fetch(`${API_BASE_URL}${path}`, {
+	const response = await authenticatedFetch(`${API_BASE_URL}${path}`, {
 		method: init.method ?? "GET",
 		headers: {
 			Authorization: `Bearer ${token}`,
@@ -146,7 +147,7 @@ async function request<T>(
 	});
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		const detail =
 			typeof error?.detail === "string"
 				? error.detail

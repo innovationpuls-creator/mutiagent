@@ -5,6 +5,7 @@ import {
 	render,
 	screen,
 } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Fold, FoldArrow, installFold } from ".";
 import { resetMotionEnvironmentForTest } from "./environment";
@@ -109,6 +110,65 @@ describe("Fold", () => {
 		rerender(<Case open={false} />);
 		expect(screen.queryByText("章节内容")).toBeNull();
 		expect(played).toHaveLength(0);
+	});
+});
+
+describe("退场中的内容键盘进不去", () => {
+	function Toc({ open }: { open: boolean }) {
+		const trigger = useRef<HTMLButtonElement>(null);
+		return (
+			<section>
+				<button type="button" ref={trigger}>
+					第一章
+				</button>
+				<Fold open={open} triggerRef={trigger}>
+					<button type="button">1.1</button>
+				</Fold>
+			</section>
+		);
+	}
+
+	it("收起一开始就停用并把焦点还给按钮；中途再展开则撤销、焦点回去", () => {
+		const { rerender } = render(<Toc open />);
+		const item = screen.getByRole("button", { name: "1.1" });
+		item.focus();
+		rerender(<Toc open={false} />);
+		expect(item.closest("[inert]")).not.toBeNull();
+		expect(document.activeElement).toBe(
+			screen.getByRole("button", { name: "第一章" }),
+		);
+		rerender(<Toc open />);
+		expect(item.closest("[inert]")).toBeNull();
+		expect(document.activeElement).toBe(item);
+	});
+
+	it("原生 details 收起时只停用内容，摘要还能点", async () => {
+		const uninstall = installFold();
+		render(
+			<details open>
+				<summary>更多</summary>
+				<div>
+					<button type="button">里面的按钮</button>
+				</div>
+			</details>,
+		);
+		const summary = screen.getByText("更多");
+		const inside = screen.getByText("里面的按钮");
+		fireEvent.click(summary);
+		expect(inside.closest("[inert]")).not.toBeNull();
+		expect(summary.closest("[inert]")).toBeNull();
+		fireEvent.click(summary);
+		expect(inside.closest("[inert]")).toBeNull();
+		summary.tabIndex = 0;
+		inside.focus();
+		fireEvent.click(summary);
+		expect(document.activeElement).toBe(summary);
+		await act(async () => fades().at(-1)?.finish());
+		expect(document.querySelector("details")?.open).toBe(false);
+		expect(inside.closest("[inert]")).toBeNull();
+		// 收完以后焦点留在摘要上，不会回到已经看不见的按钮。
+		expect(document.activeElement).toBe(summary);
+		uninstall();
 	});
 });
 

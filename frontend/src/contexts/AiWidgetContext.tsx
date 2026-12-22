@@ -82,6 +82,12 @@ function persistWidgetState(state: WidgetState): void {
 	}
 }
 
+/** 一次收起：播完、被打断或组件卸载时结算一次，结算过的不再生效。 */
+interface CollapseOperation {
+	target: WidgetState;
+	commit: () => boolean;
+}
+
 export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	const [widgetState, setWidgetStateValue] = useState<WidgetState>(
 		loadInitialWidgetState,
@@ -95,7 +101,7 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	currentRef.current = widgetState;
 	const collapseRef = useRef<CollapseAnimator | null>(null);
 	/** 正在收起时又要切到别的状态：以最后一次为准，动画播完一起生效。 */
-	const collapsingTo = useRef<WidgetState | null>(null);
+	const collapse = useRef<CollapseOperation | null>(null);
 
 	const applyState = useCallback((state: WidgetState) => {
 		persistWidgetState(state);
@@ -106,9 +112,9 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	const setWidgetState = useCallback(
 		(state: WidgetState) => {
 			const animateCollapse = collapseRef.current;
-			if (collapsingTo.current !== null) {
+			if (collapse.current) {
 				// 收起途中又来了新的状态：记下最后一次，动画播完后一起生效。
-				collapsingTo.current = state;
+				collapse.current.target = state;
 				return;
 			}
 			if (
@@ -119,13 +125,17 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 				applyState(state);
 				return;
 			}
-			collapsingTo.current = state;
-			animateCollapse(() => {
-				const next = collapsingTo.current ?? state;
-				collapsingTo.current = null;
-				applyState(next);
-				return next !== "EXPANDED";
-			});
+			const operation: CollapseOperation = {
+				target: state,
+				commit: () => {
+					if (collapse.current !== operation) return true;
+					collapse.current = null;
+					applyState(operation.target);
+					return operation.target !== "EXPANDED";
+				},
+			};
+			collapse.current = operation;
+			animateCollapse(operation.commit);
 		},
 		[applyState],
 	);
@@ -133,7 +143,10 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	const registerCollapse = useCallback((animate: CollapseAnimator) => {
 		collapseRef.current = animate;
 		return () => {
-			if (collapseRef.current === animate) collapseRef.current = null;
+			if (collapseRef.current !== animate) return;
+			collapseRef.current = null;
+			// 动画播到一半组件卸载了：动画不会再回来收尾，这里直接生效。
+			collapse.current?.commit();
 		};
 	}, []);
 

@@ -8,7 +8,7 @@ import {
 import type React from "react";
 import { useEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, expect, it, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, test, vi } from "vitest";
 import {
 	AiWidgetProvider,
 	useAiWidget,
@@ -91,6 +91,12 @@ function PendingMessageWidget() {
 
 	return <AiGreetingInput />;
 }
+
+// 对话请求现在带每条消息自己的 turn_id（重试沿用，见 chatFlow.test）；这里固定它，好整段比对请求体。
+const TURN_ID = "00000000-0000-4000-8000-000000000001";
+beforeEach(() => {
+	vi.spyOn(crypto, "randomUUID").mockReturnValue(TURN_ID);
+});
 
 afterEach(() => {
 	cleanup();
@@ -1805,6 +1811,7 @@ test("renders retry button for retryable learning path errors and resends retry 
 				body: JSON.stringify({
 					session_id: "session-retry",
 					message: "重试生成学习路径",
+					turn_id: TURN_ID,
 				}),
 			}),
 		);
@@ -2494,6 +2501,7 @@ test("auto-sends the pending start-course message when the widget opens from spr
 						JSON.stringify({
 							session_id: "session-course",
 							message: "开始第一门课",
+							turn_id: TURN_ID,
 						}),
 			),
 		).toBe(true);
@@ -3086,12 +3094,14 @@ test("reuses the same session after profile completion instead of creating a new
 		JSON.stringify({
 			session_id: "session-follow-up",
 			message: "我现在大三，软件工程专业",
+			turn_id: TURN_ID,
 		}),
 	);
 	expect(messageCalls[1]?.[1]?.body).toBe(
 		JSON.stringify({
 			session_id: "session-follow-up",
 			message: "帮我生成学习路径，先给我一份课程草案",
+			turn_id: TURN_ID,
 		}),
 	);
 	stopObserving();
@@ -3948,6 +3958,7 @@ test("clears a stale session anchor after 会话不存在 and starts a new sessi
 			body: JSON.stringify({
 				session_id: "session-stale",
 				message: "第二次消息",
+				turn_id: TURN_ID,
 			}),
 		}),
 	);
@@ -3965,6 +3976,7 @@ test("clears a stale session anchor after 会话不存在 and starts a new sessi
 			body: JSON.stringify({
 				session_id: "session-renewed",
 				message: "第三次消息",
+				turn_id: TURN_ID,
 			}),
 		}),
 	);
