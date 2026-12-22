@@ -80,6 +80,8 @@ describe("mixed draft validation", () => {
 	it("tells the student which courses use a textbook", () => {
 		const draft = { ...intake("draft"), courses: MIXED.accepted_courses };
 		const text = draftResponseText(draft);
+		const punctuated = draftResponseText({ ...draft, recommendation_reasons: ["先学解剖。", "再学护理；"] });
+		expect(punctuated).toContain("推荐理由：先学解剖；再学护理。");
 		expect(text).toContain("基础护理操作：掌握生命体征测量和无菌操作的完整步骤（AI 编写，未引用教材）");
 		expect(text).toContain("（依据教材《Data Structures 2》）");
 		expect(sourceModeOf({})).toBe("textbook");

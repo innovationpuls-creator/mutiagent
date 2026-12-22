@@ -294,19 +294,24 @@ export function impactChangedText(draft: IntakeDraft): string {
 	return draftResponseText(draft, `${reason}，这份草稿还没有生成学习路径，请重新确认。`);
 }
 
+/** 模型写的句子常自带句号；要拼进更长的句子时先去掉。 */
+export function withoutFullStop(sentence: string): string {
+	return sentence.trim().replace(/[。．.；;]+$/u, "");
+}
+
 export function draftResponseText(
 	intake: IntakeDraft,
 	opening = "基础画像已经完成，我先把正式学习路径生成前的课程草稿整理出来。",
 ): string {
 	const lines = [
 		opening,
-		`推荐理由：${intake.recommendation_reasons.join("；")}。`,
+		`推荐理由：${intake.recommendation_reasons.map(withoutFullStop).join("；")}。`,
 		`年级：${intake.grade_name}；主题：${intake.learning_topic}。`,
 		"课程草稿：",
 		...intake.courses.map((course, index) => `${index + 1}. ${course.title}：${course.purpose}（${courseSourceText(course)}）`),
 	];
 	if (intake.status === "risk_pending") {
-		lines.push("\n⚠️【风险提示】按这份草稿生成学习路径，会删除以下已有内容：");
+		lines.push("\n注意：按这份草稿生成学习路径，会删除以下已有内容：");
 		lines.push(...intake.risk_warnings.map((warning) => `- ${warning}`));
 		lines.push(
 			"没有列出的课程，内容和进度都会保留。确认删除并继续，请直接告诉我；想保留原路径，可以说“先不改”。",

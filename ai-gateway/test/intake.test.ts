@@ -254,7 +254,7 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		expect(risky.status).toBe("risk_pending");
 		expect(risky.requires_second_confirmation).toBe(true);
 		expect(risky.risk_warnings).toEqual([osLoss]);
-		expect(t1.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("风险提示");
+		expect(t1.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("会删除以下已有内容");
 
 		expect(text(t1)).toContain(osLoss);
 
@@ -316,7 +316,7 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		await h.send("s4c", "先不改");
 		ctx("s4c", { learning_path_intake: savedIntake(0) });
 		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} });
-		expect(text(await h.send("s4c", "确认"))).toContain("风险提示");
+		expect(text(await h.send("s4c", "确认"))).toContain("会删除以下已有内容");
 		expect(h.backend.savedPaths).toHaveLength(0);
 	});
 
@@ -408,7 +408,7 @@ describe("content changed between the confirmation and the save", () => {
 		expect(h.backend.savedPaths).toHaveLength(0);
 		expect(savedIntake(0)).toMatchObject({ status: "draft", risk_warnings: [], impact_fingerprint: "other-path" });
 		expect(text(res)).toContain("学习路径已在别处更新");
-		expect(text(res)).not.toContain("风险提示");
+		expect(text(res)).not.toContain("会删除以下已有内容");
 	});
 });
 

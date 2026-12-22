@@ -6,7 +6,7 @@ import { BackendBusinessError, GatewayError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
 import { MAX_GENERAL_CORRECTIONS, GENERAL_OUTLINE_SCHEMA, buildGeneralOutlinePrompt } from "./generalOutline.js";
-import { GENERAL_SOURCE_NOTE, sourceModeOf } from "./intakeContract.js";
+import { GENERAL_SOURCE_NOTE, sourceModeOf, withoutFullStop } from "./intakeContract.js";
 
 export const ALL_CURRENT_GRADE = "__all_current_grade__";
 /** One in-place repair of the Chinese naming; the compliance check itself lives in the backend. */
@@ -252,7 +252,7 @@ export function outlineSummaryText(
 		head = `本年级 ${outlines.length} 门课程的章节大纲已生成。`;
 	} else {
 		const name = String(outlines[0]?.course_name ?? "").trim();
-		const summary = String(outlines[0]?.personalization_summary ?? "").trim().replace(/[。．.]+$/u, "");
+		const summary = withoutFullStop(String(outlines[0]?.personalization_summary ?? ""));
 		head = `${[`课程大纲已生成：《${name}》`, summary].filter(Boolean).join("，")}。`;
 	}
 	const retryable = failures.filter((f) => !f.sourceProblem);
