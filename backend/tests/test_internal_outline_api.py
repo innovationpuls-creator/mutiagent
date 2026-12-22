@@ -290,22 +290,34 @@ def test_batch_save_is_fingerprinted_and_partial_friendly(ctx) -> None:
         rows = session.exec(select(UserCourseKnowledgeOutline)).all()
         assert len(rows) == 4
 
-    # The path changes while a generation is "in flight": the stale outline is refused.
-    changed = dict(path)
-    changed["grade_plans"] = {
-        "year_3": {
+    def _save_path(**changes) -> None:
+        nodes = path["grade_plans"]["year_3"]["course_nodes"]
+        plan = {
             **path["grade_plans"]["year_3"],
-            "course_nodes": [
-                {**node, "course_goal": "全新的课程目标"}
-                for node in path["grade_plans"]["year_3"]["course_nodes"]
-            ],
+            "course_nodes": [{**node, **changes} for node in nodes],
         }
-    }
-    client.put(
-        f"/internal/students/{DEMO_USER_UID}/learning-paths/year_3",
+        client.put(
+            f"/internal/students/{DEMO_USER_UID}/learning-paths/year_3",
+            headers=INTERNAL,
+            json={
+                "learning_topic": "数据结构",
+                "path_data": {**path, "grade_plans": {"year_3": plan}},
+            },
+        ).raise_for_status()
+
+    # Rewording a goal does not change which course it is: the outline still fits.
+    _save_path(course_goal="全新的课程目标")
+    client.post(
+        f"/internal/students/{DEMO_USER_UID}/course-outlines/batch",
         headers=INTERNAL,
-        json={"learning_topic": "数据结构", "path_data": changed},
+        json={
+            "path_fingerprints": context["path_fingerprints"],
+            "outlines": outlines[:1],
+        },
     ).raise_for_status()
+
+    # The courses change while a generation is "in flight": refused.
+    _save_path(source_outline_section_ids=["other-section"])
     stale = client.post(
         f"/internal/students/{DEMO_USER_UID}/course-outlines/batch",
         headers=INTERNAL,

@@ -12,6 +12,7 @@ from app.schemas import (
     LeafSectionProgressRead,
 )
 from app.services.course_generation_status_service import get_course_generation_status
+from app.services.course_identity import course_statuses
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.cultivation_program_service import get_matched_program_for_student
 from app.services.forest_progress_service import (
@@ -24,9 +25,7 @@ from app.services.forest_service import (
     first_generatable_chapter_id,
 )
 from app.services.learning_path_service import (
-    compare_grade_years,
     get_all_year_learning_paths,
-    get_current_grade_year_from_path,
     get_current_learning_course,
     get_grade_courses,
 )
@@ -39,37 +38,8 @@ def _clean_text(value: object) -> str:
 def _status_for_course(
     path_data: dict, rendered_grade_id: str, courses: list[dict], index: int
 ) -> str:
-    current_grade_id = get_current_grade_year_from_path(path_data)
-    grade_compare = compare_grade_years(rendered_grade_id, current_grade_id)
-    if grade_compare < 0:
-        return "completed"
-    if grade_compare > 0:
-        return "locked"
-
     current = get_current_learning_course(path_data)
-    current_course_id = (
-        _clean_text(current.get("course_node_id")) if isinstance(current, dict) else ""
-    )
-    current_index = next(
-        (
-            item_index
-            for item_index, course in enumerate(courses)
-            if course.get("course_node_id") == current_course_id
-        ),
-        -1,
-    )
-    if current_index < 0:
-        return "locked"
-    if index < current_index:
-        return "completed"
-    if index == current_index:
-        progress_state = (
-            _clean_text(current.get("progress_state"))
-            if isinstance(current, dict)
-            else ""
-        )
-        return "completed" if progress_state == "completed" else "current"
-    return "locked"
+    return course_statuses(courses, current, rendered_grade_id)[index]
 
 
 def _find_course(
@@ -100,6 +70,8 @@ def _grade_id_for_program_course(course: dict) -> str:
         semester = int(semester_scope or "1")
     except (TypeError, ValueError):
         semester = 0
+    if semester >= 9:
+        return "year_5"
     if semester >= 7:
         return "year_4"
     if semester >= 5:

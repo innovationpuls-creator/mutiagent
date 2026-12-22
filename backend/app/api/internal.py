@@ -18,7 +18,12 @@ from app.model_config_schemas import (
 )
 from app.models import User
 from app.services import chat_context_service as chat_service
-from app.services import forest_ai_service, outline_service, resource_service
+from app.services import (
+    forest_ai_service,
+    outline_service,
+    profile_service,
+    resource_service,
+)
 from app.services import knowledge_base_service as kb_service
 from app.services import learning_path_runtime_service as path_service
 from app.services import model_config_service as model_service
@@ -61,6 +66,10 @@ class AssemblePathPayload(BaseModel):
     learning_topic: str = Field(min_length=1)
     plan: dict
     intake_courses: list[dict]
+
+
+class PathImpactPayload(BaseModel):
+    intake_courses: list[dict] = Field(max_length=20)
 
 
 class SaveYearPathPayload(BaseModel):
@@ -344,11 +353,15 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
             "source_result": source_result.model_dump(),
         }
 
-    @router.get("/students/{user_uid}/protected-courses")
-    def protected_courses(user_uid: str) -> dict:
+    @router.post("/students/{user_uid}/learning-paths/{grade_year}/impact")
+    def path_change_impact(
+        user_uid: str, grade_year: str, payload: PathImpactPayload
+    ) -> dict:
         with Session(engine) as session:
             _require_user(session, user_uid)
-            return {"courses": path_service.protected_courses(session, user_uid)}
+            return path_service.path_change_impact(
+                session, user_uid, grade_year, payload.intake_courses
+            )
 
     @router.get("/students/{user_uid}/learning-paths/progress-snapshots")
     def progress_snapshots(user_uid: str) -> dict:
