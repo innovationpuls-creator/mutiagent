@@ -8,12 +8,12 @@ import {
 } from "react";
 import {
 	fetchSessionState,
-	isCourseKnowledgeStructuredCompletionContent,
-	isLearningPathStructuredCompletionContent,
 	type SessionAgentEvent,
 	SessionStreamError,
 	streamSession,
 } from "../../api/orchestration";
+import { GENERATED_UPDATES } from "../../lib/chatAgents";
+import { isAbortError } from "../../lib/sse";
 import { type ChatAction, nextMessageId } from "../../onboarding/chatReducer";
 import type { useChatActions } from "../../onboarding/useChatActions";
 import { notifyLeafDataChanged } from "../../pages/leaf/leafDataEvents";
@@ -42,14 +42,27 @@ export interface SharedSessionRefs {
 	resetOnNextSend: MutableRefObject<boolean>;
 }
 
+export interface ComposerDraft {
+	text: string;
+	image: string | null;
+}
+
+export interface AccountFacts {
+	hasProfile: boolean;
+	hasPaths: boolean;
+}
+
 interface TurnDeps {
 	token: string | null;
 	isPending: boolean;
 	dispatch: Dispatch<ChatAction>;
-	setInputValue: (value: string) => void;
+	/** 改写输入框：发出后清空，消息没能发出时把原文和图片放回去。 */
+	setComposer: (draft: ComposerDraft) => void;
 	setGlobalError: (message: string | null) => void;
 	chatActions: ReturnType<typeof useChatActions>;
 	clearInvalidSessionAnchor: (sessionId: string | null) => void;
+	/** 一轮完整结束后，服务端说这个账号有没有画像和学习路径。 */
+	onAccountFacts: (facts: AccountFacts) => void;
 	shared: SharedSessionRefs;
 }
 
@@ -57,13 +70,10 @@ interface TurnDeps {
 interface TurnResult {
 	sessionId: string | undefined;
 	text: string;
-	hasPaths: boolean;
-	hasOutline: boolean;
-	generatedProfile: boolean;
-	generatedPath: boolean;
-	generatedOutline: boolean;
-	loadedPath: boolean;
-	loadedOutline: boolean;
+	/** 回复里要补的结构化卡片，由数据更新事件决定。 */
+	wantProfile: boolean;
+	wantPath: boolean;
+	outlineCourseIds: Set<string>;
 }
 
 /** 只在一轮对话内部使用的 ref。 */
@@ -73,7 +83,7 @@ interface TurnRefs {
 	finalText: MutableRefObject<string>;
 	accumulatedText: MutableRefObject<string>;
 	retryAction: MutableRefObject<RetryAction>;
-	leafCourseId: MutableRefObject<string | null>;
+	controller: MutableRefObject<AbortController | null>;
 }
 
 interface EventContext {
@@ -81,6 +91,8 @@ interface EventContext {
 	refs: TurnRefs;
 	turn: TurnResult;
 	messageId: string;
+	userMessageId: string;
+	draft: ComposerDraft;
 	actionRun: ActionRun;
 	setAgentSteps: Dispatch<SetStateAction<AgentStepStatus[]>>;
 	setAgentEvents: Dispatch<SetStateAction<SessionAgentEvent[]>>;
@@ -132,13 +144,34 @@ function handleStreamEvent(ctx: EventContext, event: SessionAgentEvent) {
 	return handleDataEvent(ctx, event);
 }
 
-function handleDataEvent(ctx: EventContext, event: SessionAgentEvent) {
-	const { turn, refs } = ctx;
-	if (event.event === "data_update") {
-		if (event.update_type === "learning_path_loaded") turn.loadedPath = true;
-		if (event.update_type === "course_knowledge_loaded") {
-			turn.loadedOutline = true;
+const PROFILE_UPDATES: readonly string[] = [
+	GENERATED_UPDATES.profile,
+	"profile_collecting",
+];
+const PATH_UPDATES: readonly string[] = [
+	GENERATED_UPDATES.learning_path,
+	"learning_path_loaded",
+];
+
+/** 按网关的数据更新事件记下这一轮产出了什么；新生成的大纲当场通知对应课程页刷新。 */
+function noteDataUpdate(turn: TurnResult, event: SessionAgentEvent) {
+	const type = event.update_type ?? "";
+	if (PROFILE_UPDATES.includes(type)) turn.wantProfile = true;
+	if (PATH_UPDATES.includes(type)) turn.wantPath = true;
+	if (type === "course_knowledge_loaded" && event.course_id) {
+		turn.outlineCourseIds.add(event.course_id);
+	}
+	if (type === GENERATED_UPDATES.course_outline) {
+		for (const courseId of event.course_ids ?? []) {
+			turn.outlineCourseIds.add(courseId);
+			notifyLeafDataChanged(courseId);
 		}
+	}
+}
+
+function handleDataEvent(ctx: EventContext, event: SessionAgentEvent) {
+	if (event.event === "data_update") {
+		noteDataUpdate(ctx.turn, event);
 		ctx.deps.dispatch({
 			type: "DATA_SCHEMA_STARTED",
 			messageId: ctx.messageId,
@@ -147,36 +180,21 @@ function handleDataEvent(ctx: EventContext, event: SessionAgentEvent) {
 		return true;
 	}
 	if (event.event === "message_completed" && event.full_text) {
-		refs.finalText.current = event.full_text;
-		if (isLearningPathStructuredCompletionContent(event.full_text)) {
-			turn.loadedPath = true;
-		}
-		if (isCourseKnowledgeStructuredCompletionContent(event.full_text)) {
-			turn.loadedOutline = true;
-		}
+		ctx.refs.finalText.current = event.full_text;
 		return true;
 	}
 	return false;
 }
 
-function noteGeneratedOutput(turn: TurnResult, event: SessionAgentEvent) {
-	if (event.event !== "agent_result" || !event.success) return;
-	if (event.agent === "profile_agent") turn.generatedProfile = true;
-	if (event.agent === "learning_path_agent") turn.generatedPath = true;
-	if (event.agent === "course_knowledge_agent") turn.generatedOutline = true;
-}
-
 function completeTurn(ctx: EventContext, event: SessionAgentEvent) {
 	const { refs, turn } = ctx;
 	const { shared } = ctx.deps;
-	if (refs.leafCourseId.current) {
-		notifyLeafDataChanged(refs.leafCourseId.current);
-		refs.leafCourseId.current = null;
-	}
 	const text = refs.finalText.current || refs.accumulatedText.current || "";
 	turn.text = text;
-	turn.hasPaths = event.has_paths ?? false;
-	turn.hasOutline = event.has_outline ?? false;
+	ctx.deps.onAccountFacts({
+		hasProfile: event.has_profile ?? false,
+		hasPaths: event.has_paths ?? false,
+	});
 	shared.executionId.current = event.session_id ?? null;
 	shared.hasCompleteProfile.current = event.has_profile ?? false;
 	turn.sessionId = event.session_id ?? undefined;
@@ -214,7 +232,6 @@ function handleTurnEvent(
 	ctx.actionRun.push(event);
 	ctx.setAgentSteps((current) => mergeSessionAgentStep(current, event));
 	ctx.setAgentEvents((current) => [...current, event]);
-	if (event.course_id) ctx.refs.leafCourseId.current = event.course_id;
 	if (handleStreamEvent(ctx, event)) return;
 	if (STEP_EVENTS.has(event.event)) {
 		if (event.event === "agent_calling") {
@@ -222,25 +239,27 @@ function handleTurnEvent(
 		}
 		pushStep(ctx, event, getTimelineNow());
 	}
-	noteGeneratedOutput(ctx.turn, event);
 	if (event.event === "session_completed") completeTurn(ctx, event);
 	if (event.event === "error") failTurnInline(ctx, event);
 }
 
-/** 生成了画像、路径或课程大纲时，再取一次结构化数据补进这条回复。 */
+/** 生成或读取了画像、路径、课程大纲时，再取一次结构化数据补进这条回复。 */
 async function fetchStructuredFollowUp(
 	ctx: EventContext,
 	token: string,
 	isCurrent: () => boolean,
 ) {
 	const { turn } = ctx;
-	const wantPath = turn.generatedPath || turn.loadedPath;
-	const wantOutline = turn.generatedOutline || turn.loadedOutline;
-	const wantProfile = turn.generatedProfile;
+	const { wantProfile, wantPath, outlineCourseIds } = turn;
+	const wantOutline = outlineCourseIds.size > 0;
 	if (!turn.sessionId || !(wantProfile || wantPath || wantOutline)) return;
 	try {
 		const data = await fetchSessionState(token, turn.sessionId);
 		if (!isCurrent()) return;
+		// 会话只返回当前课程的大纲；这一轮处理的是别的课时，不拿它冒充。
+		const outline = data.courseKnowledge;
+		const outlineMatches =
+			outline !== null && outlineCourseIds.has(outline.course_id);
 		ctx.deps.dispatch({
 			type: "RUN_DONE",
 			messageId: ctx.messageId,
@@ -248,15 +267,37 @@ async function fetchStructuredFollowUp(
 			sessionMessage: wantProfile ? data.profile : null,
 			agentAnswer: null,
 			learningPath: wantPath ? data.learningPath : null,
-			courseKnowledge: wantOutline ? data.courseKnowledge : null,
+			courseKnowledge: outlineMatches ? outline : null,
 			sessionId: turn.sessionId,
 		});
-		if (wantOutline && data.courseKnowledge?.course_id) {
-			notifyLeafDataChanged(data.courseKnowledge.course_id);
-		}
 	} catch {
-		// Ignore structured follow-up errors and keep text result visible.
+		// 补取失败时保留已显示的文字结果。
 	}
+}
+
+/** 学生按了停止：保留已收到的内容。 */
+function stopTurn(ctx: EventContext) {
+	ctx.actionRun.fail("已停止");
+	ctx.deps.dispatch({ type: "RUN_STOPPED", messageId: ctx.messageId });
+	ctx.setAgentSteps((current) =>
+		current.map((step) =>
+			step.status === "running"
+				? { ...step, status: "error" as const, detail: "已停止" }
+				: step,
+		),
+	);
+}
+
+/** 还没配置模型：这句话没有被处理，撤回对话并放回输入框，配置后可以直接再发。 */
+function withdrawTurn(ctx: EventContext) {
+	const { deps } = ctx;
+	deps.dispatch({
+		type: "TURN_WITHDRAWN",
+		messageIds: [ctx.userMessageId, ctx.messageId],
+	});
+	deps.setComposer(ctx.draft);
+	ctx.setAgentSteps(DEFAULT_AGENT_STEPS);
+	ctx.setAgentEvents([]);
 }
 
 function failTurn(
@@ -283,6 +324,12 @@ function failTurn(
 			turn.sessionId ?? shared.executionId.current,
 		);
 	}
+	const guidance = modelErrorInfo(err);
+	setModelGuidance(isModelGuidanceError(guidance) ? guidance : null);
+	if (guidance?.errorCode === "MODEL_NOT_CONFIGURED") {
+		withdrawTurn(ctx);
+		return;
+	}
 	deps.dispatch({
 		type: "RUN_ERROR",
 		messageId: ctx.messageId,
@@ -290,8 +337,6 @@ function failTurn(
 		sessionId: turn.sessionId,
 		retryAction: refs.retryAction.current,
 	});
-	const guidance = modelErrorInfo(err);
-	setModelGuidance(isModelGuidanceError(guidance) ? guidance : null);
 	ctx.setAgentSteps((current) =>
 		current.map((step) =>
 			step.status === "running" || step.status === "routed"
@@ -305,13 +350,9 @@ function emptyTurn(): TurnResult {
 	return {
 		sessionId: undefined,
 		text: "",
-		hasPaths: false,
-		hasOutline: false,
-		generatedProfile: false,
-		generatedPath: false,
-		generatedOutline: false,
-		loadedPath: false,
-		loadedOutline: false,
+		wantProfile: false,
+		wantPath: false,
+		outlineCourseIds: new Set(),
 	};
 }
 
@@ -332,7 +373,7 @@ export function useSessionTurn(deps: TurnDeps) {
 		finalText: useRef(""),
 		accumulatedText: useRef(""),
 		retryAction: useRef<RetryAction>(null),
-		leafCourseId: useRef<string | null>(null),
+		controller: useRef<AbortController | null>(null),
 	};
 	const refsRef = useRef(refs);
 	const depsRef = useRef(deps);
@@ -360,7 +401,11 @@ export function useSessionTurn(deps: TurnDeps) {
 		[isPending, token],
 	);
 
-	return { sendMessage, agentSteps, agentEvents, modelGuidance };
+	const stop = useCallback(() => {
+		refsRef.current.controller.current?.abort();
+	}, []);
+
+	return { sendMessage, stop, agentSteps, agentEvents, modelGuidance };
 }
 
 function startTurn(
@@ -379,10 +424,11 @@ function startTurn(
 		dispatch({ type: "NEW_SESSION" });
 		shared.resetOnNextSend.current = false;
 	}
-	deps.setInputValue("");
+	const userMessageId = nextMessageId();
+	deps.setComposer({ text: "", image: null });
 	dispatch({
 		type: "ADD_USER_MESSAGE",
-		id: nextMessageId(),
+		id: userMessageId,
 		content: query,
 		imageAttachment: imageAttachment ?? null,
 	});
@@ -401,11 +447,16 @@ function startTurn(
 		runStartedAt: startedAt,
 	};
 	refs.retryAction.current = null;
+	refs.finalText.current = "";
+	refs.accumulatedText.current = "";
+	refs.controller.current = new AbortController();
 	return {
 		deps,
 		refs,
 		turn: emptyTurn(),
 		messageId,
+		userMessageId,
+		draft: { text: query, image: imageAttachment ?? null },
 		actionRun: deps.chatActions.begin(),
 		setAgentSteps: setters.setAgentSteps,
 		setAgentEvents: setters.setAgentEvents,
@@ -422,6 +473,7 @@ async function runTurn(
 	const { refs, turn } = ctx;
 	const { shared } = ctx.deps;
 	const runId = refs.runId.current;
+	const signal = refs.controller.current?.signal;
 	const isCurrent = () => refs.runId.current === runId;
 	try {
 		const result = await streamSession(
@@ -430,16 +482,19 @@ async function runTurn(
 			shared.executionId.current,
 			(event) => handleTurnEvent(ctx, runId, event),
 			imageAttachment,
+			{ signal },
 		);
 		if (!isCurrent()) return;
 		turn.sessionId = turn.sessionId ?? result.sessionId;
 		turn.text = turn.text || result.text;
-		turn.hasPaths = turn.hasPaths || result.hasPaths;
-		turn.hasOutline = turn.hasOutline || result.hasOutline;
 		if (turn.sessionId) shared.executionId.current = turn.sessionId;
 		await fetchStructuredFollowUp(ctx, token, isCurrent);
 	} catch (err) {
 		if (!isCurrent()) return;
+		if (signal?.aborted || isAbortError(err)) {
+			stopTurn(ctx);
+			return;
+		}
 		failTurn(ctx, err, setModelGuidance);
 	} finally {
 		ctx.actionRun.end();

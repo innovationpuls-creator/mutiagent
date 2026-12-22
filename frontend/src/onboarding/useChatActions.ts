@@ -14,6 +14,7 @@ import {
 	sproutProfileAdapter,
 	sproutProfileKey,
 } from "../lib/ai-action";
+import { CHAT_AGENTS } from "../lib/chatAgents";
 
 /** 对话里会启动 AI 动作的智能体 → 动作。动作在它的智能体第一次被调用时才发起。 */
 interface ChatAction {
@@ -25,13 +26,13 @@ interface ChatAction {
 
 const CHAT_ACTIONS: readonly ChatAction[] = [
 	{
-		agents: ["profile_agent"],
+		agents: [CHAT_AGENTS.profile],
 		key: sproutProfileKey,
 		adapter: sproutProfileAdapter,
 		anchor: SPROUT_PROFILE_ANCHOR,
 	},
 	{
-		agents: ["learning_path_intake", "learning_path_agent"],
+		agents: [CHAT_AGENTS.intake, CHAT_AGENTS.path],
 		key: branchPathKey,
 		adapter: branchPathAdapter,
 		anchor: BRANCH_PATH_ANCHOR,

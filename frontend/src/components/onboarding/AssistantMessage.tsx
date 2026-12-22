@@ -124,6 +124,17 @@ export function AssistantMessage({
 				</QuestionBoxPanel>
 			)}
 
+			{message.stopped && (
+				<StoppedNote>
+					<span>已停止，这条回复不完整。</span>
+					{onRetryLast && (
+						<button type="button" onClick={onRetryLast} disabled={disabled}>
+							重新回答
+						</button>
+					)}
+				</StoppedNote>
+			)}
+
 			{message.status === "error" && message.error && (
 				<ErrorBlock>
 					<div>{message.error}</div>
@@ -215,6 +226,34 @@ const QuestionBoxPanel = styled.div`
       transition: opacity var(--duration-instant) ease;
       transform: none;
     }
+  }
+`;
+
+const StoppedNote = styled.p`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--text-caption);
+
+  button {
+    min-block-size: calc(var(--space-40) + var(--space-4));
+    border: none;
+    background: transparent;
+    color: var(--color-secondary);
+    cursor: pointer;
+    font: inherit;
+    font-weight: var(--font-weight-medium);
+    text-decoration: underline;
+    text-underline-offset: var(--space-4);
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.64;
   }
 `;
 

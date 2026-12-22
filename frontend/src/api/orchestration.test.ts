@@ -1634,3 +1634,49 @@ describe("fetchSessionState", () => {
 		).rejects.toThrow("会话数据格式不正确");
 	});
 });
+
+describe("streamSession 连接中断", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it("90 秒没有任何数据（含心跳）就断开并报错", async () => {
+		vi.useFakeTimers();
+		const cancelled = vi.fn();
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(
+				new Response(new ReadableStream({ cancel: cancelled }), {
+					status: 200,
+				}),
+			),
+		);
+		const result = streamSession("token-1", "hi", "s-1", () => {}).catch(
+			(error: unknown) => error,
+		);
+		await vi.advanceTimersByTimeAsync(89_000);
+		expect(cancelled).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(await result).toMatchObject({ kind: "timeout" });
+		expect(cancelled).toHaveBeenCalled();
+	});
+
+	it("一直等不到响应头也会超时，并取消请求", async () => {
+		vi.useFakeTimers();
+		let signal: AbortSignal | undefined;
+		vi.stubGlobal(
+			"fetch",
+			vi.fn((_url: string, init: RequestInit) => {
+				signal = init.signal ?? undefined;
+				return new Promise(() => {});
+			}),
+		);
+		const result = streamSession("token-1", "hi", "s-1", () => {}).catch(
+			(error: unknown) => error,
+		);
+		await vi.advanceTimersByTimeAsync(90_500);
+		expect(await result).toMatchObject({ kind: "timeout" });
+		expect(signal?.aborted).toBe(true);
+	});
+});

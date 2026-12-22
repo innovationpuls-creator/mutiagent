@@ -1,5 +1,5 @@
 import { hasCompleteBasicProfileRecord } from "../lib/profileContract";
-import { frameJson, readSseFrames, splitSseFrames } from "../lib/sse";
+import { frameJson, readSseFrames, withDeadline } from "../lib/sse";
 import {
 	type ChatMessage,
 	type CourseKnowledgeResult,
@@ -10,21 +10,30 @@ import {
 } from "../types/chat";
 import {
 	API_BASE_URL,
-	type ApiErrorCode,
 	type ApiErrorResponse,
 	ApiRequestError,
 	getApiErrorAction,
 	getApiErrorCode,
 	getApiErrorProvider,
 	notifyAuthInvalidFromError,
-	parseApiErrorCode,
-	parseNonEmptyString,
 	readApiError,
 } from "./http";
+import {
+	getString,
+	isUnknownRecord,
+	normalizeSessionEvent,
+	type SessionAgentEvent,
+	SessionStreamError,
+	type UnknownRecord,
+} from "./sessionEvents";
 
-interface UnknownRecord {
-	[key: string]: unknown;
-}
+export {
+	parseSseChunk,
+	type SessionAgentEvent,
+	type SessionEventName,
+	SessionStreamError,
+	type SessionStreamErrorInfo,
+} from "./sessionEvents";
 
 const REQUIRED_PROFILE_KEYS = [
 	"current_grade",
@@ -67,62 +76,6 @@ interface SessionStateResponse {
 	updated_at: string;
 }
 
-// ── SSE event types (matches backend graph.py) ──
-
-export type SessionEventName =
-	| "session_started"
-	| "supervisor_thinking"
-	| "supervisor_plan"
-	| "agent_calling"
-	| "agent_progress"
-	| "agent_result"
-	| "text_chunk"
-	| "data_update"
-	| "message_completed"
-	| "session_completed"
-	| "error";
-
-export interface SessionAgentEvent {
-	event: SessionEventName;
-	stepId?: string;
-	session_id?: string;
-	query?: string;
-	message?: string;
-	agent?: string;
-	label?: string;
-	reason?: string;
-	args?: string;
-	success?: boolean;
-	error?: string;
-	summary?: string;
-	chunk?: string;
-	update_type?: string;
-	years?: string[];
-	full_text?: string;
-	has_profile?: boolean;
-	has_paths?: boolean;
-	has_outline?: boolean;
-	recoverable?: boolean;
-	retryable?: boolean;
-	retryAction?: "retry_learning_path";
-	error_code?: ApiErrorCode;
-	provider?: string;
-	action?: string;
-	// Timeline / orchestration detail fields (forward-compatible with detailed backend events)
-	dependsOn?: string[];
-	parallelGroup?: string;
-	toolName?: string;
-	output?: string;
-	schemaName?: string;
-	intent?: string;
-	status?: string;
-	kind?: string;
-	course_id?: string;
-	chapter_section_id?: string;
-	section_id?: string;
-	phase?: string;
-}
-
 export interface SessionTurn {
 	sessionId: string;
 	text: string;
@@ -143,55 +96,12 @@ export interface SessionRecoveryData extends SessionStructuredData {
 	hasCompleteProfile: boolean;
 }
 
-export interface SessionStreamErrorInfo {
-	errorCode?: ApiErrorCode | null;
-	provider?: string | null;
-	action?: string | null;
-}
-
-export class SessionStreamError extends Error {
-	sessionId: string | null;
-	errorCode: ApiErrorCode | null;
-	provider: string | null;
-	action: string | null;
-
-	constructor(
-		message: string,
-		sessionId: string | null,
-		info: SessionStreamErrorInfo = {},
-	) {
-		super(message);
-		this.name = "SessionStreamError";
-		this.sessionId = sessionId;
-		this.errorCode = info.errorCode ?? null;
-		this.provider = info.provider ?? null;
-		this.action = info.action ?? null;
-	}
-}
-
 // ── Helpers ──
 
 function getErrorMessage(error: ApiErrorResponse | null): string {
 	if (!error?.detail) return "对话请求失败，请稍后重试";
 	if (typeof error.detail === "string") return error.detail;
 	return "输入内容不完整，请检查后重试";
-}
-
-function getString(value: unknown): string | undefined {
-	return typeof value === "string" ? value : undefined;
-}
-
-function getBoolean(value: unknown): boolean | undefined {
-	return typeof value === "boolean" ? value : undefined;
-}
-
-function getStringArray(value: unknown): string[] | undefined {
-	if (!Array.isArray(value)) return undefined;
-	return value.every((item) => typeof item === "string") ? value : undefined;
-}
-
-function isUnknownRecord(value: unknown): value is UnknownRecord {
-	return value !== null && typeof value === "object";
 }
 
 function isNullableUnknownRecord(
@@ -517,72 +427,6 @@ function attachStructuredDataToRecoveredMessages(
 	return nextMessages;
 }
 
-// ── SSE parsing ──
-
-function normalizeSessionEvent(
-	rawEvent: string,
-	payload: UnknownRecord,
-): SessionAgentEvent {
-	// For "message" events, the real event type is in payload.type
-	const event = (
-		rawEvent === "message" ? getString(payload.type) : rawEvent
-	) as SessionEventName;
-
-	return {
-		event,
-		stepId: getString(payload.stepId),
-		session_id: getString(payload.session_id),
-		query: getString(payload.query),
-		message: getString(payload.message),
-		agent: getString(payload.agent),
-		label: getString(payload.label),
-		reason: getString(payload.reason),
-		args: getString(payload.args),
-		success: getBoolean(payload.success),
-		error: getString(payload.error),
-		summary: getString(payload.summary),
-		chunk: getString(payload.chunk),
-		update_type: getString(payload.update_type),
-		years: getStringArray(payload.years),
-		full_text: getString(payload.full_text),
-		has_profile: getBoolean(payload.has_profile),
-		has_paths: getBoolean(payload.has_paths),
-		has_outline: getBoolean(payload.has_outline),
-		recoverable: getBoolean(payload.recoverable),
-		retryable: getBoolean(payload.retryable),
-		retryAction:
-			getString(payload.retryAction) === "retry_learning_path"
-				? "retry_learning_path"
-				: undefined,
-		error_code: parseApiErrorCode(payload.error_code) ?? undefined,
-		provider: parseNonEmptyString(payload.provider) ?? undefined,
-		action: parseNonEmptyString(payload.action) ?? undefined,
-		dependsOn: getStringArray(payload.dependsOn),
-		parallelGroup: getString(payload.parallelGroup),
-		toolName: getString(payload.toolName),
-		output: getString(payload.output),
-		schemaName: getString(payload.schemaName),
-		intent: getString(payload.intent),
-		status: getString(payload.status),
-		kind: getString(payload.kind),
-		course_id: getString(payload.course_id),
-		chapter_section_id: getString(payload.chapter_section_id),
-		section_id: getString(payload.section_id),
-		phase: getString(payload.phase),
-	};
-}
-
-export function parseSseChunk(buffer: string): {
-	events: SessionAgentEvent[];
-	rest: string;
-} {
-	const { frames, rest } = splitSseFrames(buffer);
-	const events = frames.map((frame) =>
-		normalizeSessionEvent(frame.event, frameJson(frame) as UnknownRecord),
-	);
-	return { events, rest };
-}
-
 // ── API calls ──
 
 async function requestChat<TResponse>(
@@ -686,6 +530,10 @@ export async function fetchSessionRecoveryData(
 	};
 }
 
+/** 等响应和读流时，连续这么久没有任何字节（含心跳）就当连接断了。 */
+export const CHAT_IDLE_TIMEOUT_MS = 90_000;
+const STREAM_INCOMPLETE = "回复没有传完，连接已中断。可以重试。";
+
 export async function streamSession(
 	token: string,
 	query: string,
@@ -700,10 +548,10 @@ export async function streamSession(
 
 	if (!activeSessionId) {
 		const startPayload = normalizeChatStartResponse(
-			await requestChat<unknown>(
-				"/api/chat/start",
-				token,
-				{ query },
+			await withDeadline(
+				(signal) =>
+					requestChat<unknown>("/api/chat/start", token, { query }, signal),
+				CHAT_IDLE_TIMEOUT_MS,
 				options.signal,
 			),
 		);
@@ -712,20 +560,25 @@ export async function streamSession(
 	}
 
 	// Now send the actual user message via SSE stream
-	const response = await fetch(`${API_BASE_URL}/api/chat/message`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
-			Accept: "text/event-stream",
-		},
-		body: JSON.stringify({
-			session_id: activeSessionId,
-			message: query,
-			image_attachment: imageAttachment || undefined,
-		}),
-		signal: options.signal,
-	});
+	const response = await withDeadline(
+		(signal) =>
+			fetch(`${API_BASE_URL}/api/chat/message`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: `Bearer ${token}`,
+					Accept: "text/event-stream",
+				},
+				body: JSON.stringify({
+					session_id: activeSessionId,
+					message: query,
+					image_attachment: imageAttachment || undefined,
+				}),
+				signal,
+			}),
+		CHAT_IDLE_TIMEOUT_MS,
+		options.signal,
+	);
 
 	if (!response.ok) {
 		const error = await readApiError(response);
@@ -751,6 +604,7 @@ export async function streamSession(
 
 	for await (const frame of readSseFrames(response.body, {
 		signal: options.signal,
+		idleTimeoutMs: CHAT_IDLE_TIMEOUT_MS,
 	})) {
 		const event = normalizeSessionEvent(
 			frame.event,
@@ -786,8 +640,12 @@ export async function streamSession(
 		}
 	}
 
+	// 流正常关闭却没有完成事件：服务中途重启或代理断开，按失败处理，不让界面一直等。
+	if (!completedSessionId) {
+		throw new SessionStreamError(STREAM_INCOMPLETE, activeSessionId);
+	}
 	return {
-		sessionId: completedSessionId ?? activeSessionId,
+		sessionId: completedSessionId,
 		text: fullText || greetingText,
 		hasProfile,
 		hasPaths,

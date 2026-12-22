@@ -1,24 +1,21 @@
+import { CHAT_AGENTS } from "../../lib/chatAgents";
 import type { AgentCollaborationNode, AgentRunStep } from "../../types/chat";
 
-const AGENT_ORDER = [
+const AGENT_ORDER: readonly string[] = [
 	"supervisor",
-	"profile_agent",
-	"learning_path_intake_agent",
-	"learning_path_agent",
-	"course_knowledge_agent",
-	"section_markdown_agent",
-	"section_video_search_agent",
-	"section_html_animation_agent",
-] as const;
+	CHAT_AGENTS.profile,
+	CHAT_AGENTS.intake,
+	CHAT_AGENTS.path,
+	CHAT_AGENTS.outline,
+	CHAT_AGENTS.resources,
+];
 
 const WAITING_DEPENDENCY_LABELS: Record<string, string> = {
-	profile_agent: "等待主智能体分配画像任务",
-	learning_path_intake_agent: "等待画像完成",
-	learning_path_agent: "等待课程草案确认",
-	course_knowledge_agent: "等待学习路径完成",
-	section_markdown_agent: "等待课程大纲完成",
-	section_video_search_agent: "等待小节文档 brief 完成",
-	section_html_animation_agent: "等待小节文档 brief 完成",
+	[CHAT_AGENTS.profile]: "等待主智能体分配画像任务",
+	[CHAT_AGENTS.intake]: "等待画像完成",
+	[CHAT_AGENTS.path]: "等待课程草案确认",
+	[CHAT_AGENTS.outline]: "等待学习路径完成",
+	[CHAT_AGENTS.resources]: "等待课程大纲完成",
 };
 
 function normalizeAgent(step: AgentRunStep): string | null {
@@ -64,11 +61,7 @@ export function buildAgentCollaborationNodes(
 	const activeAgents = [...byAgent.keys()];
 	const orderedAgents = [
 		...AGENT_ORDER.filter((agent) => byAgent.has(agent)),
-		...activeAgents
-			.filter(
-				(agent) => !AGENT_ORDER.includes(agent as (typeof AGENT_ORDER)[number]),
-			)
-			.sort(),
+		...activeAgents.filter((agent) => !AGENT_ORDER.includes(agent)).sort(),
 	];
 
 	return orderedAgents.map((agent) => {

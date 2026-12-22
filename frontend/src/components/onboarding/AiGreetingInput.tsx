@@ -1,12 +1,5 @@
-import {
-	AnimatePresence,
-	motion,
-	useMotionValue,
-	useSpring,
-	useTransform,
-} from "framer-motion";
-import { ListTree, PenTool, X } from "lucide-react";
-import type React from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ListTree, X } from "lucide-react";
 import {
 	useCallback,
 	useEffect,
@@ -24,8 +17,15 @@ import {
 } from "../../api/knowledgeBase";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
+import { useModelConfig } from "../../contexts/ModelConfigContext";
+import { CHAT_AGENTS } from "../../lib/chatAgents";
 import { type Mood, presenceStore } from "../../lib/presence";
 import { hasCompleteBasicProfileSessionMessage } from "../../lib/profileContract";
+import {
+	clearUnsentMessage,
+	currentReturnPath,
+	readUnsentMessage,
+} from "../../lib/unsentMessage";
 import { chatReducer, initialChatStore } from "../../onboarding/chatReducer";
 import {
 	type SessionRecoveryMeta,
@@ -38,29 +38,29 @@ import {
 } from "../../onboarding/learningPathFlow";
 import { useChatActions } from "../../onboarding/useChatActions";
 import { motionTokens } from "../../styles/motion-tokens";
-import type { ChatMessage } from "../../types/chat";
-import { CourseKnowledgeCard } from "../learning/CourseKnowledgeCard";
-import { LearningPathCard } from "../learning/LearningPathCard";
 import { ModelGuidanceCard } from "../models/ModelGuidanceCard";
-import { ModelQuickSwitcher } from "../models/ModelQuickSwitcher";
 import { Button } from "../ui/Button";
 import { HandwritingCanvas } from "../ui/HandwritingCanvas";
 import { AgentDetailsPanel, useDetailsPanel } from "./AgentDetailsPanel";
-import { AgentRunTimeline } from "./AgentRunTimeline";
 import { AiEyes } from "./AiEyes";
 import { StyledWrapper } from "./AiGreetingInput.styles";
-import { AssistantMessage, SystemMessage } from "./AssistantMessage";
 import { currentProgressLabel } from "./agentSteps";
-import { ChatCard } from "./ChatCard";
+import { ChatComposer } from "./ChatComposer";
 import {
 	ChatEmptyState,
 	chatTitle,
 	useReturningContext,
 } from "./ChatEmptyState";
-import { MessageBubble } from "./MessageBubble";
+import { ChatMessageItem } from "./ChatMessageItem";
 import { ProfileStepper } from "./ProfileStepper";
-import { isStructuredMessage } from "./sessionTimeline";
-import { useSessionTurn } from "./useSessionTurn";
+import { useCardTilt } from "./useCardTilt";
+import { usePendingDraft } from "./usePendingDraft";
+import {
+	type AccountFacts,
+	type ComposerDraft,
+	useSessionTurn,
+} from "./useSessionTurn";
+import { useUnsentMessage } from "./useUnsentMessage";
 
 const CHAT_PRESENCE_MOOD: Record<
 	"error" | "thinking" | "happy" | "idle",
@@ -72,33 +72,14 @@ const CHAT_PRESENCE_MOOD: Record<
 	idle: null,
 };
 
-interface AssistantMessageFrameProps {
-	message: ChatMessage;
-	children: React.ReactNode;
-}
-
-function AssistantMessageFrame({
-	message,
-	children,
-}: AssistantMessageFrameProps) {
-	return (
-		<div
-			style={{
-				display: "flex",
-				flexDirection: "column",
-				gap: "var(--space-8)",
-			}}
-		>
-			{message.runTrace && message.runTrace.length > 0 && (
-				<AgentRunTimeline steps={message.runTrace} status={message.status} />
-			)}
-			{children}
-		</div>
-	);
-}
-
 const DETAILS_PANEL_ID = "ai-session-details";
-const COMPOSER_HINT_ID = "ai-composer-hint";
+const EMPTY_DRAFT: ComposerDraft = { text: "", image: null };
+
+/** 上次因为没配置模型而没发出的内容，回来时直接放进输入框。 */
+function initialDraft(uid: string | null): ComposerDraft {
+	const unsent = readUnsentMessage(uid);
+	return unsent ? { text: unsent.text, image: unsent.image } : EMPTY_DRAFT;
+}
 
 export function AiGreetingInput() {
 	const navigate = useNavigate();
@@ -108,24 +89,26 @@ export function AiGreetingInput() {
 		pendingMessage,
 		clearPendingMessage,
 		openWithMessage,
+		pendingSession,
+		openSession,
+		clearPendingSession,
 	} = useAiWidget();
+	const { needsSetup } = useModelConfig();
 	const { token, user } = useAuth();
 	// 画像、学习路径两个 AI 动作：每轮的事件交给运行时，页面在动作成功时自行刷新。
 	const chatActions = useChatActions(user?.uid ?? null);
 
-	const handleGeneratePathDraft = () => {
+	const startPathDraft = () => {
 		openWithMessage(buildLearningPathGenerationDraft());
 	};
 
 	const cardRef = useRef<HTMLDivElement>(null);
 	const [store, dispatch] = useReducer(chatReducer, initialChatStore);
-	const [inputValue, setInputValue] = useState("");
+	const [composer, setComposer] = useState(() =>
+		initialDraft(user?.uid ?? null),
+	);
+	const [facts, setFacts] = useState<AccountFacts | null>(null);
 	const composerRef = useRef<HTMLTextAreaElement>(null);
-
-	useEffect(() => {
-		if (!inputValue && composerRef.current)
-			composerRef.current.style.height = "";
-	}, [inputValue]);
 
 	// 新消息到来或流式输出时，如果用户本来就停在底部附近，就跟着滚到最新；
 	// 用户自己发出消息时无条件滚到底。
@@ -144,7 +127,6 @@ export function AiGreetingInput() {
 	const [globalError, setGlobalError] = useState<string | null>(null);
 	const [showCanvas, setShowCanvas] = useState(false);
 	const details = useDetailsPanel();
-	const [imageAttachment, setImageAttachment] = useState<string | null>(null);
 	const [hiddenPathActionsMessageId, setHiddenPathActionsMessageId] = useState<
 		string | null
 	>(null);
@@ -229,7 +211,11 @@ export function AiGreetingInput() {
 	);
 	const returningContext = useReturningContext(
 		token,
-		widgetState === "EXPANDED" && store.messages.length === 0,
+		widgetState === "EXPANDED",
+	);
+	const { draft: pendingDraft, refresh: refreshDraft } = usePendingDraft(
+		token,
+		widgetState === "EXPANDED",
 	);
 	const isLearningPathStage =
 		hasLearningOutput ||
@@ -239,11 +225,9 @@ export function AiGreetingInput() {
 				Boolean(
 					m.runTrace?.some(
 						(t) =>
-							t.agent === "learning_path_intake_agent" ||
-							t.agent === "learning_path_agent",
+							t.agent === CHAT_AGENTS.intake || t.agent === CHAT_AGENTS.path,
 					),
-				) ||
-				(m.role === "user" && m.content === buildLearningPathGenerationDraft()),
+				),
 		);
 
 	const handleOpenPath = () => {
@@ -256,28 +240,28 @@ export function AiGreetingInput() {
 		? (knowledgeGapNotices.find((notice) => notice.read_at === null) ?? null)
 		: null;
 
-	const handleNoticeAction = () => {
-		openWithMessage(buildLearningPathGenerationDraft());
-	};
-
-	const { persistSession, clearSessionFromUrl, clearPersistedSession } =
-		useChatSession(
-			store.currentSessionId,
-			token,
-			user?.uid ?? null,
-			(messages, sessionId) => {
-				dispatch({ type: "LOAD_SESSION", messages, sessionId });
-				executionIdRef.current = sessionId;
-				hasCompleteProfileRef.current =
-					recoveryMetaRef.current?.hasCompleteProfile ??
-					messages.some(
-						(m) =>
-							m.role === "assistant" &&
-							hasCompleteBasicProfileSessionMessage(m.sessionMessage),
-					);
-			},
-			recoveryMetaRef,
-		);
+	const {
+		persistSession,
+		clearSessionFromUrl,
+		clearPersistedSession,
+		writeSessionToUrl,
+	} = useChatSession(
+		store.currentSessionId,
+		token,
+		user?.uid ?? null,
+		(messages, sessionId) => {
+			dispatch({ type: "LOAD_SESSION", messages, sessionId });
+			executionIdRef.current = sessionId;
+			hasCompleteProfileRef.current =
+				recoveryMetaRef.current?.hasCompleteProfile ??
+				messages.some(
+					(m) =>
+						m.role === "assistant" &&
+						hasCompleteBasicProfileSessionMessage(m.sessionMessage),
+				);
+		},
+		recoveryMetaRef,
+	);
 
 	const clearInvalidSessionAnchor = useCallback(
 		(sessionId: string | null) => {
@@ -316,57 +300,36 @@ export function AiGreetingInput() {
 		return () => window.removeEventListener("keydown", handleEscape);
 	}, [widgetState, setWidgetState]);
 
-	const x = useMotionValue(0);
-	const y = useMotionValue(0);
-	const mouseXSpring = useSpring(x, { stiffness: 150, damping: 20 });
-	const mouseYSpring = useSpring(y, { stiffness: 150, damping: 20 });
-	const rotateX = useTransform(mouseYSpring, [-0.5, 0.5], ["15deg", "-15deg"]);
-	const rotateY = useTransform(mouseXSpring, [-0.5, 0.5], ["-15deg", "15deg"]);
+	const tilt = useCardTilt(
+		cardRef,
+		widgetState === "CENTER_INPUT" || widgetState === "WIDGET",
+	);
 	// 展开后尽量用满可视区，对话内容才有高度；超宽屏不必铺满（版面上限 1040×920）。
 	const expandedCardVariant = {
 		width: "min(1040px, calc(100vw - (var(--space-24) * 2)))",
 		height: "min(920px, calc(100dvh - (var(--space-24) * 2)))",
 	};
 
-	useEffect(() => {
-		const handleGlobalMouseMove = (event: MouseEvent) => {
-			if (widgetState !== "CENTER_INPUT" && widgetState !== "WIDGET") return;
-			if (!cardRef.current) return;
-			const rect = cardRef.current.getBoundingClientRect();
-			const cardCenterX = rect.left + rect.width / 2;
-			const cardCenterY = rect.top + rect.height / 2;
-			const xPct = Math.max(
-				-0.5,
-				Math.min(0.5, (event.clientX - cardCenterX) / window.innerWidth),
-			);
-			const yPct = Math.max(
-				-0.5,
-				Math.min(0.5, (event.clientY - cardCenterY) / window.innerHeight),
-			);
-			x.set(xPct);
-			y.set(yPct);
-		};
-		const handleGlobalMouseLeave = () => {
-			x.set(0);
-			y.set(0);
-		};
-		window.addEventListener("mousemove", handleGlobalMouseMove);
-		document.addEventListener("mouseleave", handleGlobalMouseLeave);
-		return () => {
-			window.removeEventListener("mousemove", handleGlobalMouseMove);
-			document.removeEventListener("mouseleave", handleGlobalMouseLeave);
-		};
-	}, [widgetState, x, y]);
+	const handleAccountFacts = useCallback(
+		(next: AccountFacts) => {
+			setFacts(next);
+			// 这一轮发出去了，之前存着的未发送内容不再需要。
+			clearUnsentMessage();
+			refreshDraft();
+		},
+		[refreshDraft],
+	);
 
-	const { sendMessage, agentSteps, agentEvents, modelGuidance } =
+	const { sendMessage, stop, agentSteps, agentEvents, modelGuidance } =
 		useSessionTurn({
 			token,
 			isPending,
 			dispatch,
-			setInputValue,
+			setComposer,
 			setGlobalError,
 			chatActions,
 			clearInvalidSessionAnchor,
+			onAccountFacts: handleAccountFacts,
 			shared: {
 				executionId: executionIdRef,
 				hasCompleteProfile: hasCompleteProfileRef,
@@ -387,7 +350,7 @@ export function AiGreetingInput() {
 		consumedPendingMessageIdRef.current = pendingMessage.id;
 		clearPendingMessage();
 		if (pendingMessage.mode === "draft") {
-			setInputValue(pendingMessage.text);
+			setComposer({ text: pendingMessage.text, image: null });
 			return;
 		}
 		void sendMessage(pendingMessage.text);
@@ -398,6 +361,31 @@ export function AiGreetingInput() {
 		sendMessage,
 		widgetState,
 	]);
+
+	// 打开指定会话（继续确认课程草案）：清空当前对话，把会话写进地址，由恢复逻辑读回来。
+	useEffect(() => {
+		if (widgetState !== "EXPANDED" || !pendingSession || isPending) return;
+		clearPendingSession();
+		if (pendingSession.sessionId === store.currentSessionId) return;
+		writeSessionToUrl(pendingSession.sessionId);
+		executionIdRef.current = null;
+		dispatch({ type: "NEW_SESSION" });
+	}, [
+		clearPendingSession,
+		isPending,
+		pendingSession,
+		store.currentSessionId,
+		widgetState,
+		writeSessionToUrl,
+	]);
+
+	// 撤回了唯一一条没发出的消息后，本机缓存也要跟着清掉，否则刷新会读回旧的一轮。
+	const hasMessages = store.messages.length > 0;
+	useEffect(() => {
+		if (store.currentSessionId && !hasMessages) {
+			clearPersistedSession(store.currentSessionId);
+		}
+	}, [store.currentSessionId, hasMessages, clearPersistedSession]);
 
 	useEffect(() => {
 		if (
@@ -417,16 +405,14 @@ export function AiGreetingInput() {
 
 	const handleCardClick = () => {
 		if (widgetState === "CENTER_INPUT" || widgetState === "WIDGET") {
-			x.set(0);
-			y.set(0);
+			tilt.reset();
 			setWidgetState("EXPANDED");
 		}
 	};
 
 	const handleSubmit = () => {
-		void sendMessage(inputValue, imageAttachment);
-		setInputValue("");
-		setImageAttachment(null);
+		if (!composer.text.trim() && !composer.image) return;
+		void sendMessage(composer.text, composer.image);
 	};
 
 	// 失败后的通用重试：把出错回复之前最近的一条用户消息再发一次
@@ -435,93 +421,42 @@ export function AiGreetingInput() {
 		const lastUser = [...store.messages.slice(0, index)]
 			.reverse()
 			.find((m) => m.role === "user");
-		if (lastUser?.content) void sendMessage(lastUser.content);
+		if (lastUser)
+			void sendMessage(lastUser.content, lastUser.imageAttachment ?? null);
 	}
 
-	function renderMessage(message: ChatMessage, isLatestInteractive: boolean) {
-		if (message.role === "user") {
-			return (
-				<MessageBubble
-					key={message.id}
-					content={message.content}
-					imageAttachment={message.imageAttachment}
-				/>
-			);
-		}
+	const followGap = async (gapId: string) => {
+		if (token) await followKnowledgeGap(token, gapId);
+	};
 
-		if (message.role === "system") {
-			return <SystemMessage key={message.id} message={message} />;
-		}
-
-		if (message.role === "assistant") {
-			let assistantContent: React.ReactNode;
-
-			if (message.learningPath && message.courseKnowledge) {
-				assistantContent = (
-					<div className="assistant-structured-stack">
-						<LearningPathCard path={message.learningPath} />
-						<CourseKnowledgeCard outline={message.courseKnowledge} />
-					</div>
-				);
-			} else if (message.learningPath) {
-				assistantContent = <LearningPathCard path={message.learningPath} />;
-			} else if (message.courseKnowledge) {
-				assistantContent = (
-					<CourseKnowledgeCard outline={message.courseKnowledge} />
-				);
-			} else if (
-				message.sessionMessage &&
-				isStructuredMessage(message.sessionMessage)
-			) {
-				assistantContent = (
-					<ChatCard
-						message={message.sessionMessage}
-						onSendReply={isLatestInteractive ? sendMessage : undefined}
-						onFollowKnowledgeGap={
-							isLatestInteractive
-								? async (gapId: string) => {
-										if (!token) return;
-										await followKnowledgeGap(token, gapId);
-									}
-								: undefined
-						}
-						disabled={!isLatestInteractive || isPending}
-						partialData={message.partialData ?? null}
-						showProfileTransition={isLatestInteractive && !hasLearningOutput}
-					/>
-				);
-			} else {
-				assistantContent = (
-					<AssistantMessage
-						message={message}
-						onSendReply={isLatestInteractive ? sendMessage : undefined}
-						onRetryLearningPath={
-							message.retryAction === "retry_learning_path"
-								? retryLearningPath
-								: undefined
-						}
-						onRetryLast={
-							isLatestInteractive &&
-							message.status === "error" &&
-							message.retryAction !== "retry_learning_path"
-								? () => retryLastUserMessage(message.id)
-								: undefined
-						}
-						disabled={!isLatestInteractive || isPending}
-						showTimeline={false}
-					/>
-				);
-			}
-
-			return (
-				<AssistantMessageFrame key={message.id} message={message}>
-					{assistantContent}
-				</AssistantMessageFrame>
-			);
-		}
-
-		return null;
-	}
+	const guidance =
+		modelGuidance ??
+		(needsSetup ? { errorCode: "MODEL_NOT_CONFIGURED" } : null);
+	useUnsentMessage(
+		user?.uid ?? null,
+		guidance?.errorCode === "MODEL_NOT_CONFIGURED" && !isPending,
+		composer,
+		store.currentSessionId,
+	);
+	// 画像已完成、还没有路径时，在输入框上方给出下一步；输入框本身一直都在。
+	const hasProfile =
+		hasCompleteProfileRef.current || Boolean(returningContext?.hasProfile);
+	const hasPaths =
+		facts?.hasPaths ??
+		(returningContext ? returningContext.currentCourse !== null : true);
+	const collecting = latestSessionMessage?.type === "collecting";
+	const draftElsewhere =
+		pendingDraft && pendingDraft.sessionId !== store.currentSessionId
+			? pendingDraft
+			: null;
+	const showPathStart =
+		hasProfile &&
+		!hasPaths &&
+		!isLearningPathStage &&
+		!collecting &&
+		!isPending &&
+		!guidance &&
+		!pendingDraft;
 
 	return (
 		<StyledWrapper>
@@ -546,8 +481,8 @@ export function AiGreetingInput() {
 					...(widgetState === "EXPANDED"
 						? expandedCardVariant
 						: { width: "var(--space-80)", height: "var(--space-80)" }),
-					rotateX: widgetState === "EXPANDED" ? 0 : rotateX,
-					rotateY: widgetState === "EXPANDED" ? 0 : rotateY,
+					rotateX: widgetState === "EXPANDED" ? 0 : tilt.rotateX,
+					rotateY: widgetState === "EXPANDED" ? 0 : tilt.rotateY,
 					cursor: widgetState === "EXPANDED" ? "default" : "pointer",
 				}}
 			>
@@ -623,8 +558,10 @@ export function AiGreetingInput() {
 									{store.messages.length === 0 && (
 										<ChatEmptyState
 											context={returningContext}
+											draft={draftElsewhere}
+											onResumeDraft={(draft) => openSession(draft.sessionId)}
 											onPick={(text) => {
-												setInputValue(text);
+												setComposer((current) => ({ ...current, text }));
 												composerRef.current?.focus();
 											}}
 										/>
@@ -635,7 +572,7 @@ export function AiGreetingInput() {
 												<h3>{latestKnowledgeGapNotice.title}</h3>
 												<p>{latestKnowledgeGapNotice.body}</p>
 											</div>
-											<Button size="sm" onClick={handleNoticeAction}>
+											<Button size="sm" onClick={startPathDraft}>
 												{latestKnowledgeGapNotice.action_label ===
 												"重新生成学习路径"
 													? "重新生成课程草案"
@@ -648,116 +585,57 @@ export function AiGreetingInput() {
 										const hasSubsequentUserMessage = store.messages
 											.slice(index + 1)
 											.some((m) => m.role === "user");
-										return renderMessage(message, !hasSubsequentUserMessage);
+										return (
+											<ChatMessageItem
+												key={message.id}
+												message={message}
+												isLatest={!hasSubsequentUserMessage}
+												isPending={isPending}
+												showProfileTransition={!hasLearningOutput}
+												onSendReply={sendMessage}
+												onFollowKnowledgeGap={followGap}
+												onRetryLearningPath={retryLearningPath}
+												onRetryLast={retryLastUserMessage}
+											/>
+										);
 									})}
 								</div>
 
 								<div className="composer-container">
-									{modelGuidance && <ModelGuidanceCard info={modelGuidance} />}
-									{imageAttachment && (
-										<div className="image-preview-box">
-											<img
-												src={imageAttachment}
-												alt="Preview"
-												className="preview-thumbnail"
-											/>
-											<button
-												type="button"
-												className="delete-preview-button"
-												onClick={() => setImageAttachment(null)}
-												aria-label="删除图片"
-											>
-												<X size={12} aria-hidden="true" />
-											</button>
+									{guidance && (
+										<ModelGuidanceCard
+											info={guidance}
+											returnTo={currentReturnPath(store.currentSessionId)}
+										/>
+									)}
+									{showPathStart && (
+										<div className="composer-path-actions">
+											<p>先出一份课程草案，你确认后才会生成学习路径。</p>
+											<Button size="sm" onClick={startPathDraft}>
+												生成学习路径
+											</Button>
 										</div>
 									)}
-									{hasCompleteProfileRef.current &&
-									!isLearningPathStage &&
-									!hasLearningOutput &&
-									!isPending &&
-									!inputValue.trim() &&
-									!imageAttachment &&
-									!(pendingMessage && pendingMessage.mode === "draft") ? (
-										<div className="composer-completed-cta-panel">
-											<button
-												className="cta-completed-btn"
-												onClick={handleGeneratePathDraft}
-												type="button"
+									{shouldShowPathActions && (
+										<div className="composer-path-actions">
+											<Button
+												variant="secondary"
+												size="sm"
+												onClick={handleOpenPath}
 											>
-												<span>进入学习路径草案智能体</span>
-												<span className="arrow">➔</span>
-											</button>
+												开始学习
+											</Button>
 										</div>
-									) : (
-										<>
-											{shouldShowPathActions && (
-												<div className="composer-path-actions">
-													<Button
-														variant="secondary"
-														size="sm"
-														onClick={handleOpenPath}
-													>
-														开始学习
-													</Button>
-												</div>
-											)}
-											<form
-												className="chat-composer"
-												aria-describedby={COMPOSER_HINT_ID}
-												onSubmit={(event) => {
-													event.preventDefault();
-													handleSubmit();
-												}}
-											>
-												<div className="composer-model">
-													<ModelQuickSwitcher />
-												</div>
-												<textarea
-													aria-label="发送给 AI 的消息"
-													rows={1}
-													ref={composerRef}
-													placeholder="输入你的学习情况..."
-													value={inputValue}
-													disabled={isPending}
-													onChange={(event) => {
-														setInputValue(event.target.value);
-														event.target.style.height = "auto";
-														event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
-													}}
-													onKeyDown={(event) => {
-														if (event.key !== "Enter" || event.shiftKey) return;
-														// 输入法选词时的回车不是发送
-														if (event.nativeEvent.isComposing) return;
-														event.preventDefault();
-														handleSubmit();
-													}}
-												/>
-												<button
-													type="button"
-													className="pen-button"
-													disabled={isPending}
-													onClick={() => setShowCanvas(true)}
-													aria-label="手写/绘图输入"
-												>
-													<PenTool className="w-4 h-4" />
-												</button>
-												<button
-													type="submit"
-													className="submit-button"
-													disabled={
-														isPending ||
-														(!inputValue.trim() && !imageAttachment)
-													}
-													aria-label="发送消息"
-												>
-													<span aria-hidden="true">+</span>
-												</button>
-											</form>
-											<p className="sr-only" id={COMPOSER_HINT_ID}>
-												Enter 发送 · Shift+Enter 换行
-											</p>
-										</>
 									)}
+									<ChatComposer
+										draft={composer}
+										isPending={isPending}
+										inputRef={composerRef}
+										onChange={setComposer}
+										onSubmit={handleSubmit}
+										onStop={stop}
+										onOpenCanvas={() => setShowCanvas(true)}
+									/>
 								</div>
 							</main>
 
@@ -789,7 +667,7 @@ export function AiGreetingInput() {
 			{showCanvas && (
 				<HandwritingCanvas
 					onSave={(base64Data) => {
-						setImageAttachment(base64Data);
+						setComposer((current) => ({ ...current, image: base64Data }));
 						setShowCanvas(false);
 					}}
 					onClose={() => setShowCanvas(false)}

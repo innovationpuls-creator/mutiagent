@@ -4,6 +4,7 @@ export {
 	readSseFrames,
 	type SseFailureKind,
 	SseStreamError,
+	withDeadline,
 } from "./client";
 export {
 	frameJson,

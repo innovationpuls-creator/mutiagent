@@ -5,7 +5,9 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearUnsentMessage, saveUnsentMessage } from "../../lib/unsentMessage";
 import {
 	CATALOG,
 	makeConfig,
@@ -487,5 +489,38 @@ describe("OAuth dialog (AC-3)", () => {
 		expect(extractAuthCode("  abc ")).toBe("abc");
 		expect(extractAuthCode("https://x.test/cb?code=xyz&state=1")).toBe("xyz");
 		expect(extractAuthCode("https://x.test/cb")).toBe("https://x.test/cb");
+	});
+});
+
+describe("ModelConfigPage — 从别处被引导来配置", () => {
+	const RETURN = "/settings/models?return=%2Fsprout%3Fsession_id%3Ds-1";
+	const ui = (
+		<Routes>
+			<Route path="/settings/models" element={<ModelConfigPage />} />
+			<Route path="/sprout" element={<p>回到萌芽页</p>} />
+		</Routes>
+	);
+
+	it("配好后给出返回继续，并回到原来的页面", async () => {
+		saveUnsentMessage("uid-student", {
+			text: "我是大一护理专业",
+			image: null,
+			returnTo: "/sprout?session_id=s-1",
+		});
+		stubFetch(baseHandlers());
+		renderWithModels(ui, RETURN);
+		expect(await screen.findByText(/刚才没发出的消息还在/)).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "返回继续" }));
+		expect(await screen.findByText("回到萌芽页")).toBeTruthy();
+		clearUnsentMessage();
+	});
+
+	it("还没配好时不给返回按钮，只说明配好后可以返回", async () => {
+		const config = makeConfig({ providers: [] });
+		config.preferences.default_model_ref = null;
+		stubFetch(baseHandlers({ "GET /api/model-config": { json: config } }));
+		renderWithModels(ui, RETURN);
+		expect(await screen.findByText(/配置好后可以从这里返回继续/)).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "返回继续" })).toBeNull();
 	});
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildCourseOutlineDraft } from "../../onboarding/learningPathFlow";
 import { toUserFacingMessage } from "./userMessageDisplay";
 
 describe("toUserFacingMessage", () => {
@@ -18,5 +19,13 @@ describe("toUserFacingMessage", () => {
 		const visible = toUserFacingMessage(legacy);
 		expect(visible).toBe("帮我生成《算法》第一章的教学内容。");
 		expect(visible).not.toContain("LEAF_RESOURCE_GENERATION");
+	});
+
+	it("生成大纲的课程参数不显示给学生，但消息里带着课程 id", () => {
+		const message = buildCourseOutlineDraft("中国古代史", "year_2_course_3");
+		expect(message).toContain("course_node_id: year_2_course_3");
+		expect(toUserFacingMessage(message)).toBe(
+			"帮我生成《中国古代史》的课程大纲",
+		);
 	});
 });

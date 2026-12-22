@@ -551,6 +551,8 @@ export interface ChatMessage {
 	runTrace?: AgentRunStep[];
 	activeStepId?: string | null;
 	error?: string;
+	/** 学生中途停止了这条回复。 */
+	stopped?: boolean;
 	retryAction?: "retry_learning_path" | null;
 	partialData?: PartialStructuredData | null;
 }

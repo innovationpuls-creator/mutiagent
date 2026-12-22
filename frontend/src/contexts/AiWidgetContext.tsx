@@ -21,6 +21,12 @@ export interface PendingWidgetMessage {
 	mode: "auto_send" | "draft";
 }
 
+/** 要在对话框里打开的已有会话（例如继续确认课程草案）。 */
+export interface PendingWidgetSession {
+	id: number;
+	sessionId: string;
+}
+
 interface AiWidgetContextType {
 	widgetState: WidgetState;
 	setWidgetState: (state: WidgetState) => void;
@@ -28,6 +34,9 @@ interface AiWidgetContextType {
 	openWithMessage: (text: string) => void;
 	openWithDraft: (text: string) => void;
 	clearPendingMessage: () => void;
+	pendingSession: PendingWidgetSession | null;
+	openSession: (sessionId: string) => void;
+	clearPendingSession: () => void;
 	/**
 	 * 登记收起动画：对话框要先缩回 AI 角色，再真正切换状态（否则面板当场消失）。
 	 * 动画结束时调用 commit（收起途中又要打开时它返回 false）；返回注销函数。
@@ -79,6 +88,8 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	);
 	const [pendingMessage, setPendingMessage] =
 		useState<PendingWidgetMessage | null>(null);
+	const [pendingSession, setPendingSession] =
+		useState<PendingWidgetSession | null>(null);
 	const pendingMessageIdRef = useRef(0);
 	const currentRef = useRef(widgetState);
 	currentRef.current = widgetState;
@@ -152,6 +163,19 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 		[setWidgetState],
 	);
 
+	const openSession = useCallback(
+		(sessionId: string) => {
+			pendingMessageIdRef.current += 1;
+			setPendingSession({ id: pendingMessageIdRef.current, sessionId });
+			setWidgetState("EXPANDED");
+		},
+		[setWidgetState],
+	);
+
+	const clearPendingSession = useCallback(() => {
+		setPendingSession(null);
+	}, []);
+
 	const clearPendingMessage = useCallback(() => {
 		setPendingMessage(null);
 	}, []);
@@ -165,6 +189,9 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 				openWithMessage,
 				openWithDraft,
 				clearPendingMessage,
+				pendingSession,
+				openSession,
+				clearPendingSession,
 				registerCollapse,
 			}}
 		>

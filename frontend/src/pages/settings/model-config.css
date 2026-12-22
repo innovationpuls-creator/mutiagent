@@ -220,6 +220,16 @@
 	background: var(--color-warning);
 	transform: translateY(calc(var(--space-4) * -0.5));
 }
+.mc-return {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8) var(--space-16);
+}
+.mc-return p {
+	margin: 0;
+	color: var(--color-text-primary);
+}
 .mc-error {
 	background: var(--color-error-bg);
 	color: var(--color-error);

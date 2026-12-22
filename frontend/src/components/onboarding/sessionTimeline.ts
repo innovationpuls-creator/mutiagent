@@ -1,22 +1,11 @@
 import type { SessionAgentEvent } from "../../api/orchestration";
+import { CHAT_AGENT_LABELS } from "../../lib/chatAgents";
 import type {
 	AgentRunStep,
 	AgentRunStepKind,
 	SessionMessage,
 } from "../../types/chat";
 import type { AgentStepStatus } from "./agentSteps";
-
-export const AGENT_LABELS: Record<string, string> = {
-	main_agent: "主智能体",
-	intent_recognition_agent: "意图识别智能体",
-	profile_agent: "基础画像智能体",
-	learning_path_intake_agent: "课程草案智能体",
-	learning_path_agent: "学习路径智能体",
-	course_knowledge_agent: "课程知识智能体",
-	learning_resource_agent: "资源推荐智能体",
-	dynamic_update_agent: "动态更新智能体",
-	chat: "日常对话智能体",
-};
 
 export function isStructuredMessage(answer: unknown): answer is SessionMessage {
 	if (!answer || typeof answer !== "object") return false;
@@ -31,34 +20,6 @@ export const DEFAULT_AGENT_STEPS: AgentStepStatus[] = [
 		status: "pending",
 		detail: "等待接收你的学习线索",
 		agentType: "scan",
-	},
-	{
-		id: "intent",
-		title: "意图识别智能体",
-		status: "pending",
-		detail: "判断该由哪个智能体处理",
-		agentType: "scan",
-	},
-	{
-		id: "route",
-		title: "路由决策",
-		status: "pending",
-		detail: "等待意图识别结果",
-		agentType: "pulse",
-	},
-	{
-		id: "profile",
-		title: "基础画像智能体",
-		status: "pending",
-		detail: "等待路由转交",
-		agentType: "spin",
-	},
-	{
-		id: "update",
-		title: "更新画像 / 生成问题",
-		status: "pending",
-		detail: "等待智能体返回内容",
-		agentType: "write",
 	},
 ];
 
@@ -165,7 +126,9 @@ export function getSessionEventStartTime(
 
 export function getSessionEventTitle(event: SessionAgentEvent): string {
 	const agent = getSessionEventAgent(event);
-	return event.label ?? (agent ? (AGENT_LABELS[agent] ?? agent) : event.event);
+	return (
+		event.label ?? (agent ? (CHAT_AGENT_LABELS[agent] ?? agent) : event.event)
+	);
 }
 
 export function getSessionEventDetail(event: SessionAgentEvent): string {

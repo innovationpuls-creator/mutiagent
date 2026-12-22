@@ -1,3 +1,4 @@
+import { CHAT_AGENTS, GENERATED_UPDATES } from "../../chatAgents";
 import type { FrameChannel } from "../channel";
 import type { ActionAdapter, ActionFrame, ActionState } from "../types";
 import { createStepFlow } from "./stepFlow";
@@ -14,9 +15,9 @@ export interface ChatActionParams {
 	channel: FrameChannel;
 }
 
-const PROFILE_AGENT = "profile_agent";
-const INTAKE_AGENT = "learning_path_intake";
-const PATH_AGENT = "learning_path_agent";
+const PROFILE_AGENT = CHAT_AGENTS.profile;
+const INTAKE_AGENT = CHAT_AGENTS.intake;
+const PATH_AGENT = CHAT_AGENTS.path;
 
 /** 帧属于哪个智能体；对话流的错误帧可能不带 agent。 */
 function agentOf(frame: ActionFrame): string | null {
@@ -58,7 +59,7 @@ export function reduceSproutProfile(
 	if (frame.event === "agent_calling" && agent === PROFILE_AGENT)
 		return profileFlow.advanceTo(state, "understand");
 	if (frame.event === "data_update") {
-		if (frame.data.update_type === "profile_saved")
+		if (frame.data.update_type === GENERATED_UPDATES.profile)
 			return profileFlow.advanceTo(state, "save");
 		if (frame.data.update_type === "profile_collecting")
 			return profileFlow.mark(
@@ -141,7 +142,7 @@ export function reduceBranchPath(
 	}
 	if (
 		frame.event === "data_update" &&
-		frame.data.update_type === "learning_path_generated"
+		frame.data.update_type === GENERATED_UPDATES.learning_path
 	)
 		return pathFlow.advanceTo(state, "save");
 	if (frame.event === "error")

@@ -1,3 +1,4 @@
+import { CHAT_AGENTS } from "../../lib/chatAgents";
 import type { AgentRunStep } from "../../types/chat";
 
 const STEP_LABELS: Record<AgentRunStep["kind"], string> = {
@@ -54,20 +55,11 @@ export function formatRunSummary(params: {
 
 const AGENT_DISPLAY_NAMES: Record<string, string> = {
 	supervisor: "主控",
-	main_agent: "主智能体",
-	intent_recognition_agent: "意图识别",
-	profile_agent: "画像",
-	learning_path_intake_agent: "课程草案",
-	learning_path_agent: "学习路径",
-	course_knowledge_agent: "课程知识",
-	learning_resource_agent: "资源推荐",
-	dynamic_update_agent: "动态更新",
-	course_resources: "课程资源",
-	section_markdown_agent: "章节文案",
-	section_video_search_agent: "视频检索",
-	section_html_animation_agent: "互动动画",
-	compose_resource: "内容拼装",
-	chat: "日常对话",
+	[CHAT_AGENTS.profile]: "画像",
+	[CHAT_AGENTS.intake]: "课程草案",
+	[CHAT_AGENTS.path]: "学习路径",
+	[CHAT_AGENTS.outline]: "课程大纲",
+	[CHAT_AGENTS.resources]: "课程资源",
 };
 
 /** 日志里展示的智能体名：已知的转中文，未知的原样回退，避免内部 id 直接露给学生。 */

@@ -84,10 +84,10 @@ describe("ModelGuidanceCard (AC-5)", () => {
 		renderWithModels(
 			<ModelGuidanceCard info={{ errorCode: "MODEL_NOT_CONFIGURED" }} />,
 		);
-		expect(screen.getByText(/请先配置你的个人 AI 模型/)).toBeTruthy();
+		expect(screen.getByText(/先配置模型，才能使用 AI/)).toBeTruthy();
 		expect(
 			screen.getByRole("link", { name: "去配置模型" }).getAttribute("href"),
-		).toBe("/settings/models");
+		).toBe("/settings/models?return=%2F");
 	});
 
 	it("MODEL_OAUTH_EXPIRED names the provider and deep-links to re-login", async () => {
@@ -111,7 +111,7 @@ describe("ModelGuidanceCard (AC-5)", () => {
 			screen
 				.getByRole("link", { name: /重新登录 Claude 订阅/ })
 				.getAttribute("href"),
-		).toBe("/settings/models?reauth=anthropic");
+		).toBe("/settings/models?reauth=anthropic&return=%2F");
 	});
 
 	it("admins are sent to /admin/models", () => {
@@ -123,7 +123,7 @@ describe("ModelGuidanceCard (AC-5)", () => {
 		);
 		expect(
 			screen.getByRole("link", { name: "去配置模型" }).getAttribute("href"),
-		).toBe("/admin/models");
+		).toBe("/admin/models?return=%2F");
 	});
 
 	it("modelErrorInfo only returns guidance-relevant errors", () => {

@@ -18,6 +18,10 @@ import { actionStore, branchPathKey } from "../../../lib/ai-action";
 import { LEAF_DATA_CHANGED_EVENT } from "../../../pages/leaf/leafDataEvents";
 import { AiGreetingInput } from "../AiGreetingInput";
 
+function pathStartButton() {
+	return screen.queryByRole("button", { name: "生成学习路径" });
+}
+
 async function openDetails() {
 	fireEvent.click(await screen.findByRole("button", { name: "执行详情" }));
 }
@@ -51,6 +55,11 @@ vi.mock("../../../api/profile", () => ({
 	// afterEach 会 reset 掉 mock 的实现：没有安排回包时一律当作读不到。
 	fetchProfileDashboard: () =>
 		fetchProfileDashboardMock() ?? Promise.reject(new Error("no dashboard")),
+}));
+// 草案查询同理：不占用用例排好的 fetch 顺序。
+const fetchPendingDraftMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../api/studentState", () => ({
+	fetchPendingDraft: () => fetchPendingDraftMock() ?? Promise.resolve(null),
 }));
 vi.mock("react-router-dom", async () => {
 	const actual =
@@ -380,6 +389,9 @@ test("renders detailed main agent flow in the left message timeline", async () =
 						"event: agent_result",
 						'data: {"agent":"learning_path_agent","label":"学习路径智能体","success":true,"message":"学习路径智能体结果返回成功。","kind":"agent","parallelGroup":"path","dependsOn":["supervisor"]}',
 						"",
+						"event: data_update",
+						'data: {"update_type":"learning_path_generated","label":"学习路径","grade_year":"year_3","years":["year_3"],"summary":"学习路径已保存"}',
+						"",
 						"event: text_chunk",
 						'data: {"chunk":"学习路径"}',
 						"",
@@ -561,6 +573,9 @@ test("keeps the agent timeline when a final profile answer is rendered", async (
 						"event: agent_result",
 						'data: {"agent":"profile_agent","label":"基础画像智能体","success":true,"message":"基础画像智能体已完成本轮处理。"}',
 						"",
+						"event: data_update",
+						'data: {"update_type":"profile_saved","label":"学习画像","summary":"画像已保存"}',
+						"",
 						"event: message_completed",
 						'data: {"full_text":"基础画像已完成"}',
 						"",
@@ -656,6 +671,9 @@ test("renders structured profile card after profile agent completes and session 
 						"",
 						"event: agent_result",
 						'data: {"agent":"profile_agent","label":"基础画像智能体","success":true,"message":"基础画像智能体已完成本轮处理。"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"profile_saved","label":"学习画像","summary":"画像已保存"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"基础画像已完成"}',
@@ -806,6 +824,9 @@ test("renders collecting profile card and keeps composer in incomplete-profile m
 						"",
 						"event: agent_result",
 						'data: {"agent":"profile_agent","label":"基础画像智能体","success":true,"message":"基础画像智能体已完成本轮处理。"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"profile_collecting","label":"学习画像","summary":"等待补充信息"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"为了生成基础画像，请先告诉我你的专业。"}',
@@ -1012,10 +1033,9 @@ test("recovers a persisted basic_profile card from local session cache after ref
 		expect(screen.getByText("软件工程")).toBeTruthy();
 	});
 
-	expect(screen.queryByPlaceholderText("输入你的学习情况...")).toBeNull();
-	expect(
-		document.querySelector(".composer-completed-cta-panel .cta-completed-btn"),
-	).toBeTruthy();
+	// 画像完成后输入框一直在，生成路径的按钮在它上方（原来会把输入框换掉）。
+	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
+	expect(pathStartButton()).toBeTruthy();
 });
 
 test("recovers a generated basic_profile card from the server when local cache is missing", async () => {
@@ -1103,10 +1123,9 @@ test("recovers a generated basic_profile card from the server when local cache i
 		expect(screen.getByText("软件工程")).toBeTruthy();
 	});
 
-	expect(screen.queryByPlaceholderText("输入你的学习情况...")).toBeNull();
-	expect(
-		document.querySelector(".composer-completed-cta-panel .cta-completed-btn"),
-	).toBeTruthy();
+	// 画像完成后输入框一直在，生成路径的按钮在它上方（原来会把输入框换掉）。
+	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
+	expect(pathStartButton()).toBeTruthy();
 });
 
 test("keeps free-text composer visible after learning path intake draft is shown", async () => {
@@ -1189,7 +1208,7 @@ test("keeps free-text composer visible after learning path intake draft is shown
 							kind: "agent",
 							status: "success",
 							title: "课程草案智能体",
-							agent: "learning_path_intake_agent",
+							agent: "learning_path_intake",
 						},
 					],
 					activeStepId: null,
@@ -1216,9 +1235,7 @@ test("keeps free-text composer visible after learning path intake draft is shown
 	});
 
 	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
-	expect(
-		document.querySelector(".composer-completed-cta-panel .cta-completed-btn"),
-	).toBeNull();
+	expect(pathStartButton()).toBeNull();
 });
 
 test("keeps completed-profile composer mode when a cached path-only session stores hasCompleteProfile", async () => {
@@ -1287,9 +1304,7 @@ test("keeps completed-profile composer mode when a cached path-only session stor
 	expect(screen.getByText("学习路径对话")).toBeTruthy();
 	expect(screen.queryByText("画像已整理成可继续更新的学习底稿")).toBeNull();
 	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
-	expect(
-		document.querySelector(".composer-completed-cta-panel .cta-completed-btn"),
-	).toBeNull();
+	expect(pathStartButton()).toBeNull();
 	expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -1369,9 +1384,7 @@ test("keeps completed-profile composer mode when the server recovers an outline-
 
 	expect(screen.queryByText("画像已整理成可继续更新的学习底稿")).toBeNull();
 	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
-	expect(
-		document.querySelector(".composer-completed-cta-panel .cta-completed-btn"),
-	).toBeNull();
+	expect(pathStartButton()).toBeNull();
 	expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
@@ -1501,10 +1514,13 @@ test("renders worker timeline even when stream skips supervisor_plan events", as
 						'data: {"message":"正在分析你的需求..."}',
 						"",
 						"event: agent_calling",
-						'data: {"agent":"course_knowledge_agent","label":"课程大纲智能体","message":"课程大纲智能体开始处理本轮请求"}',
+						'data: {"agent":"course_knowledge","label":"课程大纲智能体","message":"课程大纲智能体开始处理本轮请求"}',
 						"",
 						"event: agent_result",
-						'data: {"agent":"course_knowledge_agent","label":"课程大纲智能体","success":true,"summary":"课程大纲智能体结果已生成"}',
+						'data: {"agent":"course_knowledge","label":"课程大纲智能体","success":true,"summary":"课程大纲智能体结果已生成"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"course_knowledge_generated","label":"课程大纲","grade_year":"year_3","course_ids":["year_3_course_1"],"summary":"课程大纲已保存"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"课程大纲已生成：《AI 应用开发基础能力搭建》。"}',
@@ -1638,6 +1654,9 @@ test("renders retry button for retryable learning path errors and resends retry 
 						"",
 						"event: agent_result",
 						'data: {"agent":"learning_path_agent","label":"学习路径智能体","success":true,"message":"学习路径智能体结果返回成功。","kind":"agent","parallelGroup":"path","dependsOn":["supervisor"]}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"learning_path_generated","label":"学习路径","grade_year":"year_3","years":["year_3"],"summary":"学习路径已保存"}',
 						"",
 						"event: text_chunk",
 						'data: {"chunk":"重试成功"}',
@@ -2171,6 +2190,9 @@ test("updates the progress panel as soon as streaming agent events arrive", asyn
 							"event: agent_result",
 							'data: {"stepId":"profile-run","agent":"profile_agent","label":"基础画像智能体","success":true,"summary":"基础画像智能体已完成本轮处理。"}',
 							"",
+							"event: data_update",
+							'data: {"update_type":"profile_saved","label":"学习画像","summary":"画像已保存"}',
+							"",
 							"event: message_completed",
 							'data: {"full_text":"基础画像已完成"}',
 							"",
@@ -2278,10 +2300,13 @@ test("auto-sends the pending start-course message when the widget opens from spr
 						'data: {"session_id":"session-course","query":"开始第一门课"}',
 						"",
 						"event: agent_calling",
-						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge_agent","label":"课程知识智能体","message":"课程知识智能体开始处理。"}',
+						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge","label":"课程知识智能体","message":"课程知识智能体开始处理。"}',
 						"",
 						"event: agent_result",
-						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge_agent","label":"课程知识智能体","success":true,"message":"课程知识智能体已完成本轮处理。"}',
+						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge","label":"课程知识智能体","success":true,"message":"课程知识智能体已完成本轮处理。"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"course_knowledge_generated","label":"课程大纲","grade_year":"year_3","course_ids":["year_3_course_1"],"summary":"课程大纲已保存"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"课程大纲已生成"}',
@@ -2521,11 +2546,17 @@ test("renders both learning path and course outline when the same turn stores bo
 						"event: agent_result",
 						'data: {"stepId":"learning-path-run","agent":"learning_path_agent","label":"学习路径智能体","success":true,"summary":"学习路径已生成"}',
 						"",
+						"event: data_update",
+						'data: {"update_type":"learning_path_generated","label":"学习路径","grade_year":"year_3","years":["year_3"],"summary":"学习路径已保存"}',
+						"",
 						"event: agent_calling",
-						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge_agent","label":"课程知识智能体","message":"开始生成课程大纲"}',
+						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge","label":"课程知识智能体","message":"开始生成课程大纲"}',
 						"",
 						"event: agent_result",
-						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge_agent","label":"课程知识智能体","success":true,"summary":"课程大纲已生成"}',
+						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge","label":"课程知识智能体","success":true,"summary":"课程大纲已生成"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"course_knowledge_generated","label":"课程大纲","grade_year":"year_3","course_ids":["year_3_course_1"],"summary":"课程大纲已保存"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"学习路径和课程大纲已生成"}',
@@ -2705,10 +2736,13 @@ test("notifies leaf page to refresh after course outline generation stores struc
 						'data: {"session_id":"session-outline-refresh","query":"帮我生成AI Agent 开发基础能力搭建的大纲"}',
 						"",
 						"event: agent_calling",
-						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge_agent","label":"课程知识智能体","message":"开始生成课程大纲"}',
+						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge","label":"课程知识智能体","message":"开始生成课程大纲"}',
 						"",
 						"event: agent_result",
-						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge_agent","label":"课程知识智能体","success":true,"summary":"课程大纲已生成"}',
+						'data: {"stepId":"course-knowledge-run","agent":"course_knowledge","label":"课程知识智能体","success":true,"summary":"课程大纲已生成"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"course_knowledge_generated","label":"课程大纲","grade_year":"year_3","course_ids":["year_3_course_1"],"summary":"课程大纲已保存"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"课程大纲已生成：《AI Agent 开发基础能力搭建》。"}',
@@ -2802,6 +2836,9 @@ test("reuses the same session after profile completion instead of creating a new
 						"event: agent_result",
 						'data: {"agent":"profile_agent","label":"基础画像智能体","success":true,"summary":"画像已完成"}',
 						"",
+						"event: data_update",
+						'data: {"update_type":"profile_saved","label":"学习画像","summary":"画像已保存"}',
+						"",
 						"event: message_completed",
 						'data: {"full_text":"基础画像已完成"}',
 						"",
@@ -2828,6 +2865,9 @@ test("reuses the same session after profile completion instead of creating a new
 						"",
 						"event: agent_result",
 						'data: {"agent":"learning_path_agent","label":"学习路径智能体","success":true,"summary":"学习路径已生成"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"learning_path_generated","label":"学习路径","grade_year":"year_3","years":["year_3"],"summary":"学习路径已保存"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"学习路径已生成"}',
@@ -3005,12 +3045,11 @@ test("reuses the same session after profile completion instead of creating a new
 		expect(screen.getByText("基础画像已完成")).toBeTruthy();
 	});
 
-	expect(screen.queryByPlaceholderText("输入你的学习情况...")).toBeNull();
-	const ctaBtn = document.querySelector(
-		".composer-completed-cta-panel .cta-completed-btn",
-	);
+	// 画像完成后输入框一直在，生成路径的按钮在它上方（原来会把输入框换掉）。
+	expect(screen.getByPlaceholderText("输入你的学习情况...")).toBeTruthy();
+	const ctaBtn = pathStartButton();
 	expect(ctaBtn).toBeTruthy();
-	expect(ctaBtn?.textContent).toContain("进入学习路径草案智能体");
+	expect(ctaBtn?.textContent).toContain("生成学习路径");
 
 	if (!ctaBtn) {
 		throw new Error("Expected CTA button");
@@ -3021,7 +3060,7 @@ test("reuses the same session after profile completion instead of creating a new
 
 	await waitFor(() => {
 		expect(screen.getByText(/课程路径/)).toBeTruthy();
-		expect(document.querySelector(".composer-completed-cta-panel")).toBeNull();
+		expect(pathStartButton()).toBeNull();
 		expect(screen.getByRole("button", { name: /开始学习/ })).toBeTruthy();
 		expect(screen.queryByRole("button", { name: /开始第一门课/ })).toBeNull();
 		expect(succeeded).toContain(branchPathKey("user-1"));
@@ -3052,7 +3091,7 @@ test("reuses the same session after profile completion instead of creating a new
 	expect(messageCalls[1]?.[1]?.body).toBe(
 		JSON.stringify({
 			session_id: "session-follow-up",
-			message: "进入学习路径草案智能体",
+			message: "帮我生成学习路径，先给我一份课程草案",
 		}),
 	);
 	stopObserving();
@@ -3085,7 +3124,7 @@ test("loads saved course outline when stream marks course knowledge loaded", asy
 						'data: {"session_id":"session-outline-loaded","query":"给我看看这个课的大纲"}',
 						"",
 						"event: data_update",
-						'data: {"update_type":"course_knowledge_loaded","label":"课程大纲","summary":"已从数据库读取课程大纲"}',
+						'data: {"update_type":"course_knowledge_loaded","label":"课程大纲","course_id":"year_3_course_1","summary":"已从数据库读取课程大纲"}',
 						"",
 						"event: message_completed",
 						'data: {"full_text":"课程大纲 · 大三\\nAI Agent 开发基础能力搭建"}',
@@ -3170,7 +3209,8 @@ test("loads saved course outline when stream marks course knowledge loaded", asy
 	});
 });
 
-test("loads saved learning path when only the final completion text says 学习路径已生成", async () => {
+// 原先靠回复文案“学习路径已生成”开头来判断；改为只认网关的数据更新事件，夹具换成真实帧。
+test("loads saved learning path when stream marks learning path loaded", async () => {
 	vi.stubGlobal("scrollTo", vi.fn());
 	stubLocalStorage({
 		"mutiagent-auth": JSON.stringify({
@@ -3195,6 +3235,9 @@ test("loads saved learning path when only the final completion text says 学习�
 					[
 						"event: session_started",
 						'data: {"session_id":"session-path-fallback-text","query":"下一步"}',
+						"",
+						"event: data_update",
+						'data: {"update_type":"learning_path_loaded","label":"学习路径","summary":"已读取学习路径"}',
 						"",
 						"event: supervisor_thinking",
 						'data: {"message":"正在分析你的需求..."}',
@@ -3265,7 +3308,8 @@ test("loads saved learning path when only the final completion text says 学习�
 	});
 });
 
-test("loads saved course outline when only the final completion text says 课程大纲已生成", async () => {
+// 原先文案以“课程大纲已生成”开头就会补取大纲；现在没有数据更新事件就不猜。
+test("does not guess a generated outline from the completion text alone", async () => {
 	vi.stubGlobal("scrollTo", vi.fn());
 	stubLocalStorage({
 		"mutiagent-auth": JSON.stringify({
@@ -3345,18 +3389,12 @@ test("loads saved course outline when only the final completion text says 课程
 	fireEvent.change(input, { target: { value: "开始第一门课" } });
 	fireEvent.click(screen.getByLabelText("发送消息"));
 
-	await waitFor(() => {
-		expect(
-			fetchMock.mock.calls.some(
-				([url]) =>
-					url ===
-					"http://127.0.0.1:8000/api/chat/sessions/session-outline-fallback-text",
-			),
-		).toBe(true);
-		expect(screen.getByText("课程大纲 · 大三")).toBeTruthy();
-		expect(screen.getByText("AI Agent 开发基础能力搭建")).toBeTruthy();
-		expect(screen.getByText("围绕项目驱动与工程化补强双线展开。")).toBeTruthy();
-	});
+	expect(
+		await screen.findByText(/课程大纲已生成：《AI Agent 开发基础能力搭建》/),
+	).toBeTruthy();
+	await waitFor(() => expect(screen.getByLabelText("发送消息")).toBeTruthy());
+	expect(fetchMock).toHaveBeenCalledTimes(2);
+	expect(screen.queryByText("课程大纲 · 大三")).toBeNull();
 });
 
 test("does not replace a plain chat reply with historical course outline from session state", async () => {
@@ -3619,6 +3657,9 @@ test("writes session_id to URL and local cache as soon as session_started arrive
 				controller.enqueue(
 					encoder.encode(
 						[
+							"event: data_update",
+							'data: {"update_type":"learning_path_generated","label":"学习路径","grade_year":"year_3","years":["year_3"],"summary":"学习路径已保存"}',
+							"",
 							"event: message_completed",
 							'data: {"full_text":"学习路径已生成"}',
 							"",
@@ -4309,11 +4350,11 @@ test("shows model guidance when the gateway answers MODEL_NOT_CONFIGURED (428)",
 	fireEvent.change(input, { target: { value: "你好" } });
 	fireEvent.click(screen.getByLabelText("发送消息"));
 
-	const alert = await screen.findByText("请先配置你的个人 AI 模型");
+	const alert = await screen.findByText("先配置模型，才能使用 AI");
 	expect(alert).toBeTruthy();
 	expect(
 		screen.getByRole("link", { name: "去配置模型" }).getAttribute("href"),
-	).toBe("/settings/models");
+	).toBe("/settings/models?return=%2Fsprout%3Fsession_id%3Dsession-1");
 });
 
 test("shows the failing provider when the gateway answers MODEL_OAUTH_EXPIRED", async () => {
@@ -4369,7 +4410,9 @@ test("shows the failing provider when the gateway answers MODEL_OAUTH_EXPIRED", 
 		screen
 			.getByRole("link", { name: /重新登录 anthropic/ })
 			.getAttribute("href"),
-	).toBe("/settings/models?reauth=anthropic");
+	).toBe(
+		"/settings/models?reauth=anthropic&return=%2Fsprout%3Fsession_id%3Dsession-1",
+	);
 	// MODEL_OAUTH_EXPIRED is not the legacy invalid-credential 401: the session stays logged in.
 	expect(window.localStorage.getItem("mutiagent-auth")).not.toBeNull();
 });

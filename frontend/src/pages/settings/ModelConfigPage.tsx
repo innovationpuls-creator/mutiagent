@@ -1,18 +1,58 @@
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ModelQuickSwitcher } from "../../components/models/ModelQuickSwitcher";
+import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
+import { readUnsentMessage, safeReturnPath } from "../../lib/unsentMessage";
 import "./model-config.css";
 import { Button } from "../../components/ui/Button";
 import { ProviderSection } from "./ProviderSection";
 import { SlotSection } from "./SlotSection";
 import { UsageSection } from "./UsageSection";
 
+/** 从别处被引导来配置模型：配好后回到原来的页面，没发出去的消息放回输入框。 */
+function ReturnBar({ returnTo, hasMessage }: ReturnTarget) {
+	const navigate = useNavigate();
+	const { setWidgetState } = useAiWidget();
+	return (
+		<div className="mc-return" role="status">
+			<p>
+				模型已经可以使用。
+				{hasMessage ? "刚才没发出的消息还在，回去就能接着发送。" : ""}
+			</p>
+			<Button
+				size="sm"
+				onClick={() => {
+					navigate(returnTo);
+					if (hasMessage) setWidgetState("EXPANDED");
+				}}
+			>
+				返回继续
+			</Button>
+		</div>
+	);
+}
+
+interface ReturnTarget {
+	returnTo: string;
+	hasMessage: boolean;
+}
+
+function returnTarget(
+	uid: string | undefined,
+	param: string | null,
+): ReturnTarget | null {
+	const unsent = readUnsentMessage(uid ?? null);
+	const returnTo = safeReturnPath(param) ?? unsent?.returnTo ?? null;
+	return returnTo ? { returnTo, hasMessage: unsent !== null } : null;
+}
+
 export function ModelConfigPage() {
 	const { user } = useAuth();
 	const { config, isLoading, loadError, needsSetup, refresh } =
 		useModelConfig();
 	const [params] = useSearchParams();
+	const target = returnTarget(user?.uid, params.get("return"));
 	const isAdmin = user?.role === "admin";
 	const hasService = Boolean(
 		config?.providers.some((p) => p.enabled && (p.has_secret || !p.is_builtin)),
@@ -43,11 +83,13 @@ export function ModelConfigPage() {
 					</Button>
 				</div>
 			)}
+			{config && !needsSetup && target && <ReturnBar {...target} />}
 			{config && needsSetup && (
 				<p className="mc-warn" role="status">
 					{hasService
 						? "还差一步：在第 2 步选择默认使用的模型。"
-						: "还没有可用的模型。先完成第 1 步添加模型服务，再在第 2 步选择默认模型。"}
+						: "还没有可用的模型。先完成第 1 步添加模型服务，再在第 2 步选择默认模型。API Key 在模型服务商官网的控制台里创建。"}
+					{target ? "配置好后可以从这里返回继续。" : ""}
 				</p>
 			)}
 			{config && (

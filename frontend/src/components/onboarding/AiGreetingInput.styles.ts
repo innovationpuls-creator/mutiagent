@@ -280,9 +280,16 @@ export const StyledWrapper = styled.div`
   }
 
   .submit-button {
+    display: inline-grid;
+    place-items: center;
     background: var(--gradient-coral);
     color: var(--color-text-inverse);
     box-shadow: var(--shadow-sm);
+  }
+
+  .submit-button[data-mode="stop"] {
+    background: var(--color-surface-inset);
+    color: var(--color-text-primary);
   }
 
   .submit-button:hover {
@@ -398,30 +405,6 @@ export const StyledWrapper = styled.div`
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-  }
-
-  .composer-completed-hint {
-    font-size: var(--text-caption);
-    color: var(--color-primary);
-    background: var(--color-primary-soft);
-    padding: var(--space-8) var(--space-12);
-    border-radius: var(--radius-md);
-    margin-inline-start: var(--space-12);
-    margin-inline-end: var(--space-12);
-    text-align: center;
-    border: 1px solid oklch(90% 0.04 140 / 0.3);
-    animation: fade-in-hint 0.5s var(--ease-editorial);
-  }
-
-  @keyframes fade-in-hint {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
   }
 
   .image-preview-box {
@@ -542,84 +525,47 @@ export const StyledWrapper = styled.div`
     opacity: 0.64;
   }
 
-  .composer-completed-cta-panel {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    border-radius: var(--radius-full);
-    padding: var(--space-4);
-    background: var(--glass-bg);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    box-shadow: var(--shadow-sm), inset 0 1px 1px oklch(100% 0 0 / 0.4);
-    flex-shrink: 0;
-  }
-
   .composer-path-actions {
     display: flex;
-    justify-content: center;
-    gap: var(--space-8);
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8) var(--space-16);
     padding-inline: var(--space-12);
   }
 
-  .composer-path-actions .button {
-    flex: 1 1 0;
-  }
-
-  .cta-completed-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-8);
-    inline-size: 100%;
-    min-block-size: var(--space-48);
-    border: none;
-    border-radius: var(--radius-full);
-    background: var(--color-primary);
-    color: var(--color-text-inverse);
+  .composer-path-actions p {
+    flex: 1 1 14rem;
+    margin: 0;
+    color: var(--color-text-secondary);
     font-family: var(--font-body);
-    font-size: var(--text-body);
-    font-weight: var(--font-weight-medium);
-    cursor: pointer;
-    box-shadow: var(--shadow-sm);
-    transition:
-      transform var(--duration-fast) var(--ease-lazy),
-      background-color var(--duration-fast) var(--ease-lazy),
-      box-shadow var(--duration-fast) var(--ease-lazy);
+    font-size: var(--text-caption);
+    line-height: 1.6;
   }
 
-  .cta-completed-btn:hover {
-    background: var(--color-primary-hover);
-    transform: translateY(calc(var(--space-2) * -1)) scale(1.01);
-    box-shadow: var(--shadow-md);
+  .chat-draft-resume {
+    margin-block-start: var(--space-12);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8) var(--space-16);
   }
 
-  .cta-completed-btn:active {
-    transform: translateY(0) scale(0.995);
-  }
-
-  .cta-completed-btn .arrow {
-    display: inline-block;
-    transition: transform var(--duration-fast) var(--ease-lazy);
-  }
-
-  .cta-completed-btn:hover .arrow {
-    transform: translateX(var(--space-4));
+  .chat-draft-resume p {
+    margin: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {
     .card,
     .collapse-button,
     .submit-button,
-    .cta-completed-btn,
-    .cta-completed-btn .arrow {
+    .chat-suggestions button {
       transition: opacity var(--duration-instant) ease;
       transform: none;
     }
 
     .agent-face-glow,
-    .global-error,
-    .composer-completed-hint {
+    .global-error {
       animation: none;
     }
 

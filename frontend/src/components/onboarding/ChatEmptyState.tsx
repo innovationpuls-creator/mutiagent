@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchProfileDashboard } from "../../api/profile";
+import type { PendingDraft } from "../../api/studentState";
+import { Button } from "../ui/Button";
 
 /** 打开一段新对话时，学生已经有什么：决定开场白和建议怎么写。 */
 export interface ReturningContext {
@@ -9,7 +11,7 @@ export interface ReturningContext {
 }
 
 /**
- * 只在对话为空时读一次画像概览。读失败就当新同学处理——开场白写错一句，
+ * 每次打开对话框读一次画像概览。读失败就当新同学处理——开场白写错一句，
  * 比让对话框一直转圈或报错更好恢复。
  */
 export function useReturningContext(
@@ -49,8 +51,9 @@ export function chatTitle(
 }
 
 const NEW_STUDENT_SUGGESTIONS = [
-	"我是大一软件工程，想打好编程基础",
-	"我数学比较弱，想先补高数",
+	"我是大一护理专业，想先打好基础医学",
+	"我大二学历史，论文写作比较弱",
+	"我学机械，大三，想把课程设计做好",
 ];
 
 function returningSuggestions(context: ReturningContext): string[] {
@@ -69,10 +72,15 @@ function returningSuggestions(context: ReturningContext): string[] {
  */
 export function ChatEmptyState({
 	context,
+	draft,
 	onPick,
+	onResumeDraft,
 }: {
 	context: ReturningContext | null;
+	/** 之前没确认完的课程草案；有就先给出继续的入口。 */
+	draft: PendingDraft | null;
 	onPick: (text: string) => void;
+	onResumeDraft: (draft: PendingDraft) => void;
 }) {
 	const returning = Boolean(context?.hasProfile);
 	const suggestions =
@@ -86,6 +94,21 @@ export function ChatEmptyState({
 					? `你的画像已经建好${context?.currentCourse ? `，正在学《${context.currentCourse}》` : ""}。想改目标、节奏或学习路径，直接告诉我，我会更新画像；需要时再重新排课程。`
 					: "欢迎！告诉我你的年级、专业、学习目标或当前卡点，我会先整理基础画像，再生成可迭代的学习路径。"}
 			</p>
+			{draft && (
+				<div className="chat-draft-resume">
+					<p>
+						{draft.gradeName}
+						的课程草案还没确认，共 {draft.courseTitles.length} 门课。
+					</p>
+					<Button
+						variant="secondary"
+						size="sm"
+						onClick={() => onResumeDraft(draft)}
+					>
+						继续确认课程草案
+					</Button>
+				</div>
+			)}
 			{context && (
 				<ul className="chat-suggestions" aria-label="可以这样说">
 					{suggestions.map((text) => (

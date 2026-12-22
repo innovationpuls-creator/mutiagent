@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { ApiErrorCode } from "../../api/http";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
+import { currentReturnPath } from "../../lib/unsentMessage";
 import { modelSettingsPath } from "./modelPaths";
 import "./model-config-shared.css";
 
@@ -34,10 +35,18 @@ export function modelErrorInfo(error: unknown): ModelErrorInfo | null {
 	return isModelGuidanceError(info) ? info : null;
 }
 
-export function ModelGuidanceCard({ info }: { info: ModelErrorInfo }) {
+export function ModelGuidanceCard({
+	info,
+	returnTo,
+}: {
+	info: ModelErrorInfo;
+	/** 配置好以后回到哪里；默认是当前页面。 */
+	returnTo?: string;
+}) {
 	const { user } = useAuth();
 	const { config, catalog } = useModelConfig();
 	const path = modelSettingsPath(user?.role);
+	const returnParam = `return=${encodeURIComponent(returnTo ?? currentReturnPath())}`;
 
 	if (info.errorCode === "MODEL_OAUTH_EXPIRED") {
 		const providerId = info.provider ?? "";
@@ -48,8 +57,8 @@ export function ModelGuidanceCard({ info }: { info: ModelErrorInfo }) {
 			providerId ||
 			"模型厂商";
 		const target = providerId
-			? `${path}?reauth=${encodeURIComponent(providerId)}`
-			: path;
+			? `${path}?reauth=${encodeURIComponent(providerId)}&${returnParam}`
+			: `${path}?${returnParam}`;
 		return (
 			<div className="mgc" role="alert" data-code="MODEL_OAUTH_EXPIRED">
 				<KeyRound aria-hidden="true" size={18} />
@@ -70,15 +79,15 @@ export function ModelGuidanceCard({ info }: { info: ModelErrorInfo }) {
 			<Settings2 aria-hidden="true" size={18} />
 			<div className="mgc-body">
 				<strong>
-					{mismatch ? "当前模型缺少所需能力" : "请先配置你的个人 AI 模型"}
+					{mismatch ? "当前模型缺少所需能力" : "先配置模型，才能使用 AI"}
 				</strong>
 				<p>
 					{mismatch
 						? "请在模型配置中为当前功能绑定支持所需能力的模型。"
-						: "AI 功能使用你自己配置的模型。添加 API Key 或 OAuth 登录后，30 秒即可开始使用。"}
+						: "AI 功能使用你自己的模型账号。添加 API Key 或登录授权后，可以返回这里继续。"}
 				</p>
 			</div>
-			<Link className="mgc-action" to={path}>
+			<Link className="mgc-action" to={`${path}?${returnParam}`}>
 				去配置模型
 			</Link>
 		</div>

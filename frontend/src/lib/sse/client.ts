@@ -63,6 +63,44 @@ async function readChunk(
 }
 
 /**
+ * 给“等响应”加上期限：超过 ms 没有返回就取消请求并报超时；外部 signal 中止时一并取消。
+ * 返回后计时停止，之后的读流由 readSseFrames 的 idleTimeoutMs 负责。
+ */
+export async function withDeadline<T>(
+	run: (signal: AbortSignal) => Promise<T>,
+	ms: number,
+	outer?: AbortSignal,
+): Promise<T> {
+	if (outer?.aborted) throw abortedError();
+	const controller = new AbortController();
+	const cancel = () => controller.abort();
+	let timedOut = false;
+	const timer = setTimeout(() => {
+		timedOut = true;
+		cancel();
+	}, ms);
+	// 不在返回后摘掉：响应体还没读完时，外部中止要能断开连接。
+	outer?.addEventListener("abort", cancel, { once: true });
+	const interrupted = new Promise<never>((_, reject) => {
+		controller.signal.addEventListener(
+			"abort",
+			() =>
+				reject(
+					timedOut
+						? new SseStreamError("timeout", STREAM_BROKEN)
+						: abortedError(),
+				),
+			{ once: true },
+		);
+	});
+	try {
+		return await Promise.race([run(controller.signal), interrupted]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
  * Yields every complete SSE frame of a response body. Stopping early (break,
  * return, abort, timeout) cancels the body, which closes the connection and
  * lets the server stop its work.

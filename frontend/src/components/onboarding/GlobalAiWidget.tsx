@@ -105,7 +105,7 @@ function getCurrentUrl(): URL | null {
 export function GlobalAiWidget() {
 	const { widgetState, setWidgetState, clearPendingMessage, registerCollapse } =
 		useAiWidget();
-	const { token } = useAuth();
+	const { token, user } = useAuth();
 	const tier = useMotionTier();
 	const reveal = useVerb("reveal");
 	// 对话由 AI 角色长成、收起时缩回 AI 角色（容器变形，M6）。
@@ -231,7 +231,8 @@ export function GlobalAiWidget() {
 								data-testid="global-ai-widget-morph"
 								data-travel-chrome="ai"
 							>
-								<AiGreetingInput />
+								{/* 换账号时整个对话重建，不带上一个人的内容 */}
+								<AiGreetingInput key={user?.uid} />
 							</div>
 						</div>
 					</motion.div>
