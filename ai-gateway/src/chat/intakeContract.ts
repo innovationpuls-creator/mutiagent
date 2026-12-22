@@ -301,27 +301,27 @@ export function withoutFullStop(sentence: string): string {
 
 export function draftResponseText(
 	intake: IntakeDraft,
-	opening = "基础画像已经完成，我先把正式学习路径生成前的课程草稿整理出来。",
+	opening = "课程草稿已整理好，确认后再生成学习路径。",
 ): string {
-	const lines = [
+	// 段落之间必须空行：界面按 Markdown 渲染，单个换行会并进上一段或上一个列表项。
+	const courses = intake.courses.map((course, index) => `${index + 1}. ${course.title}：${course.purpose}（${courseSourceText(course)}）`);
+	const blocks = [
 		opening,
 		`推荐理由：${intake.recommendation_reasons.map(withoutFullStop).join("；")}。`,
 		`年级：${intake.grade_name}；主题：${intake.learning_topic}。`,
 		"课程草稿：",
-		...intake.courses.map((course, index) => `${index + 1}. ${course.title}：${course.purpose}（${courseSourceText(course)}）`),
+		courses.join("\n"),
 	];
 	if (intake.status === "risk_pending") {
-		lines.push("\n注意：按这份草稿生成学习路径，会删除以下已有内容：");
-		lines.push(...intake.risk_warnings.map((warning) => `- ${warning}`));
-		lines.push(
+		blocks.push("注意：按这份草稿生成学习路径，会删除以下已有内容：");
+		blocks.push(intake.risk_warnings.map((warning) => `- ${warning}`).join("\n"));
+		blocks.push(
 			"没有列出的课程，内容和进度都会保留。确认删除并继续，请直接告诉我；想保留原路径，可以说“先不改”。",
 		);
 	} else {
-		lines.push(
-			"下一步是生成正式学习路径，系统会把这份草稿变成具体课程顺序、学习目标、时间安排和下一步行动。可以开始下一步吗？如果同意，直接回复“可以”即可。如果想改，直接告诉我想怎么调整。",
-		);
+		blocks.push("确认后会按这份草稿生成正式学习路径。想改的话，直接告诉我怎么调整。");
 	}
-	return lines.join("\n");
+	return blocks.join("\n\n");
 }
 
 /** `restored` 是取消后留下的草案；为 null 表示之前没有草案，这份修改已清除。 */
