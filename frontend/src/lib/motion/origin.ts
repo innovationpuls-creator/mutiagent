@@ -25,6 +25,27 @@ export function rectOf(el: Element): OriginRect {
 	return { x: r.left, y: r.top, width: r.width, height: r.height };
 }
 
+/**
+ * 页面回到原大小后元素的位置。表面打开时页面层略缩，关闭时两者一起回去，
+ * 按缩着的位置算终点会差几像素。
+ */
+export function settledRectOf(el: HTMLElement): OriginRect {
+	const now = rectOf(el);
+	const stage = el.closest<HTMLElement>("[data-page-stage]");
+	if (!stage?.offsetWidth) return now;
+	const s = rectOf(stage);
+	const k = s.width / stage.offsetWidth;
+	if (!k || k === 1) return now;
+	const cx = s.x + s.width / 2;
+	const cy = s.y + s.height / 2;
+	return {
+		x: cx + (now.x - cx) / k,
+		y: cy + (now.y - cy) / k,
+		width: now.width / k,
+		height: now.height / k,
+	};
+}
+
 /** 记下起点（通常在点击时调用）。 */
 export function captureOrigin(
 	id: string,

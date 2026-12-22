@@ -6,7 +6,7 @@
  * - 第一帧：外壳和起点控件的位置、宽、高重合；起点控件同时隐藏——它“变成”了外壳。
  * - 过程中：尺寸按比例匀速变化（对数插值：小的时候不会一下子跳大），中心随尺寸同步移动，
  *   四条边连续地从起点推到终点；起点内容的副本跟着外壳、等比放大并在前 35% 淡出；
- *   表面自己的内容在后半程淡入（尺寸接近终态才出现，不显示被拉伸的文字）。
+ *   表面自己的内容从 30% 处淡入（再早会看到被压扁的文字）。
  * - 关闭从此刻的样子出发（打开到一半就关也不跳），最后一帧外壳回到起点控件此刻的矩形，
  *   起点控件重新出现，副本和外壳一起移除——没有“飞回去再淡掉”的残影。
  *
@@ -22,12 +22,13 @@ const EASE_PEAK = 1.67;
 
 const FRAME_MS = 1000 / 60;
 const MAX_STEP_PX = 32;
-/** 单帧尺寸变化上限（对数），超过 MAX_MS 的长变形按 MAX_MS 走、单帧略大。 */
+/** 单帧尺寸变化的目标（对数）；差得更多的变形按 MAX_MS 走，单帧更大。 */
 const MAX_STEP_LOG = Math.log(1.08);
-const MIN_MS = 280;
-const MAX_MS = 540;
-/** 关闭比打开稍快：收回原位是“放下”，不需要被看清每一帧。 */
-const CLOSE_FACTOR = 1;
+/** 日常操作的上限（docs/ui-design/12 §7.4）：打开约 300ms，关闭不超过 180ms。 */
+const MIN_MS = 220;
+const MAX_MS = 300;
+/** 关闭是“放下”，不需要被看清每一帧。 */
+const CLOSE_FACTOR = 0.6;
 /** 关键帧数：在关键帧之间是线性插值，12 段足以让对数插值看不出折线。 */
 const STEPS = 12;
 
@@ -51,6 +52,10 @@ export function morphDuration(from: OriginRect, to: OriginRect): number {
 	const frames = Math.max(distance / MAX_STEP_PX, ratio / MAX_STEP_LOG);
 	return Math.min(MAX_MS, Math.max(MIN_MS, frames * EASE_PEAK * FRAME_MS));
 }
+
+/** 收回去的时长。 */
+export const closeDuration = (from: OriginRect, to: OriginRect) =>
+	morphDuration(from, to) * CLOSE_FACTOR;
 
 export interface ShellPose {
 	x: number;
@@ -154,7 +159,8 @@ export function makeGhost(
 		position: "fixed",
 		left: `${rect.x}px`,
 		top: `${rect.y}px`,
-		width: `${rect.width}px`,
+		// 页面正缩着等表面关闭时，量到的矩形比布局略小：按布局宽度放，单行的字不会折行。
+		width: `${Math.max(rect.width, source.offsetWidth)}px`,
 		height: `${rect.height}px`,
 		margin: "0",
 		boxSizing: "border-box",
@@ -178,6 +184,17 @@ export function hideSource(el: HTMLElement) {
 	el.style.opacity = "0";
 }
 
+/**
+ * 表面开始关闭：从这一刻起不再接收指针，点得到身后的页面（样式见 primitives.css）。
+ * 返回撤销函数：同一个元素还要继续用时（AI 对话框变回角色）调用。
+ */
+export function letPointerThrough(el: HTMLElement): () => void {
+	el.dataset.leaving = "";
+	return () => {
+		delete el.dataset.leaving;
+	};
+}
+
 export function showSource(el: HTMLElement) {
 	const previous = el.dataset.morphHidden;
 	if (previous === undefined) return;
@@ -188,7 +205,7 @@ export function showSource(el: HTMLElement) {
 export interface MorphParts {
 	/** 长大/缩回的那个元素（带背景、圆角、阴影）。 */
 	shell: HTMLElement;
-	/** 表面自己的内容：后半程淡入、关闭时先淡出。 */
+	/** 表面自己的内容：从 30% 处淡入、关闭时先淡出。 */
 	content: HTMLElement[];
 	/** 起点控件本身：变形期间和打开期间隐藏。 */
 	source: HTMLElement | null;
@@ -296,10 +313,11 @@ const OPEN_GHOST: Stops = [
 	[0.35, 0],
 	[1, 0],
 ];
-/** 内容在后 55% 淡入：尺寸接近终态才出现，不显示被拉伸的文字。 */
+/** 内容从 30% 处淡入，落定前就看得清；更早会看到被压扁的文字。 */
 const OPEN_CONTENT: Stops = [
 	[0, 0],
-	[0.45, 0],
+	[0.3, 0],
+	[0.85, 1],
 	[1, 1],
 ];
 /** 关闭时：副本后半程淡入，最后 10% 外壳淡出、副本接住。 */
@@ -423,6 +441,40 @@ export function morphOpen(
 }
 
 /**
+ * 关到一半又打开：外壳从 `now`（此刻的样子）接着长回 `rest`，不从起点控件重来。
+ * 起点控件仍在隐藏，不需要照片。
+ */
+export function morphResume(
+	parts: MorphParts,
+	rest: OriginRect,
+	now: MorphSnapshot,
+): MorphRun {
+	const duration = morphDuration(now.shellRect, rest);
+	if (parts.source) hideSource(parts.source);
+	const { animations } = playMorph(
+		{ ...parts, source: null, sourceSnapshot: null },
+		{
+			from: shellPose(now.shellRect, rest),
+			to: REST_POSE,
+			rest,
+			ghostAt: now.shellRect,
+			shellStops: steady(1),
+			ghostStops: OPEN_GHOST,
+			duration,
+		},
+	);
+	const back = (el: HTMLElement, opacity: number) =>
+		fadeTrack(el, [{ opacity }, { opacity: 1 }], duration, MORPH_EASING);
+	animations.push(
+		...parts.content.map((el, i) => back(el, now.contentOpacity[i] ?? 0)),
+		...(parts.backdrop ? [back(parts.backdrop, now.backdropOpacity)] : []),
+	);
+	return runOf(animations, null, (stopped) => {
+		if (!stopped) cancelAll(animations);
+	});
+}
+
+/**
  * 关闭：外壳从 `now`（此刻的样子）缩到起点控件此刻的矩形 `to`，最后一帧起点控件重新出现。
  * `rest` 是外壳落定时的矩形。调用前先 snapshotMorph，再停掉打开的动画。
  */
@@ -432,7 +484,7 @@ export function morphClose(
 	to: OriginRect,
 	now: MorphSnapshot,
 ): MorphRun {
-	const duration = morphDuration(to, now.shellRect) * CLOSE_FACTOR;
+	const duration = closeDuration(to, now.shellRect);
 	const o = now.shellOpacity;
 	const morph = playMorph(parts, {
 		from: shellPose(now.shellRect, rest),
@@ -467,7 +519,8 @@ export function morphClose(
 				]
 			: []),
 	];
-	return runOf(animations, morph.ghostEl, () => {
-		if (parts.source) showSource(parts.source);
+	return runOf(animations, morph.ghostEl, (stopped) => {
+		// 被打断（又要打开）时起点控件继续隐藏，由接手的一方负责。
+		if (!stopped && parts.source) showSource(parts.source);
 	});
 }

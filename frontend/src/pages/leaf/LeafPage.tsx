@@ -18,6 +18,7 @@ import { type ActionState, isActive, leafUnitId } from "../../lib/ai-action";
 import { shareEqual } from "../../lib/data/shareEqual";
 import { useVerb } from "../../lib/motion";
 import { useRememberedSection } from "../../lib/readingPosition";
+import { motionPresets } from "../../styles/motion-tokens";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafContent } from "./LeafContent";
 import { LeafGenerateControl } from "./LeafGenerateControl";
@@ -424,6 +425,7 @@ function LeafReadyPage({
 	return (
 		<section
 			className="leaf-page"
+			data-toc={toc.open ? "open" : "closed"}
 			aria-label={`${response.course.course_or_chapter_theme}课程内容`}
 		>
 			<p className="sr-only" aria-live="polite" data-testid="leaf-announcer">
@@ -437,9 +439,10 @@ function LeafReadyPage({
 						tabIndex={-1}
 						aria-label="关闭目录"
 						className="leaf-toc-scrim"
-						initial={{ opacity: 0 }}
-						animate={{ opacity: 1 }}
-						exit={{ opacity: 0 }}
+						variants={motionPresets.fadeBackdrop}
+						initial="initial"
+						animate="animate"
+						exit="exit"
 						onClick={() => toc.close()}
 					/>
 				) : null}

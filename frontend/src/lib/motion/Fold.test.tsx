@@ -1,0 +1,151 @@
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Fold, FoldArrow, installFold } from ".";
+import { resetMotionEnvironmentForTest } from "./environment";
+
+interface Played {
+	el: Element;
+	frames: Keyframe[];
+	finish: () => void;
+	cancelled: boolean;
+}
+
+/** jsdom 没有 WAAPI：记下播了什么，何时播完由测试决定。 */
+let played: Played[] = [];
+beforeEach(() => {
+	resetMotionEnvironmentForTest();
+	played = [];
+	Element.prototype.animate = function (this: Element, frames: unknown) {
+		let finish = () => undefined as void;
+		const finished = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		const entry: Played = {
+			el: this,
+			frames: frames as Keyframe[],
+			finish,
+			cancelled: false,
+		};
+		played.push(entry);
+		return {
+			finished,
+			cancel: () => {
+				entry.cancelled = true;
+			},
+		} as unknown as Animation;
+	} as typeof Element.prototype.animate;
+});
+afterEach(() => {
+	cleanup();
+	delete (Element.prototype as { animate?: unknown }).animate;
+	vi.restoreAllMocks();
+});
+
+const fades = () => played.filter((p) => "opacity" in p.frames[0]);
+
+/** 下面的邻居：折叠内容占位时在 200，不占位时在 100。 */
+function trackBelow(takesSpace: () => boolean) {
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+		function (this: HTMLElement) {
+			const top = this.dataset.testid === "below" && takesSpace() ? 200 : 100;
+			return new DOMRect(0, top, 300, 40);
+		},
+	);
+}
+
+const Case = ({ open }: { open: boolean }) => (
+	<main>
+		<section>
+			<Fold open={open}>
+				<p>章节内容</p>
+			</Fold>
+		</section>
+		<p data-testid="below">下一章</p>
+	</main>
+);
+
+describe("Fold", () => {
+	it("收起：内容立刻不占位、下面马上开始滑上来，淡完才移除", async () => {
+		const { rerender, container } = render(<Case open />);
+		expect(played).toHaveLength(0);
+		const box = container.querySelector<HTMLElement>("[data-fold]");
+		trackBelow(
+			() => box?.isConnected === true && box.dataset.folding === undefined,
+		);
+		rerender(<Case open={false} />);
+		expect(box?.dataset.folding).toBe("");
+		expect(screen.getByText("章节内容")).toBeTruthy();
+		const slide = played.find((p) => p.el === screen.getByTestId("below"));
+		expect(slide?.frames[0]).toEqual({ translate: "0px 100px" });
+		await act(async () => fades()[0].finish());
+		expect(screen.queryByText("章节内容")).toBeNull();
+		// 移除之前一直不占位：先占回高度再移除，下面的内容会跳一帧。
+		expect(box?.dataset.folding).toBe("");
+	});
+
+	it("展开：下面从原来的位置滑下去；中途再收起，接着走不重来", async () => {
+		const { rerender, container } = render(<Case open={false} />);
+		const box = () => container.querySelector<HTMLElement>("[data-fold]");
+		trackBelow(() => box() !== null && box()?.dataset.folding === undefined);
+		rerender(<Case open />);
+		expect(box()?.dataset.folding).toBeUndefined();
+		const slide = played.find((p) => p.el === screen.getByTestId("below"));
+		expect(slide?.frames[0]).toEqual({ translate: "0px -100px" });
+		rerender(<Case open={false} />);
+		expect(slide?.cancelled).toBe(true);
+		expect(fades()[0].cancelled).toBe(true);
+		expect(box()?.dataset.folding).toBe("");
+	});
+
+	it("减少动效时直接到位", () => {
+		resetMotionEnvironmentForTest({ reducedMotion: true });
+		const { rerender } = render(<Case open />);
+		rerender(<Case open={false} />);
+		expect(screen.queryByText("章节内容")).toBeNull();
+		expect(played).toHaveLength(0);
+	});
+});
+
+describe("原生 details", () => {
+	it("同一套：收起中再点会接着展开；摘要里的按钮不触发", async () => {
+		const uninstall = installFold();
+		render(
+			<details>
+				<summary>
+					助教<button type="button">别的</button>
+				</summary>
+				<p>内容</p>
+			</details>,
+		);
+		const details = document.querySelector("details") as HTMLDetailsElement;
+		fireEvent.click(screen.getByRole("button", { name: "别的" }));
+		expect(details.open).toBe(false);
+		const summary = document.querySelector("summary") as HTMLElement;
+		fireEvent.click(summary);
+		expect(details.open).toBe(true);
+		fireEvent.click(summary);
+		expect(details.dataset.folding).toBe("");
+		fireEvent.click(summary);
+		expect(details.dataset.folding).toBeUndefined();
+		fireEvent.click(summary);
+		await act(async () => fades().at(-1)?.finish());
+		expect(details.open).toBe(false);
+		uninstall();
+	});
+});
+
+describe("FoldArrow", () => {
+	it("展开收起是同一个图标转过去", () => {
+		const { container, rerender } = render(<FoldArrow open={false} />);
+		const icon = container.querySelector("svg");
+		rerender(<FoldArrow open />);
+		expect(container.querySelector("svg")).toBe(icon);
+		expect(icon?.getAttribute("data-open")).toBe("true");
+	});
+});

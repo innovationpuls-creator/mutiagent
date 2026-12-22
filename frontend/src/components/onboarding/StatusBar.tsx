@@ -67,8 +67,8 @@ const Bar = styled.div<{ $clickable?: boolean; $hasTime?: boolean }>`
   text-align: left;
   border-radius: var(--radius-sm);
   transition:
-    background var(--duration-lazy-hover) var(--ease-lazy),
-    opacity var(--duration-lazy-hover) var(--ease-lazy);
+    background var(--duration-fast) var(--ease-lazy),
+    opacity var(--duration-fast) var(--ease-lazy);
   ${(props) =>
 		props.$clickable &&
 		`

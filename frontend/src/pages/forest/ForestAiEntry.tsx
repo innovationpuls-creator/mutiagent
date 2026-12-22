@@ -11,9 +11,8 @@ import { ModelQuickSwitcher } from "../../components/models/ModelQuickSwitcher";
 import { MessageBubble } from "../../components/onboarding/MessageBubble";
 import { Button } from "../../components/ui/Button";
 import { HandwritingCanvas } from "../../components/ui/HandwritingCanvas";
-import { whisperVariants } from "../../lib/motion";
+import { toggleDetails, whisperVariants } from "../../lib/motion";
 import { registerPageMascot } from "../../lib/pageMascot";
-import { motionTokens } from "../../styles/motion-tokens";
 import type {
 	ForestAttempt,
 	ForestQuiz,
@@ -236,12 +235,9 @@ export function ForestAiPanel({
 	onAskForestAi,
 }: ForestAiPanelProps) {
 	return (
-		<motion.aside
+		<aside
 			className="forest-ai-panel"
 			data-empty={messages.length === 0}
-			initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-			animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-			transition={motionTokens.routeStudent}
 			aria-label="AI 助教对话解析"
 		>
 			<header className="forest-ai-header">
@@ -272,7 +268,7 @@ export function ForestAiPanel({
 				aiStatus={aiStatus}
 				onAskForestAi={onAskForestAi}
 			/>
-		</motion.aside>
+		</aside>
 	);
 }
 
@@ -293,7 +289,7 @@ export function ForestTutorEntry({
 			onKeyDown={(event) => {
 				if (event.key !== "Escape" || !event.currentTarget.open) return;
 				event.stopPropagation();
-				event.currentTarget.open = false;
+				toggleDetails(event.currentTarget);
 				trigger.current?.focus();
 			}}
 		>

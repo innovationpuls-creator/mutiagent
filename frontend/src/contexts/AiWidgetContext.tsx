@@ -30,7 +30,7 @@ interface AiWidgetContextType {
 	clearPendingMessage: () => void;
 	/**
 	 * 登记收起动画：对话框要先缩回 AI 角色，再真正切换状态（否则面板当场消失）。
-	 * 动画结束时调用 commit；返回注销函数。
+	 * 动画结束时调用 commit（收起途中又要打开时它返回 false）；返回注销函数。
 	 */
 	registerCollapse: (animate: CollapseAnimator) => () => void;
 }
@@ -113,6 +113,7 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 				const next = collapsingTo.current ?? state;
 				collapsingTo.current = null;
 				applyState(next);
+				return next !== "EXPANDED";
 			});
 		},
 		[applyState],

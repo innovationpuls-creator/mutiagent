@@ -178,15 +178,14 @@ describe("motion environment", () => {
 		expect(getMotionTier()).toBe("minimal");
 	});
 
-	it("three consecutive long frames degrade to lite; a short frame resets the streak", () => {
+	it("three long frames within 2 seconds degrade to lite; isolated ones never do", () => {
 		resetMotionEnvironmentForTest();
-		reportFrameDuration(80);
-		reportFrameDuration(80);
-		reportFrameDuration(10);
-		reportFrameDuration(80);
+		for (let i = 0; i < 10; i++) reportFrameDuration(80, i * 1_500);
 		expect(getMotionTier()).toBe("full");
-		reportFrameDuration(80);
-		reportFrameDuration(80);
+		for (const at of [30_000, 30_600]) reportFrameDuration(80, at);
+		reportFrameDuration(10, 30_800);
+		expect(getMotionTier()).toBe("full");
+		reportFrameDuration(80, 31_200);
 		expect(getMotionTier()).toBe("lite");
 	});
 

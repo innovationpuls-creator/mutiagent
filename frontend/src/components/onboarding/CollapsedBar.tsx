@@ -52,8 +52,8 @@ const CollapsedButton = styled.button`
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-md);
   transition:
-    background var(--duration-lazy-hover) var(--ease-lazy),
-    opacity var(--duration-lazy-hover) var(--ease-lazy);
+    background var(--duration-fast) var(--ease-lazy),
+    opacity var(--duration-fast) var(--ease-lazy);
 
   &:hover {
     background: var(--color-hover-wash);

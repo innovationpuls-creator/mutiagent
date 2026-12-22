@@ -23,22 +23,59 @@
 }
 
 /*
- * 展开收起（原生 <details>）：内容从摘要下方 4px 处淡入落位，收起时反向淡出再隐藏。
- * 下方内容的让位是一次重排，不做补间（只动 transform 与 opacity）。
+ * 展开收起（lib/motion/foldMotion.ts）：收起的那一刻内容就不占高度，邻居马上开始让位；
+ * 内容浮在原处淡掉，之后才真正隐藏。高度是一次改到位的，不做补间。
  */
-details::details-content {
-	opacity: 0;
-	transform: translateY(calc(-1 * var(--space-4)));
+details[data-folding]::details-content,
+[data-fold][data-folding] {
+	block-size: 0;
+	min-block-size: 0;
+	margin-block: 0;
+	padding-block: 0;
+	overflow: visible;
+	pointer-events: none;
+}
+.fold-arrow {
+	transition: transform var(--duration-fast) var(--ease-lazy);
+}
+.fold-arrow[data-open="false"] {
+	transform: rotate(-90deg);
+}
+
+/* 关闭中的表面、对话框：从第一帧起就不挡身后的页面。 */
+[data-leaving],
+[data-leaving] * {
+	pointer-events: none !important;
+}
+
+/* 按压比悬停更干脆（120ms）；重复类名只为压过各处自己写的 transition。 */
+:is(a, button, summary, [role="button"], [role="tab"]):active:active:active {
+	transition-duration: var(--duration-instant);
+}
+
+/*
+ * 页面里的几块内容。
+ * - 和页面一起挂上：跟着整页进来；换标签时靠后的几块多移一点，有层次，但同时停稳、不用等；
+ * - 页面露面以后数据才到：在原处淡入，不硬生生冒出来；
+ * - 自己有进场的标 "self"，不参与。
+ */
+[data-travel-part]:not([data-travel-part="self"]) {
 	transition:
 		opacity var(--duration-fast) var(--ease-lazy),
-		transform var(--duration-fast) var(--ease-lazy),
-		content-visibility var(--duration-fast) allow-discrete;
+		translate var(--duration-route-student) var(--ease-editorial);
 }
-details[open]::details-content {
-	opacity: 1;
-	transform: none;
-	transition-duration: var(--duration-route-student);
+@starting-style {
+	[data-travel-part] ~ [data-travel-part]:not([data-travel-part="self"]) {
+		translate: calc(var(--travel-direction, 0) * var(--space-16)) 0;
+	}
+	html:not([data-page-entering])
+		[data-travel-part]:not([data-travel-part="self"]),
+	html[data-page-entering="late"]
+		[data-travel-part]:not([data-travel-part="self"]) {
+		opacity: 0;
+	}
 }
+
 /*
  * 摘要统一用一个会转的小箭头：原生三角在展开时是硬切换方向，有的摘要（flex 布局）连三角都没有。
  * 收起朝右，展开转到朝下。
@@ -61,7 +98,7 @@ details > summary::after {
 	transform: translateY(-15%) rotate(-45deg);
 	transition: transform var(--duration-fast) var(--ease-lazy);
 }
-details[open] > summary::after {
+details[open]:not([data-folding]) > summary::after {
 	transform: translateY(-35%) rotate(45deg);
 }
 
@@ -80,7 +117,8 @@ details[open] > summary::after {
 
 @media (prefers-reduced-motion: reduce) {
 	.motion-fill,
-	details::details-content,
+	.fold-arrow,
+	[data-travel-part]:not([data-travel-part="self"]),
 	details > summary::after {
 		transition: none;
 	}

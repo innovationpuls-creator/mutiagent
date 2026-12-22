@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { morphDuration, posesBetween, shellPose } from "./containerMorph";
+import {
+	closeDuration,
+	morphDuration,
+	posesBetween,
+	shellPose,
+} from "./containerMorph";
 
 const eyes = { x: 1160, y: 680, width: 80, height: 80 };
 const chat = { x: 216, y: 24, width: 1040, height: 752 };
@@ -31,10 +36,11 @@ describe("容器变形的几何", () => {
 		expect(moveDone).toBeCloseTo(sizeDone, 6);
 	});
 
-	it("时长随距离和尺寸比增长，限制在 280～540ms", () => {
+	it("时长随距离和尺寸比增长，限制在 220～300ms；关闭不超过 180ms", () => {
 		const near = { x: 0, y: 0, width: 300, height: 200 };
-		expect(morphDuration(near, { ...near, x: 4 })).toBe(280);
-		expect(morphDuration(eyes, chat)).toBe(540);
+		expect(morphDuration(near, { ...near, x: 4 })).toBe(220);
+		expect(morphDuration(eyes, chat)).toBe(300);
+		expect(closeDuration(eyes, chat)).toBeLessThanOrEqual(180);
 		const mid = morphDuration(
 			{ x: 900, y: 600, width: 200, height: 120 },
 			{
@@ -44,7 +50,7 @@ describe("容器变形的几何", () => {
 				height: 520,
 			},
 		);
-		expect(mid).toBeGreaterThan(280);
-		expect(mid).toBeLessThan(540);
+		expect(mid).toBeGreaterThanOrEqual(220);
+		expect(mid).toBeLessThanOrEqual(300);
 	});
 });

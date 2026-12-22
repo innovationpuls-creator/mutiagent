@@ -124,6 +124,29 @@ describe("useMorphRise：对话由 AI 角色长成、收起缩回 AI 角色", ()
 		expect(committed).toBe(true);
 	});
 
+	it("收起一开始页面就回到原样；途中又点打开则长回去，不停在缩小的样子", async () => {
+		const { getByTestId, rerender } = render(<Widget state="WIDGET" />);
+		rerender(<Widget state="EXPANDED" />);
+		waapi.finishAll();
+		await frames(1);
+		const el = getByTestId("morph");
+		act(() => collapseWith?.(() => false));
+		expect(el.dataset.waiting).toBe("false");
+		const shrink = waapi.transformsOf(el).at(-1);
+		await act(async () => {
+			waapi.finishAll();
+			await Promise.resolve();
+		});
+		await frames(1);
+		const back = waapi.transformsOf(el).at(-1);
+		expect(back).not.toBe(shrink);
+		expect(back?.keyframes.at(-1)?.transform).toBe(
+			"translate(0px, 0px) scale(1, 1)",
+		);
+		expect(el.parentElement?.dataset.leaving).toBeUndefined();
+		expect(el.dataset.waiting).toBe("true");
+	});
+
 	it("遮罩挡住页面角色时仍缩回本次打开的入口", async () => {
 		const mascot = document.createElement("button");
 		mascot.textContent = "页面角色";

@@ -1,8 +1,6 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
 	Check,
-	ChevronDown,
-	ChevronRight,
 	FileText,
 	ListTree,
 	Lock,
@@ -17,7 +15,8 @@ import {
 	useContext,
 	useMemo,
 } from "react";
-import { useVerb } from "../../lib/motion";
+import { Fold, FoldArrow, useVerb } from "../../lib/motion";
+import { motionTokens } from "../../styles/motion-tokens";
 import type { LeafCourseResponse, LeafSection } from "../../types/leaf";
 import { LeafNavIndicator } from "./LeafNavIndicator";
 import { LeafSectionProgress } from "./LeafSectionProgress";
@@ -111,7 +110,6 @@ function LeafMarkmapNode({
 	onCollapsedSectionIdsChange,
 	onSelectSection,
 }: LeafMarkmapNodeProps) {
-	const reveal = useVerb("reveal");
 	const progress = useContext(LeafProgressContext);
 	const showRing = Boolean(
 		progress.key && progress.sectionIds.has(section.section_id),
@@ -243,59 +241,42 @@ function LeafMarkmapNode({
 							);
 						}}
 					>
-						{isCollapsed ? (
-							<ChevronRight
-								className="leaf-markmap-child-toggle-icon"
-								aria-hidden="true"
-							/>
-						) : (
-							<ChevronDown
-								className="leaf-markmap-child-toggle-icon"
-								aria-hidden="true"
-							/>
-						)}
+						<FoldArrow
+							open={!isCollapsed}
+							className="leaf-markmap-child-toggle-icon"
+						/>
 					</button>
 				)}
 			</div>
 
-			<AnimatePresence initial={false}>
-				{hasChildren && !isCollapsed && (
-					<motion.div
-						className="leaf-markmap-journey-children"
-						initial={reveal.pose({ opacity: 0, y: -4 })}
-						animate={{ opacity: 1, y: 0, transition: reveal.enter }}
-						exit={{
-							...reveal.pose({ opacity: 0, y: -4 }),
-							transition: reveal.exit,
-						}}
-					>
-						{childSections.map((childSection, index) => {
-							const isLast = index === childSections.length - 1;
-							return (
-								<div
-									className="leaf-markmap-journey-child"
-									data-last={isLast}
-									key={childSection.section_id}
-								>
-									<span
-										className="leaf-markmap-journey-line"
-										aria-hidden="true"
-									/>
-									<LeafMarkmapNode
-										response={response}
-										section={childSection}
-										depth={depth + 1}
-										selectedSectionId={selectedSectionId}
-										collapsedSectionIds={collapsedSectionIds}
-										onCollapsedSectionIdsChange={onCollapsedSectionIdsChange}
-										onSelectSection={onSelectSection}
-									/>
-								</div>
-							);
-						})}
-					</motion.div>
-				)}
-			</AnimatePresence>
+			{hasChildren && (
+				<Fold open={!isCollapsed} className="leaf-markmap-journey-children">
+					{childSections.map((childSection, index) => {
+						const isLast = index === childSections.length - 1;
+						return (
+							<div
+								className="leaf-markmap-journey-child"
+								data-last={isLast}
+								key={childSection.section_id}
+							>
+								<span
+									className="leaf-markmap-journey-line"
+									aria-hidden="true"
+								/>
+								<LeafMarkmapNode
+									response={response}
+									section={childSection}
+									depth={depth + 1}
+									selectedSectionId={selectedSectionId}
+									collapsedSectionIds={collapsedSectionIds}
+									onCollapsedSectionIdsChange={onCollapsedSectionIdsChange}
+									onSelectSection={onSelectSection}
+								/>
+							</div>
+						);
+					})}
+				</Fold>
+			)}
 		</div>
 	);
 }
@@ -346,12 +327,13 @@ export const LeafMarkmap = memo(function LeafMarkmap({
 	return (
 		<LeafProgressContext.Provider value={progress}>
 			<motion.aside
-				data-travel-part=""
+				data-travel-part="self"
 				initial={reveal.pose({ opacity: 0, x: -40 })}
 				animate={{ opacity: 1, x: 0, transition: reveal.enter }}
 				exit={{
 					...reveal.pose({ opacity: 0, x: -40 }),
-					transition: reveal.exit,
+					// 关闭不超过 200ms；减少动效时跟框架的档位走。
+					transition: reveal.allowTransform ? motionTokens.fast : reveal.exit,
 				}}
 				className="leaf-floating-markmap"
 			>

@@ -6,9 +6,9 @@ import type { Transition, Variants } from "framer-motion";
  * 速度分级原则：
  * - instant (0.12s): 按压、开关、瞬时退场
  * - routeAdmin (0.16s): 管理端纯净淡入切页
- * - fast (0.18s): 浮层遮罩、小型控件状态反馈
- * - routeStudent (0.24s): 学生端轻位移路由切换（退出走 instant，不阻塞访问）
- * - lazy (0.42s): 悬浮、抽屉滑入、共享滑块
+ * - fast (0.18s): 悬停、选中、浮层遮罩、小型控件状态反馈
+ * - routeStudent (0.24s): 学生端换标签、导航高亮块（全程可点）
+ * - lazy (0.42s): 抽屉滑入等低频展示，不用于日常控件
  * - editorial (0.76s): 首屏叙事浮现、阶段编排
  */
 
@@ -48,7 +48,7 @@ export const motionTokens = {
 		duration: DURATION_ROUTE_STUDENT,
 		ease: EASING.editorial,
 	} satisfies Transition,
-	/** 慵懒悬浮 — hover、focus、滑块与抽屉滑入 */
+	/** 低频展示 — 抽屉滑入；日常控件的悬停、选中用 fast，按压用 instant */
 	lazy: {
 		duration: DURATION_LAZY,
 		ease: EASING.lazy,
@@ -68,6 +68,23 @@ export const motionTokens = {
 		duration: DURATION_FLIP,
 		ease: EASING.flip,
 	} satisfies Transition,
+} as const;
+
+/**
+ * 进出课程、测验（lib/motion/viewTravel）：从按下的控件长出、缩回同一处。
+ * 日常操作的上限是 320ms；`fade` 是新页面不透明度上升的那一段进度。来处的照片淡掉时
+ * 新页面已经开始出现（见 viewTravel.css），中间不留空白的一帧。
+ */
+export const travelMotion = {
+	grow: { duration: 0.3, ease: [0.4, 0, 0.2, 1] as const },
+	shrink: { duration: 0.28, ease: [0.4, 0, 0.2, 1] as const },
+	fade: {
+		grow: [0.26, 0.52] as [number, number],
+		shrink: [0.3, 0.58] as [number, number],
+		near: [0, 0.4] as [number, number],
+	},
+	/** 没有照片接应时旧页面当帧就没了：新页面从这个不透明度起步，不闪一下空白。 */
+	nearFrom: 0.35,
 } as const;
 
 export const motionPresets = {

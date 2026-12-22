@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { Fold, FoldArrow } from "../../../lib/motion";
 import type { BranchCourseNode } from "../../../types/branch";
 
 interface CourseRowProps {
@@ -62,10 +63,10 @@ export function GradeSection({
 					<span className="grade-count">{courses.length} 门课程</span>
 				</span>
 				<span className="fold-icon" aria-hidden="true">
-					{isFolded ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+					<FoldArrow open={!isFolded} size={16} />
 				</span>
 			</button>
-			{!isFolded && (
+			<Fold open={!isFolded}>
 				<div className="grade-content">
 					{courses.map((course) => (
 						<CourseRow
@@ -76,7 +77,7 @@ export function GradeSection({
 						/>
 					))}
 				</div>
-			)}
+			</Fold>
 		</div>
 	);
 }

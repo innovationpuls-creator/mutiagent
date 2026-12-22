@@ -1,9 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { useState } from "react";
 import styled from "styled-components";
 import type { SessionAgentEvent } from "../../api/orchestration";
-import { useVerb } from "../../lib/motion";
+import { Fold, FoldArrow, useVerb } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import {
 	type AgentStepStatus,
@@ -64,13 +63,7 @@ export function AgentDetailsPanel({
 						aria-expanded={showEventLog}
 					>
 						<span>进度</span>
-						<span aria-hidden="true">
-							{showEventLog ? (
-								<ChevronUp size={16} />
-							) : (
-								<ChevronDown size={16} />
-							)}
-						</span>
+						<FoldArrow open={showEventLog} size={16} />
 					</button>
 				) : (
 					<div className="agent-panel-heading static">
@@ -78,6 +71,33 @@ export function AgentDetailsPanel({
 					</div>
 				)}
 				<p>{currentProgressLabel(agentSteps)}</p>
+				<Fold open={showEventLog && agentEvents.length > 0}>
+					<div className="agent-event-log">
+						{agentEvents.map((event, index) => (
+							<p
+								key={[
+									event.event,
+									event.stepId,
+									event.agent,
+									event.label,
+									event.summary,
+									index,
+								]
+									.filter((part) => part !== undefined)
+									.join("-")}
+							>
+								<strong>{event.label || event.agent || event.event}</strong>
+								<span>
+									{event.message ||
+										event.summary ||
+										event.reason ||
+										event.intent ||
+										event.event}
+								</span>
+							</p>
+						))}
+					</div>
+				</Fold>
 			</section>
 
 			<section className="agent-panel-section">
@@ -114,7 +134,7 @@ export function AgentDetailsPanel({
 										initial={{ opacity: 0, x: -16, scale: 0.96 }}
 										animate={{ opacity: 1, x: 0, scale: 1 }}
 										exit={{ opacity: 0, scale: 0.94, y: -4 }}
-										transition={motionTokens.lazy}
+										transition={motionTokens.fast}
 									>
 										<span className="agent-step-dot" aria-hidden="true" />
 										<div>
@@ -129,36 +149,6 @@ export function AgentDetailsPanel({
 					})()}
 				</div>
 			</section>
-
-			{agentEvents.length > 0 && showEventLog && (
-				<section className="agent-panel-section">
-					<div className="agent-event-log">
-						{agentEvents.map((event, index) => (
-							<p
-								key={[
-									event.event,
-									event.stepId,
-									event.agent,
-									event.label,
-									event.summary,
-									index,
-								]
-									.filter((part) => part !== undefined)
-									.join("-")}
-							>
-								<strong>{event.label || event.agent || event.event}</strong>
-								<span>
-									{event.message ||
-										event.summary ||
-										event.reason ||
-										event.intent ||
-										event.event}
-								</span>
-							</p>
-						))}
-					</div>
-				</section>
-			)}
 		</PanelShell>
 	);
 }
@@ -214,7 +204,7 @@ const PanelShell = styled(motion.aside)`
     font-weight: var(--font-weight-medium);
   }
 
-  .agent-panel-progress p {
+  .agent-panel-progress > p {
     margin: 0;
     color: var(--color-text-inverse);
     font-size: var(--text-h6);
@@ -337,8 +327,6 @@ const PanelShell = styled(motion.aside)`
   }
 
   .agent-event-log {
-    overflow: hidden;
-    animation: event-log-reveal var(--duration-reveal) var(--ease-editorial) both;
   }
 
   .agent-event-log p {
@@ -376,7 +364,6 @@ const PanelShell = styled(motion.aside)`
 
   @media (prefers-reduced-motion: reduce) {
     .agent-step-dot,
-    .agent-event-log,
     .agent-step-row {
       animation: none;
     }
@@ -415,10 +402,5 @@ const PanelShell = styled(motion.aside)`
     45% { transform: translateX(-4px); }
     60% { transform: translateX(4px); }
     75% { transform: translateX(-2px); }
-  }
-
-  @keyframes event-log-reveal {
-    from { transform: translateY(calc(var(--space-8) * -1)); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
   }
 `;

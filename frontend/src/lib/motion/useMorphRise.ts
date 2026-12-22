@@ -7,22 +7,27 @@ import {
 } from "react";
 import { motionBudget } from "./budget";
 import {
+	letPointerThrough,
 	type MorphParts,
 	type MorphRun,
 	morphClose,
 	morphOpen,
+	morphResume,
 	showSource,
 	snapshotMorph,
 	supportsMorph,
 } from "./containerMorph";
 import type { MotionTier } from "./environment";
-import { type OriginRect, rectOf } from "./origin";
+import { type OriginRect, rectOf, settledRectOf } from "./origin";
 import { holdStageWait } from "./stage";
 import { useMotionTier } from "./useMotionTier";
 import { verbMotion } from "./verbs";
 
-/** 收起动画：播完后调用 commit 真正切到下一个状态；不能播时直接 commit。 */
-export type CollapseAnimator = (commit: () => void) => void;
+/**
+ * 收起动画：播完后调用 commit 真正切到下一个状态；不能播时直接 commit。
+ * commit 返回 false：收起途中又点了打开，状态没有变，要自己长回去。
+ */
+export type CollapseAnimator = (commit: () => boolean) => void;
 
 /** 收起时的样子：AI 角色的位置和一张“照片”（展开后元素已换成对话框，拍不到了）。 */
 interface Collapsed {
@@ -50,7 +55,8 @@ export interface MorphRiseOptions {
 function closingOrigin(m: Shared): Collapsed | null {
 	const el = m.openingOrigin;
 	if (el?.isConnected && el.checkVisibility?.() !== false) {
-		const source = remember(el);
+		// 页面还缩着等对话框关闭：收起时它同时回到原大小，按原大小的位置缩回去。
+		const source = { ...remember(el), rect: settledRectOf(el) };
 		const { x, y, width, height } = source.rect;
 		if (
 			width > 0 &&
@@ -110,6 +116,10 @@ interface Shared {
 	running: MorphRun | null;
 	rest: OriginRect | null;
 	release: (() => void) | null;
+	/** 收起途中放开了点击：切换状态后恢复。 */
+	restorePointer: (() => void) | null;
+	/** 展开期间让页面略缩；收起一开始就放开。 */
+	releaseStage: (() => void) | null;
 	options: MorphRiseOptions;
 	tier: MotionTier;
 }
@@ -119,6 +129,8 @@ function finish(m: Shared) {
 	m.running = null;
 	m.release?.();
 	m.release = null;
+	m.restorePointer?.();
+	m.restorePointer = null;
 	if (m.openingOrigin) showSource(m.openingOrigin);
 }
 
@@ -150,23 +162,40 @@ function expand(m: Shared, el: HTMLElement) {
 }
 
 /** 收起：先缩回 AI 角色，播完再 commit（真正切换状态）。 */
-function collapse(m: Shared, el: HTMLElement | null, commit: () => void) {
+function collapse(m: Shared, el: HTMLElement | null, commit: () => boolean) {
+	m.releaseStage?.();
 	const to = closingOrigin(m);
 	const parts = el && to && partsOf(el, to, m.options, m.openingOrigin);
 	const allowed =
 		verbMotion("rise", m.tier, "exit").allowTransform && supportsMorph();
 	if (!el || !to || !parts || !allowed) {
 		finish(m);
-		commit();
+		if (commit() === false) m.releaseStage = holdStageWait();
 		return;
 	}
+	// 对话框外层写死了可点：收起一开始就放开，不挡身后的页面。
+	m.restorePointer = letPointerThrough(el.parentElement ?? el);
 	const now = snapshotMorph(parts);
 	m.running?.stop();
 	const run = morphClose(parts, m.rest ?? rectOf(el), to.rect, now);
 	m.running = run;
 	void run.finished.then(() => {
 		// 外壳停在 AI 角色的位置（fill: forwards）；切换状态后在布局阶段撤掉动画。
-		if (m.running === run) commit();
+		if (m.running === run && commit() === false) growBack(m, parts);
+	});
+}
+
+/** 收起途中又点了打开：状态没有变，从缩到的地方长回去，不停在缩小的样子上。 */
+function growBack(m: Shared, parts: MorphParts) {
+	const now = snapshotMorph(parts);
+	m.running?.stop();
+	m.restorePointer?.();
+	m.restorePointer = null;
+	m.releaseStage = holdStageWait();
+	const run = morphResume(parts, m.rest ?? rectOf(parts.shell), now);
+	m.running = run;
+	void run.finished.then(() => {
+		if (m.running === run) m.running = null;
 	});
 }
 
@@ -255,6 +284,8 @@ export function useMorphRise(
 		running: null,
 		rest: null,
 		release: null,
+		restorePointer: null,
+		releaseStage: null,
 		options,
 		tier,
 	}));
@@ -283,5 +314,9 @@ export function useMorphRise(
 		);
 	}, [ref, m, open]);
 	useEffect(() => () => finish(m), [m]);
-	useEffect(() => (open ? holdStageWait() : undefined), [open]);
+	useEffect(() => {
+		if (!open) return;
+		m.releaseStage = holdStageWait();
+		return () => m.releaseStage?.();
+	}, [m, open]);
 }

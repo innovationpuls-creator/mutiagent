@@ -81,6 +81,13 @@
 	outline-offset: -1px;
 	background: var(--matte-tint);
 	pointer-events: none;
+	transition: opacity var(--duration-fast) var(--ease-lazy);
+}
+/* 章节展开后重新出现：跟着内容淡入，不先亮在还没让开的下一章上 */
+@starting-style {
+	.leaf-markmap-current {
+		opacity: 0;
+	}
 }
 .leaf-page .leaf-markmap-card[data-status="running"] .leaf-markmap-title {
 	color: var(--color-text-primary);

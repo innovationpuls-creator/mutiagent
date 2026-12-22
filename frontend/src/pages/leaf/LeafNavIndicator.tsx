@@ -17,7 +17,9 @@ function selectedBox(list: HTMLElement): Box | null {
 	const card = list.querySelector<HTMLElement>(
 		'.leaf-markmap-card[data-status="running"]',
 	);
-	if (!card || card.offsetParent === null) return null;
+	// 所在的章节正在收起：底块跟着内容一起走，不留在原处盖住下一章。
+	if (!card || card.offsetParent === null || card.closest("[data-folding]"))
+		return null;
 	let x = 0;
 	let y = 0;
 	let node: HTMLElement | null = card;

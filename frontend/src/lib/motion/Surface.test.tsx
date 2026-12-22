@@ -122,6 +122,30 @@ describe("Surface（rise）", () => {
 		expect(motionBudget.activeMajorCount()).toBe(0);
 	});
 
+	it("关闭一开始就不挡点击；关到一半又打开，从此刻的样子长回去，不留下看不见的浮层", async () => {
+		captureOrigin("submit", originButton());
+		const { rerender } = render(<Harness open />);
+		await act(async () => {
+			waapi.finishAll();
+			await Promise.resolve();
+		});
+		rerender(<Harness open={false} />);
+		const dialog = screen.getByRole("dialog");
+		expect(dialog.dataset.leaving).toBe("");
+		rerender(<Harness open />);
+		expect(dialog.dataset.leaving).toBeUndefined();
+		const panel = dialog.querySelector(".panel") as HTMLElement;
+		expect(waapi.transformsOf(panel).at(-1)?.keyframes.at(-1)?.transform).toBe(
+			"translate(0px, 0px) scale(1, 1)",
+		);
+		await act(async () => {
+			waapi.finishAll();
+			await Promise.resolve();
+		});
+		await frames(2);
+		expect(screen.getByRole("dialog")).toBe(dialog);
+	});
+
 	it("减少动效或预算已被占用时只淡入，不动 transform", async () => {
 		resetMotionEnvironmentForTest({ reducedMotion: true });
 		captureOrigin("submit", originButton());

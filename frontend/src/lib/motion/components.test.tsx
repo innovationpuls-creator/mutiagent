@@ -10,7 +10,11 @@ import { resetOriginsForTest } from "./origin";
 import { PageStage } from "./PageStage";
 import { holdStageWait, requestTurn, resetStageForTest } from "./stage";
 import { useVerb } from "./useVerb";
-import { beginTravelForTest, resetViewTravelForTest } from "./viewTravel";
+import {
+	beginTravelForTest,
+	isTravelling,
+	resetViewTravelForTest,
+} from "./viewTravel";
 
 afterEach(() => {
 	resetMotionEnvironmentForTest();
@@ -162,23 +166,23 @@ describe("PageStage", () => {
 		expect(reveal.pose({ opacity: 0, y: 16 })).toEqual({ opacity: 0, y: 16 });
 	});
 
-	it("视图过渡在编排换页时，页面层不再叠自己的进入动画", async () => {
-		const { container, rerender } = render(
-			<PageStage routeKey="/sprout">
-				<p>萌芽</p>
-			</PageStage>,
+	it("换页编排时由它决定进入方式，页面层不叠自己的进入动画；回到首屏那一页也照常进入", async () => {
+		const page = (path: string) => (
+			<PageStage routeKey={path}>
+				<p>{path}</p>
+			</PageStage>
 		);
-		const end = beginTravelForTest();
-		rerender(
-			<PageStage routeKey="/branch">
-				<p>繁枝</p>
-			</PageStage>,
-		);
-		await nextFrames();
-		const el = container.firstElementChild as HTMLElement;
-		expect(el.style.opacity).toBe("");
-		expect(el.style.transform).toBe("");
-		end();
+		const { container, rerender } = render(page("/sprout"));
+		for (const path of ["/branch", "/sprout"]) {
+			beginTravelForTest(path);
+			rerender(page(path));
+			await nextFrames();
+			const el = container.firstElementChild as HTMLElement;
+			expect(el.style.opacity).toBe("");
+			expect(el.style.transform).toBe("");
+			// 页面层接住了这一次：换页随进入动画收尾，不用等时限。
+			expect(isTravelling()).toBe(false);
+		}
 	});
 
 	it("有表面打开时最内层页面层略缩，关闭后复原；外层不响应", async () => {

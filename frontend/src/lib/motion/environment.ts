@@ -6,7 +6,9 @@ export type MotionTier = "full" | "lite" | "minimal";
 
 const TIER_RANK: Record<MotionTier, number> = { full: 0, lite: 1, minimal: 2 };
 const LONG_FRAME_MS = 50;
-const LONG_FRAME_STREAK = 3;
+/** 这段时间里出现 LONG_FRAME_COUNT 个长帧才算设备跟不上；相隔很久的孤立长帧不算。 */
+const LONG_FRAME_WINDOW_MS = 2000;
+const LONG_FRAME_COUNT = 3;
 const LOW_CORES = 4;
 const LOW_MEMORY_GB = 4;
 
@@ -20,7 +22,7 @@ interface EnvironmentState {
 const listeners = new Set<Listener>();
 let state: EnvironmentState = { reducedMotion: false, runtimeTier: "full" };
 let started = false;
-let longFrameStreak = 0;
+let longFrames: number[] = [];
 
 /**
  * 自己造成的长帧：换页视图过渡要截图、渲染整张新页面，帧本来就长，不说明设备慢。
@@ -81,22 +83,15 @@ export function degradeTier(tier: MotionTier) {
 }
 
 /**
- * 运行时长帧监测：连续 3 个超过 50ms 的长帧即降到精简档。
- * 给出帧的开始时间时，落在预期长帧时段里的帧不算（既不累计也不清零）。
+ * 运行时长帧监测：2 秒内出现 3 个超过 50ms 的长帧即降到精简档。
+ * 浏览器只上报长帧，等不到“正常帧”来清零，所以按时间判断是不是连着的。
+ * 落在预期长帧时段里的不算。
  */
-export function reportFrameDuration(ms: number, startTime?: number) {
-	if (
-		startTime !== undefined &&
-		ms > LONG_FRAME_MS &&
-		isExpected(startTime, ms)
-	)
-		return;
-	if (ms > LONG_FRAME_MS) {
-		longFrameStreak += 1;
-		if (longFrameStreak >= LONG_FRAME_STREAK) degradeTier("lite");
-		return;
-	}
-	longFrameStreak = 0;
+export function reportFrameDuration(ms: number, startTime = performance.now()) {
+	if (ms <= LONG_FRAME_MS || isExpected(startTime, ms)) return;
+	longFrames = longFrames.filter((at) => startTime - at < LONG_FRAME_WINDOW_MS);
+	longFrames.push(startTime);
+	if (longFrames.length >= LONG_FRAME_COUNT) degradeTier("lite");
 }
 
 function observeLongFrames() {
@@ -146,7 +141,7 @@ export function resetMotionEnvironmentForTest(
 	next?: Partial<EnvironmentState>,
 ) {
 	state = { reducedMotion: false, runtimeTier: "full", ...next };
-	longFrameStreak = 0;
+	longFrames = [];
 	expected.length = 0;
 	started = true;
 	emit();

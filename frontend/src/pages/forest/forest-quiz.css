@@ -432,7 +432,10 @@
 	visibility: visible;
 }
 
+/* 面板以整块折叠为定位基准，宽度只看视口：展开、收起途中位置和宽度都不变。 */
 .forest-ai-disclosure {
+	position: relative;
+	z-index: 2;
 	margin-inline-start: auto;
 }
 
@@ -450,12 +453,11 @@
 	display: none;
 }
 
-.forest-ai-disclosure[open] .forest-ai-panel {
+.forest-ai-disclosure .forest-ai-panel {
 	position: absolute;
 	inset-block-start: 100%;
-	inset-inline-end: 0;
-	z-index: 2;
-	inline-size: min(26rem, 100%);
+	inset-inline-end: calc(var(--space-40) * -1);
+	inline-size: min(26rem, calc(100vw - var(--space-24)));
 	max-block-size: min(70dvh, 36rem);
 	overflow-y: auto;
 	overscroll-behavior: contain;
@@ -529,6 +531,10 @@
 		flex-wrap: wrap;
 		gap: var(--space-8) var(--space-12);
 		padding-inline: var(--space-12) var(--space-16);
+	}
+
+	.forest-ai-disclosure .forest-ai-panel {
+		inset-inline-end: calc(var(--space-16) * -1);
 	}
 
 	.forest-sheet-title {

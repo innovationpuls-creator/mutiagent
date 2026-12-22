@@ -1,4 +1,9 @@
-import { AnimatePresence, animate, usePresence } from "framer-motion";
+import {
+	AnimatePresence,
+	animate,
+	useIsPresent,
+	usePresence,
+} from "framer-motion";
 import {
 	type CSSProperties,
 	type ReactNode,
@@ -9,10 +14,12 @@ import {
 import { createPortal } from "react-dom";
 import { motionBudget } from "./budget";
 import {
+	letPointerThrough,
 	type MorphParts,
 	type MorphRun,
 	morphClose,
 	morphOpen,
+	morphResume,
 	showSource,
 	snapshotMorph,
 	supportsMorph,
@@ -22,6 +29,7 @@ import {
 	type OriginRect,
 	peekOriginElement,
 	rectOf,
+	settledRectOf,
 	takeOrigin,
 } from "./origin";
 import { holdStageWait } from "./stage";
@@ -173,15 +181,36 @@ function riseIn(p: RiseParts, rest: OriginRect) {
 	return { release, run };
 }
 
-/** 关闭：缩回起点控件此刻的位置，最后一帧它重新出现；找不到起点就原地淡出。 */
-function riseOut(p: RiseParts, rest: OriginRect, running: MorphRun | null) {
-	const parts: MorphParts = {
-		shell: p.panel,
-		content: contentOf(p.panel),
-		source: p.origin.source(),
-		ghostHost: p.scrim,
-		backdrop: p.backdrop,
-	};
+const morphPartsOf = (p: RiseParts): MorphParts => ({
+	shell: p.panel,
+	content: contentOf(p.panel),
+	source: p.origin.source(),
+	ghostHost: p.scrim,
+	backdrop: p.backdrop,
+});
+
+/** 关到一半又打开：从此刻的样子长回去；不能变形时直接就位。 */
+function riseBack(
+	p: RiseParts,
+	rest: OriginRect,
+	running: MorphRun | null,
+): MorphRun | null {
+	const parts = morphPartsOf(p);
+	const now = snapshotMorph(parts);
+	running?.stop();
+	if (verbMotion("rise", p.tier).allowTransform && supportsMorph())
+		return morphResume(parts, rest, now);
+	fadeIn(p);
+	return null;
+}
+
+/** 关闭：缩回起点控件的位置，最后一帧它重新出现；找不到起点就原地淡出。 */
+function riseOut(
+	p: RiseParts,
+	rest: OriginRect,
+	running: MorphRun | null,
+): MorphRun {
+	const parts = morphPartsOf(p);
 	// 先记下此刻的样子，再停掉打开的动画：停掉会让元素跳回起始样式。
 	const now = snapshotMorph(parts);
 	running?.stop();
@@ -189,12 +218,18 @@ function riseOut(p: RiseParts, rest: OriginRect, running: MorphRun | null) {
 	const { source } = parts;
 	if (!exit.allowTransform || !source || !supportsMorph()) {
 		if (source) showSource(source);
-		return Promise.all([
+		const fades = [
 			animate(p.panel, { opacity: [now.shellOpacity, 0] }, FADE),
 			animate(p.backdrop, { opacity: [now.backdropOpacity, 0] }, FADE),
-		]);
+		];
+		return {
+			finished: Promise.all(fades).then(() => undefined),
+			stop: () => {
+				for (const fade of fades) fade.stop();
+			},
+		};
 	}
-	return morphClose(parts, rest, rectOf(source), now).finished;
+	return morphClose(parts, rest, settledRectOf(source), now);
 }
 
 /** 打开表面并返回卸下时的清理。 */
@@ -203,8 +238,7 @@ function openSurface(
 	restRect: { current: OriginRect | null },
 	running: { current: MorphRun | null },
 ) {
-	const release = holdStageWait();
-	if (!p) return release;
+	if (!p) return;
 	liftBackdrop(p.scrim, p.backdrop);
 	// 量落定矩形之前清掉上一次（StrictMode 重挂载）留下的姿态。
 	p.panel.style.transform = "";
@@ -212,7 +246,6 @@ function openSurface(
 	const opened = riseIn(p, restRect.current);
 	running.current = opened.run;
 	return () => {
-		release();
 		// 卸下（含开发环境 StrictMode 的“挂载—卸载—再挂载”）时停掉变形、交还预算，
 		// 不把副本留在屏幕上，也不把起点控件留在隐藏状态。
 		opened.run?.stop();
@@ -223,6 +256,45 @@ function openSurface(
 		const source = p.origin.source();
 		if (source) showSource(source);
 	};
+}
+
+type Ref<T> = { current: T };
+
+/** 关闭：缩回起点控件，播完才卸下；关到一半又打开就从此刻的样子长回去。 */
+function useClosing(
+	partsRef: Ref<() => RiseParts | null>,
+	restRect: Ref<OriginRect | null>,
+	running: Ref<MorphRun | null>,
+) {
+	const [isPresent, safeToRemove] = usePresence();
+	/** 正在关闭时：打断它、长回去的办法。 */
+	const closing = useRef<((p: RiseParts) => MorphRun | null) | null>(null);
+	useLayoutEffect(() => {
+		const p = partsRef.current();
+		if (isPresent) {
+			// 关到一半又点开（起点控件此时已经点得到）：从此刻的样子长回去。
+			const leaving = closing.current;
+			closing.current = null;
+			if (leaving && p) running.current = leaving(p);
+			return;
+		}
+		if (!p) {
+			safeToRemove?.();
+			return;
+		}
+		const rest = restRect.current ?? rectOf(p.panel);
+		const restorePointer = letPointerThrough(p.scrim);
+		const run = riseOut(p, rest, running.current);
+		running.current = run;
+		const comeBack = (now: RiseParts) => {
+			restorePointer();
+			return riseBack(now, rest, run);
+		};
+		closing.current = comeBack;
+		void run.finished.then(() => {
+			if (closing.current === comeBack) safeToRemove?.();
+		});
+	}, [isPresent, safeToRemove, partsRef, restRect, running]);
 }
 
 /**
@@ -237,7 +309,7 @@ export function useRiseSurface<
 	const scope = useRef<S>(null);
 	const backdropRef = useRef<HTMLDivElement>(null);
 	const panelRef = useRef<P>(null);
-	const [isPresent, safeToRemove] = usePresence();
+	const isPresent = useIsPresent();
 	/** 表面落定后的矩形（不含 transform）；中途关闭也按它计算回程。 */
 	const restRect = useRef<OriginRect | null>(null);
 	const running = useRef<MorphRun | null>(null);
@@ -254,22 +326,12 @@ export function useRiseSurface<
 	const partsRef = useRef(parts);
 	partsRef.current = parts;
 
-	// 打开：在首帧绘制前把表面放到起点控件上，再长到原位；打开期间页面层 wait。
+	// 打开：在首帧绘制前把表面放到起点控件上，再长到原位。
 	useLayoutEffect(() => openSurface(partsRef.current(), restRect, running), []);
+	// 打开期间页面层 wait；关闭一开始就放开，页面和表面一起回到原样。
+	useLayoutEffect(() => (isPresent ? holdStageWait() : undefined), [isPresent]);
 
-	useLayoutEffect(() => {
-		if (isPresent) return;
-		const p = partsRef.current();
-		if (!p) {
-			safeToRemove?.();
-			return;
-		}
-		const run = running.current;
-		running.current = null;
-		void riseOut(p, restRect.current ?? rectOf(p.panel), run).then(() =>
-			safeToRemove?.(),
-		);
-	}, [isPresent, safeToRemove]);
+	useClosing(partsRef, restRect, running);
 
 	return { scope, backdropRef, panelRef };
 }

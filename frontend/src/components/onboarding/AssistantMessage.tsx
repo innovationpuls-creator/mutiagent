@@ -190,8 +190,8 @@ const QuestionBoxPanel = styled.div`
     padding: var(--space-12) var(--space-16);
     text-align: start;
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      opacity var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      opacity var(--duration-fast) var(--ease-lazy);
   }
 
   button small {
@@ -244,8 +244,8 @@ const RetryButton = styled.button`
   cursor: pointer;
   box-shadow: var(--shadow-sm);
   transition:
-    transform var(--duration-lazy-hover) var(--ease-lazy),
-    opacity var(--duration-lazy-hover) var(--ease-lazy);
+    transform var(--duration-fast) var(--ease-lazy),
+    opacity var(--duration-fast) var(--ease-lazy);
 
   &:hover:not(:disabled) {
     transform: translateY(calc(var(--space-4) * -1));

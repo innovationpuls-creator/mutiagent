@@ -10,6 +10,8 @@ export {
 	resetMotionEnvironmentForTest,
 	subscribeMotionTier,
 } from "./environment";
+export { Fold, FoldArrow } from "./Fold";
+export { installFold, toggleDetails } from "./foldMotion";
 export { Grow } from "./Grow";
 export {
 	captureOrigin,
@@ -59,4 +61,5 @@ export {
 	installViewTravel,
 	isTravelling,
 	READY_TIMEOUT_MS,
+	targetPathname,
 } from "./viewTravel";
