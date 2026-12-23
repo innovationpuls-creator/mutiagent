@@ -59,13 +59,13 @@ def _select_course_for_outline(
                 if not isinstance(grade_plan, dict):
                     continue
                 course_nodes = grade_plan.get("course_nodes")
-            if not isinstance(course_nodes, list):
-                continue
-            for course in course_nodes:
-                if isinstance(course, dict) and _matches_course_identifier(
-                    course, course_id
-                ):
-                    return course
+                if not isinstance(course_nodes, list):
+                    continue
+                for course in course_nodes:
+                    if isinstance(course, dict) and _matches_course_identifier(
+                        course, course_id
+                    ):
+                        return course
         if explicit_course_requested:
             continue
         current = path.get("current_learning_course")

@@ -101,6 +101,32 @@ def test_exact_result_recovered_and_replayed_after_regenerate(tmp_path):
     ).status_code in (401, 404)
 
 
+def test_result_saved_before_the_upgrade_is_still_recovered(tmp_path):
+    """升级前的快照没有 quiz_attempts 等字段：成长概览按现在的数据重算。"""
+    engine, client, uid, quiz, payload = setup_quiz(tmp_path)
+    original = submit(engine, uid, quiz, payload)
+    with Session(engine) as session:
+        row = session.get(ChapterQuizAttempt, original["attempt"]["attempt_id"])
+        snapshot = dict(row.recovery_snapshot)
+        canopy = {**snapshot["canopy_overview"], "focused_hours": 1.5}
+        del canopy["quiz_attempts"], canopy["focus_course_id"]
+        for key in ("passing_score", "next_chapter", "_weak_points"):
+            del snapshot[key]
+        row.recovery_snapshot = {**snapshot, "canopy_overview": canopy}
+        session.add(row)
+        session.commit()
+    response = client.get(
+        f"/api/forest/quizzes/{quiz.quiz_id}/submissions/{payload.client_submission_id}",
+        headers=_auth_headers(uid),
+    )
+    assert response.status_code == 200, response.text
+    recovered = response.json()
+    assert recovered["attempt"] == original["attempt"]
+    assert recovered["canopy_overview"] == original["canopy_overview"]
+    replay = submit(engine, uid, quiz, payload)
+    assert replay["canopy_overview"]["quiz_attempts"] == 1
+
+
 def test_concurrent_same_submission_commits_once(tmp_path):
     engine, _client, uid, quiz, payload = setup_quiz(tmp_path)
     with ThreadPoolExecutor(max_workers=2) as pool:

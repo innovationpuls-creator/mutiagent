@@ -3,11 +3,12 @@
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from app.core.quiz_policy import PASSING_SCORE
 from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt
-from app.schemas import ForestQuizAttemptCreateRequest
+from app.schemas import CanopyOverviewResponse, ForestQuizAttemptCreateRequest
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.forest_progress_service import (
     chapter_summary,
@@ -33,6 +34,15 @@ def submission_attempt_id(uid: str, submission_id: UUID) -> str:
     )
 
 
+def _snapshot_canopy(session: Session, uid: str, stored: object) -> object:
+    """升级前保存的成长概览可能缺现在必填的字段；这时按现有数据重算。"""
+    try:
+        CanopyOverviewResponse.model_validate(stored)
+    except ValidationError:
+        return get_canopy_overview(session, uid)
+    return stored
+
+
 def read_submission(
     session: Session, uid: str, quiz_id: str, submission_id: UUID
 ) -> dict:
@@ -47,6 +57,9 @@ def read_submission(
     snapshot = dict(attempt.recovery_snapshot)
     created_at = snapshot.pop("_attempt_created_at", None)
     snapshot.pop("_weak_points", None)
+    snapshot["canopy_overview"] = _snapshot_canopy(
+        session, uid, snapshot.get("canopy_overview")
+    )
     data = _attempt_to_read(attempt).model_dump(mode="json")
     if created_at:
         data["created_at"] = created_at

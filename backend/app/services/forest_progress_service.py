@@ -28,6 +28,18 @@ def quiz_version(questions: list) -> str:
     ).hexdigest()
 
 
+def attempt_is_for_current_questions(
+    attempt: ChapterQuizAttempt, quiz: ChapterQuiz
+) -> bool:
+    """这份答卷答的是不是 quiz 现在的题目；换题会复用同一个 quiz_id。
+
+    迁移 0005 之前的答卷没有题目版本：题目在那次作答之后没再更新过，才算同一份题。
+    """
+    if attempt.quiz_version:
+        return attempt.quiz_version == quiz_version(quiz.questions)
+    return quiz.updated_at <= attempt.created_at
+
+
 def _clean_text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 

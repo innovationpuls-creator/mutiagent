@@ -13,9 +13,10 @@ from app.models import (
     ChapterQuiz,
     ChapterQuizAttempt,
     UserCourseKnowledgeOutline,
+    UserYearLearningPath,
 )
 from app.services import course_generation_status_service as lock_service
-from app.services.course_identity import with_inherited_progress
+from app.services.course_identity import course_statuses, with_inherited_progress
 from app.services.leaf_service import read_leaf_course
 from app.services.learning_path_service import (
     advance_current_learning_course,
@@ -231,6 +232,54 @@ def test_rebuilding_a_finished_course_reopens_only_that_course(studied) -> None:
             for node in nodes[:2]
         ]
     assert statuses == ["current", "completed"]
+
+
+def _course_states(session: Session, grade_year: str) -> list[str]:
+    path = get_year_learning_path(session, DEMO_USER_UID, grade_year)
+    return course_statuses(
+        path["grade_plans"][grade_year]["course_nodes"],
+        path["current_learning_course"],
+        grade_year,
+    )
+
+
+def test_rebuilding_in_a_legacy_multi_year_row_keeps_the_other_year(studied) -> None:
+    """早期一行存多个年级：重写低年级的课，高年级的完成状态和当前课程不变。"""
+    client, engine, course_id, _ = studied
+    with Session(engine) as session:
+        row = session.get(UserYearLearningPath, (DEMO_USER_UID, "year_3"))
+        path = copy.deepcopy(row.path_data)
+        later = copy.deepcopy(path["grade_plans"]["year_3"])
+        later["grade_id"] = "year_4"
+        for index, node in enumerate(later["course_nodes"]):
+            node.update(grade_id="year_4", course_node_id=f"later_{index}")
+        path["grade_plans"]["year_4"] = later
+        current = {
+            **path["current_learning_course"],
+            "grade_id": "year_4",
+            "course_node_id": "later_2",
+        }
+        path["current_learning_course"] = current
+        path["current_learning_courses"] = [current]
+        row.path_data = path
+        session.add(row)
+        session.commit()
+        before = _course_states(session, "year_4")
+    assert before[:3] == ["completed", "completed", "current"]
+
+    context = _context(client, course_id).json()
+    assert "rebuild_impact" in context, context
+    impact = context["rebuild_impact"]
+    outline = _rewritten(client, context["courses"][0])
+    saved = _save(client, context, [outline], course_id, impact["fingerprint"])
+    assert saved.status_code == 200, saved.text
+    with Session(engine) as session:
+        assert _course_states(session, "year_4") == before
+        states = _course_states(session, "year_3")
+        assert states[0] == "current" and set(states[1:]) == {"completed"}
+        advance_current_learning_course(session, DEMO_USER_UID, "year_3", 90)
+        assert set(_course_states(session, "year_3")) == {"completed"}
+        assert _course_states(session, "year_4") == before
 
 
 def test_a_finished_course_after_the_current_one_is_reopened_too(studied) -> None:

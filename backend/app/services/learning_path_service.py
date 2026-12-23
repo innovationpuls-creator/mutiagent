@@ -671,12 +671,14 @@ def is_course_completed(
 def reopen_course_after_outline_rebuild(
     session: Session, user_uid: str, grade_year: str, course_id: str
 ) -> None:
-    """大纲重写后这门课要重新学；其他课的完成状态不变。"""
+    """大纲重写后这门课要重新学；其他课、其他年级的完成状态不变。"""
+    if not is_course_completed(session, user_uid, grade_year, course_id):
+        return
+    lock_student(session, user_uid)
+    _split_multi_grade_rows(session, user_uid)
     # 先复制再改：就地改动会连同 ORM 里的旧值一起变，更新可能被判为没有变化。
     path = copy.deepcopy(get_year_learning_path(session, user_uid, grade_year) or {})
     completed = _completed_in_year(path, grade_year)
-    if course_id not in completed:
-        return
     for course in get_grade_courses(path, grade_year):
         if course_id_of(course) == course_id:
             course.pop("progress_state", None)
