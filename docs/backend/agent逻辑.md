@@ -43,9 +43,10 @@ flowchart LR
   - 已有未完成的当前课程时，主行动聚焦“继续今天的学习”，点击直接跳转 `/leaf/:courseNodeId`。
   - 未完善画像时，主行动提供“完善学习画像”，点击调用 `setWidgetState("EXPANDED")` 打开 AI 对话面板；已完善画像但暂无当前课程时，引导进入 `/branch`。
 - **全局面板状态机**（[GlobalAiWidget.tsx](../../frontend/src/components/onboarding/GlobalAiWidget.tsx)）：
-  - 未登录（`!token`）：清空 `pendingMessage` 并强制收起为 `HIDDEN`。
+  - 登出或换账号：由 [AiWidgetContext.tsx](../../frontend/src/contexts/AiWidgetContext.tsx) 清空 `pendingMessage`、`pendingSession` 和本标签页记住的会话，并收起为 `HIDDEN`，不依赖当前页面有没有显示面板。
   - 处于 `HIDDEN` 且已登录时：若当前路径为 `/sprout` 且 URL 带有非空 `session_id`，自动展开为 `EXPANDED` 恢复既有会话；否则切换为右下角悬浮按钮态 `WIDGET`。
   - 面板内容由 [AiGreetingInput.tsx](../../frontend/src/components/onboarding/AiGreetingInput.tsx) 驱动，配合 `useChatSession`、`chatReducer`、`streamSession()` 与 `fetchSessionState()` 完成 SSE 事件归并、结构化卡片渲染和本地会话缓存。
+  - 当前会话 id 按账号记在 sessionStorage（[currentSession.ts](../../frontend/src/onboarding/currentSession.ts)）。面板在成林、模型配置等页面会卸载；重新出现且 URL 没有 `session_id` 时，用它接着原来的对话。URL 里有 `session_id` 时以 URL 为准；选择“开始新对话”、会话已不存在、登出或换账号时清掉。
 
 ---
 
@@ -53,7 +54,7 @@ flowchart LR
 
 - `POST /api/chat/start`、`GET /api/chat/sessions/{session_id}`：仍由 Python（[orchestration.py](../../backend/app/api/orchestration.py)）提供，创建会话并返回消息历史、画像、按年路径和当前课程大纲状态。
 - `POST /api/chat/message`：**由 AI 网关提供**（[chat/routes.ts](../../ai-gateway/src/chat/routes.ts)），同样校验 JWT 与会话归属后返回 SSE。Python 不再有该路由。
-- 对话上下文与持久化通过 `/internal/chat/sessions/*`（[chat_context_service.py](../../backend/app/services/chat_context_service.py)）：`context` 返回历史、画像、路径、大纲与 `session_state`；`turn` 锁住会话行，把学生消息、回复、`session_state` 和画像修改放在同一事务里提交，失败时只保留学生消息；同一 `turn_id` 重试时补写到原回合。
+- 对话上下文与持久化通过 `/internal/chat/sessions/*`（[chat_context_service.py](../../backend/app/services/chat_context_service.py)）：`context` 返回历史、画像、路径、大纲与 `session_state`；`turn` 锁住会话行，把学生消息、回复、`session_state` 和画像修改放在同一事务里提交，失败时只保留学生消息；同一 `turn_id` 重试时补写到原回合。只有图片的消息不存空文字，历史里用“（只发送了图片，没有文字）”表示。
 - 画像草稿属于提问的会话。保存完整画像时只写回本轮改过的字段；同一字段在别处也改过则报冲突，不覆盖。
 
 ---
@@ -67,13 +68,13 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
                   │           ├─> intake_agent -> learning_path_agent
                   │           ├─> outline_agent           ├─> finalize -> END
                   │           └─> resource_agent ─────────┘
-                  └─ entry 也可直达 outline_agent（大纲按钮）或 resource_agent（按钮协议 / 待确认的重新生成）
+                  └─ entry 也可直达 outline_agent（大纲按钮）或 resource_agent（按钮协议）
 ```
 
 | 节点 | 模块 | 核心职责 | 主要工具 |
 |---|---|---|---|
-| `entry` | `chat/graph.ts` | 入口：发出 `session_started` 与上下文装载事件；大纲按钮（`[COURSE_OUTLINE_GENERATION]` + `course_node_id`，[outlineRequest.ts](../../ai-gateway/src/chat/outlineRequest.ts)）直达 `outline_agent`，资源生成按钮协议/待确认的重新生成回答直达 `resource_agent`（不靠关键词猜测）；模型未配置时在此拦截，不写任何数据 | — |
-| `supervisor` | `chat/supervisor.ts` | 三阶段工具门禁（画像未完善只能走画像；无路径不能生成大纲等），防止越阶段调用 | `delegate_course_knowledge`、`delegate_course_resources`；等学生确认重写大纲时另有 `confirm_outline_rebuild` |
+| `entry` | `chat/graph.ts` | 入口：发出 `session_started` 与上下文装载事件；大纲按钮（`[COURSE_OUTLINE_GENERATION]` + `course_node_id`，[outlineRequest.ts](../../ai-gateway/src/chat/outlineRequest.ts)）直达 `outline_agent`，资源生成按钮协议直达 `resource_agent`（不靠关键词猜测）；模型未配置时在此拦截，不写任何数据 | — |
+| `supervisor` | `chat/supervisor.ts` | 三阶段工具门禁（画像未完善只能走画像；无路径不能生成大纲等），防止越阶段调用 | `delegate_course_knowledge`、`delegate_course_resources`；等学生确认重写大纲时另有 `confirm_outline_rebuild`；等学生回答重新生成的侧重点时另有 `answer_regeneration_focus`（读不出侧重点就请学生说明，不生成），问的是没完成的重新生成时再加 `resume_regeneration`。这两类问题都只对紧接着的一条消息有效 |
 | `profile_agent` | `chat/profileAgent.ts` + `profileContract.ts` | 对话采集画像、问题卡片、自纠、保存；学生授权按默认补全后（`profileDefaults.ts`），只追问年级、专业和近期目标，其余补默认值并在回复里说明 | `ask_profile_question`、`save_student_profile` |
 | `intake_agent` | `chat/intakeAgent.ts` + `intakeContract.ts` | 课程草案：问答、风险确认；没有合适教材的课程登记缺口后以 `general` 继续规划 | `list_textbooks`、`get_textbook_outline`、`report_missing_textbook`、`propose_or_revise_draft`、`confirm_draft`、`cancel_risk_revision` |
 | `learning_path_agent` | `chat/pathAgent.ts` | 基于已确认草案生成按年路径，装配由 Python 完成；保存时影响已变（`409`）则草案退回等确认，不写路径 | `submit_learning_path_plan` |
@@ -87,12 +88,13 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 课程节点、草案课程、大纲和小节都带 `source_mode`，规则只在 [source_mode.py](../../backend/app/orchestration/source_mode.py) 定义，网关用 `sourceModeOf` 读取：
 
 - `textbook`（缺省值）：必须绑定完整的教材与小节，缺任何一项都报错。
-- `general`：教材字段必须全空。只有本轮调用过 `list_textbooks` 才能提交，并写明 `no_textbook_reason`；新出现的无教材课一定登记知识缺口，模型没登记时由程序补登。
+- `general`：教材字段必须全空。只有本轮调用过 `list_textbooks` 才能提交，并写明 `no_textbook_reason`；新出现的无教材课要登记知识缺口，模型没登记时由程序补登；补登失败只记日志，不影响草案。
 - 一份草案可以混排。取大纲来源时逐门检查，有问题的课进 `failed_courses` 并带原因，其余照常生成；全部有问题才返回 `422`。
 - 教材课绑定教材目录中一段连续的小节（1-7 个，可以跨教材章），草案和装配时由后端统一校验。通用课按课名认身份：忽略大小写、全半角、空白和括号引号，保留 `+`、`#` 等符号。
 - 无教材课的大纲由 [general_outline.py](../../backend/app/services/general_outline.py) 校验：3-10 章、每章 1-8 个小节、编号连续、父子对应、文案完整、不得引用教材（包括 `personalization_summary`）。不合规时把全部问题退回模型，最多修正 2 次。
 - 正文提示词按模式分开（[markdown_prompts.py](../../backend/app/orchestration/agents/course_resources/markdown_prompts.py)）。教材课以证据包为唯一依据；无教材课以本科阶段通行知识为准，没有把握的地方写明，输入里没有证据包字段。无教材课正文出现教材名加页码一类引用会被退回，`## 来源` 由程序写“AI 编写，未引用教材”。
 - `## 步骤讲解` 接受编号步骤、分步小标题、“第 N 步”标记（均至少 3 步）、表格或代码块（[markdown_steps.py](../../backend/app/orchestration/agents/course_resources/markdown_steps.py)）。
+- 正文按二级标题切段，``` 和 ~~~ 代码块里的 `## ` 不算标题（[markdown_headings.py](../../backend/app/orchestration/agents/course_resources/markdown_headings.py)）。五个必备标题和 `## 来源` 之外的二级标题降为三级，并入前一个必备段落；排在最前的并入第一个必备段落；必备标题重复时内容合并。必备标题允许编号、别名和少量修饰，每个段落只认最像的一行：三级及以下标题、加粗行和普通行只有整个等于段落名、且没有对应的二级标题时才升为二级，步骤小标题里提到段落名不受影响。代码块没有闭合会作为质量问题退回模型。
 - 动画颜色只检查和改写 `<style>` 声明值、`style` 属性和颜色属性，正文里的色值、字符实体、选择器不动（[animation_colors.py](../../backend/app/orchestration/agents/course_resources/animation_colors.py)）。
 
 确定性逻辑留在 Python，通过 `/internal/students/{uid}/...` 暴露：画像校验、路径装配、大纲 `outline-source-context`、`course-outlines/compose|batch`、章节 `generation-prepare/renew/finish`（生成租约，网关每 30 秒续期）、小节 `markdown/prompt|validate`、`video/search`、`animation/prompt|validate`、`resources`（按阶段合并保存）。

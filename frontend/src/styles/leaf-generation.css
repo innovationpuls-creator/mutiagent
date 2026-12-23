@@ -13,8 +13,17 @@
 
 .leaf-gen-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-12);
+	justify-content: flex-end;
+	gap: var(--space-8) var(--space-12);
+}
+
+/* 平板宽度下眉题行不换行：两个按钮放不下时在这里折行，不挤掉课程名 */
+@media (min-width: 768px) and (max-width: 1023px) {
+	.leaf-gen-row {
+		max-inline-size: calc(var(--space-120) * 3);
+	}
 }
 
 .leaf-gen-status {
@@ -41,6 +50,11 @@
 	color: var(--color-text-primary);
 	font-size: 0.875rem;
 	line-height: 1.5;
+}
+
+/* 正文上方的说明（正文是上一版） */
+.leaf-read .leaf-gen-notice {
+	margin-block-end: var(--space-24);
 }
 
 .leaf-gen-notice > div[data-kind="error"],

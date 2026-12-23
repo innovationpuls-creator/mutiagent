@@ -281,6 +281,24 @@ function hasCompleteProfile(profile: Record<string, unknown> | null): boolean {
 	return hasCompleteBasicProfileRecord(profile, REQUIRED_PROFILE_KEYS);
 }
 
+/** 带图片的消息存成 [{type:"text"},{type:"image_url"}]，其余是纯文字。 */
+function persistedContent(raw: unknown): {
+	text: string;
+	image: string | null;
+} {
+	if (!Array.isArray(raw)) return { text: getString(raw) ?? "", image: null };
+	const parts = raw.filter(isUnknownRecord);
+	const imageUrl = parts.find((part) => part.type === "image_url")?.image_url;
+	return {
+		text: parts
+			.filter((part) => part.type === "text")
+			.map((part) => getString(part.text) ?? "")
+			.filter(Boolean)
+			.join("\n"),
+		image: isUnknownRecord(imageUrl) ? (getString(imageUrl.url) ?? null) : null,
+	};
+}
+
 function parsePersistedMessages(
 	sessionId: string,
 	updatedAt: string,
@@ -296,14 +314,15 @@ function parsePersistedMessages(
 		if (!isUnknownRecord(rawMessage)) return;
 		const type = getString(rawMessage.type);
 		const data = isUnknownRecord(rawMessage.data) ? rawMessage.data : null;
-		const content = data ? getString(data.content) : undefined;
-		if (!type || !content) return;
+		const { text: content, image } = persistedContent(data?.content);
+		if (!type || (!content && !image)) return;
 
 		if (type === "human") {
 			messages.push({
 				id: `recovered-${sessionId}-${index}`,
 				role: "user",
 				content,
+				...(image ? { imageAttachment: image } : {}),
 				status: "completed",
 				timestamp: baseTimestamp + index,
 			});
@@ -555,7 +574,12 @@ export async function streamSession(
 		const startPayload = normalizeChatStartResponse(
 			await withDeadline(
 				(signal) =>
-					requestChat<unknown>("/api/chat/start", token, { query }, signal),
+					requestChat<unknown>(
+						"/api/chat/start",
+						token,
+						{ query, ...(imageAttachment ? { has_image: true } : {}) },
+						signal,
+					),
 				CHAT_IDLE_TIMEOUT_MS,
 				options.signal,
 			),

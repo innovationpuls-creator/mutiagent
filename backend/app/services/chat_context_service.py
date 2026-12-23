@@ -47,6 +47,16 @@ def _text_of(content: object) -> str:
     return ""
 
 
+# 只发图片的消息在后续对话里的文字说明；不留占位，模型会看不出学生说过话。
+IMAGE_ONLY_TEXT = "（只发送了图片，没有文字）"
+
+
+def _has_image(content: object) -> bool:
+    return isinstance(content, list) and any(
+        isinstance(item, dict) and item.get("type") == "image_url" for item in content
+    )
+
+
 def history_for_gateway(raw_messages: list[Any]) -> list[dict[str, str]]:
     """Plain role/content history; structured legacy entries are not chat turns."""
     chat_dicts = [
@@ -64,7 +74,10 @@ def history_for_gateway(raw_messages: list[Any]) -> list[dict[str, str]]:
         else:
             continue
         data = message.get("data")
-        text = _text_of(data.get("content") if isinstance(data, dict) else "")
+        content = data.get("content") if isinstance(data, dict) else ""
+        text = _text_of(content)
+        if not text.strip() and _has_image(content):
+            text = IMAGE_ONLY_TEXT
         if text.strip():
             history.append({"role": role, "content": text})
     return history
@@ -243,13 +256,9 @@ def _stored_message(kind: str, content: str | list) -> dict:
 
 def _user_message(text: str, image_attachment: str | None) -> dict:
     if image_attachment:
-        return _stored_message(
-            "human",
-            [
-                {"type": "text", "text": text},
-                {"type": "image_url", "image_url": {"url": image_attachment}},
-            ],
-        )
+        image = {"type": "image_url", "image_url": {"url": image_attachment}}
+        parts = [{"type": "text", "text": text}, image] if text else [image]
+        return _stored_message("human", parts)
     return _stored_message("human", text)
 
 

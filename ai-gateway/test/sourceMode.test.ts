@@ -125,6 +125,32 @@ describe("planning without a textbook", () => {
 		expect(h.backend.gaps.map((g) => g.topic)).toEqual(["基础护理"]);
 	});
 
+	it.each([
+		["中文", "护".repeat(4000)],
+		["表情等占两个编码单元的字符", "🩺".repeat(2000)],
+	])("keeps the gap within the backend limits for a very long message: %s", async (_name, message) => {
+		ctx("g4");
+		h.primary.queue.push(delegateIntake, list, { ...generalDraft, args: { ...generalDraft.args, learning_topic: "护理".repeat(150) } });
+		await h.send("g4", message);
+		const gap = h.backend.gaps[0]!;
+		expect([...gap.summary].length).toBeLessThanOrEqual(4000);
+		expect(gap.summary).toContain("总结");
+		expect(() => encodeURIComponent(gap.summary)).not.toThrow();
+		expect([...gap.topic].length).toBeLessThanOrEqual(200);
+		expect(savedDraft().status).toBe("draft");
+	});
+
+	it("still delivers the draft when the gap cannot be registered", async () => {
+		ctx("g5");
+		h.backend.registerKnowledgeGap = async () => {
+			throw new Error("backend down");
+		};
+		h.primary.queue.push(delegateIntake, list, generalDraft);
+		const res = await h.send("g5", "我想学基础护理");
+		expect(savedDraft().status).toBe("draft");
+		expect(res.frames.filter((f) => f.data.update_type === "knowledge_gap_recorded")).toHaveLength(0);
+	});
+
 	it("refuses general courses until the catalog was looked at", async () => {
 		ctx("g3");
 		h.primary.queue.push(delegateIntake, generalDraft, list, generalDraft);

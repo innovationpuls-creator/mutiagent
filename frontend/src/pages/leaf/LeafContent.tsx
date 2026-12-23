@@ -21,12 +21,15 @@ import {
 } from "./animationStage";
 import { LeafGrowingSection } from "./LeafGrowingSection";
 import { getLeafSectionLabel } from "./leafContentParser";
+import { cleanLeafMarkdown } from "./leafMarkdownClean";
 import { removeParagraph } from "./leafOpenerModel";
 
 interface LeafContentProps {
 	section: LeafSection;
 	composedSection: LeafComposedSection | null;
 	sectionResourceError: LeafSectionResourceError | null;
+	/** 正文是上一版时，显示在正文上方的说明。 */
+	previousVersionNote?: string | null;
 	/** 首屏已经显示的第一段：正文里跳过它，不重复。 */
 	skipParagraph?: string | null;
 	/** 小节没有内容时的说明（能不能生成、先生成哪一章）。 */
@@ -194,70 +197,8 @@ function AnimationFrame({ title, html }: { title: string; html: string }) {
 	);
 }
 
-function sanitizeMarkdown(markdown: string): string {
-	if (!markdown) return "";
-
-	// 1. Strip top-level H1 headings (e.g. # Title)
-	let cleaned = markdown
-		.trim()
-		.replace(/^#\s+.*$/m, "")
-		.trim();
-
-	// 2. Remove consecutive duplicate subsection headings
-	const lines = cleaned.split("\n");
-	const resultLines: string[] = [];
-	let lastHeading = "";
-
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i].trim();
-		const headingMatch = line.match(/^#{2,6}\s+(.+)$/);
-		if (headingMatch) {
-			const headingText = headingMatch[1].trim().replace(/[:：*_\s]+$/, "");
-			if (headingText === lastHeading) {
-				continue;
-			}
-			lastHeading = headingText;
-		} else if (line !== "") {
-			const cleanLine = line.replace(/^[*_\s#]+|[*_\s：:#]+$/g, "").trim();
-			if (cleanLine === lastHeading) {
-				continue;
-			}
-		}
-		resultLines.push(lines[i]);
-	}
-	cleaned = resultLines.join("\n");
-
-	// 3. Normalize step headings (e.g., remove Markdown heading symbols from steps)
-	const stepPattern =
-		/^(?:#{1,6}\s*)?(步骤讲解)?(第[一二三四五六七八九十\d]+步)\s*[：:]\s*(?:#{1,6}\s*)?(.*)$/;
-	const finalLines = cleaned.split("\n").map((line) => {
-		const trimmed = line.trim();
-		const match = trimmed.match(stepPattern);
-		if (match) {
-			const stepLabel = match[2];
-			const stepContent = match[3];
-			return `${stepLabel}：${stepContent}`;
-		}
-		return line;
-	});
-
-	return boldLinesToHeadings(finalLines).join("\n").trim();
-}
-
-const BOLD_ONLY_LINE = /^\s*\*\*([^*]+)\*\*\s*[:：]?\s*$/;
-
-/** 整行只有粗体（“**2. 对数的定义**”）是小标题：排成三级标题，和正文的粗体强调分开。代码块里的不动。 */
-function boldLinesToHeadings(lines: string[]): string[] {
-	let inFence = false;
-	return lines.map((line) => {
-		if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
-		const match = inFence ? null : line.match(BOLD_ONLY_LINE);
-		return match ? `### ${match[1].trim()}` : line;
-	});
-}
-
 function bodyMarkdown(markdown: string, skip: string | null): string {
-	return sanitizeMarkdown(skip ? removeParagraph(markdown, skip) : markdown);
+	return cleanLeafMarkdown(skip ? removeParagraph(markdown, skip) : markdown);
 }
 
 function renderContentBlock(
@@ -294,6 +235,7 @@ export const LeafContent = memo(function LeafContent({
 	section,
 	composedSection,
 	sectionResourceError,
+	previousVersionNote = null,
 	skipParagraph = null,
 	emptyNote = null,
 	onGenerate = null,
@@ -330,6 +272,7 @@ export const LeafContent = memo(function LeafContent({
 							label={getLeafSectionLabel(section.section_id)}
 							composedSection={composedSection}
 							error={sectionResourceError}
+							note={previousVersionNote}
 							skip={skipParagraph}
 							emptyNote={emptyNote}
 							onGenerate={onGenerate}
@@ -345,6 +288,7 @@ function SectionBody({
 	label,
 	composedSection,
 	error,
+	note,
 	skip,
 	emptyNote,
 	onGenerate,
@@ -352,10 +296,23 @@ function SectionBody({
 	label: string;
 	composedSection: LeafComposedSection | null;
 	error: LeafContentProps["sectionResourceError"];
+	note: string | null;
 	skip: string | null;
 	emptyNote: string | null;
 	onGenerate: (() => void) | null;
 }) {
+	// 有讲解就照常显示：重新生成失败只在上方说明，不盖住上一版。
+	if (composedSection)
+		return (
+			<>
+				{note ? (
+					<div className="leaf-gen-notice">
+						<div role="status">{note}</div>
+					</div>
+				) : null}
+				<ComposedBlocks composedSection={composedSection} skip={skip} />
+			</>
+		);
 	if (error) {
 		return (
 			<FeedbackState
@@ -366,8 +323,6 @@ function SectionBody({
 			/>
 		);
 	}
-	if (composedSection)
-		return <ComposedBlocks composedSection={composedSection} skip={skip} />;
 	return (
 		<div className="leaf-empty">
 			<p className="leaf-empty-title">{label} 还没有内容</p>

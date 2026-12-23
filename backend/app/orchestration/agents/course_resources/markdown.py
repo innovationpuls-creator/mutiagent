@@ -14,18 +14,28 @@ from app.orchestration.agents.course_resources.briefs import (
     _normalize_markdown_video_briefs,
 )
 from app.orchestration.agents.course_resources.common import (
-    _MARKDOWN_HEADING_PATTERN,
+    _MARKDOWN_HEADING_ALIASES,
     _REQUIRED_MARKDOWN_HEADING_TITLES,
     _RESOURCE_PLACEHOLDER_PATTERN,
     _clean_text,
     _extract_brief_ids_from_markdown,
-    _normalize_markdown_heading_variants,
     _parent_section,
     _plain_markdown_text,
     _profile_summary_for_prompt,
     _resource_context,
     _rewrite_resource_placeholders,
     _text_items,
+)
+from app.orchestration.agents.course_resources.markdown_headings import (
+    SOURCE_HEADING,
+    has_code_block,
+    has_unclosed_code_block,
+    merge_extra_sections,
+    normalize_required_headings,
+    prose_lines,
+    scan_lines,
+    section_headings,
+    unwrap_document,
 )
 from app.orchestration.agents.course_resources.markdown_prompts import (
     markdown_instruction,
@@ -43,6 +53,9 @@ from app.orchestration.source_mode import (
 )
 from app.orchestration.state import OrchestrationState
 
+UNCLOSED_CODE_BLOCK_ISSUE = (
+    "有代码块没有闭合：每个 ``` 或 ~~~ 开头都要有单独一行、同样符号的结尾。"
+)
 _GENERIC_VIDEO_PURPOSES = {"帮助理解本节内容", "辅助理解本节内容"}
 _GENERIC_ANIMATION_TEXTS = {"流程动画", "教学动画", "理解本节内容"}
 
@@ -107,7 +120,7 @@ def _ensure_section_source_footer(markdown: str, section: dict) -> str:
     text = _clean_text(markdown)
     if not text or not _section_needs_source(section):
         return text
-    if re.search(r"^##\s+来源\s*$", text, re.MULTILINE):
+    if any(heading.title == SOURCE_HEADING for heading in section_headings(text)):
         return text
     footer = _section_source_footer(section)
     if not footer:
@@ -134,20 +147,19 @@ def _markdown_quality_issue(
     animation_briefs: object,
 ) -> str | None:
     text = _clean_text(markdown)
-    required_headings = (
-        "## 学习目标",
-        "## 核心概念",
-        "## 步骤讲解",
-        "## 练习任务",
-        "## 检查标准",
-    )
-    glued_heading = re.search(r"^#{1,6} [^\n]*?#{2,6} ", text, re.MULTILINE)
-    if glued_heading:
+    if has_unclosed_code_block(text):
+        return f"Markdown {UNCLOSED_CODE_BLOCK_ISSUE}"
+    if any(re.match(r"#{1,6} .*?#{2,6} ", line) for line in prose_lines(text)):
         return (
             "Markdown 标题与下一级标题粘连在同一行（如“## 步骤讲解### 步骤一”），"
             "请在每个标题后换行再写内容。"
         )
-    missing_headings = [heading for heading in required_headings if heading not in text]
+    titles = [heading.title for heading in section_headings(text)]
+    missing_headings = [
+        f"## {required}"
+        for required in _REQUIRED_MARKDOWN_HEADING_TITLES
+        if not any(title.startswith(required) for title in titles)
+    ]
     if missing_headings:
         return f"Markdown 缺少必备章节：{', '.join(missing_headings)}。"
     teaching_depth_issue = _markdown_teaching_depth_issue(text, section)
@@ -193,8 +205,11 @@ def _markdown_resource_briefs_issue(
     video_briefs: object,
     animation_briefs: object,
 ) -> str | None:
+    # 多写的二级标题会降为三级并入前一段，规划仍可以指向它。
     headings = {
-        match.group(1).strip() for match in _MARKDOWN_HEADING_PATTERN.finditer(markdown)
+        match[1]
+        for line in prose_lines(markdown)
+        if (match := re.match(r"#{2,3}\s+(\S.*?)\s*$", line))
     }
     if not isinstance(video_briefs, list) or not isinstance(animation_briefs, list):
         return "Markdown resource briefs are too generic."
@@ -278,15 +293,11 @@ def _brief_heading_matches(headings: set[str], target_heading: str) -> bool:
 
 
 def _markdown_section_body(markdown: str, heading: str) -> str:
-    matches = list(_MARKDOWN_HEADING_PATTERN.finditer(markdown))
-    for index, match in enumerate(matches):
-        if match.group(1).strip().startswith(heading):
-            start = match.end()
-            end = (
-                matches[index + 1].start()
-                if index + 1 < len(matches)
-                else len(markdown)
-            )
+    found = section_headings(markdown)
+    for index, item in enumerate(found):
+        if item.title.startswith(heading):
+            start = item.end
+            end = found[index + 1].start if index + 1 < len(found) else len(markdown)
             body = markdown[start:end].strip()
             # 剥离内容开头可能与当前小节标题同名的冗余行
             while True:
@@ -385,7 +396,7 @@ def _markdown_data_from_full_document(raw_output: object, section: dict) -> dict
     elif text.startswith("{") and text.endswith("}"):
         return markdown_data
 
-    markdown_data["markdown"] = _clean_text(_plain_markdown_text(text))
+    markdown_data["markdown"] = _clean_text(unwrap_document(_plain_markdown_text(text)))
     return markdown_data
 
 
@@ -395,7 +406,26 @@ def _normalize_checklist_body(body: object) -> str:
         return ""
     if re.search(r"^\s*-\s+\[\s*[ xX]?\s*\]", text, re.MULTILINE):
         return text
+    # 清单没写勾选框时只改写清单本身；后面的小标题和并入的内容原样保留。
+    split = next(
+        (
+            line.start
+            for line in scan_lines(text)
+            if line.start and not line.fenced and re.match(r"#{3,6}\s", line.text)
+        ),
+        None,
+    )
+    if split is not None:
+        checklist = _checklist_items(text[:split])
+        if len(checklist) >= 4:
+            return "\n".join(checklist) + f"\n\n{text[split:]}"
+    # 代码块不能逐行改成清单，原样留给质量检查退回。
+    if has_code_block(text):
+        return text
+    return "\n".join(_checklist_items(text))
 
+
+def _checklist_items(text: str) -> list[str]:
     lines = [
         line.strip()
         for line in text.splitlines()
@@ -415,7 +445,7 @@ def _normalize_checklist_body(body: object) -> str:
         item = re.sub(r"^\[\s*[ xX]?\]\s*", "", item).strip()
         if item:
             cleaned_items.append(item)
-    return "\n".join(f"- [ ] {item}" for item in cleaned_items)
+    return [f"- [ ] {item}" for item in cleaned_items]
 
 
 def _markdown_section_body_issue(heading: str, body: str) -> str | None:
@@ -425,6 +455,8 @@ def _markdown_section_body_issue(heading: str, body: str) -> str | None:
     )
     if not text:
         return f"{heading}正文为空。"
+    if has_unclosed_code_block(text):
+        return f"{heading}{UNCLOSED_CODE_BLOCK_ISSUE}"
     if heading == "步骤讲解" and not has_followable_steps(text):
         return STEP_STRUCTURE_ISSUE
     if heading == "检查标准":
@@ -527,7 +559,8 @@ def _normalize_markdown_resources(markdown_data: dict, section: dict) -> dict:
     animation_briefs = _normalize_markdown_animation_briefs(
         section, normalized.get("animation_briefs")
     )
-    markdown = _normalize_markdown_heading_variants(markdown)
+    markdown = normalize_required_headings(markdown, _MARKDOWN_HEADING_ALIASES)
+    markdown = merge_extra_sections(markdown, _REQUIRED_MARKDOWN_HEADING_TITLES)
     markdown = _normalize_markdown_step_blocks(markdown)
     markdown = _ensure_section_source_footer(markdown, section)
     markdown = _rewrite_resource_placeholders(

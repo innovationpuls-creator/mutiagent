@@ -1,7 +1,11 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import ChatMessageRequest, ForestAiStreamRequest
+from app.schemas import (
+    ChatMessageRequest,
+    ChatStartRequest,
+    ForestAiStreamRequest,
+)
 
 VALID_IMAGE_DATA_URL = (
     "data:image/png;base64,"
@@ -38,3 +42,20 @@ def test_multimodal_request_rejects_unsupported_or_oversized_images():
             },
             image_attachment="data:image/png;base64," + ("A" * (12 * 1024 * 1024)),
         )
+
+
+def test_image_only_message_is_accepted_but_an_empty_one_is_not():
+    """只有图片时文字可以为空；文字和图片都没有才拒绝。"""
+    message = ChatMessageRequest(
+        session_id="s", message="", image_attachment=VALID_IMAGE_DATA_URL
+    )
+    assert message.message == ""
+    assert ChatStartRequest(query="", has_image=True).query == ""
+    for invalid in (
+        lambda: ChatMessageRequest(session_id="s", message=" "),
+        lambda: ChatMessageRequest(session_id="s", message="", image_attachment=None),
+        lambda: ChatStartRequest(query=""),
+        lambda: ChatStartRequest(query="", has_image=False),
+    ):
+        with pytest.raises(ValidationError):
+            invalid()

@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { CHAT_USER, parseSse, setupChatHarness } from "./chatHarness.js";
 import { SECTION_BRIEFS, signToken, testConfig } from "./helpers.js";
@@ -75,8 +75,16 @@ describe("POST /api/leaf/courses/:course/chapters/:chapter/generate", () => {
 	it("passes the regeneration focus to every section", async () => {
 		h.backend.resource.prepareOverride = null;
 		await run({ mode: "regenerate", focus: "多一些代码例子" });
-		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "regenerate" }]);
+		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "regenerate", focus: "多一些代码例子" }]);
 		expect(new Set(h.backend.resource.markdownFocus)).toEqual(new Set(["多一些代码例子"]));
+	});
+
+	it("hands the focus over before any section runs, so a resume can keep it", async () => {
+		h.backend.resource.prepareOverride = null;
+		const prepare = vi.spyOn(h.backend, "prepareResourceGeneration");
+		await run({ mode: "regenerate", focus: "多一些代码例子" });
+		expect(prepare.mock.calls[0]?.slice(3)).toEqual(["regenerate", "多一些代码例子", false]);
+		prepare.mockRestore();
 	});
 
 	it("reports busy and needs_focus as outcomes, not errors", async () => {

@@ -40,8 +40,10 @@
 ### 3.1 统一入口门禁节点（`resource_gatekeeper`）
 无论是叶茂页按钮（带 `[LEAF_RESOURCE_GENERATION]`）还是对话自然语言触发（如“生成第一章内容”），统一进入子图入口节点：
 1. **重生成侧重点状态机（显式字段）**：
-   - 若请求为 `mode = "generate"` 且目标章节已有已拼装正文：不启动生成，向 `session_state.pending_leaf_regeneration` 写入 `{ course_node_id, chapter_section_id, requested_at }`，向学生追问“重新生成本章前，请告诉我下一版需要侧重哪里？”，结束本轮。
-   - 下一轮学生回复侧重点时，入口分流器直接读取 `session_state.pending_leaf_regeneration`，将其作为 `regeneration_focus` 启动重生成，并在启动时清空该待确认字段。
+   - 若请求为 `mode = "generate"`、目标章节全部小节已拼装，且没有未完成的重新生成（有则按钮直接续跑，沿用原侧重点；对话入口见下）：不启动生成，向 `session_state.pending_leaf_regeneration` 写入 `{ course_node_id, chapter_section_id, requested_at }`，向学生追问“重新生成本章前，请告诉我下一版需要侧重哪里？”，结束本轮。
+   - 对话入口（总控委派）调用 `generation-prepare` 时带 `confirm_resume: true`：有未完成的重新生成时不续跑，返回 `needs_focus` 和 `unfinished_focus`（原侧重点），网关说明原侧重点并问学生接着完成还是换侧重点，待回答字段多记 `unfinished: true`。
+   - 下一轮由总控智能体判断学生（文字或图片）是不是在回答。仅在有待回答字段时提供工具 `answer_regeneration_focus(focus)`：带提取出的侧重点以 `regenerate` 重新开始；`focus` 为空时不生成，保留待回答字段并请学生用文字说明。`unfinished` 时另有 `resume_regeneration`，按原侧重点续跑。学生说别的事就照常处理，并清空待回答字段。
+   - 按钮协议 `[LEAF_RESOURCE_GENERATION]` 不经过总控，行为不变。
 2. **业务门禁与加锁**：调 Python 内部接口一次完成：① 当前课程校验；② 章节测验解锁校验；③ 教材学生可见性校验；④ 申请章节级生成锁；⑤ 拉取目标章下全部叶子小节的教材正文切片（尊重 M6 `source_char_range`）与已有小节检查点。
 
 ### 3.2 单小节并行流水线（LangGraph Fan-out / Fan-in）
@@ -67,7 +69,7 @@
 
 ### 3.3 章节汇总与收尾节点（`resource_finalize`）
 - 无论所有小节全部成功还是个别小节在图文阶段最终失败，`finally` 必定调用 Python 内部接口**释放章节级生成锁**。
-- 对成功生成的小节汇总结果，通知 Python 内部接口执行 `score_course_resources` 质量评分，并向前端发出 `message_completed` 与 `session_completed`（若有小节失败，明确列出失败小节编号，提示在对应小节页点击「重试当前章节」补跑，已成功小节会自动复用检查点；失败小节会先自动重试一次）。
+- 对成功生成的小节汇总结果，通知 Python 内部接口执行 `score_course_resources` 质量评分，并向前端发出 `message_completed` 与 `session_completed`（若有小节失败，明确列出失败小节编号，提示在对应小节页点击「重试未完成的小节」补跑，已成功小节会自动复用检查点；失败小节会先自动重试一次）。
 
 ---
 
@@ -95,5 +97,5 @@
 | **AC-2** | 视频与动画并行 + 首节即刻可读 | 生成含 3 个小节的章节，观测日志时间戳与前端叶茂页 | 同一小节内视频检索与动画生成时间窗口重叠；第 1 小节 `compose` 完成后数据库立即可查、叶茂页无需等整章结束即可阅读第 1 小节。 |
 | **AC-3** | 检查点断点续跑 | 模拟第 2 小节在动画阶段失败 → 再次触发本章生成 | 第 1 小节全部阶段与第 2 小节的图文/视频阶段自动跳过复用，仅补跑第 2 小节的动画与拼装。 |
 | **AC-4** | 高质量视频检索与平稳降级 | ① 正常知识点检索教学视频<br>② 模拟外部视频源全部无合格结果 | ① 返回真实可访问且主题匹配的教学视频<br>② 图文与交互动画正常拼装落库交付，正文优雅跳过视频占位，整章不报错。 |
-| **AC-5** | 显式重生成侧重点状态 | 对已有内容的章节点击重新生成 → 检查数据库 `session_state` 与 AI 回复原文 → 输入侧重点继续生成 | AI 回复不再包含 `[LEAF_REGEN_PENDING]` 隐藏文本；`session_state.pending_leaf_regeneration` 正确记录并在新一轮启动后清空，生成内容体现侧重点。 |
+| **AC-5** | 显式重生成侧重点状态 | 对已有内容的章节点击重新生成 → 检查数据库 `session_state` 与 AI 回复原文 → 用文字或图片说明侧重点继续生成 | AI 回复不再包含 `[LEAF_REGEN_PENDING]` 隐藏文本；`session_state.pending_leaf_regeneration` 正确记录并在新一轮启动后清空，生成内容体现侧重点。 |
 | **AC-6** | 并发锁释放与防重 | 生成期间再次点击同一章节生成；以及模拟中途异常 | 并发重复点击被门禁拒绝提示正在生成；异常中断后章节锁被 `finally` 正确释放，可立即重新触发。 |

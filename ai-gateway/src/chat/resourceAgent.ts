@@ -15,6 +15,7 @@ export const DEFAULT_SECTION_CONCURRENCY = 2;
 export const MAX_MARKDOWN_CORRECTIONS = 2;
 export const MAX_ANIMATION_CORRECTIONS = 1;
 export const NEEDS_FOCUS_TEXT = "重新生成本章前，请告诉我下一版需要侧重哪里。";
+export const FOCUS_UNCLEAR_TEXT = "没有读出侧重点。请用文字说明下一版需要侧重哪里。";
 export const CHAPTER_DONE_TEXT = "本章教学内容已生成。";
 
 /**
@@ -81,10 +82,13 @@ export function parseLeafResourceRequest(query: string): LeafResourceRequest | n
 	return { courseNodeId, chapterSectionId, scope, mode: mode === "regenerate" ? "regenerate" : "generate" };
 }
 
+/** 等学生回答的重新生成侧重点，存在会话状态 `pending_leaf_regeneration`。 */
 export interface PendingRegeneration {
 	course_node_id: string;
 	chapter_section_id: string;
 	requested_at: string;
+	/** 问的是一次没完成的重新生成：学生也可以选择按原侧重点接着完成。 */
+	unfinished?: true;
 }
 
 export function readPendingRegeneration(value: unknown): PendingRegeneration | null {
@@ -93,7 +97,17 @@ export function readPendingRegeneration(value: unknown): PendingRegeneration | n
 	const course = String(record.course_node_id ?? "").trim();
 	const chapter = String(record.chapter_section_id ?? "").trim();
 	if (!course || !chapter) return null;
-	return { course_node_id: course, chapter_section_id: chapter, requested_at: String(record.requested_at ?? "") };
+	return {
+		course_node_id: course,
+		chapter_section_id: chapter,
+		requested_at: String(record.requested_at ?? ""),
+		...(record.unfinished === true ? { unfinished: true as const } : {}),
+	};
+}
+
+function unfinishedText(chapterId: string, focus: string): string {
+	const about = focus ? `，侧重点是“${focus}”` : "";
+	return `第 ${chapterId} 章有一次重新生成还没有完成${about}。要接着完成，还是换个侧重点重新开始？换的话，请说明新的侧重点。`;
 }
 
 export interface FailedSection {
@@ -105,7 +119,7 @@ export interface FailedSection {
 export type ResourceOutcome =
 	| { kind: "refused"; text: string }
 	| { kind: "busy"; text: string }
-	| { kind: "needs_focus"; chapterSectionId: string; text: string }
+	| { kind: "needs_focus"; chapterSectionId: string; text: string; unfinished: boolean }
 	| {
 			kind: "completed";
 			chapterSectionId: string;
@@ -123,6 +137,8 @@ export interface ResourceAgentInput {
 	chapterRef: string;
 	mode: "generate" | "regenerate";
 	regenerationFocus: string;
+	/** 有没完成的重新生成时先问学生，不直接按旧侧重点续跑。 */
+	confirmResume?: boolean;
 	concurrency?: number;
 	web: WebConfig;
 	signal?: AbortSignal;
@@ -154,11 +170,20 @@ class SectionStageError extends Error {
 
 export async function runResourceAgent(input: ResourceAgentInput): Promise<ResourceOutcome> {
 	const { backend, userUid, courseId, emit } = input;
-	const prepared = await backend.prepareResourceGeneration(userUid, courseId, input.chapterRef, input.mode);
+	const prepared = await backend.prepareResourceGeneration(
+		userUid,
+		courseId,
+		input.chapterRef,
+		input.mode,
+		input.regenerationFocus,
+		input.confirmResume ?? false,
+	);
 	if (prepared.status === "refused") return { kind: "refused", text: prepared.message };
 	if (prepared.status === "busy") return { kind: "busy", text: prepared.message };
 	if (prepared.status === "needs_focus") {
-		return { kind: "needs_focus", chapterSectionId: prepared.chapter_section_id, text: NEEDS_FOCUS_TEXT };
+		const { chapter_section_id: chapterSectionId, unfinished_focus: oldFocus } = prepared;
+		const unfinished = oldFocus !== undefined;
+		return { kind: "needs_focus", chapterSectionId, unfinished, text: unfinished ? unfinishedText(chapterSectionId, oldFocus) : NEEDS_FOCUS_TEXT };
 	}
 
 	const chapterId = prepared.chapter_section_id;
@@ -461,7 +486,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			chapterSectionId: chapterId,
 			succeeded,
 			failed,
-			text: `本章已生成 ${succeeded.length} 个小节；小节 ${failed.map((f) => f.sectionId).join("、")} 经自动重试后仍未生成成功。打开对应小节，点击「重试当前章节」即可补跑，已成功的小节会自动复用。`,
+			text: `本章已生成 ${succeeded.length} 个小节；小节 ${failed.map((f) => f.sectionId).join("、")} 经自动重试后仍未生成成功。打开对应小节，点击「重试未完成的小节」即可补跑，已成功的小节会自动复用。`,
 		};
 	}
 	return { kind: "completed", chapterSectionId: chapterId, succeeded, failed, text: CHAPTER_DONE_TEXT };

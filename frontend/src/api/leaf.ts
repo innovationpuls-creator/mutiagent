@@ -332,6 +332,9 @@ export async function fetchLeafCourse(
 		section_composed_markdowns: sectionComposedMarkdowns,
 		section_resource_errors: sectionResourceErrors,
 		section_progress: normalizeSectionProgress(payload.section_progress),
+		regenerating_section_ids: isStringArray(payload.regenerating_section_ids)
+			? payload.regenerating_section_ids
+			: [],
 		generation_status: normalizeGenerationStatus(payload.generation_status),
 		can_generate: payload.can_generate === true,
 		first_generatable_chapter_id:

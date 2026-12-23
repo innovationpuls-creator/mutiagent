@@ -10,7 +10,7 @@ import { runOutlineAgent } from "./outlineAgent.js";
 import { parseOutlineRequest, withoutOutlineMarker } from "./outlineRequest.js";
 import { runPathAgent } from "./pathAgent.js";
 import type { WebConfig } from "../tools/web.js";
-import { parseLeafResourceRequest, readPendingRegeneration, runResourceAgent } from "./resourceAgent.js";
+import { FOCUS_UNCLEAR_TEXT, type PendingRegeneration, parseLeafResourceRequest, runResourceAgent } from "./resourceAgent.js";
 import { runProfileAgent } from "./profileAgent.js";
 import type { ProfileOutcome } from "./profileAgent.js";
 import { type Handoff, runSupervisor, stageOf } from "./supervisor.js";
@@ -53,8 +53,8 @@ export interface ResourceRequest {
 	chapterRef: string;
 	mode: "generate" | "regenerate";
 	focus: string;
-	/** The request came from a pending-regeneration answer, which must be cleared either way. */
-	fromPending: boolean;
+	/** 对话委派为真：有没完成的重新生成时先问学生，不直接按旧侧重点续跑。 */
+	confirmResume: boolean;
 }
 
 const last = <T>() => ({ reducer: (_: T, next: T) => next });
@@ -97,28 +97,28 @@ function memoryEvent(stepId: string, message: string, success?: boolean): SsePay
 	return event;
 }
 
-/** Only explicit protocol actions skip the supervisor (no keyword interception). */
-export function explicitResourceRequest(query: string, sessionState: Record<string, unknown>): ResourceRequest | null {
-	if (parseOutlineRequest(query)) return null;
+/** Only the explicit button protocol skips the supervisor (no keyword interception). */
+export function explicitResourceRequest(query: string): ResourceRequest | null {
 	const parsed = parseLeafResourceRequest(query);
-	if (parsed) {
-		return {
-			courseId: parsed.courseNodeId,
-			chapterRef: parsed.chapterSectionId,
-			mode: parsed.mode,
-			focus: parsed.mode === "regenerate" ? query : "",
-			fromPending: Boolean(sessionState.pending_leaf_regeneration),
-		};
-	}
-	const pending = readPendingRegeneration(sessionState.pending_leaf_regeneration);
-	if (!pending) return null;
+	if (!parsed) return null;
 	return {
-		courseId: pending.course_node_id,
-		chapterRef: pending.chapter_section_id,
-		mode: "regenerate",
-		focus: query,
-		fromPending: true,
+		courseId: parsed.courseNodeId,
+		chapterRef: parsed.chapterSectionId,
+		mode: parsed.mode,
+		focus: parsed.mode === "regenerate" ? query : "",
+		confirmResume: false,
 	};
+}
+
+/** 总控委派到资源节点的三种请求；读不出侧重点时返回 null，不能以空侧重点重做整章。 */
+function delegatedResourceRequest(handoff: Handoff, currentCourseId: string): ResourceRequest | null {
+	if (handoff.kind === "resources") {
+		return { courseId: currentCourseId, chapterRef: handoff.chapterRef, mode: "generate", focus: "", confirmResume: true };
+	}
+	if (handoff.kind !== "regeneration_focus" && handoff.kind !== "regeneration_resume") return null;
+	const target = { courseId: handoff.pending.course_node_id, chapterRef: handoff.pending.chapter_section_id, confirmResume: false };
+	if (handoff.kind === "regeneration_resume") return { ...target, mode: "generate", focus: "" };
+	return handoff.focus ? { ...target, mode: "regenerate", focus: handoff.focus } : null;
 }
 
 export function buildChatGraph(deps: ChatGraphDeps) {
@@ -140,12 +140,11 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			// 大纲按钮：课程由 id 指定，直达大纲节点；课程是否属于该学生由后端按学生的路径核对。
 			emit("session_started", { session_id: deps.sessionId, query: deps.query });
 			const handoff: Handoff = { kind: "outline", courseRef: outlineCourseId, reason: "" };
-			const statePatch = context.session_state.pending_leaf_regeneration ? { pending_leaf_regeneration: null } : null;
-			return new Command({ goto: "outline_agent", update: { handoff, statePatch } });
+			return new Command({ goto: "outline_agent", update: { handoff } });
 		}
-		const resourceRequest = explicitResourceRequest(deps.query, context.session_state);
+		const resourceRequest = explicitResourceRequest(deps.query);
 		if (resourceRequest) {
-			// The button protocol and a pending-regeneration answer skip the supervisor, never a keyword guess.
+			// The button protocol skips the supervisor, never a keyword guess.
 			emit("session_started", { session_id: deps.sessionId, query: deps.query });
 			handle = await deps.runtime.agentStream(deps.userUid, "path_outline");
 			return new Command({ goto: "resource_agent", update: { resourceRequest } });
@@ -185,6 +184,12 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		});
 		if (result.kind === "handoff") {
 			const { handoff } = result;
+			if (handoff.kind === "regeneration_focus" && !handoff.focus) {
+				// 学生在回答，但没读出要求：问题留着，等他用文字说明。
+				emit("text_chunk", { chunk: FOCUS_UNCLEAR_TEXT });
+				const statePatch = { pending_leaf_regeneration: handoff.pending };
+				return new Command({ goto: "finalize", update: { response: FOCUS_UNCLEAR_TEXT, statePatch } });
+			}
 			const agent =
 				handoff.kind === "profile_agent"
 					? "profile_agent"
@@ -202,11 +207,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 						: handoff.kind === "outline"
 							? "outline_agent"
 							: "resource_agent";
-			const courseId = String(context.course_knowledge?.course_id ?? "");
-			const resourceRequest: ResourceRequest | null =
-				handoff.kind === "resources"
-					? { courseId, chapterRef: handoff.chapterRef, mode: "generate", focus: "", fromPending: false }
-					: null;
+			const resourceRequest = delegatedResourceRequest(handoff, String(context.course_knowledge?.course_id ?? ""));
 			return new Command({ goto, update: { handoff, resourceRequest } });
 		}
 		return new Command({ goto: "finalize", update: { response: result.text || FALLBACK_ANSWER } });
@@ -255,6 +256,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			userText: deps.query,
 			imageDataUrl: deps.imageAttachment,
 			pathText: overviewData?.path_text ?? "",
+			logger: deps.logger,
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "learning_path_intake", message }),
 			onGapRegistered: (topic, gapId) =>
@@ -394,10 +396,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		const request = state.resourceRequest;
 		const label = "课程资源智能体";
 		if (!request?.courseId) {
-			return new Command({
-				goto: "finalize",
-				update: { response: "请先生成课程大纲，再生成教学内容。", statePatch: request?.fromPending ? { pending_leaf_regeneration: null } : null },
-			});
+			return new Command({ goto: "finalize", update: { response: "请先生成课程大纲，再生成教学内容。" } });
 		}
 		emit("agent_calling", { stepId: "course-resource-agent", kind: "agent", agent: "course_resources", label, message: "正在生成本章教学内容" });
 		pathHandle ??= await deps.runtime.agentStream(deps.userUid, "path_outline");
@@ -409,11 +408,11 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			chapterRef: request.chapterRef,
 			mode: request.mode,
 			regenerationFocus: request.focus,
+			confirmResume: request.confirmResume,
 			web: deps.web ?? {},
 			signal: deps.signal,
 			emit,
 		});
-		const clear = request.fromPending ? { pending_leaf_regeneration: null } : null;
 		emit("agent_result", {
 			stepId: "course-resource-agent",
 			kind: "agent",
@@ -424,7 +423,12 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		});
 		if (outcome.kind === "needs_focus") {
 			// A focus question: remember it explicitly instead of hiding a tag in the reply text.
-			const pending = { course_node_id: request.courseId, chapter_section_id: outcome.chapterSectionId, requested_at: new Date().toISOString() };
+			const pending: PendingRegeneration = {
+				course_node_id: request.courseId,
+				chapter_section_id: outcome.chapterSectionId,
+				requested_at: new Date().toISOString(),
+				...(outcome.unfinished ? { unfinished: true } : {}),
+			};
 			emit("text_chunk", { chunk: outcome.text });
 			return new Command({ goto: "finalize", update: { response: outcome.text, statePatch: { pending_leaf_regeneration: pending } } });
 		}
@@ -434,7 +438,6 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 				goto: "finalize",
 				update: {
 					response: "",
-					statePatch: clear,
 					failure: {
 						agent: "course_resources",
 						label,
@@ -451,7 +454,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			});
 		}
 		emit("text_chunk", { chunk: outcome.text });
-		return new Command({ goto: "finalize", update: { response: outcome.text, statePatch: clear, outlineGenerated: true } });
+		return new Command({ goto: "finalize", update: { response: outcome.text, outlineGenerated: true } });
 	}
 
 	async function finalize(state: State, config: LangGraphRunnableConfig) {
@@ -468,7 +471,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			user_message: deps.query,
 			image_attachment: deps.imageAttachment,
 			assistant_message: state.response,
-			session_state_patch: withoutStaleRebuild(state),
+			session_state_patch: withoutStaleQuestions(state),
 			profile_update: profileUpdate,
 			turn_failed: state.failure !== null,
 		});
@@ -522,10 +525,14 @@ export const AGENT_LABELS: Record<string, string> = {
 	course_resources: "课程资源智能体",
 };
 
-/** 重写大纲的确认只对紧接着的一轮有效：学生转去做别的，之后的“可以”不能再触发删除。 */
-function withoutStaleRebuild(state: State): Record<string, unknown> | null {
-	if (!state.context.session_state.pending_outline_rebuild || state.handoff?.kind === "outline") return state.statePatch;
-	return { ...state.statePatch, pending_outline_rebuild: null };
+/** 等学生回答的问题只对紧接着的一轮有效：转去做别的之后，再说“可以”或别的话都不能触发旧操作。 */
+function withoutStaleQuestions(state: State): Record<string, unknown> | null {
+	const open = state.context.session_state;
+	const closed: Record<string, null> = {};
+	if (open.pending_outline_rebuild && state.handoff?.kind !== "outline") closed.pending_outline_rebuild = null;
+	// 这一轮重新提出或保留的问题写在 statePatch 里，覆盖这里的清除。
+	if (open.pending_leaf_regeneration) closed.pending_leaf_regeneration = null;
+	return Object.keys(closed).length > 0 ? { ...closed, ...state.statePatch } : state.statePatch;
 }
 
 function failurePayload(failure: ChatFailure): SsePayload {

@@ -4,7 +4,7 @@ import hmac
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.encoders import jsonable_encoder
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,6 +17,7 @@ from app.model_config_schemas import (
     UsageRecordPayload,
 )
 from app.models import User
+from app.schemas import require_text_or_image
 from app.services import chat_context_service as chat_service
 from app.services import (
     forest_ai_service,
@@ -38,13 +39,18 @@ class ProfileTurnUpdate(BaseModel):
 
 class TurnPayload(BaseModel):
     user_uid: str = Field(min_length=1)
-    user_message: str = Field(min_length=1, max_length=4000)
+    user_message: str = Field(max_length=4000)
     image_attachment: str | None = None
     assistant_message: str | None = None
     session_state_patch: dict | None = None
     turn_id: str | None = Field(default=None, min_length=1, max_length=80)
     profile_update: ProfileTurnUpdate | None = None
     turn_failed: bool = False
+
+    @model_validator(mode="after")
+    def validate_not_empty(self) -> TurnPayload:
+        require_text_or_image(self.user_message, bool(self.image_attachment))
+        return self
 
 
 class KnowledgeGapPayload(BaseModel):
@@ -115,6 +121,10 @@ class QuizMaterialPayload(BaseModel):
 
 class PreparePayload(BaseModel):
     mode: str = "generate"
+    # 只在 mode=regenerate 时使用；随这次重新生成保存，续跑沿用。
+    regeneration_focus: str = ""
+    # 对话入口为真：有没完成的重新生成时先问学生，不直接按旧侧重点续跑。
+    confirm_resume: bool = False
 
 
 class PromptPayload(BaseModel):
@@ -502,7 +512,13 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
         return _resource_call(
             user_uid,
             lambda s: resource_service.prepare_generation(
-                s, user_uid, course_id, chapter_id, payload.mode
+                s,
+                user_uid,
+                course_id,
+                chapter_id,
+                payload.mode,
+                payload.regeneration_focus,
+                confirm_resume=payload.confirm_resume,
             ),
         )
 

@@ -127,7 +127,10 @@ function leafPayload(overrides: Record<string, unknown> = {}) {
 				markdown: "# 学习目标",
 				generated_at: "2026-06-06T00:00:00Z",
 				blocks: [
-					{ type: "markdown", markdown: "# 学习目标\n\n正文内容" },
+					{
+						type: "markdown",
+						markdown: "# 学习目标\n\n正文内容\n\n上一版第二段",
+					},
 					{
 						type: "video",
 						brief_id: "video_1",
@@ -985,6 +988,220 @@ describe("LeafPage", () => {
 		);
 		expect(screen.getByRole("button", { name: "去模型设置" })).toBeTruthy();
 		expect(fetchLeafCourseMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("重新生成某一节失败：旧讲解照常显示，上方提示，重试不要求重填侧重点", async () => {
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				section_resource_errors: {
+					"1.1": {
+						section_id: "1.1",
+						phase: "markdown",
+						message: "小节 1.1 的文案生成失败：模型未提交文档",
+						retryable: true,
+						updated_at: "2026-06-06T00:00:00Z",
+					},
+				},
+				section_progress: {
+					"1.1": {
+						markdown: "failed",
+						video: null,
+						animation: null,
+						compose: null,
+					},
+				},
+				regenerating_section_ids: ["1.1"],
+			}),
+		);
+		const stream = stubGenerationStream();
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+
+		expect(await screen.findByText("上一版第二段")).toBeTruthy();
+		expect(
+			await screen.findByText("这一节重新生成没有成功，下面是上一版讲解。"),
+		).toBeTruthy();
+		expect(screen.queryByText("这一节生成失败")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "重试未完成的小节" }));
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		expect(JSON.parse(String(stream.request()?.init.body))).toEqual({
+			mode: "generate",
+		});
+		expect(screen.queryByLabelText("下一版需要侧重哪里？")).toBeNull();
+	});
+
+	it("重新生成中途停下后刷新：显示上一版讲解和“继续生成”", async () => {
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({ regenerating_section_ids: ["1.1"] }),
+		);
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+		expect(await screen.findByText("上一版第二段")).toBeTruthy();
+		expect(
+			await screen.findByText("这一节的重新生成还没有完成，下面是上一版讲解。"),
+		).toBeTruthy();
+		expect(screen.getByRole("button", { name: "继续生成" })).toBeTruthy();
+	});
+
+	it("重新生成时点暂停：不用刷新也提示正文是上一版", async () => {
+		fetchLeafCourseMock.mockResolvedValue(leafPayload());
+		const stream = stubGenerationStream();
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+		fireEvent.click(
+			await screen.findByRole("button", { name: "按侧重点重新生成" }),
+		);
+		fireEvent.change(screen.getByLabelText("下一版需要侧重哪里？"), {
+			target: { value: "多举例" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "开始重新生成" }));
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		stream.push({
+			event: "agent_calling",
+			data: { kind: "course_resource_chapter", section_ids: ["1.1"] },
+		});
+		stream.push(sectionFrame("agent_result", "markdown", "completed"));
+		await screen.findByText(/· 1\/4 步$/);
+		expect(screen.queryByText(/下面是上一版讲解/)).toBeNull();
+		// 同一按钮 400ms 内的第二下算双击余波。
+		await new Promise((resolve) => setTimeout(resolve, 420));
+		fireEvent.click(screen.getByRole("button", { name: "暂停生成" }));
+		expect(
+			await screen.findByText("这一节的重新生成还没有完成，下面是上一版讲解。"),
+		).toBeTruthy();
+	});
+
+	it.each([
+		["停下", "继续生成", null],
+		["失败", "重试未完成的小节", "failed"],
+	])("重新生成%s后可以换个侧重点从头开始", async (_label, main, markdown) => {
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				regenerating_section_ids: ["1.1"],
+				section_resource_errors: {},
+				section_progress: {
+					"1.1": { markdown, video: null, animation: null, compose: null },
+				},
+			}),
+		);
+		const stream = stubGenerationStream();
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+
+		expect(await screen.findByRole("button", { name: main })).toBeTruthy();
+		const change = screen.getByRole("button", { name: "换个侧重点重新生成" });
+		fireEvent.click(change);
+		const field = await screen.findByLabelText("下一版需要侧重哪里？");
+		fireEvent.keyDown(field, { key: "Escape" });
+		await waitFor(() =>
+			expect(screen.queryByLabelText("下一版需要侧重哪里？")).toBeNull(),
+		);
+		expect(document.activeElement).toBe(change);
+
+		fireEvent.click(change);
+		fireEvent.change(await screen.findByLabelText("下一版需要侧重哪里？"), {
+			target: { value: "少讲概念" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "开始重新生成" }));
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		expect(JSON.parse(String(stream.request()?.init.body))).toEqual({
+			mode: "regenerate",
+			focus: "少讲概念",
+		});
+		expect(
+			screen.queryByRole("button", { name: "换个侧重点重新生成" }),
+		).toBeNull();
+	});
+
+	it("刚发起重新生成就暂停：马上可以改侧重点", async () => {
+		fetchLeafCourseMock.mockResolvedValue(leafPayload());
+		const stream = stubGenerationStream();
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+		fireEvent.click(
+			await screen.findByRole("button", { name: "按侧重点重新生成" }),
+		);
+		fireEvent.change(screen.getByLabelText("下一版需要侧重哪里？"), {
+			target: { value: "写错了" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "开始重新生成" }));
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		await new Promise((resolve) => setTimeout(resolve, 420));
+		fireEvent.click(screen.getByRole("button", { name: "暂停生成" }));
+		expect(
+			await screen.findByRole("button", { name: "换个侧重点重新生成" }),
+		).toBeTruthy();
+	});
+
+	it("重新生成被错误打断：可以接着做，也可以换个侧重点", async () => {
+		fetchLeafCourseMock.mockResolvedValue(leafPayload());
+		const stream = stubGenerationStream();
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+		fireEvent.click(
+			await screen.findByRole("button", { name: "按侧重点重新生成" }),
+		);
+		fireEvent.change(screen.getByLabelText("下一版需要侧重哪里？"), {
+			target: { value: "多举例" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "开始重新生成" }));
+		await waitFor(() => expect(stream.request()).not.toBeNull());
+		stream.push({
+			event: "agent_calling",
+			data: { kind: "course_resource_chapter", section_ids: ["1.1"] },
+		});
+		stream.push({
+			event: "generation_error",
+			data: { code: "MODEL_REQUEST_FAILED", message: "生成中断" },
+		});
+		expect(
+			await screen.findByRole("button", { name: "继续生成" }),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "换个侧重点重新生成" }),
+		).toBeTruthy();
+	});
+
+	it("首次生成停下时没有“换个侧重点重新生成”", async () => {
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				section_composed_markdowns: {},
+				section_progress: {
+					"1.1": {
+						markdown: "completed",
+						video: null,
+						animation: null,
+						compose: null,
+					},
+				},
+			}),
+		);
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+		expect(
+			await screen.findByRole("button", { name: "继续生成" }),
+		).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: "换个侧重点重新生成" }),
+		).toBeNull();
+	});
+
+	it("本章不能再生成时，不提示重新生成没有完成", async () => {
+		fetchLeafCourseMock.mockResolvedValue(
+			leafPayload({
+				regenerating_section_ids: ["1.1"],
+				first_generatable_chapter_id: "2",
+			}),
+		);
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+		expect(await screen.findByText("上一版第二段")).toBeTruthy();
+		expect(screen.queryByText(/下面是上一版讲解/)).toBeNull();
+	});
+
+	it("代码块里的“# 注释”不当作标题删掉", async () => {
+		const payload = leafPayload();
+		payload.section_composed_markdowns["1.1"].blocks = [
+			{
+				type: "markdown",
+				markdown: "先看代码。\n\n```\n# 关键：这里开始循环\nloop()\n```",
+			},
+		];
+		fetchLeafCourseMock.mockResolvedValue(payload);
+		renderLeaf("/leaf/year_3_course_1?section_id=1.1");
+		expect(await screen.findByText(/# 关键：这里开始循环/)).toBeTruthy();
 	});
 
 	it("shows retry entry only for the failed section and keeps other composed sections intact", async () => {

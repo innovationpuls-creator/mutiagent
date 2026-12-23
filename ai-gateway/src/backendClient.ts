@@ -119,7 +119,8 @@ export interface ResourceSectionInfo {
 export type ResourcePrepare =
 	| { status: "refused"; message: string }
 	| { status: "busy"; message: string }
-	| { status: "needs_focus"; chapter_section_id: string }
+	/** `unfinished_focus` 只在有没完成的重新生成、要先问学生时出现；旧数据没记侧重点时为空。 */
+	| { status: "needs_focus"; chapter_section_id: string; unfinished_focus?: string }
 	| {
 			status: "ready";
 			course_id: string;
@@ -313,6 +314,10 @@ export interface BackendClient {
 		courseId: string,
 		chapterRef: string,
 		mode: string,
+		/** Stored with a fresh regeneration so a later resume keeps it. */
+		regenerationFocus: string,
+		/** Ask (needs_focus) instead of resuming an unfinished regeneration with its old focus. */
+		confirmResume: boolean,
 	): Promise<ResourcePrepare>;
 	finishResourceGeneration(
 		userUid: string,
@@ -575,10 +580,10 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 				`/internal/students/${encodeURIComponent(userUid)}/course-outlines/batch`,
 				{ method: "POST", body: { path_fingerprints: pathFingerprints, outlines, course_ref: courseRef, impact_fingerprint: impactFingerprint }, timeoutMs: 60_000 },
 			),
-		prepareResourceGeneration: (userUid, courseId, chapterRef, mode) =>
+		prepareResourceGeneration: (userUid, courseId, chapterRef, mode, regenerationFocus, confirmResume) =>
 			request<ResourcePrepare>(
 				`${courseBase(userUid, courseId)}/chapters/${encodeURIComponent(chapterRef || "default")}/generation-prepare`,
-				{ method: "POST", body: { mode } },
+				{ method: "POST", body: { mode, regeneration_focus: regenerationFocus, confirm_resume: confirmResume } },
 			),
 		async finishResourceGeneration(userUid, courseId, chapterId, succeededSectionIds, leaseId) {
 			await request(`${courseBase(userUid, courseId)}/chapters/${encodeURIComponent(chapterId)}/generation-finish`, {

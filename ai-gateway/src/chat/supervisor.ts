@@ -2,9 +2,10 @@ import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import type { ChatContext, HistoryMessage, LearningOverview } from "../backendClient.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
-import { runAgent } from "./agentRunner.js";
+import { modelAcceptsImages, runAgent } from "./agentRunner.js";
 import { intakeStatusOf, readIntake } from "./intakeContract.js";
 import { isCompleteProfile } from "./profileContract.js";
+import { type PendingRegeneration, readPendingRegeneration } from "./resourceAgent.js";
 import type { Emit } from "./types.js";
 
 export type Stage = "A" | "B" | "C";
@@ -13,7 +14,11 @@ export type Handoff =
 	| { kind: "profile_agent"; reason: string }
 	| { kind: "intake"; reason: string }
 	| { kind: "outline"; courseRef: string; reason: string; confirmedImpact?: string }
-	| { kind: "resources"; chapterRef: string; reason: string };
+	| { kind: "resources"; chapterRef: string; reason: string }
+	/** 学生回答了重新生成的侧重点；`focus` 为空表示没读出来。 */
+	| { kind: "regeneration_focus"; pending: PendingRegeneration; focus: string; reason: string }
+	/** 学生选择按原侧重点接着完成。 */
+	| { kind: "regeneration_resume"; pending: PendingRegeneration; reason: string };
 
 /** 等学生确认的大纲重写，存在会话状态 `pending_outline_rebuild`。 */
 export interface PendingOutlineRebuild {
@@ -59,6 +64,7 @@ export function gatedToolNames(info: StageInfo): string[] {
 const REASON = obj({ reason: opt(str()) });
 const OUTLINE_ARGS = obj({ course_ref: opt(str()), reason: opt(str()) });
 const RESOURCE_ARGS = obj({ chapter_section_id: opt(str()), reason: opt(str()) });
+const FOCUS_ARGS = obj({ focus: opt(str()) });
 const NO_ARGS = obj({});
 
 const STAGE_HINT: Record<Stage, string> = {
@@ -67,10 +73,26 @@ const STAGE_HINT: Record<Stage, string> = {
 	C: "学生已有画像与学习路径。查询类问题请调用只读工具拿真实数据再回答；需要生成/调整时委派对应智能体。",
 };
 
-export function buildSupervisorPrompt(info: StageInfo, context: ChatContext): string {
+/** 待回答的侧重点只在能生成资源的阶段有意义。 */
+function openRegeneration(info: StageInfo, context: ChatContext): PendingRegeneration | null {
+	return info.stage === "C" ? readPendingRegeneration(context.session_state.pending_leaf_regeneration) : null;
+}
+
+function regenerationNote(pending: PendingRegeneration, imageUnseen: boolean): string {
+	return [
+		`注意：已问学生重新生成第 ${pending.chapter_section_id} 章时要侧重哪里，正在等回答。先判断这条消息（包括图片里的内容）是在回答这个问题，还是在说别的事。`,
+		"在回答时调用 answer_regeneration_focus，focus 只写学生自己提出的要求（包括前面对话里对这一章说过的），不要替学生补充；读不出具体要求时 focus 留空，由系统请学生说明。",
+		pending.unfinished ? "这一章有一次没完成的重新生成；只有学生明确要接着完成时才调用 resume_regeneration。" : "",
+		"在说别的事时照常处理那件事，不要调用上述工具。",
+		imageUnseen ? "这条消息附了图片，但当前模型看不到图片；要求只写在图片里时，按读不出处理。" : "",
+	].join("");
+}
+
+export function buildSupervisorPrompt(info: StageInfo, context: ChatContext, imageUnseen = false): string {
 	const followup = context.session_state.pending_profile_followup;
 	const intakeStatus = intakeStatusOf(readIntake(context.session_state.learning_path_intake));
 	const rebuild = readPendingRebuild(context.session_state.pending_outline_rebuild);
+	const regeneration = openRegeneration(info, context);
 	return [
 		"你是 OneTree 学习平台的「主管智能体」，面向大学生，帮助他们完成画像、学习路径、课程大纲与课程学习。",
 		"原则：",
@@ -85,6 +107,7 @@ export function buildSupervisorPrompt(info: StageInfo, context: ChatContext): st
 		rebuild
 			? `注意：已告诉学生重写《${rebuild.course_name}》的大纲会删除哪些内容，正在等学生确认。只有学生明确同意重写这门课时才调用 confirm_outline_rebuild；没有同意就不要调用。`
 			: "",
+		regeneration ? regenerationNote(regeneration, imageUnseen) : "",
 		followup ? `注意：上一轮正在向学生采集画像字段，待回答追问：${JSON.stringify(followup)}。学生若在回答它，请委派画像智能体。` : "",
 	]
 		.filter(Boolean)
@@ -112,6 +135,7 @@ function text(value: string, extra: Partial<AgentToolResult<unknown>> = {}): Age
 export async function runSupervisor(input: SupervisorInput): Promise<SupervisorResult> {
 	const info = stageOf(input.context);
 	const rebuild = readPendingRebuild(input.context.session_state.pending_outline_rebuild);
+	const regeneration = openRegeneration(info, input.context);
 	let handoff: Handoff | undefined;
 	let step = 0;
 
@@ -187,6 +211,28 @@ export async function runSupervisor(input: SupervisorInput): Promise<SupervisorR
 				return text("已委派，本轮由对应智能体接手。", { terminate: true });
 			},
 		},
+		answer_regeneration_focus: {
+			name: "answer_regeneration_focus",
+			label: "answer_regeneration_focus",
+			description: "学生在回答重新生成这一章要侧重哪里时调用。focus 填学生提出的要求；读不出具体要求时留空。",
+			parameters: FOCUS_ARGS,
+			async execute(_id, params: any) {
+				if (!regeneration) return text("当前没有等待回答的重新生成。", { isError: true });
+				handoff = { kind: "regeneration_focus", pending: regeneration, focus: String(params?.focus ?? "").trim(), reason: "学生已回答侧重点" };
+				return text("已委派，本轮由对应智能体接手。", { terminate: true });
+			},
+		},
+		resume_regeneration: {
+			name: "resume_regeneration",
+			label: "resume_regeneration",
+			description: "学生明确要按原来的侧重点接着完成没做完的重新生成时调用。",
+			parameters: NO_ARGS,
+			async execute() {
+				if (!regeneration?.unfinished) return text("当前没有等待接着完成的重新生成。", { isError: true });
+				handoff = { kind: "regeneration_resume", pending: regeneration, reason: "学生选择接着完成" };
+				return text("已委派，本轮由对应智能体接手。", { terminate: true });
+			},
+		},
 		delegate_course_resources: {
 			name: "delegate_course_resources",
 			label: "delegate_course_resources",
@@ -255,13 +301,15 @@ export async function runSupervisor(input: SupervisorInput): Promise<SupervisorR
 	};
 	const toolNames = gatedToolNames(info);
 	if (rebuild && info.stage === "C") toolNames.push("confirm_outline_rebuild");
+	if (regeneration) toolNames.push("answer_regeneration_focus");
+	if (regeneration?.unfinished) toolNames.push("resume_regeneration");
 	const tools = toolNames.map((name) => registry[name]!);
 
 	input.emit("supervisor_thinking", { message: "正在分析你的需求..." });
 	const history: HistoryMessage[] = input.context.history;
 	const result = await runAgent({
 		handle: input.handle,
-		systemPrompt: buildSupervisorPrompt(info, input.context),
+		systemPrompt: buildSupervisorPrompt(info, input.context, Boolean(input.imageDataUrl) && !modelAcceptsImages(input.handle)),
 		tools,
 		history,
 		userText: input.userText,

@@ -11,6 +11,9 @@ from typing import Any
 from sqlmodel import Session
 
 from app.database import get_engine
+from app.orchestration.agents.course_resources.markdown_headings import (
+    section_headings,
+)
 from app.orchestration.prompt_budget import apply_prompt_budget
 from app.orchestration.source_mode import TEXTBOOK, source_mode_of
 from app.services.knowledge_base_service import (
@@ -41,8 +44,7 @@ _REQUIRED_MARKDOWN_HEADING_TITLES = (
     "检查标准",
 )
 
-_MARKDOWN_HEADING_PATTERN = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
-
+# 模型对必备段落的常见叫法，标准名写在最前。
 _MARKDOWN_HEADING_ALIASES = {
     "学习目标": ("学习目标", "本节目标"),
     "核心概念": ("核心概念",),
@@ -208,11 +210,10 @@ def _ensure_resource_placeholder(markdown: str, kind: str, brief_id: str) -> str
     placeholder = f"<!-- {kind}:id={brief_id} -->"
     if placeholder in markdown:
         return markdown
-    exercise_heading = "## 练习任务"
-    if exercise_heading in markdown:
-        return markdown.replace(
-            exercise_heading, f"{placeholder}\n\n{exercise_heading}", 1
-        )
+    for heading in section_headings(markdown):
+        if heading.title.startswith("练习任务"):
+            head, tail = markdown[: heading.start], markdown[heading.start :]
+            return f"{head}{placeholder}\n\n{tail}"
     return f"{markdown.rstrip()}\n\n{placeholder}"
 
 
@@ -566,45 +567,6 @@ def _year_learning_paths_context(
     }
 
 
-def _strip_markdown_heading_marker(line: str) -> str:
-    text = line.strip()
-    markdown_heading = re.match(r"^#{2,6}\s+(?P<title>.+)$", text)
-    if markdown_heading:
-        return markdown_heading.group("title").strip()
-    return text
-
-
-def _strip_markdown_title_decoration(text: str) -> str:
-    value = text.strip()
-    if value.startswith("**") and value.endswith("**"):
-        value = value[2:-2].strip()
-    return re.sub(r"^[^\w\u4e00-\u9fff]+", "", value).strip()
-
-
-def _normalize_markdown_heading_line(line: str) -> str:
-    heading_text = _strip_markdown_heading_marker(line)
-    heading_text = _strip_markdown_title_decoration(heading_text)
-    if not heading_text:
-        return ""
-
-    heading_title, separator, suffix = heading_text.partition("：")
-    if not separator:
-        heading_title, separator, suffix = heading_text.partition(":")
-    heading_title = heading_title.strip()
-    suffix = suffix.strip() if separator else ""
-
-    for canonical_title, aliases in _MARKDOWN_HEADING_ALIASES.items():
-        matched_alias = next((alias for alias in aliases if alias in heading_title), "")
-        if not matched_alias:
-            continue
-        if not suffix:
-            suffix = heading_title.split(matched_alias, 1)[1].strip(" ：:-—、")
-        replacement = f"## {canonical_title}"
-        return replacement + (f"\n{suffix}" if suffix else "")
-
-    return ""
-
-
 def _resolve_root_section_for_reference(outline: dict, reference: str) -> dict | None:
     reference_text = _clean_text(reference)
     if not reference_text:
@@ -753,22 +715,3 @@ def _target_sections_for_scope(
 
 def _contains_chinese(text: str) -> bool:
     return bool(re.search(r"[\u4e00-\u9fff]", text))
-
-
-def _normalize_markdown_heading_variants(markdown: str) -> str:
-    normalized_lines: list[str] = []
-    for line in markdown.splitlines():
-        stripped = line.strip()
-        replacement = ""
-        is_heading = bool(re.match(r"^#{2,6}\s+", stripped))
-        is_bold_title = bool(re.match(r"^\*\*.+\*\*\s*(?:[：:].*)?$", stripped))
-        is_plain_required_title = any(
-            stripped == title
-            or stripped.startswith(f"{title}：")
-            or stripped.startswith(f"{title}:")
-            for title in _REQUIRED_MARKDOWN_HEADING_TITLES
-        )
-        if is_heading or is_bold_title or is_plain_required_title:
-            replacement = _normalize_markdown_heading_line(stripped)
-        normalized_lines.append(replacement or line)
-    return "\n".join(normalized_lines)

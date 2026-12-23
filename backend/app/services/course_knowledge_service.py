@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 
 from app.models import UserCourseKnowledgeOutline
+from app.orchestration.recovery import SECTION_REGENERATIONS_KEY
 from app.orchestration.source_mode import source_mode_of
 from app.services.student_lock import lock_student
 
@@ -15,6 +16,7 @@ SECTION_GENERATED_ASSET_KEYS = (
     "section_html_animations",
     "section_resource_checkpoints",
     "section_resource_errors",
+    SECTION_REGENERATIONS_KEY,
 )
 SECTION_STRUCTURE_SIGNATURE_KEYS = (
     "section_id",

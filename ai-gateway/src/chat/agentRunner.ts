@@ -34,6 +34,9 @@ export function modelAcceptsImages(handle: AgentStreamHandle): boolean {
 	return Array.isArray(input) && input.includes("image");
 }
 
+/** 只发图片时给模型的文字说明；后端历史记录用同一句（chat_context_service.IMAGE_ONLY_TEXT）。 */
+export const IMAGE_ONLY_TEXT = "（只发送了图片，没有文字）";
+
 /** One user turn; images (data URLs) are attached in order when the model can see them. */
 export function userMessage(
 	handle: AgentStreamHandle,
@@ -46,7 +49,7 @@ export function userMessage(
 		: [];
 	return {
 		role: "user",
-		content: images.length > 0 ? [{ type: "text", text }, ...images] : text,
+		content: images.length > 0 ? [{ type: "text", text: text.trim() ? text : IMAGE_ONLY_TEXT }, ...images] : text,
 		timestamp: Date.now(),
 	};
 }
@@ -109,6 +112,10 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
 	if (input.tools.length > 0 && input.handle.supportsTools === false) {
 		throw modelCapabilityMismatch(`当前模型（${(input.handle.model as { id?: string }).id ?? "未知"}）在“模型配置”里被标记为不支持工具调用，而这项功能需要工具调用。请换一个支持工具调用的模型。`);
 	}
+	const message = userMessage(input.handle, input.userText, input.imageDataUrl);
+	if (typeof message.content === "string" && !message.content.trim()) {
+		throw modelCapabilityMismatch("当前模型不能识别图片。请换一个支持图片输入的模型，或者用文字描述。");
+	}
 	let turns = 0;
 	const agent = new Agent({
 		initialState: {
@@ -140,7 +147,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
 	});
 
 	try {
-		await agent.prompt(userMessage(input.handle, input.userText, input.imageDataUrl) as AgentMessage);
+		await agent.prompt(message as AgentMessage);
 		await agent.waitForIdle();
 	} finally {
 		input.signal?.removeEventListener("abort", onAbort);

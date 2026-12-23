@@ -35,6 +35,14 @@ describe("backend client", () => {
 		expect(headers["X-Request-ID"]).toBe("m1-trace-001");
 	});
 
+	it("sends the regeneration focus and whether to ask before resuming with the prepare call", async () => {
+		const fetchImpl = vi.fn(async () => json({ status: "refused", message: "" }));
+		const { client: c } = client(fetchImpl as unknown as typeof fetch);
+		await c.prepareResourceGeneration("u", "c", "1", "regenerate", "多举例", false);
+		const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+		expect(JSON.parse(String(init.body))).toEqual({ mode: "regenerate", regeneration_focus: "多举例", confirm_resume: false });
+	});
+
 	it("maps 5xx, network failure, timeout and token rejection to 503 without leaking the token", async () => {
 		const cases: Array<() => Promise<Response>> = [
 			async () => json({}, 500),

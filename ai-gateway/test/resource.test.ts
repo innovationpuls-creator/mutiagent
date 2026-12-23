@@ -90,7 +90,7 @@ describe("AC-1 one subgraph for both entries", () => {
 		scriptModel();
 		const res = await h.send("r1b", "生成第一章教学内容");
 		expect(res.frames.find((f) => f.event === "supervisor_plan")?.data).toMatchObject({ agent: "course_resources" });
-		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "generate" }]);
+		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "generate", confirmResume: true }]);
 		expect(sectionEvents(res, "compose", "1.3").some((f) => f.data.success === true)).toBe(true);
 		expect(completed(res)).toBe("本章教学内容已生成。");
 	});
@@ -234,16 +234,140 @@ describe("AC-5 explicit regeneration focus", () => {
 		expect(patch.pending_leaf_regeneration.requested_at).toBeTruthy();
 		expect(h.backend.resource.saves).toHaveLength(0);
 		expect(h.backend.resource.locked).toBe(false);
+	});
 
-		// Next turn: the answer is the focus; no supervisor call, mode regenerate.
-		h.backend.resource.prepareOverride = null;
-		setup("r5b", { pending_leaf_regeneration: patch.pending_leaf_regeneration });
-		const res = await h.send("r5b", "多讲一些复杂度的例题");
+	const PNG = "data:image/png;base64,iVBORw0KGgo=";
+	const pending = { course_node_id: "course-os", chapter_section_id: "1", requested_at: "2026-12-22T00:00:00Z" };
+	const lastPatch = () => h.backend.turns.at(-1)!.turn.session_state_patch as any;
+	const setVision = (on: boolean) => {
+		h.backend.runtimeConfigs.get(CHAT_USER)!.custom_models[0]!.supports_vision = on;
+	};
+	/** 总控第一次调用按脚本回答，之后的小节生成照常。 */
+	const supervisorSays = (reply: { text: string } | { tool: string; args: Record<string, unknown> }) => {
+		scriptModel();
+		const sections = h.primary.respond!;
+		h.primary.respond = (body) => {
+			const names = (body.tools ?? []).map((t: any) => t.function.name as string);
+			return names.includes("delegate_profile_agent") ? reply : sections(body);
+		};
+	};
+	const supervisorPrompt = () => String(h.primary.requests[0]!.body.messages[0].content);
+
+	it("the supervisor reads the answer: the extracted focus regenerates the chapter and closes the question", async () => {
+		setup("f1", { pending_leaf_regeneration: pending });
+		supervisorSays({ tool: "answer_regeneration_focus", args: { focus: "多讲复杂度的例题" } });
+		const res = await h.send("f1", "嗯，这次多讲一些复杂度的例题吧");
+		expect(h.toolNames(h.primary, 0)).toContain("answer_regeneration_focus");
+		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "regenerate", focus: "多讲复杂度的例题" }]);
+		expect(h.backend.resource.markdownFocus.every((f) => f === "多讲复杂度的例题")).toBe(true);
+		expect(completed(res)).toBe("本章教学内容已生成。");
+		expect(lastPatch()).toEqual({ pending_leaf_regeneration: null });
+	});
+
+	it("another request is handled as usual and closes the question without regenerating", async () => {
+		setup("f2", { pending_leaf_regeneration: pending });
+		supervisorSays({ text: "你的下一门课是计算机网络。" });
+		const res = await h.send("f2", "我下一门课是什么？");
+		expect(completed(res)).toBe("你的下一门课是计算机网络。");
+		expect(h.backend.resource.prepares).toEqual([]);
+		expect(lastPatch()).toEqual({ pending_leaf_regeneration: null });
+	});
+
+	it("asking for another chapter closes the question too", async () => {
+		setup("f3", { pending_leaf_regeneration: pending });
+		supervisorSays({ tool: "delegate_course_resources", args: { chapter_section_id: "2" } });
+		await h.send("f3", "先生成第二章");
+		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "2", mode: "generate", confirmResume: true }]);
+		expect(lastPatch()).toEqual({ pending_leaf_regeneration: null });
+	});
+
+	it("an image-only answer reaches the supervisor, which can read the focus from it", async () => {
+		setup("f4", { pending_leaf_regeneration: pending });
+		setVision(true);
+		supervisorSays({ tool: "answer_regeneration_focus", args: { focus: "少讲概念" } });
+		await h.send("f4", "", { image: PNG });
+		const parts = h.primary.requests[0]!.body.messages.at(-1).content as Array<{ type: string }>;
+		expect(parts.some((part) => part.type === "image_url")).toBe(true);
+		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "regenerate", focus: "少讲概念" }]);
+	});
+
+	it.each([{}, { focus: "  " }])("an unreadable focus (%j) asks for text and keeps the question open", async (args) => {
+		setup("f5", { pending_leaf_regeneration: pending });
+		setVision(true);
+		supervisorSays({ tool: "answer_regeneration_focus", args });
+		const res = await h.send("f5", "", { image: PNG });
+		expect(h.backend.resource.prepares).toEqual([]);
+		expect(completed(res)).toBe("没有读出侧重点。请用文字说明下一版需要侧重哪里。");
+		expect(lastPatch().pending_leaf_regeneration).toMatchObject({ course_node_id: "course-os", chapter_section_id: "1" });
+	});
+
+	it("a model without vision never regenerates from an image: image-only is refused, image with text is flagged", async () => {
+		setup("f6", { pending_leaf_regeneration: pending });
+		supervisorSays({ tool: "answer_regeneration_focus", args: {} });
+		const blind = await h.send("f6", "", { image: PNG });
+		expect(blind.frames.at(-1)).toMatchObject({ event: "error", data: { error_code: "MODEL_CAPABILITY_MISMATCH" } });
+		// 没有清掉状态：学生下一句用文字说明仍然算回答。
+		expect(lastPatch()).toBeUndefined();
+		await h.send("f6", "按图里的要求", { image: PNG });
+		expect(supervisorPrompt()).toContain("当前模型看不到图片");
+		expect(h.backend.resource.prepares).toEqual([]);
+	});
+
+	it("the button protocol still goes straight through while a question is open", async () => {
+		setup("f7", { pending_leaf_regeneration: pending });
+		scriptModel();
+		const res = await h.send("f7", BUTTON());
 		expect(res.frames.some((f) => f.event === "supervisor_plan")).toBe(false);
-		expect(h.backend.resource.prepares.at(-1)).toEqual({ chapterRef: "1", mode: "regenerate" });
-		expect(h.backend.resource.markdownFocus.every((f) => f === "多讲一些复杂度的例题")).toBe(true);
-		const clear = h.backend.turns.at(-1)!.turn.session_state_patch as any;
-		expect(clear).toEqual({ pending_leaf_regeneration: null });
+		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "generate" }]);
+		expect(lastPatch()).toEqual({ pending_leaf_regeneration: null });
+	});
+
+	it("without a question the supervisor sees neither the tools nor the note", async () => {
+		setup("f8");
+		supervisorSays({ text: "好的。" });
+		await h.send("f8", "你好");
+		expect(h.toolNames(h.primary, 0)).not.toContain("answer_regeneration_focus");
+		expect(h.toolNames(h.primary, 0)).not.toContain("resume_regeneration");
+		expect(supervisorPrompt()).not.toContain("重新生成");
+		expect(lastPatch()).toBeNull();
+	});
+
+	describe("an unfinished regeneration", () => {
+		const unfinished = { ...pending, unfinished: true };
+
+		it("is not silently resumed from chat: the student is told its focus and asked", async () => {
+			setup("u1");
+			supervisorSays({ tool: "delegate_course_resources", args: { chapter_section_id: "1" } });
+			h.backend.resource.prepareOverride = { status: "needs_focus", chapter_section_id: "1", unfinished_focus: "多举例" };
+			const res = await h.send("u1", "重新生成第 1 章，少讲概念");
+			expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "generate", confirmResume: true }]);
+			expect(completed(res)).toBe(
+				"第 1 章有一次重新生成还没有完成，侧重点是“多举例”。要接着完成，还是换个侧重点重新开始？换的话，请说明新的侧重点。",
+			);
+			expect(lastPatch().pending_leaf_regeneration).toMatchObject({ chapter_section_id: "1", unfinished: true });
+		});
+
+		it("continues with the old focus only when the student chooses to", async () => {
+			setup("u2", { pending_leaf_regeneration: unfinished });
+			supervisorSays({ tool: "resume_regeneration", args: {} });
+			await h.send("u2", "接着完成");
+			expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "generate" }]);
+			expect(lastPatch()).toEqual({ pending_leaf_regeneration: null });
+		});
+
+		it("restarts with the new focus", async () => {
+			setup("u3", { pending_leaf_regeneration: unfinished });
+			supervisorSays({ tool: "answer_regeneration_focus", args: { focus: "少讲概念" } });
+			await h.send("u3", "换成少讲概念");
+			expect(h.backend.resource.prepares).toEqual([{ chapterRef: "1", mode: "regenerate", focus: "少讲概念" }]);
+		});
+
+		it("offers resuming only for an unfinished one", async () => {
+			setup("u4", { pending_leaf_regeneration: pending });
+			supervisorSays({ text: "好的。" });
+			await h.send("u4", "你好");
+			expect(h.toolNames(h.primary, 0)).not.toContain("resume_regeneration");
+		});
 	});
 });
 

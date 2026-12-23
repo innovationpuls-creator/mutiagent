@@ -312,3 +312,64 @@ def test_internal_material_carries_the_latest_graded_attempt(tmp_path: Path) -> 
     assert attempt["answers"]["q3"]["data_url"] == image["data_url"]
     # An unknown quiz id never lends an attempt.
     assert read("missing")["attempt"] is None
+
+
+@pytest.mark.parametrize("versioned", [True, False])
+def test_internal_material_hides_answers_of_a_regenerated_quiz(
+    tmp_path: Path, versioned: bool
+) -> None:
+    """换题复用 quiz_id：旧答卷不算提交过新题，新题答案不能给助教。"""
+    from sqlalchemy import create_engine
+
+    from app.models import ChapterQuizAttempt
+    from app.services.forest_progress_service import quiz_version
+    from app.services.forest_service import _read_quiz, _save_quiz
+
+    client, uid, url = _client(tmp_path, f"forest-gw-regenerated-{versioned}")
+    engine = create_engine(url)
+    course = "year_3_course_2"
+
+    def save(questions: list[dict]) -> str:
+        with Session(engine) as session:
+            existing = _read_quiz(session, uid, course, "1")
+            return _save_quiz(session, uid, course, "1", questions, existing).quiz_id
+
+    def attempt(attempt_id: str, questions: list[dict]) -> None:
+        with Session(engine) as session:
+            session.add(
+                ChapterQuizAttempt(
+                    attempt_id=attempt_id,
+                    quiz_id=quiz_id,
+                    user_uid=uid,
+                    # 迁移 0005 之前的答卷没有记录题目版本。
+                    quiz_version=quiz_version(questions) if versioned else None,
+                    answers={"q1": "B"},
+                    score=20,
+                )
+            )
+            session.commit()
+
+    def read() -> dict:
+        response = client.get(
+            f"/internal/forest/chapters/{course}/1/material",
+            params={"user_uid": uid, "quiz_id": quiz_id},
+            headers=INTERNAL,
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    quiz_id = save(GOOD)
+    attempt("first", GOOD)
+    assert read()["submitted"] is True
+
+    changed = [{**GOOD[0], "prompt": "换过的题目"}, *GOOD[1:]]
+    assert save(changed) == quiz_id
+    hidden = read()
+    assert hidden["submitted"] is False
+    assert hidden["questions"] == [] and hidden["attempt"] is None
+
+    attempt("second", changed)
+    graded = read()
+    assert graded["submitted"] is True
+    assert graded["questions"][0]["prompt"] == "换过的题目"
+    assert graded["attempt"]["attempt_id"] == "second"

@@ -24,7 +24,12 @@
 ### 1.1 POST `/chat/start` — 启动对话
 开启一个新的多智能体陪伴式对话（如 onboarding 破冰阶段），返回 session_id 及开场问候。
 
-* **请求体** (空)
+* **请求体** `application/json`
+  | 字段 | 类型 | 必填 | 说明 |
+  | :--- | :--- | :--- | :--- |
+  | `query` | str | 是 | 首条消息的文字，最多 4000 字；只发图片时为空字符串 |
+  | `has_image` | bool | 否 | 首条消息是否带图片，默认 `false`；图片本身随 `/chat/message` 发送。`query` 为空且没有图片时返回 `422` |
+
 * **响应参数** `200 OK` (对应 `ChatResponse` 模式)
   ```json
   {
@@ -43,7 +48,8 @@
   | 字段 | 类型 | 必填 | 说明 |
   | :--- | :--- | :--- | :--- |
   | `session_id` | str | 是 | 会话 ID |
-  | `message` | str | 是 | 用户输入的提问或指令 |
+  | `message` | str | 是 | 用户输入的提问或指令，最多 4000 字；带图片时可以是空字符串，文字和图片都没有时返回 `422` |
+  | `image_attachment` | str | 否 | 图片的 Base64 data URL。只发图片而当前模型不能识别图片时，返回 `MODEL_CAPABILITY_MISMATCH` 错误事件，消息会保留 |
   | `turn_id` | str | 否 | 1～80 字符，由前端为每条消息生成；重试同一条消息时沿用。同一会话同一 `turn_id` 只保留一份学生消息：没有回复或上次失败的，重新处理并把回复补写到原回合；已成功的，直接返回原回复。用于另一条消息时报错。不传则每次都追加新消息 |
 
 * **保存失败**：回复与会话状态、画像在同一事务里保存。没有保存成功时不发 `message_completed`，改发 `retryable: true` 的 `error`，学生的消息会保留。画像的同一字段刚在别处改过时也按此处理。
@@ -286,9 +292,10 @@
   * `can_generate`：这门课是不是它所属学年的当前课程；生成接口用同一判断，规划了下一学年也不影响上一学年正在学的课。
   * `generation_blocked_reason`：课程可以查看但不能生成大纲和讲解的原因，可直接显示。目前用于只在班级培养方案里、还没排进学习路径的课程，此时 `can_generate` 为 `false`、`first_generatable_chapter_id` 为 `null`；其他情况为 `null`。
   * `section_progress`：各小节四个阶段（文案、视频、动画、拼装）的检查点状态，只出现 `completed` / `failed`；`null` 表示该阶段尚未运行。页面刷新后据此显示“已暂停，可继续”，继续生成时已完成的阶段直接复用。
+  * `regenerating_section_ids`：重新生成还没完成（暂停或失败）的小节。这些小节的 `section_composed_markdowns` 仍是上一版讲解，`section_progress` 是新一版的进度；页面照常显示上一版，并在正文上方说明。
 
 ### 3.2 POST `/leaf/courses/{course_node_id}/chapters/{chapter_id}/generate` — 生成本章教学内容 (SSE，网关提供)
-叶茂页“让 AI 生成本章内容”“重试当前章节”“按侧重点重新生成”的唯一入口，不经过聊天会话。
+叶茂页“让 AI 生成本章内容”“重试未完成的小节”“按侧重点重新生成”的唯一入口，不经过聊天会话。
 
 * **请求体**：`{ "mode": "generate" | "regenerate", "focus": "可选，≤2000 字，仅 regenerate 使用" }`，空体等同 `{"mode":"generate"}`。
 * **事件**：
@@ -296,6 +303,7 @@
   * `generation_completed`（终态）：`outcome` 为 `completed`（可带 `failed` 列表，表示部分小节自动重试后仍失败）/ `failed` / `busy` / `needs_focus` / `refused`，以及 `message`、`chapter_section_id`、`succeeded`、`failed[{section_id, phase, reason}]`。
   * `generation_error`（终态）：运行中断，`{ message, retryable, error_code? }`。
 * **中断语义**：客户端关闭连接即中止生成，不再发起新的模型调用或保存；章节锁立即释放，已完成阶段的检查点保留，再次调用 `generate` 从断点继续。
+* **重新生成**：`regenerate` 从头重做整章，并记下 `focus`。中途停下或有小节失败后，用 `generate` 续跑：只补没完成的部分，沿用原来的 `focus`，不返回 `needs_focus`；要换侧重点就再发一次 `regenerate`，没完成的那一版作废。每一节的新正文、视频、动画在拼装成功后才一起替换上一版，在那之前页面、测验和助教用的都是上一版。
 * 帧形状以共享契约 `contracts/sse/leaf-chapter-*.jsonl` 为准，网关与前端测试读取同一份文件。
 
 ---
@@ -624,7 +632,7 @@
 - `GET /api/leaf/courses/{course_node_id}` 增加 `chapter_progress`，每项包含 `chapter_id`、`state`、`best_score`、可空 `latest_attempt_id`、可空 `latest_score` / `latest_passed`（最近一次作答，没有作答为 `null`）、`passing_score`（判定为 `score > passing_score`）、`weak_section_ids`（最近一次作答未通过时，失分知识点所在的本章小节 id，按题目顺序去重；最近一次已通过、没有作答或映射不到时为空列表）。状态为 `locked / available / passed`。读取课程列表和章节摘要不创建进度；Leaf 与 Forest 使用相同课程访问规则，包括匹配人培课程。
 - 测验响应的 `quiz_version` 是完整规范化题目内容（含批改字段）的 SHA256。attempt 的 `quiz_version` 可空；历史记录不推断版本。只有相同版本的历史答案可以回填。
 - 普通提交和 SSE 提交请求继续兼容 `{answers}`。新客户端必须成对发送 `client_submission_id`（UUID）和 `quiz_version`（64 位十六进制），与固定答案快照一起持久化。同一用户的同一 UUID 绑定相同测验、版本、答案；不同内容返回 409。已完成的重复提交返回原结果，不重复写入成绩或推进路径。
-- `GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` 仅查询本人提交。200 返回与 SSE `done` 相同的结果对象：`attempt`、`weaknesses`、`canopy_overview`、`passing_score`、`next_unlocked_chapter_id`、`next_course_id`、`next_chapter`（本次改动前保存的结果没有 `next_chapter` 和小节字段，按 `null` 返回）；404 表示尚未确认，不等于提交失败。成功结果保存时的成长概览和后续学习信息随原结果返回。
+- `GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` 仅查询本人提交。200 返回与 SSE `done` 相同的结果对象：`attempt`、`weaknesses`、`canopy_overview`、`passing_score`、`next_unlocked_chapter_id`、`next_course_id`、`next_chapter`（本次改动前保存的结果没有 `next_chapter` 和小节字段，按 `null` 返回）；404 表示尚未确认，不等于提交失败。成功结果保存时的成长概览和后续学习信息随原结果返回；旧结果的成长概览缺少现在必填的字段（如 `quiz_attempts`）时，按当前数据重算。
 - SSE 保留 `status / done / error` 事件。断网、错误事件或没有 `done` 就结束时，客户端退出提交状态并查询该 UUID。尚未确认时保留快照，允许重新查询或以同一 UUID 原样重试。刷新后只查询，不自动重新提交。课程、章节或版本失效时要求重新进入有效测验。
 - 批改在数据库锁之外执行。最终短事务按 User → ChapterQuiz 加锁、重读权限及版本，将 attempt、薄弱点、章节进度、实际年度路径、恢复快照一次提交。仅首次通过且课程仍为当前课程时推进路径；已通过状态和首次通过时间不降级或覆盖。题目生成、路径替换和大纲写入使用同一用户协调锁。
 

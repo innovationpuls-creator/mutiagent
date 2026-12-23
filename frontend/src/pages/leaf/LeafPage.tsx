@@ -122,6 +122,50 @@ function growingPanel(
 	return !composed && touched ? "paused" : null;
 }
 
+/** 这一节的重新生成停在半路或失败，正文还是上一版。 */
+function regenerationUnfinished(
+	state: ActionState | undefined,
+	sectionId: string,
+	composed: boolean,
+): state is ActionState {
+	if (!composed || !state || isActive(state.phase)) return false;
+	const compose = state.units[leafUnitId(sectionId, "compose")];
+	return compose !== undefined && compose.state !== "ready";
+}
+
+/** 本章有没完成的重新生成。刚发起就暂停时各节状态还没变，但讲解已经齐全，也只能是重新生成。 */
+function chapterRegenerating(
+	state: ActionState | undefined,
+	response: LeafCourseResponse,
+): boolean {
+	if (!state || state.groups.length === 0) return false;
+	const composed = (group: string) =>
+		Boolean(response.section_composed_markdowns[group]);
+	return (
+		(state.phase === "paused" && state.groups.every(composed)) ||
+		state.groups.some((group) =>
+			regenerationUnfinished(state, group, composed(group)),
+		)
+	);
+}
+
+/** 正文是上一版时说明原因；没有这种情况，或本章不能再生成（学生没什么可做的）时为 null。 */
+function previousVersionNote(
+	state: ActionState | undefined,
+	sectionId: string,
+	composed: boolean,
+	canGenerate: boolean,
+): string | null {
+	if (!canGenerate || !regenerationUnfinished(state, sectionId, composed))
+		return null;
+	const failed = Object.values(state.units).some(
+		(unit) => unit.group === sectionId && unit.state === "failed",
+	);
+	return failed
+		? "这一节重新生成没有成功，下面是上一版讲解。"
+		: "这一节的重新生成还没有完成，下面是上一版讲解。";
+}
+
 function LeafPageStatus({
 	loading,
 	message,
@@ -567,6 +611,12 @@ function LeafSectionView({
 						section={section}
 						composedSection={composed}
 						sectionResourceError={panel ? null : resourceError}
+						previousVersionNote={previousVersionNote(
+							generation.state,
+							section.section_id,
+							Boolean(composed),
+							canGenerate,
+						)}
 						skipParagraph={skip}
 						emptyNote={emptyNoteFor(response, canGenerate)}
 						onGenerate={onGenerate}
@@ -603,6 +653,7 @@ function LeafMain(props: LeafMainProps) {
 						<LeafGenerateControl
 							state={generation.state}
 							summary={generation.summary}
+							regenerating={chapterRegenerating(generation.state, response)}
 							onStart={onStart}
 							onPause={generation.pause}
 						/>

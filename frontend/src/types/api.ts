@@ -1306,6 +1306,12 @@ export interface components {
 		ChatStartRequest: {
 			/** Query */
 			query: string;
+			/**
+			 * Has Image
+			 * @description 首条消息是否带图片；图片本身随 /api/chat/message 发送
+			 * @default false
+			 */
+			has_image: boolean;
 		};
 		/** CultivationProgramRead */
 		CultivationProgramRead: {
@@ -2124,6 +2130,8 @@ export interface components {
 			section_progress?: {
 				[key: string]: components["schemas"]["LeafSectionProgressRead"];
 			};
+			/** Regenerating Section Ids */
+			regenerating_section_ids?: string[];
 			generation_status?:
 				| components["schemas"]["LeafGenerationStatusRead"]
 				| null;

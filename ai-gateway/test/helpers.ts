@@ -106,7 +106,7 @@ export interface FakeResources {
 	prepareOverride: ResourcePrepare | null;
 	sections: string[];
 	locked: boolean;
-	prepares: Array<{ chapterRef: string; mode: string }>;
+	prepares: Array<{ chapterRef: string; mode: string; focus?: string; confirmResume?: true }>;
 	finishes: Array<{ chapterId: string; succeeded: string[]; leaseId: string }>;
 	renews: Array<{ chapterId: string; leaseId: string }>;
 	/** What renewals answer; false = another run now holds the chapter. */
@@ -220,9 +220,9 @@ export function fakeBackend(): FakeBackend {
 			failSaveOf: null,
 			markdownDelayMs: {},
 		},
-		async prepareResourceGeneration(_uid, courseId, chapterRef, mode) {
+		async prepareResourceGeneration(_uid, courseId, chapterRef, mode, focus, confirmResume) {
 			const r = backend.resource;
-			r.prepares.push({ chapterRef, mode });
+			r.prepares.push({ chapterRef, mode, ...(focus ? { focus } : {}), ...(confirmResume ? { confirmResume } : {}) });
 			if (r.prepareOverride) return structuredClone(r.prepareOverride);
 			if (r.locked) return { status: "busy", message: "这一章正在生成中，请等它完成后再试；如果生成意外中断，约 2 分钟后可以重新发起。" };
 			r.locked = true;

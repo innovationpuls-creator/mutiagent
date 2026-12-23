@@ -421,20 +421,6 @@ describe("entry routing", () => {
 		expect(h.primary.requests).toHaveLength(0);
 	});
 
-	it("a pending regeneration answer goes straight to the resource node without a supervisor call", async () => {
-		h.backend.contexts.set(
-			`${CHAT_USER}:s-r`,
-			baseContext("s-r", { session_state: { pending_leaf_regeneration: { course_node_id: "c1", chapter_section_id: "s1" } } }),
-		);
-		h.backend.resource.prepareOverride = { status: "refused", message: "只能为当前课程生成教学内容。" };
-		const res = await h.send("s-r", "多讲一些例题");
-		expect(h.backend.resource.prepares).toEqual([{ chapterRef: "s1", mode: "regenerate" }]);
-		expect(h.primary.requests).toHaveLength(0);
-		// The pending marker is consumed even when the request is refused.
-		expect(h.backend.turns[0]!.turn.session_state_patch).toEqual({ pending_leaf_regeneration: null });
-		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toBe("只能为当前课程生成教学内容。");
-	});
-
 	it("keyword-looking messages are NOT intercepted any more", async () => {
 		h.backend.contexts.set(`${CHAT_USER}:s-k`, pathContext("s-k"));
 		h.backend.overviews.set(CHAT_USER, OVERVIEW);
@@ -454,6 +440,41 @@ describe("HTTP contract", () => {
 			body: JSON.stringify({ session_id: "s", message: "" }),
 		});
 		expect(response.status).toBe(422);
+	});
+
+	describe("image-only messages", () => {
+		const PNG = "data:image/png;base64,iVBORw0KGgo=";
+		const setVision = (on: boolean) => {
+			h.backend.runtimeConfigs.get(CHAT_USER)!.custom_models[0]!.supports_vision = on;
+		};
+
+		it("reach the model as an image and are saved without text", async () => {
+			h.backend.contexts.set(`${CHAT_USER}:img`, pathContext("img"));
+			setVision(true);
+			h.primary.queue.push({ text: "图里是一道极限题。" });
+			const res = await h.send("img", "", { image: PNG });
+			expect(res.status).toBe(200);
+			const messages = h.primary.requests[0]!.body.messages as Array<{ role: string; content: any }>;
+			const parts = messages.at(-1)!.content as Array<{ type: string; text?: string }>;
+			expect(parts.some((part) => part.type === "image_url")).toBe(true);
+			expect(parts.every((part) => part.type !== "text" || part.text?.trim())).toBe(true);
+			expect(h.backend.turns[0]!.turn).toMatchObject({ user_message: "", image_attachment: PNG, assistant_message: "图里是一道极限题。" });
+		});
+
+		it("tell the student when the model cannot see images, and keep the message", async () => {
+			h.backend.contexts.set(`${CHAT_USER}:blind`, pathContext("blind"));
+			setVision(false);
+			const res = await h.send("blind", "", { image: PNG });
+			expect(res.frames.at(-1)).toMatchObject({ event: "error", data: { error_code: "MODEL_CAPABILITY_MISMATCH" } });
+			expect(h.primary.requests).toHaveLength(0);
+			expect(h.backend.turns[0]!.turn).toMatchObject({ user_message: "", image_attachment: PNG });
+		});
+
+		it("are refused when there is neither text nor a usable image", async () => {
+			expect((await h.send("img", "")).status).toBe(422);
+			expect((await h.send("img", "  ")).status).toBe(422);
+			expect((await h.send("img", "", { image: "not-an-image" })).status).toBe(422);
+		});
 	});
 
 	it("falls back to the next candidate model when the first is overloaded", async () => {

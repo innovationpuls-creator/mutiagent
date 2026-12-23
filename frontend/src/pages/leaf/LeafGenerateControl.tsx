@@ -23,6 +23,8 @@ const MAX_FOCUS_CHARS = 2000;
 interface LeafGenerateControlProps {
 	state: ActionState | undefined;
 	summary: LeafGenerationSummary;
+	/** 本章有没完成的重新生成：可以接着做，也可以换个侧重点从头开始。 */
+	regenerating: boolean;
 	onStart: (mode: "generate" | "regenerate", focus?: string) => void;
 	onPause: () => void;
 }
@@ -32,13 +34,15 @@ type ButtonIntent = "generate" | "pause" | "resume" | "retry" | "regenerate";
 function buttonIntent(
 	state: ActionState | undefined,
 	summary: LeafGenerationSummary,
+	regenerating: boolean,
 ): ButtonIntent {
 	const phase = state?.phase ?? "idle";
 	if (phase === "submitting" || phase === "running") return "pause";
 	if (summary.failed > 0) return "retry";
 	if (phase === "paused") return "resume";
 	if (phase === "settled" || phase === "succeeded") return "regenerate";
-	return "generate";
+	// 重新生成被错误打断（登录过期、连接失败）：做了一半，仍是接着做，不是从零生成。
+	return regenerating ? "resume" : "generate";
 }
 
 const INTENT_LABEL: Record<ButtonIntent, string> = {
@@ -179,12 +183,19 @@ function useDoubleClickGuard() {
 function useGenerateIntent({
 	state,
 	summary,
+	regenerating,
 	onStart,
 	onPause,
 }: LeafGenerateControlProps) {
-	const intent = buttonIntent(state, summary);
+	const intent = buttonIntent(state, summary, regenerating);
 	const [focusOpen, setFocusOpen] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
+	/** 打开面板的按钮：取消后焦点回到它。 */
+	const openerRef = useRef<HTMLButtonElement | null>(null);
+	const toggleFocus = (event: MouseEvent<HTMLButtonElement>) => {
+		openerRef.current = event.currentTarget;
+		setFocusOpen((open) => !open);
+	};
 	const needsFocus = state?.notice?.kind === "needs_focus";
 	useEffect(() => {
 		if (needsFocus) setFocusOpen(true);
@@ -195,15 +206,19 @@ function useGenerateIntent({
 		focusOpen,
 		triggerRef,
 		needsFocus,
-		onClick(event: MouseEvent) {
+		toggleFocus,
+		onClick(event: MouseEvent<HTMLButtonElement>) {
 			if (isEcho(intent, event.timeStamp)) return;
 			if (intent === "pause") onPause();
-			else if (intent === "regenerate") setFocusOpen((open) => !open);
-			else onStart("generate");
+			else if (intent === "regenerate") toggleFocus(event);
+			else {
+				setFocusOpen(false);
+				onStart("generate");
+			}
 		},
 		closeFocus() {
 			setFocusOpen(false);
-			triggerRef.current?.focus();
+			(openerRef.current ?? triggerRef.current)?.focus();
 		},
 		submitFocus(focus: string) {
 			setFocusOpen(false);
@@ -213,7 +228,7 @@ function useGenerateIntent({
 }
 
 export function LeafGenerateControl(props: LeafGenerateControlProps) {
-	const { state, summary } = props;
+	const { state, summary, regenerating } = props;
 	const control = useGenerateIntent(props);
 	const { intent } = control;
 	const status = statusText(state, summary);
@@ -250,6 +265,17 @@ export function LeafGenerateControl(props: LeafGenerateControlProps) {
 				>
 					{INTENT_LABEL[intent]}
 				</Button>
+				{regenerating && (intent === "resume" || intent === "retry") ? (
+					<Button
+						variant="ghost"
+						size="sm"
+						icon={INTENT_ICON.regenerate}
+						aria-expanded={control.focusOpen}
+						onClick={control.toggleFocus}
+					>
+						换个侧重点重新生成
+					</Button>
+				) : null}
 			</div>
 			<AnimatePresence initial={false}>
 				{notice ? (

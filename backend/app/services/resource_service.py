@@ -28,7 +28,13 @@ from app.orchestration.agents.course_resources.markdown_prompts import (
 )
 from app.orchestration.agents.prompts import SECTION_HTML_ANIMATION_AGENT_SYSTEM_PROMPT
 from app.orchestration.contracts import quality_passed
-from app.orchestration.recovery import update_section_phase_checkpoint
+from app.orchestration.recovery import (
+    finish_section_regeneration,
+    regenerating_section_ids,
+    section_regeneration,
+    start_section_regeneration,
+    update_section_phase_checkpoint,
+)
 from app.orchestration.source_mode import section_source_issue
 from app.services.course_generation_status_service import (
     finish_course_generation,
@@ -118,14 +124,100 @@ def _checkpoint_status(outline: dict, section_id: str) -> dict[str, str]:
     }
 
 
+def _working_outline(outline: dict, section_id: str) -> dict:
+    """生成这一节时看到的大纲：重新生成中只有新一版的正文、视频和动画，没有旧版的。"""
+    record = section_regeneration(outline, section_id)
+    if record is None:
+        return outline
+    working = dict(outline)
+    for key in _STORE_KEYS.values():
+        stored = outline.get(key)
+        bucket = dict(stored) if isinstance(stored, dict) else {}
+        bucket.pop(section_id, None)
+        if key in record:
+            bucket[section_id] = record[key]
+        working[key] = bucket
+    return working
+
+
+def _record_restarts(
+    session: Session,
+    user_uid: str,
+    outline: dict,
+    section_ids: list[str],
+    mode: str,
+    focus: str,
+) -> dict:
+    """记下这次运行要从头重做的小节，返回更新后的大纲。
+
+    全新的重新生成是整章；续跑只有旧数据里没留下记录的小节，其余按检查点接着做。
+    """
+    restart = section_ids
+    if mode != "regenerate":
+        unfinished = regenerating_section_ids(outline)
+        restart = [
+            sid
+            for sid in section_ids
+            if sid in unfinished and section_regeneration(outline, sid) is None
+        ]
+    if not restart:
+        return outline
+    outline = copy.deepcopy(outline)
+    for sid in restart:
+        start_section_regeneration(outline, sid, focus)
+    upsert_user_course_knowledge_outline(session, user_uid, outline)
+    return outline
+
+
+def _focus_question(
+    outline: dict, chapter_id: str, section_ids: list[str], confirm_resume: bool
+) -> dict | None:
+    """`generate` 要先问学生侧重点时的应答；可以直接开始或续跑时为 None。"""
+    question = {"status": "needs_focus", "chapter_section_id": chapter_id}
+    if set(section_ids) & set(regenerating_section_ids(outline)):
+        if not confirm_resume:
+            return None
+        records = (section_regeneration(outline, sid) or {} for sid in section_ids)
+        focuses = (_clean(record.get("focus")) for record in records)
+        # 旧数据没有记下侧重点时为空。
+        return {**question, "unfinished_focus": next(filter(None, focuses), "")}
+    # Only a fully generated chapter asks for a focus; a partly failed one resumes.
+    composed = outline.get("section_composed_markdowns")
+    if isinstance(composed, dict) and all(sid in composed for sid in section_ids):
+        return question
+    return None
+
+
+def _section_info(outline: dict, target: dict) -> dict:
+    sid = _clean(target.get("section_id"))
+    composed = outline.get("section_composed_markdowns")
+    markdowns = _working_outline(outline, sid).get("section_markdowns")
+    stored = markdowns.get(sid) if isinstance(markdowns, dict) else None
+    return {
+        "section_id": sid,
+        "title": _clean(target.get("title")),
+        "checkpoints": _checkpoint_status(outline, sid),
+        "has_composed": isinstance(composed, dict) and sid in composed,
+        "has_markdown": isinstance(stored, dict),
+    }
+
+
 def prepare_generation(
     session: Session,
     user_uid: str,
     course_id: str,
     chapter_ref: str,
     mode: str,
+    regeneration_focus: str = "",
+    *,
+    confirm_resume: bool = False,
 ) -> dict:
     """Gate a chapter generation and, when allowed, take the chapter lock.
+
+    A regeneration is recorded with its focus before any section runs, so a later
+    ``generate`` picks up whatever it left unfinished. With ``confirm_resume`` that
+    ``generate`` starts nothing and answers `needs_focus` with ``unfinished_focus``,
+    so the student can choose between resuming and a new focus.
 
     Returns a status of `refused` (message), `needs_focus`, `busy` or `ready`.
     """
@@ -153,39 +245,36 @@ def prepare_generation(
     if not targets:
         return {"status": "refused", "message": "这一章没有可生成的小节。"}
 
-    composed = outline.get("section_composed_markdowns")
-    # Only a fully generated chapter asks for a focus; a partly failed one resumes.
-    has_composed = isinstance(composed, dict) and all(
-        _clean(t.get("section_id")) in composed for t in targets
+    target_ids = [_clean(t.get("section_id")) for t in targets]
+    question = (
+        _focus_question(outline, ref, target_ids, confirm_resume)
+        if mode == "generate"
+        else None
     )
-    if mode == "generate" and has_composed:
-        return {"status": "needs_focus", "chapter_section_id": ref}
     try:
         lease = start_course_generation(user_uid, course_id, ref)
     except ValueError as exc:
         return {"status": "busy", "message": str(exc)}
+    if question is not None:
+        # 先拿到租约再问：正在运行的重新生成应答“繁忙”，不算没完成。
+        finish_course_generation(user_uid, course_id, ref, lease.lease_id)
+        return question
 
-    markdowns = outline.get("section_markdowns")
-    sections = []
-    for target in targets:
-        sid = _clean(target.get("section_id"))
-        stored = markdowns.get(sid) if isinstance(markdowns, dict) else None
-        sections.append(
-            {
-                "section_id": sid,
-                "title": _clean(target.get("title")),
-                "checkpoints": _checkpoint_status(outline, sid),
-                "has_composed": isinstance(composed, dict) and sid in composed,
-                "has_markdown": isinstance(stored, dict),
-            }
+    try:
+        outline = _record_restarts(
+            session, user_uid, outline, target_ids, mode, regeneration_focus.strip()
         )
+    except Exception:
+        session.rollback()
+        finish_course_generation(user_uid, course_id, ref, lease.lease_id)
+        raise
     return {
         "status": "ready",
         "course_id": course_id,
         "course_name": _clean(outline.get("course_name")),
         "chapter_section_id": ref,
         "lease_id": lease.lease_id,
-        "sections": sections,
+        "sections": [_section_info(outline, target) for target in targets],
     }
 
 
@@ -199,6 +288,8 @@ def markdown_prompt(
 ) -> dict:
     outline = _load(session, user_uid, course_id)
     section = _source_checked_section(outline, section_id)
+    record = section_regeneration(outline, section_id) or {}
+    focus = regeneration_focus.strip() or _clean(record.get("focus"))
     query = markdown_mod._markdown_expansion_input(
         _state(session, user_uid, outline),
         outline,
@@ -207,8 +298,8 @@ def markdown_prompt(
         "",
         "完整文档",
     )
-    if regeneration_focus.strip():
-        query += f"\n\n学生希望下一版重点侧重：{regeneration_focus.strip()}"
+    if focus:
+        query += f"\n\n学生希望下一版重点侧重：{focus}"
     return {
         "system_prompt": markdown_system_prompt(section),
         "query": query,
@@ -299,7 +390,7 @@ def video_context(
     session: Session, user_uid: str, course_id: str, section_id: str
 ) -> dict:
     """Section + video briefs for the gateway's video agent (it searches by itself)."""
-    outline = _load(session, user_uid, course_id)
+    outline = _working_outline(_load(session, user_uid, course_id), section_id)
     section = _section(outline, section_id)
     stored = (outline.get("section_markdowns") or {}).get(section_id)
     briefs = stored.get("video_briefs") if isinstance(stored, dict) else None
@@ -338,7 +429,7 @@ async def compose_video(
     ``{"ok": False, "issue": ...}`` lets the agent repair its submission; a finished
     block is ``{"ok": True, "status": "available" | "unavailable", "value": ...}``.
     """
-    outline = _load(session, user_uid, course_id)
+    outline = _working_outline(_load(session, user_uid, course_id), section_id)
     section = _section(outline, section_id)
     stored = (outline.get("section_markdowns") or {}).get(section_id)
     briefs = stored.get("video_briefs") if isinstance(stored, dict) else None
@@ -410,7 +501,7 @@ def animation_prompt(
     issue: str,
     previous_html: str,
 ) -> dict:
-    outline = _load(session, user_uid, course_id)
+    outline = _working_outline(_load(session, user_uid, course_id), section_id)
     section = _section(outline, section_id)
     _raw, briefs = _animation_briefs(outline, section)
     if not briefs:
@@ -450,7 +541,7 @@ def validate_animations(
     *,
     fallback: bool = False,
 ) -> dict:
-    outline = _load(session, user_uid, course_id)
+    outline = _working_outline(_load(session, user_uid, course_id), section_id)
     section = _section(outline, section_id)
     raw_briefs, briefs = _animation_briefs(outline, section)
     if not briefs:
@@ -482,6 +573,59 @@ def _refs(phase: str, outline: dict, section_id: str) -> dict:
     return resource_main._section_compose_output_refs(outline, section_id)
 
 
+def _store_phase(outline: dict, section_id: str, phase: str, value: dict) -> None:
+    """就地写入一个阶段的结果。已有讲解的小节先存成新一版，拼装成功才替换。"""
+    composed = outline.get("section_composed_markdowns")
+    if (
+        phase == "markdown"
+        and isinstance(composed, dict)
+        and section_id in composed
+        and section_regeneration(outline, section_id) is None
+    ):
+        start_section_regeneration(outline, section_id, "")
+    record = section_regeneration(outline, section_id)
+
+    def bucket(key: str) -> tuple[dict, str]:
+        if record is not None:
+            return record, key
+        return outline.setdefault(key, {}), section_id
+
+    target, key = bucket(_STORE_KEYS[phase])
+    target[key] = value
+    if phase != "markdown":
+        return
+    # 视频和动画是按正文里的规划做的：正文换了，之前做的都不能再用。
+    for stale in ("video", "animation"):
+        target, key = bucket(_STORE_KEYS[stale])
+        target.pop(key, None)
+    checkpoints = (outline.get("section_resource_checkpoints") or {}).get(section_id)
+    if isinstance(checkpoints, dict):
+        for stale in ("video", "animation", "compose"):
+            checkpoints.pop(stale, None)
+
+
+def _publish_section(outline: dict, section_id: str) -> None:
+    """就地拼装这一节，并让正文、视频、动画和拼装结果一起换成同一版。"""
+    working = _working_outline(outline, section_id)
+    parts = {
+        phase: (working.get(key) or {}).get(section_id)
+        for phase, key in _STORE_KEYS.items()
+    }
+    if not isinstance(parts["markdown"], dict):
+        raise ResourceRequestError("小节正文尚未生成，无法拼装。")
+    value = compose_mod._compose_section_content(
+        parts["markdown"], parts["video"] or {}, parts["animation"] or {}
+    )
+    for key in _STORE_KEYS.values():
+        if key in working:
+            outline[key] = working[key]
+    outline.setdefault("section_composed_markdowns", {})[section_id] = value
+    finish_section_regeneration(outline, section_id)
+    errors = outline.get("section_resource_errors")
+    if isinstance(errors, dict):
+        errors.pop(section_id, None)
+
+
 def save_section_phase(
     session: Session,
     user_uid: str,
@@ -505,28 +649,11 @@ def save_section_phase(
         failed = bool(failure)
         if not failed:
             if phase == "compose":
-                markdown_value = (outline.get("section_markdowns") or {}).get(
-                    section_id
-                )
-                if not isinstance(markdown_value, dict):
-                    raise ResourceRequestError("小节正文尚未生成，无法拼装。")
-                videos = (outline.get("section_video_links") or {}).get(
-                    section_id
-                ) or {}
-                animations = (outline.get("section_html_animations") or {}).get(
-                    section_id
-                ) or {}
-                value = compose_mod._compose_section_content(
-                    markdown_value, videos, animations
-                )
-                outline.setdefault("section_composed_markdowns", {})[section_id] = value
+                _publish_section(outline, section_id)
+            elif isinstance(value, dict):
+                _store_phase(outline, section_id, phase, value)
             else:
-                if not isinstance(value, dict):
-                    raise ResourceRequestError("缺少阶段结果。")
-                outline.setdefault(_STORE_KEYS[phase], {})[section_id] = value
-            errors = outline.get("section_resource_errors")
-            if isinstance(errors, dict) and phase == "compose":
-                errors.pop(section_id, None)
+                raise ResourceRequestError("缺少阶段结果。")
         else:
             outline.setdefault("section_resource_errors", {})[section_id] = {
                 "section_id": section_id,
@@ -535,7 +662,11 @@ def save_section_phase(
                 "retryable": True,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }
-        refs = {} if failed else _refs(phase, outline, section_id)
+        refs = (
+            {}
+            if failed
+            else _refs(phase, _working_outline(outline, section_id), section_id)
+        )
         outline = update_section_phase_checkpoint(
             outline,
             section_id=section_id,

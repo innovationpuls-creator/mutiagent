@@ -4,6 +4,7 @@ from fastapi import HTTPException, status
 from sqlmodel import Session
 
 from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt, User
+from app.orchestration.recovery import regenerating_section_ids
 from app.orchestration.source_mode import source_mode_of
 from app.schemas import (
     LeafChapterProgressRead,
@@ -300,6 +301,7 @@ def read_leaf_course(
         section_composed_markdowns=composed,
         section_resource_errors=section_errors,
         section_progress=section_progress,
+        regenerating_section_ids=regenerating_section_ids(outline),
         generation_status=generation_status,
         can_generate=can_generate,
         generation_blocked_reason=blocked_reason,

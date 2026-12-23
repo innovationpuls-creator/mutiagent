@@ -137,6 +137,8 @@ Authorization: Bearer <access_token>
 
 登录失效的 401 响应带 `error_code: "AUTH_INVALID"`，账号禁用的 403 响应带 `error_code: "ACCOUNT_DISABLED"`。前端按 `error_code` 判断是否退出登录，不比对文案。
 
+登录信息存在 localStorage，由各标签页共用。某个标签页的登录失效时，只有存储里仍是它自己的 token 才删除；同一账号在别的标签页重新登录过，就改用新的登录；换成了别的账号，则只退出本标签页，不动对方的登录。主动登出会删除同一账号的登录，不删别的账号的。
+
 ---
 
 ## Token 说明

@@ -4,7 +4,7 @@ import type { BackendClient, ChatContext, RawProgressSnapshot } from "../backend
 import { PathImpactConflict } from "../backendClient.js";
 import { BackendBusinessError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
-import { runAgent } from "./agentRunner.js";
+import { IMAGE_ONLY_TEXT, runAgent } from "./agentRunner.js";
 import { profileForPrompt } from "./profileContract.js";
 import { type IntakeDraft, MAX_COURSES, MIN_COURSES, courseSourceText, draftAfterImpactChange, impactChangedText } from "./intakeContract.js";
 
@@ -123,7 +123,7 @@ export function buildPathPrompt(input: PathAgentInput, snapshots: RawProgressSna
 		profileForPrompt(input.context.profile, input.context.quiz_weaknesses),
 		`学习主题：${intake.learning_topic}`,
 		formatSnapshots(snapshots),
-		`学生最新输入：${input.userText}`,
+		`学生最新输入：${input.userText || IMAGE_ONLY_TEXT}`,
 	].join("\n");
 }
 

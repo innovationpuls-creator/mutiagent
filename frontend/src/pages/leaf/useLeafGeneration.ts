@@ -46,6 +46,7 @@ export function leafBaseline(
 		progress: response.section_progress ?? {},
 		errors: response.section_resource_errors,
 		composed: new Set(Object.keys(response.section_composed_markdowns)),
+		regenerating: new Set(response.regenerating_section_ids ?? []),
 	});
 }
 

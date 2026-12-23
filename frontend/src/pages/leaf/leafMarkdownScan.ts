@@ -41,6 +41,21 @@ function fenceOf(line: string): { char: string; size: number } | null {
 	return { char: marks[0], size: marks.length };
 }
 
+/** 每一行是不是代码围栏或围栏里的内容；没有闭合的围栏一直算到最后。 */
+export function fencedLines(lines: readonly string[]): boolean[] {
+	let open: { char: string; size: number } | null = null;
+	return lines.map((line) => {
+		const fence = fenceOf(line.trim());
+		if (!open) {
+			open = fence;
+			return fence !== null;
+		}
+		if (fence && fence.char === open.char && fence.size >= open.size)
+			open = null;
+		return true;
+	});
+}
+
 /** 能打断自然段的行：自然段读到这里就结束。 */
 function interrupts(line: string): boolean {
 	return (

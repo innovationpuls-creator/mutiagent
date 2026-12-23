@@ -10,6 +10,7 @@ import {
 	errorEventFromGatewayError,
 	errorEventPayload,
 } from "../sse.js";
+import { parseImageDataUrl } from "./agentRunner.js";
 import { type ChatGraphDeps, SAVE_FAILED, buildChatGraph } from "./graph.js";
 import type { GraphChunk } from "./types.js";
 
@@ -46,8 +47,8 @@ async function parseBody(request: Request): Promise<ChatBody> {
 	if (typeof sessionId !== "string" || sessionId.length < 1 || sessionId.length > MAX_SESSION_ID_CHARS) {
 		throw new GatewayError(422, undefined, "session_id 无效");
 	}
-	if (typeof message !== "string" || message.length < 1 || message.length > MAX_MESSAGE_CHARS) {
-		throw new GatewayError(422, undefined, `message 长度需在 1-${MAX_MESSAGE_CHARS} 之间`);
+	if (typeof message !== "string" || message.length > MAX_MESSAGE_CHARS) {
+		throw new GatewayError(422, undefined, `message 不能超过 ${MAX_MESSAGE_CHARS} 字`);
 	}
 	const turnId = body.turn_id;
 	if (turnId !== undefined && (typeof turnId !== "string" || [...turnId].length < 1 || [...turnId].length > MAX_TURN_ID_CHARS)) {
@@ -56,6 +57,10 @@ async function parseBody(request: Request): Promise<ChatBody> {
 	const image = body.image_attachment;
 	if (image !== undefined && image !== null && typeof image !== "string") {
 		throw new GatewayError(422, undefined, "image_attachment 无效");
+	}
+	// 只发图片时文字可以为空；这时图片必须能用，否则模型什么也收不到。
+	if (!message.trim() && !parseImageDataUrl(image)) {
+		throw new GatewayError(422, undefined, image ? "image_attachment 无效" : "文字和图片不能都为空");
 	}
 	return { session_id: sessionId, turn_id: turnId, message, image_attachment: (image as string | null | undefined) ?? null };
 }

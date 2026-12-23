@@ -551,13 +551,28 @@ class TextbookExtensionResourceRead(TextbookExtensionResourceCreateRequest):
 # ── Chat ──
 
 
+def require_text_or_image(text: str, has_image: bool) -> None:
+    """只有图片时文字可以为空，两样都没有才算空消息。"""
+    if not text.strip() and not has_image:
+        raise ValueError("文字和图片不能都为空。")
+
+
 class ChatStartRequest(BaseModel):
-    query: str = Field(min_length=1, max_length=4000)
+    query: str = Field(max_length=4000)
+    has_image: bool = Field(
+        default=False,
+        description="首条消息是否带图片；图片本身随 /api/chat/message 发送",
+    )
+
+    @model_validator(mode="after")
+    def validate_not_empty(self) -> ChatStartRequest:
+        require_text_or_image(self.query, self.has_image)
+        return self
 
 
 class ChatMessageRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=80)
-    message: str = Field(min_length=1, max_length=4000)
+    message: str = Field(max_length=4000)
     image_attachment: str | None = Field(
         default=None, description="Base64 encoded image attachment"
     )
@@ -566,6 +581,11 @@ class ChatMessageRequest(BaseModel):
     @classmethod
     def validate_image_attachment(cls, value: str | None) -> str | None:
         return _validate_image_attachment(value)
+
+    @model_validator(mode="after")
+    def validate_not_empty(self) -> ChatMessageRequest:
+        require_text_or_image(self.message, bool(self.image_attachment))
+        return self
 
 
 class ChatResponse(BaseModel):
@@ -711,6 +731,8 @@ class LeafCourseReadResponse(BaseModel):
     section_composed_markdowns: dict[str, dict] = Field(default_factory=dict)
     section_resource_errors: dict[str, dict] = Field(default_factory=dict)
     section_progress: dict[str, LeafSectionProgressRead] = Field(default_factory=dict)
+    # 重新生成还没完成的小节：section_composed_markdowns 里仍是上一版讲解。
+    regenerating_section_ids: list[str] = Field(default_factory=list)
     generation_status: LeafGenerationStatusRead | None = None
     can_generate: bool
     first_generatable_chapter_id: str | None = None

@@ -40,7 +40,7 @@ M4 切流 `POST /api/chat/message` 时，尚未迁完的下游节点（M5 课程
 收到 `POST /api/chat/message` 后，TS 网关依次执行：
 1. JWT 鉴权与用户状态核验 → 调用 Python 内部上下文接口加载历史消息、`session_state`、画像、按年路径、当前大纲与未消化薄弱点（同时按既有节奏发出 `session_started` 与 `memory_loader` 进度事件）。
 2. **仅保留显式协议动作直通**：
-   - 若消息包含 `[LEAF_RESOURCE_GENERATION]` 或 `session_state.pending_leaf_regeneration` 存在待确认项，直接路由至资源生成子图（M7 接管）。
+   - 若消息包含 `[LEAF_RESOURCE_GENERATION]`，直接路由至资源生成子图（M7 接管）。`session_state.pending_leaf_regeneration` 存在待回答项时仍由 supervisor 判断学生是否在回答（见 07 文档 3.1）。
    - **彻底删除** `NavigationQueryHandler`、`OutlineReviewHandler`、`LearningPathReviewHandler` 三个关键词拦截器，全部交由主对话图通过只读工具智能处理。
 
 ### 3.2 `LangGraph.js` 主对话图与 `supervisor` 节点

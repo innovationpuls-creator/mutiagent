@@ -119,6 +119,8 @@ export interface LeafCourseResponse {
 	section_composed_markdowns: Record<string, LeafComposedSection>;
 	section_resource_errors: Record<string, LeafSectionResourceError>;
 	section_progress: Record<string, LeafSectionProgress>;
+	/** 重新生成还没完成的小节：section_composed_markdowns 里仍是上一版。 */
+	regenerating_section_ids?: string[];
 	generation_status: LeafGenerationStatus | null;
 	can_generate: boolean;
 	first_generatable_chapter_id: string | null;

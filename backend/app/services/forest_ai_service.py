@@ -16,6 +16,9 @@ from app.orchestration.agents.course_resources import markdown as markdown_mod
 from app.report_schemas import EvidenceRequest, ReportNarrative
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.forest_progress_service import (
+    attempt_is_for_current_questions,
+)
+from app.services.forest_progress_service import (
     top_level_sections as _top_level_sections,
 )
 from app.services.growth_report_context import (
@@ -66,7 +69,8 @@ def _children(outline: dict, chapter_id: str) -> list[dict]:
 
 
 def _markdown_of(outline: dict, section_id: str) -> str:
-    for key in ("section_markdowns", "section_composed_markdowns"):
+    # 以学生看到的拼装结果为准；旧数据里 section_markdowns 可能是没拼装完的新一版。
+    for key in ("section_composed_markdowns", "section_markdowns"):
         bucket = outline.get(key)
         item = bucket.get(section_id) if isinstance(bucket, dict) else None
         if isinstance(item, dict) and _clean(item.get("markdown")):
@@ -192,8 +196,9 @@ def forest_material(
         )
         .order_by(ChapterQuizAttempt.created_at.desc())
     ).first()
-    if attempt is None:
-        # Before submission the tutor stays Socratic: no answer keys leave the server.
+    if attempt is None or not attempt_is_for_current_questions(attempt, quiz):
+        # Not submitted, or graded before the questions were replaced: the tutor
+        # stays Socratic and no answer keys leave the server.
         return result
     # After grading the tutor explains the server-recorded attempt, not a client copy.
     result["submitted"] = True

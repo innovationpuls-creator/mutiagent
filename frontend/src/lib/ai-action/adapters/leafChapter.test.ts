@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTH_INVALID_EVENT } from "../../../api/http";
 import {
 	type ActionFrame,
 	type ActionState,
@@ -221,6 +222,7 @@ describe("RT-5 快照基线", () => {
 			},
 		},
 		composed: new Set(["1.1"]),
+		regenerating: new Set<string>(),
 	};
 
 	it("刷新后每个小节每个阶段如实恢复，整体为“已暂停”", () => {
@@ -246,6 +248,28 @@ describe("RT-5 快照基线", () => {
 		expect(
 			leafChapterFromSnapshot({ ...input, sectionIds: ["1.1", "1.2"] }).phase,
 		).toBe("partial");
+	});
+
+	it("重新生成中途停下：旧讲解还在的小节按检查点算，不当作已完成", () => {
+		const composed = new Set(["1.1", "1.2", "1.3"]);
+		const paused = leafChapterFromSnapshot({
+			...input,
+			composed,
+			regenerating: new Set(["1.2", "1.3"]),
+		});
+		expect(paused.phase).toBe("paused");
+		expect(paused.units["1.1:compose"]?.state).toBe("ready");
+		expect(paused.units["1.2:animation"]?.state).toBe("failed");
+		expect(paused.units["1.3:compose"]?.state).toBe("seed");
+
+		// 一个阶段都没跑完就停下，也是“已暂停”，不是“还没生成”。
+		const untouched = leafChapterFromSnapshot({
+			...input,
+			composed,
+			sectionIds: ["1.3"],
+			regenerating: new Set(["1.3"]),
+		});
+		expect(untouched.phase).toBe("paused");
 	});
 
 	it("全部拼装完成为“已完成”，一无所有为“空闲”", () => {
@@ -401,6 +425,25 @@ describe("请求：经 L0 读流，失败时抛带中文说明的 ActionRequestE
 			code: "MODEL_NOT_CONFIGURED",
 			action: "open_model_settings",
 		});
+	});
+
+	it.each([
+		[401, { detail: "无效的认证凭证", error_code: "AUTH_INVALID" }, 1],
+		[403, { detail: "账号已被禁用", error_code: "ACCOUNT_DISABLED" }, 1],
+		[428, { detail: "尚未配置", error_code: "MODEL_NOT_CONFIGURED" }, 0],
+	])("%i：登录失效或账号禁用时通知退出登录，其他错误不通知", async (status, body, times) => {
+		const authInvalid = vi.fn();
+		window.addEventListener(AUTH_INVALID_EVENT, authInvalid);
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(JSON.stringify(body), { status })),
+		);
+		await expect(collect()).rejects.toMatchObject({
+			message: body.detail,
+			status,
+		});
+		window.removeEventListener(AUTH_INVALID_EVENT, authInvalid);
+		expect(authInvalid).toHaveBeenCalledTimes(times);
 	});
 
 	it("非 2xx 且没有可读说明时给出通用中文提示", async () => {

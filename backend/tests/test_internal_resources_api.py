@@ -3,11 +3,13 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from sqlmodel import Session
 
 from app.core.config import DEFAULT_INTERNAL_API_TOKEN
 from app.database import DEMO_USER_UID
 from app.orchestration.agents.course_resources import bilibili as bilibili_mod
 from app.services import course_generation_status_service as lock_service
+from app.services.leaf_service import read_leaf_course
 from tests.test_internal_outline_api import (  # noqa: F401
     _compose,
     _context,
@@ -354,7 +356,7 @@ def _save(client, course_id, section_id, phase, value=None, failure=""):
     )
 
 
-def test_section_resources_merge_per_section_and_compose(outlined) -> None:
+def test_section_resources_merge_per_section_and_compose(outlined, ctx) -> None:  # noqa: F811
     client, course_id, leaves = outlined
     first, second = leaves[0], leaves[1]
     docs = {}
@@ -414,17 +416,16 @@ def test_section_resources_merge_per_section_and_compose(outlined) -> None:
     ).json()
     # The whole chapter is composed => regenerate needs a focus; no lock is taken.
     assert detail["status"] == "needs_focus"
+    with Session(ctx[1]) as session:
+        progress = read_leaf_course(session, DEMO_USER_UID, course_id).section_progress
+    for sid in (first, second):
+        assert set(progress[sid].model_dump().values()) == {"completed"}
+    # A fresh regeneration has nothing to reuse, but the old text is still there.
     by_id = {
         s["section_id"]: s
         for s in _prepare(client, course_id, mode="regenerate").json()["sections"]
     }
-    assert by_id[first]["checkpoints"] == {
-        "markdown": "completed",
-        "video": "completed",
-        "animation": "completed",
-        "compose": "completed",
-    }
-    assert by_id[second]["checkpoints"]["compose"] == "completed"
+    assert by_id[first]["checkpoints"] == {} == by_id[second]["checkpoints"]
     assert by_id[first]["has_composed"] and by_id[second]["has_composed"]
 
 

@@ -424,3 +424,37 @@ def test_learning_overview_empty_account(ctx) -> None:
         ).status_code
         == 404
     )
+
+
+def test_image_only_turn_is_saved_and_stays_in_the_history(ctx) -> None:
+    client, engine = ctx
+    _new_session(engine, "image-1")
+    image = "data:image/png;base64,iVBORw0KGgo="
+    url = "/internal/chat/sessions/image-1/turn"
+    turn = {
+        "user_uid": DEMO_USER_UID,
+        "user_message": "",
+        "image_attachment": image,
+        "assistant_message": "图里是一道极限题。",
+        "turn_id": "t-image",
+    }
+    saved = client.post(url, headers=INTERNAL, json=turn)
+    assert saved.status_code == 200, saved.text
+    assert client.post(url, headers=INTERNAL, json=turn).json()["replayed"] is True
+
+    body = client.get(
+        f"/internal/chat/sessions/image-1/context?user_uid={DEMO_USER_UID}",
+        headers=INTERNAL,
+    ).json()
+    assert [m["role"] for m in body["history"]] == ["user", "assistant"]
+    assert body["history"][0]["content"].strip()
+    with Session(engine) as session:
+        stored = session.get(ConversationSession, "image-1").messages[0]
+    assert stored["data"]["content"] == [
+        {"type": "image_url", "image_url": {"url": image}}
+    ]
+
+    empty = client.post(
+        url, headers=INTERNAL, json={"user_uid": DEMO_USER_UID, "user_message": ""}
+    )
+    assert empty.status_code == 422

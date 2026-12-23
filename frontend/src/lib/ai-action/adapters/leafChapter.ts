@@ -1,4 +1,9 @@
-import { API_BASE_URL, readApiError } from "../../../api/http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "../../../api/http";
 import { frameJson, readSseFrames } from "../../sse";
 import {
 	type ActionAdapter,
@@ -255,6 +260,8 @@ export interface LeafSnapshotInput {
 		Record<string, { phase: string; message: string; retryable: boolean }>
 	>;
 	composed: ReadonlySet<string>;
+	/** 重新生成还没完成的小节：composed 里是上一版，进度看检查点 */
+	regenerating: ReadonlySet<string>;
 }
 
 function snapshotUnit(
@@ -263,7 +270,8 @@ function snapshotUnit(
 	step: LeafStep,
 ): Unit {
 	const unit = seedUnit(group, step);
-	if (input.composed.has(group)) return { ...unit, state: "ready" };
+	if (input.composed.has(group) && !input.regenerating.has(group))
+		return { ...unit, state: "ready" };
 	const status = input.progress[group]?.[step];
 	if (status === "completed") return { ...unit, state: "ready" };
 	if (status !== "failed") return unit;
@@ -282,14 +290,21 @@ function snapshotUnit(
  * 快照只有检查点，没有“这次运行怎么结束的”。按检查点推断：
  * 全部拼装 → 已完成；每个没拼装的小节都有失败步骤 → 跑完了但有失败（部分完成）；
  * 还有没失败也没完成的小节 → 中途停下（已暂停）；什么都没有 → 空闲。
+ * 重新生成一开始就停下时也什么都没有，但它已经发起过，算已暂停。
  */
-function snapshotPhase(units: readonly Unit[]): ActionPhase {
+function snapshotPhase(
+	units: readonly Unit[],
+	regenerating: ReadonlySet<string>,
+): ActionPhase {
 	const composes = units.filter((unit) => unit.step === "compose");
 	const unfinished = composes
 		.filter((unit) => unit.state !== "ready")
 		.map((unit) => unit.group);
 	if (composes.length > 0 && unfinished.length === 0) return "settled";
-	if (!units.some((unit) => unit.state !== "seed")) return "idle";
+	if (!units.some((unit) => unit.state !== "seed"))
+		return unfinished.some((group) => regenerating.has(group))
+			? "paused"
+			: "idle";
 	const failedGroups = new Set(
 		units.filter((unit) => unit.state === "failed").map((unit) => unit.group),
 	);
@@ -305,7 +320,7 @@ export function leafChapterFromSnapshot(input: LeafSnapshotInput): ActionState {
 		for (const step of LEAF_STEPS)
 			units[leafUnitId(group, step)] = snapshotUnit(input, group, step);
 	}
-	const phase = snapshotPhase(Object.values(units));
+	const phase = snapshotPhase(Object.values(units), input.regenerating);
 	return { ...EMPTY_ACTION_STATE, phase, groups: [...input.sectionIds], units };
 }
 
@@ -314,7 +329,7 @@ async function* requestLeafChapter(
 	signal: AbortSignal,
 ): AsyncIterable<ActionFrame> {
 	const url = `${API_BASE_URL}/api/leaf/courses/${encodeURIComponent(params.courseId)}/chapters/${encodeURIComponent(params.chapterId)}/generate`;
-	const response = await fetch(url, {
+	const response = await authenticatedFetch(url, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -328,6 +343,7 @@ async function* requestLeafChapter(
 	});
 	if (!response.ok || !response.body) {
 		const error = await readApiError(response);
+		notifyAuthInvalidFromError(response, error);
 		const detail =
 			typeof error?.detail === "string"
 				? error.detail

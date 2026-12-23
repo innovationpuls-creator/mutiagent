@@ -3,6 +3,7 @@ import { arr, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import type { BackendClient, ChatContext, PathImpact, TextbookOutline } from "../backendClient.js";
 import { BackendBusinessError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
+import type { Logger } from "../observability.js";
 import { runAgent } from "./agentRunner.js";
 import {
 	type IntakeDraft,
@@ -43,9 +44,24 @@ export interface IntakeAgentInput {
 	userText: string;
 	imageDataUrl?: string | null;
 	pathText: string;
+	logger: Logger;
 	signal?: AbortSignal;
 	emitProgress: (message: string) => void;
 	onGapRegistered: (topic: string, gapId: string | null) => void;
+}
+
+/** 后端 KnowledgeGapPayload 的长度上限，按字符（不是 UTF-16 编码单元）计。 */
+const MAX_GAP_TOPIC_CHARS = 200;
+const MAX_GAP_SUMMARY_CHARS = 4000;
+const MAX_GAP_PROFILE_CHARS = 1000;
+
+const clip = (value: string, max: number) => [...value].slice(0, max).join("");
+
+/** 学生原话加画像摘要；超长时先截原话，画像摘要保留在末尾。 */
+function gapSummary(userText: string, profileSummary: string): string {
+	const profile = clip(profileSummary, MAX_GAP_PROFILE_CHARS);
+	const message = clip(userText, MAX_GAP_SUMMARY_CHARS - [...profile].length - 1);
+	return [message, profile].filter(Boolean).join("\n");
 }
 
 const COURSE_SCHEMA = obj({
@@ -125,11 +141,21 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 	let failures = 0;
 
 	const registerGap = async (topic: string): Promise<string | null> => {
-		const summary = [input.userText, String(context.profile?.summary_text ?? "")].filter(Boolean).join("\n");
-		const gapId = await backend.registerKnowledgeGap(topic, summary);
+		const summary = gapSummary(input.userText, String(context.profile?.summary_text ?? ""));
+		const gapId = await backend.registerKnowledgeGap(clip(topic, MAX_GAP_TOPIC_CHARS), summary);
 		gapTopics.push(topic);
 		input.onGapRegistered(topic, gapId);
 		return gapId;
+	};
+
+	/** 登记缺口只是告诉管理员缺什么教材，失败不能挡住学生的课程草案。 */
+	const tryRegisterGap = async (topic: string): Promise<void> => {
+		try {
+			await registerGap(topic);
+		} catch (error) {
+			if (input.signal?.aborted) throw error;
+			input.logger.warn(`knowledge_gap_register_failed name=${error instanceof Error ? error.name : "unknown"}`);
+		}
 	};
 
 	const listTextbooks: AgentTool<any> = {
@@ -223,7 +249,7 @@ export async function runIntakeAgent(input: IntakeAgentInput): Promise<IntakeOut
 				return text(`课程草案校验未通过，请逐项修正后重新提交：\n- ${errors.join("\n- ")}`, { isError: true });
 			}
 			// 模型没有主动登记时由程序补上，管理员才能看到缺哪方面的教材。
-			if (gapTopics.length === 0 && newGeneralCourses(courses, existingCourses).length > 0) await registerGap(topic);
+			if (gapTopics.length === 0 && newGeneralCourses(courses, existingCourses).length > 0) await tryRegisterGap(topic);
 			const gradeYear = gradeYearFromCurrentGrade(
 				(context.profile?.confirmed_info as Record<string, unknown> | undefined)?.current_grade,
 			);

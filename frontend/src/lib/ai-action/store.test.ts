@@ -246,6 +246,7 @@ describe("运行时", () => {
 			progress: { "1.1": { markdown: "completed" } },
 			errors: {},
 			composed: new Set(),
+			regenerating: new Set(),
 		});
 		h.store.reconcile(h.key, h.adapter, baseline);
 		expect(h.store.getState(h.key)?.phase).toBe("paused");
@@ -268,6 +269,7 @@ describe("运行时", () => {
 				progress: {},
 				errors: {},
 				composed: new Set(["1.1"]),
+				regenerating: new Set(),
 			}),
 		);
 		expect(h.store.getState(h.key)?.phase).toBe("settled");
