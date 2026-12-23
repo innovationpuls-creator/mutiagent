@@ -6,6 +6,7 @@ const FRAMEWORK = ["sse", "ai-action", "presence", "motion"];
 export default defineConfig({
 	test: {
 		environment: "jsdom",
+		setupFiles: ["./src/test/setup.ts"],
 		include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
 		coverage: {
 			include: FRAMEWORK.map((dir) => `src/lib/${dir}/**`),
