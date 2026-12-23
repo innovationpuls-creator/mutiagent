@@ -34,6 +34,7 @@ deploy/**/__pycache__/
 frontend/node_modules/
 frontend/dist/
 frontend/test-results/
+frontend/ui-review/
 frontend/tsconfig.tsbuildinfo
 
 .playwright-mcp/
@@ -47,5 +48,6 @@ node_modules/
 
 # Local agent configuration and macOS metadata
 .agents/
+.claude/
 .impeccable/
 .DS_Store
