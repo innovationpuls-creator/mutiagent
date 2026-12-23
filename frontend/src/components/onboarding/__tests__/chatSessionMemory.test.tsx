@@ -206,6 +206,96 @@ describe("离开再回来接着原来的对话", () => {
 		await waitFor(() => expect(chat.starts()).toHaveLength(2));
 	});
 
+	it("点「新对话」：从空白开始，输入框里没发的字还在，之后发进新会话", async () => {
+		const chat = stubChat();
+		const view = render(app());
+		expect(screen.queryByRole("button", { name: "新对话" })).toBeNull();
+		await say("我是大一护理专业");
+		await urlHas("s-1");
+		await waitFor(() =>
+			expect(
+				screen.getByRole<HTMLButtonElement>("button", { name: "新对话" })
+					.disabled,
+			).toBe(false),
+		);
+		fireEvent.change(await input(), { target: { value: "还没发的话" } });
+		fireEvent.click(screen.getByRole("button", { name: "新对话" }));
+		expect(screen.queryByText("我是大一护理专业")).toBeNull();
+		expect(window.location.search).toBe("");
+		expect((await input()).value).toBe("还没发的话");
+		expect(document.activeElement).toBe(await input());
+		// 去别的页面再回来，也不会换回旧对话。
+		view.rerender(app(false));
+		view.rerender(app());
+		await say("换个话题");
+		await waitFor(() => expect(chat.messages()).toHaveLength(2));
+		expect(chat.starts()).toHaveLength(2);
+		expect(chat.messages()[1]?.session_id).toBe("s-2");
+	});
+
+	it("误点了「新对话」可以回到刚才那段并接着说", async () => {
+		const chat = stubChat();
+		render(app());
+		await say("我是大一护理专业");
+		await urlHas("s-1");
+		const button = await screen.findByRole<HTMLButtonElement>("button", {
+			name: "新对话",
+		});
+		await waitFor(() => expect(button.disabled).toBe(false));
+		fireEvent.click(button);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "回到刚才的对话" }),
+		);
+		await screen.findByText("我是大一护理专业");
+		await urlHas("s-1");
+		await say("继续");
+		await waitFor(() => expect(chat.messages()).toHaveLength(2));
+		expect(chat.messages()[1]?.session_id).toBe("s-1");
+		expect(chat.starts()).toHaveLength(1);
+	});
+
+	it("上一轮补取的数据晚到，不会把新对话换回旧会话", async () => {
+		stubChat();
+		const base = globalThis.fetch;
+		let release: ((response: Response) => void) | null = null;
+		vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+			if (url.endsWith("/api/chat/message"))
+				return Promise.resolve(
+					new Response(
+						`event: data_update\ndata: ${JSON.stringify({ update_type: "profile_saved" })}\n\n${completed("s-1")}`,
+					),
+				);
+			if (url.includes("/api/chat/sessions/"))
+				return new Promise<Response>((resolve) => {
+					release = resolve;
+				});
+			return base(url, init);
+		});
+		render(app());
+		await say("我是大一护理专业");
+		const button = await screen.findByRole<HTMLButtonElement>("button", {
+			name: "新对话",
+		});
+		await waitFor(() => expect(button.disabled).toBe(false));
+		await waitFor(() => expect(release).not.toBeNull());
+		fireEvent.click(button);
+		await act(async () =>
+			release?.(
+				json({
+					session_id: "s-1",
+					user_uid: "uid-student",
+					messages: [],
+					profile: null,
+					year_learning_paths: null,
+					course_knowledge: null,
+					updated_at: "2026-12-01T00:00:00Z",
+				}),
+			),
+		);
+		expect(window.location.search).toBe("");
+		expect(screen.queryByRole("button", { name: "新对话" })).toBeNull();
+	});
+
 	it("原来那段已经不存在：从空白对话开始，不会反复去读", async () => {
 		const chat = stubChat(() => null);
 		const view = await talkThenLeave();

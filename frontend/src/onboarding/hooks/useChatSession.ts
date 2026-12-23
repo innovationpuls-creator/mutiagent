@@ -330,11 +330,18 @@ export function useChatSession(
 		leaveSession();
 		setFailedSession(null);
 	}, [leaveSession]);
+	/** 主动开新对话：离开当前这段（或正在读回来的那段），返回它的 id，方便再回去。 */
+	const startNewSession = useCallback((): string | null => {
+		const left = storeSessionId ?? sessionToRecover(userUid);
+		abandonRecovery();
+		return left;
+	}, [abandonRecovery, storeSessionId, userUid]);
 
 	return {
 		recoveryStatus,
 		retryRecovery,
 		abandonRecovery,
+		startNewSession,
 		requestSession,
 		leaveSession,
 		persistSession,

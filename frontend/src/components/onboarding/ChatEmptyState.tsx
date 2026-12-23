@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Undo2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchProfileDashboard } from "../../api/profile";
 import type { PendingDraft } from "../../api/studentState";
 import { Button } from "../ui/Button";
@@ -11,20 +12,24 @@ export interface ReturningContext {
 }
 
 /**
- * 每次打开对话框读一次画像概览。读失败就当新同学处理——开场白写错一句，
+ * 每次打开对话框读一次画像概览，开新对话时再读一次（上一段可能刚建好画像）。
+ * 读失败时沿用已读到的，一次都没读到就当新同学处理——开场白写错一句，
  * 比让对话框一直转圈或报错更好恢复。
  */
 export function useReturningContext(
 	token: string | null,
 	enabled: boolean,
-): ReturningContext | null {
+): { context: ReturningContext | null; refresh: () => void } {
 	const [context, setContext] = useState<ReturningContext | null>(null);
+	const [version, setVersion] = useState(0);
+	const loadedVersion = useRef<number | null>(null);
 	useEffect(() => {
-		if (!enabled || !token || context) return;
+		if (!enabled || !token || loadedVersion.current === version) return;
 		let cancelled = false;
 		fetchProfileDashboard(token)
 			.then((data) => {
 				if (cancelled) return;
+				loadedVersion.current = version;
 				setContext({
 					hasProfile: Boolean(data.hasCompleteProfile),
 					currentCourse:
@@ -33,13 +38,18 @@ export function useReturningContext(
 				});
 			})
 			.catch(() => {
-				if (!cancelled) setContext({ hasProfile: false, currentCourse: null });
+				if (cancelled) return;
+				loadedVersion.current = version;
+				setContext(
+					(current) => current ?? { hasProfile: false, currentCourse: null },
+				);
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, [enabled, token, context]);
-	return context;
+	}, [enabled, token, version]);
+	const refresh = useCallback(() => setVersion((value) => value + 1), []);
+	return { context, refresh };
 }
 
 export function chatTitle(
@@ -73,14 +83,19 @@ function returningSuggestions(context: ReturningContext): string[] {
 export function ChatEmptyState({
 	context,
 	draft,
+	previousSessionId,
 	onPick,
 	onResumeDraft,
+	onReturn,
 }: {
 	context: ReturningContext | null;
 	/** 之前没确认完的课程草案；有就先给出继续的入口。 */
 	draft: PendingDraft | null;
+	/** 刚离开的那段对话；没有主动开过新对话时为 null。 */
+	previousSessionId: string | null;
 	onPick: (text: string) => void;
 	onResumeDraft: (draft: PendingDraft) => void;
+	onReturn: (sessionId: string) => void;
 }) {
 	const returning = Boolean(context?.hasProfile);
 	const suggestions =
@@ -106,6 +121,18 @@ export function ChatEmptyState({
 						onClick={() => onResumeDraft(draft)}
 					>
 						继续确认课程草案
+					</Button>
+				</div>
+			)}
+			{previousSessionId && previousSessionId !== draft?.sessionId && (
+				<div className="chat-draft-resume">
+					<Button
+						variant="secondary"
+						size="sm"
+						icon={<Undo2 aria-hidden="true" />}
+						onClick={() => onReturn(previousSessionId)}
+					>
+						回到刚才的对话
 					</Button>
 				</div>
 			)}

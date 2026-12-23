@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ListTree, X } from "lucide-react";
+import { ListTree, SquarePen, X } from "lucide-react";
 import {
 	useCallback,
 	useEffect,
@@ -123,6 +123,11 @@ export function AiGreetingInput() {
 		KnowledgeGapNoticeRead[]
 	>([]);
 
+	/** 主动开新对话时离开的那段，空白页上给出回去的入口。 */
+	const [previousSessionId, setPreviousSessionId] = useState<string | null>(
+		null,
+	);
+
 	const executionIdRef = useRef<string | null>(null);
 	const hasCompleteProfileRef = useRef(false);
 	const recoveryMetaRef = useRef<SessionRecoveryMeta | null>(null);
@@ -200,10 +205,8 @@ export function AiGreetingInput() {
 				?.sessionMessage ?? undefined,
 		[store.messages],
 	);
-	const returningContext = useReturningContext(
-		token,
-		widgetState === "EXPANDED",
-	);
+	const { context: returningContext, refresh: refreshContext } =
+		useReturningContext(token, widgetState === "EXPANDED");
 	const { draft: pendingDraft, refresh: refreshDraft } = usePendingDraft(
 		token,
 		widgetState === "EXPANDED",
@@ -235,6 +238,7 @@ export function AiGreetingInput() {
 		recoveryStatus,
 		retryRecovery,
 		abandonRecovery,
+		startNewSession,
 		persistSession,
 		leaveSession,
 		clearPersistedSession,
@@ -317,22 +321,28 @@ export function AiGreetingInput() {
 
 	// 要打开的会话还没读回来：先不发消息，否则会发进一段新会话。
 	const sendBlocked = pendingSession !== null || recoveryStatus !== "idle";
-	const { sendMessage, stop, agentSteps, agentEvents, modelGuidance } =
-		useSessionTurn({
-			token,
-			isPending: isPending || sendBlocked,
-			dispatch,
-			setComposer,
-			setGlobalError,
-			chatActions,
-			clearInvalidSessionAnchor,
-			onAccountFacts: handleAccountFacts,
-			shared: {
-				executionId: executionIdRef,
-				hasCompleteProfile: hasCompleteProfileRef,
-				resetOnNextSend: resetConversationOnNextSendRef,
-			},
-		});
+	const {
+		sendMessage,
+		stop,
+		discardTurn,
+		agentSteps,
+		agentEvents,
+		modelGuidance,
+	} = useSessionTurn({
+		token,
+		isPending: isPending || sendBlocked,
+		dispatch,
+		setComposer,
+		setGlobalError,
+		chatActions,
+		clearInvalidSessionAnchor,
+		onAccountFacts: handleAccountFacts,
+		shared: {
+			executionId: executionIdRef,
+			hasCompleteProfile: hasCompleteProfileRef,
+			resetOnNextSend: resetConversationOnNextSendRef,
+		},
+	});
 
 	const retryLearningPath = useCallback(() => {
 		void sendMessage("重试生成学习路径");
@@ -374,16 +384,32 @@ export function AiGreetingInput() {
 		clearPendingSession();
 		if (pendingSession.sessionId === store.currentSessionId) return;
 		requestSession(pendingSession.sessionId);
+		discardTurn();
+		setPreviousSessionId(null);
 		executionIdRef.current = null;
 		dispatch({ type: "NEW_SESSION" });
 	}, [
 		clearPendingSession,
+		discardTurn,
 		isPending,
 		pendingSession,
 		requestSession,
 		store.currentSessionId,
 		widgetState,
 	]);
+
+	/** 从空白对话开始。没发出的文字和图片留在输入框里；旧对话不删，空白页上可以回去。 */
+	const startNewConversation = () => {
+		discardTurn();
+		setPreviousSessionId(startNewSession());
+		executionIdRef.current = null;
+		resetConversationOnNextSendRef.current = false;
+		setKnowledgeGapNotices([]);
+		dispatch({ type: "NEW_SESSION" });
+		refreshContext();
+		refreshDraft();
+		composerRef.current?.focus();
+	};
 
 	// 撤回了唯一一条没发出的消息后，本机缓存也要跟着清掉，否则刷新会读回旧的一轮。
 	const hasMessages = store.messages.length > 0;
@@ -527,6 +553,20 @@ export function AiGreetingInput() {
 							{!isLearningPathStage && latestSessionMessage && (
 								<ProfileStepper message={latestSessionMessage} />
 							)}
+							{(store.messages.length > 0 ||
+								recoveryStatus === "loading" ||
+								recoveryStatus === "waiting") && (
+								<button
+									type="button"
+									className="session-icon-button session-new-button"
+									disabled={isPending}
+									title={isPending ? "AI 回复完才能开始新对话" : "新对话"}
+									onClick={startNewConversation}
+								>
+									<SquarePen size={18} aria-hidden="true" />
+									<span>新对话</span>
+								</button>
+							)}
 							<button
 								type="button"
 								className="session-icon-button"
@@ -575,6 +615,8 @@ export function AiGreetingInput() {
 										<ChatEmptyState
 											context={returningContext}
 											draft={draftElsewhere}
+											previousSessionId={previousSessionId}
+											onReturn={openSession}
 											onResumeDraft={(draft) => openSession(draft.sessionId)}
 											onPick={(text) => {
 												setComposer((current) => ({ ...current, text }));

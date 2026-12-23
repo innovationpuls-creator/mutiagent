@@ -433,7 +433,28 @@ export function useSessionTurn(deps: TurnDeps) {
 		refsRef.current.controller.current?.abort();
 	}, []);
 
-	return { sendMessage, stop, agentSteps, agentEvents, modelGuidance };
+	/**
+	 * 换到另一段对话：上一轮剩下的事件和补取的数据一律作废，否则会把旧会话号写回来；
+	 * 执行详情和报错也属于上一段。
+	 */
+	const discardTurn = useCallback(() => {
+		const current = refsRef.current;
+		current.runId.current += 1;
+		current.controller.current = null;
+		depsRef.current.setGlobalError(null);
+		setAgentSteps(DEFAULT_AGENT_STEPS);
+		setAgentEvents([]);
+		setModelGuidance(null);
+	}, []);
+
+	return {
+		sendMessage,
+		stop,
+		discardTurn,
+		agentSteps,
+		agentEvents,
+		modelGuidance,
+	};
 }
 
 function startTurn(

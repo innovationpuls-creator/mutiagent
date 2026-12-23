@@ -198,7 +198,23 @@ export const StyledWrapper = styled.div`
     transition: background-color var(--duration-fast) var(--ease-lazy);
   }
 
-  .session-icon-button:hover,
+  /* 带文字的图标按钮；窄屏只留图标，名字仍读得到。 */
+  .session-new-button {
+    grid-auto-flow: column;
+    gap: var(--space-8);
+    inline-size: auto;
+    padding-inline: var(--space-12);
+    font: inherit;
+    font-size: var(--text-caption);
+    white-space: nowrap;
+  }
+
+  .session-icon-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .session-icon-button:hover:not(:disabled),
   .session-icon-button[data-active] {
     background: var(--color-surface-inset);
     color: var(--color-text-primary);
@@ -595,5 +611,13 @@ export const StyledWrapper = styled.div`
       clip-path: inset(50%);
     }
     .composer-model { flex-basis: 100%; order: -1; }
+    .session-new-button { inline-size: var(--space-40); padding-inline: 0; }
+    .session-new-button span {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
 `;

@@ -46,7 +46,7 @@ flowchart LR
   - 登出或换账号：由 [AiWidgetContext.tsx](../../frontend/src/contexts/AiWidgetContext.tsx) 清空 `pendingMessage`、`pendingSession` 和本标签页记住的会话，并收起为 `HIDDEN`，不依赖当前页面有没有显示面板。
   - 处于 `HIDDEN` 且已登录时：若当前路径为 `/sprout` 且 URL 带有非空 `session_id`，自动展开为 `EXPANDED` 恢复既有会话；否则切换为右下角悬浮按钮态 `WIDGET`。
   - 面板内容由 [AiGreetingInput.tsx](../../frontend/src/components/onboarding/AiGreetingInput.tsx) 驱动，配合 `useChatSession`、`chatReducer`、`streamSession()` 与 `fetchSessionState()` 完成 SSE 事件归并、结构化卡片渲染和本地会话缓存。
-  - 当前会话 id 按账号记在 sessionStorage（[currentSession.ts](../../frontend/src/onboarding/currentSession.ts)）。面板在成林、模型配置等页面会卸载；重新出现且 URL 没有 `session_id` 时，用它接着原来的对话。URL 里有 `session_id` 时以 URL 为准；选择“开始新对话”、会话已不存在、登出或换账号时清掉。
+  - 当前会话 id 按账号记在 sessionStorage（[currentSession.ts](../../frontend/src/onboarding/currentSession.ts)）。面板在成林、模型配置等页面会卸载；重新出现且 URL 没有 `session_id` 时，用它接着原来的对话。URL 里有 `session_id` 时以 URL 为准；点标题栏的“新对话”（AI 回复中不可点；空白页上可以“回到刚才的对话”）、读取失败时选择“开始新对话”、会话已不存在、登出或换账号时清掉。
 
 ---
 
