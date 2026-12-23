@@ -33,6 +33,7 @@ npm install && npm run dev   # 默认 127.0.0.1:8100
 ```text
 浏览器 --JWT--> Nginx
   /api/ai/*  /api/chat/message  /api/forest/ai/stream  /api/branch/canopy/report/stream  -> ai-gateway:8100
+  /api/admin/knowledge-base/agent/stream  /api/leaf/courses/*/chapters/*/generate             -> ai-gateway:8100
   其余 /api/*                                                                              -> backend:8000
   /internal/*                                                                              -> 404（仅容器网络内可达）
 
@@ -62,7 +63,7 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 |---|---|---|
 | 画像采集 | `profileAgent` | `chat/sessions/*`、`students/{uid}/profile` |
 | 课程草案与按年路径 | `intakeAgent`、`pathAgent` | 草案契约校验、路径装配（`learning-paths/{grade_year}/assemble`）与保存 |
-| 课程大纲 | `outlineAgent`（只命名） | 骨架与超 8000 字拆节、合规检查、带指纹原子保存（`course-outlines/*`） |
+| 课程大纲 | `outlineAgent`（教材课只命名，无教材课提交全部章节） | 教材课骨架与超 8000 字拆节、无教材课章节结构校验、合规检查、带指纹原子保存（`course-outlines/*`） |
 | 小节多模态资源 | `resourceAgent` | `courses/.../chapters/*/generation-prepare|finish`、`sections/*/markdown|video|animation`、`resources`（章节锁与检查点） |
 | 测验出题 / 批改 | `ai/quiz.ts` | `students/{uid}/quiz-material`；forest 路由经 `acall_gateway_ai` 调用网关 |
 | Forest AI / 成长报告 | `ai/forestAi.ts`、`ai/growthReport.ts` | `forest/chapters/.../material`、`canopy/{uid}/report-context|report-evidence|report-validate` |
@@ -112,7 +113,6 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 ### 1. 认证端点 (`/api/auth`)
 * `POST /register` — 注册新用户（固定注册为 `student`）
 * `POST /login` — 密码登录
-* `POST /oauth/mock` — Mock OAuth 登录（仅非生产环境启用）
 * `GET /me` — 获取当前用户信息
 
 ### 2. Chat 端点 (`/api/chat`)
@@ -128,7 +128,7 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 * **画像大盘**：`GET /api/profile/dashboard`
 * **学习路径**：`GET /api/learning-path/me`
 * **繁枝与成长**：`GET /api/branch/canopy`、`GET /api/branch/overview`、`POST /api/branch/canopy/report/stream` (SSE 成长报告，网关提供)
-* **展叶大纲**：`GET /api/leaf/courses/{course_node_id}`
+* **展叶大纲**：`GET /api/leaf/courses/{course_node_id}`（含 `section_progress` 阶段检查点）、`POST /api/leaf/courses/{course_node_id}/chapters/{chapter_id}/generate` (SSE 生成本章内容，网关提供，断开即中止)
 * **测验森林**：`GET /api/forest/courses/.../quiz`、`POST /api/forest/courses/.../quiz/generate`、`POST /api/forest/quizzes/{quiz_id}/attempts`、`POST /api/forest/quizzes/{quiz_id}/attempts/stream` (SSE 流式批改)、`GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` (提交恢复查询)、`POST /api/forest/ai/stream` (AI 答疑，网关提供)
 * **培养方案（学生与管理端）**：`GET /api/student/matched-program`、`GET/PUT /api/admin/program`、`POST /api/admin/program/publish`
 * **系统管理**：`/api/admin/accounts*`（账号管理与 CSV 导入导出）及 `/api/admin/data*`（学情监控与清理）

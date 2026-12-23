@@ -1,0 +1,375 @@
+/* ── 课程学习 / 章节测验：课程目录 ──
+   页头 → 正在学的课程 → 按年级分组的课程卡片。卡片只在 hover 时轻微上浮（transform），
+   锁定课程用虚线纸槽表示"还没到"，并写明解锁条件。 */
+
+.student-workspace-head {
+	display: grid;
+	gap: var(--space-12);
+	margin-block-end: var(--space-48);
+}
+/* 和萌芽、繁枝同一级的 display 标题 */
+.student-workspace-head h1 {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--type-page-title);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.06;
+	letter-spacing: -0.035em;
+}
+.student-workspace-head > p {
+	margin: 0;
+	max-inline-size: 36em;
+	color: var(--color-text-secondary);
+	line-height: 1.7;
+}
+/* 年级分组 */
+.grade-section + .grade-section {
+	margin-block-start: var(--space-48);
+}
+.grade-section-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-16);
+	margin-block-end: var(--space-20);
+	padding-block-end: var(--space-12);
+	border-block-end: 1px solid var(--color-border);
+}
+.grade-section-head h2 {
+	margin: 0;
+	font-size: var(--text-h3);
+	line-height: 1.4;
+}
+.grade-section-head span {
+	color: var(--color-text-muted);
+	font-size: var(--text-body-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.course-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+	gap: var(--space-16);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.student-course-layout[data-mode="quiz"] .course-grid {
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-12);
+}
+
+.course-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+	padding: var(--space-24);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface);
+	box-shadow: var(--shadow-sm);
+	transition: transform var(--duration-fast) var(--ease-lazy);
+}
+.course-card:not([data-state="locked"]):hover {
+	transform: translateY(calc(var(--space-4) * -1));
+}
+.course-card[data-state="locked"] {
+	border-style: dashed;
+	background: transparent;
+	box-shadow: none;
+}
+.course-card[data-state="locked"] :is(h3, .course-card-goal) {
+	color: var(--color-text-muted);
+}
+.course-card[data-selected] {
+	border-color: var(--color-primary);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-md);
+}
+.course-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-4) var(--space-12);
+}
+.course-card-state {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: var(--space-8);
+	white-space: nowrap;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.course-card-mark {
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+	border-radius: var(--radius-full);
+	background: var(--color-primary-soft);
+	box-shadow: inset 0 0 0 var(--space-4) var(--color-surface);
+}
+.course-card-state[data-state="open"] .course-card-mark {
+	background: var(--color-primary);
+}
+.course-card-state[data-state="completed"] .course-card-mark {
+	background: var(--color-success-bg);
+	box-shadow: none;
+	color: var(--color-text-primary);
+}
+.course-card-state[data-state="locked"] .course-card-mark {
+	background: var(--color-surface-inset);
+	box-shadow: none;
+	color: var(--color-text-muted);
+}
+.course-card-mark svg {
+	inline-size: var(--space-12);
+	block-size: var(--space-12);
+}
+.course-card-schedule {
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+	white-space: nowrap;
+}
+.course-card h3 {
+	margin: 0;
+	font-size: var(--text-h4);
+	line-height: 1.45;
+}
+.course-card-goal {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+	line-height: 1.7;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+.course-card-foot {
+	display: flex;
+	align-items: center;
+	margin-block-start: auto;
+	padding-block-start: var(--space-4);
+}
+.course-card-lock {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+	line-height: 1.6;
+}
+/* 测验页左栏是选择列表：卡片更紧凑，按钮放右侧 */
+.student-course-layout[data-mode="quiz"] .course-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--space-8) var(--space-16);
+	padding: var(--space-20) var(--space-24);
+}
+.student-course-layout[data-mode="quiz"] .course-card-head,
+.student-course-layout[data-mode="quiz"] .course-card h3,
+.student-course-layout[data-mode="quiz"] .course-card-goal {
+	grid-column: 1;
+}
+.student-course-layout[data-mode="quiz"] .course-card-goal {
+	-webkit-line-clamp: 1;
+	line-clamp: 1;
+}
+.student-course-layout[data-mode="quiz"] .course-card-foot {
+	grid-column: 2;
+	grid-row: 1 / span 3;
+	align-self: center;
+	margin: 0;
+	padding: 0;
+}
+.student-course-layout[data-mode="quiz"]
+	.course-card[data-state="locked"]
+	.course-card-foot {
+	grid-column: 1;
+	grid-row: auto;
+}
+.student-course-layout[data-mode="quiz"] .button[aria-pressed="true"] {
+	background: var(--color-primary-soft);
+	border-color: var(--color-primary);
+}
+
+.locked-courses {
+	margin-block-start: var(--space-12);
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius-lg);
+}
+.locked-courses summary {
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+	min-block-size: var(--space-44);
+	padding-inline: var(--space-24);
+	color: var(--color-text-muted);
+	font-size: var(--text-body-sm);
+	cursor: pointer;
+}
+.locked-courses summary svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+.locked-courses ul {
+	display: grid;
+	gap: var(--space-12);
+	margin: 0;
+	padding: 0 var(--space-24) var(--space-20);
+	list-style: none;
+}
+.locked-courses li {
+	display: grid;
+	gap: var(--space-4);
+	color: var(--color-text-muted);
+	font-size: var(--text-body-sm);
+}
+.locked-courses li span + span {
+	font-size: var(--text-caption);
+}
+
+/* ── 章节测验右栏 ── */
+.student-chapters {
+	padding: var(--space-32);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-md);
+}
+/* 右栏本身就是卡片：里面的空状态不再套一层卡 */
+.student-chapters .ui-feedback {
+	padding: var(--space-24) 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+.quiz-panel-head {
+	display: grid;
+	gap: var(--space-8);
+	margin-block-end: var(--space-24);
+}
+.quiz-panel-head h2 {
+	margin: 0;
+	font-size: var(--text-h3);
+	line-height: 1.4;
+}
+.quiz-panel-head span,
+.quiz-panel-note {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-body-sm);
+}
+.quiz-chapter-list {
+	display: grid;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.quiz-chapter {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-16);
+	padding: var(--space-16);
+	border-radius: var(--radius-lg);
+}
+.quiz-chapter + .quiz-chapter {
+	border-block-start: 1px solid var(--color-border);
+	border-start-start-radius: 0;
+	border-start-end-radius: 0;
+}
+.quiz-chapter-index {
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
+	border-radius: var(--radius-full);
+	background: var(--color-primary-soft);
+	color: var(--color-text-primary);
+	font-size: var(--text-body-sm);
+	font-variant-numeric: tabular-nums;
+}
+.quiz-chapter[data-state="passed"] .quiz-chapter-index {
+	background: var(--color-success-bg);
+}
+.quiz-chapter[data-state="locked"] .quiz-chapter-index {
+	background: var(--color-surface-inset);
+	color: var(--color-text-muted);
+}
+.quiz-chapter-index svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+.quiz-chapter-body {
+	display: grid;
+	gap: var(--space-4);
+	min-inline-size: 0;
+}
+.quiz-chapter h3 {
+	margin: 0;
+	font-size: var(--text-body-relaxed);
+	line-height: 1.5;
+}
+.quiz-chapter[data-state="locked"] h3 {
+	color: var(--color-text-muted);
+}
+.quiz-chapter p {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4) var(--space-12);
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.quiz-chapter-score {
+	color: var(--color-text-primary);
+	font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+	.student-workspace-head {
+		margin-block-end: var(--space-32);
+	}
+	.student-chapters {
+		padding: var(--space-20);
+	}
+	.quiz-chapter {
+		grid-template-columns: auto minmax(0, 1fr);
+		padding-inline: var(--space-8);
+	}
+	.quiz-chapter .button {
+		grid-column: 2;
+		justify-self: start;
+	}
+	/* 窄屏放不下"状态 + 学期 + 按钮"一行：测验选择卡的按钮挪到内容下面 */
+	.student-course-layout[data-mode="quiz"] .course-card-foot {
+		grid-column: 1;
+		grid-row: auto;
+		justify-self: start;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.course-card {
+		transition: none;
+	}
+	.course-card:not([data-state="locked"]):hover {
+		transform: none;
+	}
+}
+
+/* 班级培养方案的课程不参与顺序解锁：在年级里单列一组 */
+.grade-program {
+	display: grid;
+	gap: var(--space-12);
+	margin-block-start: var(--space-16);
+}
+.grade-program-label {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}

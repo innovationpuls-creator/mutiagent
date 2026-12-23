@@ -1,3 +1,4 @@
+import { CHAT_AGENTS } from "../../lib/chatAgents";
 import type { AgentRunStep } from "../../types/chat";
 
 const STEP_LABELS: Record<AgentRunStep["kind"], string> = {
@@ -52,22 +53,51 @@ export function formatRunSummary(params: {
 	return `${symbol} ${label} ${statusLabel} · ${stepsLabel}${durationPart}`;
 }
 
+/** 两步合起来的时长：从前一步开始到后一步结束；缺少开始时间时取较长的一步。 */
+function spanMs(first: AgentRunStep, last: AgentRunStep): number {
+	const [a, b] = [first.durationMs ?? 0, last.durationMs ?? 0];
+	if (first.startedAtMs === undefined || last.startedAtMs === undefined)
+		return Math.max(a, b);
+	return Math.max(a, last.startedAtMs + b - first.startedAtMs);
+}
+
+/**
+ * 同一个智能体连着报的几步合成一行，显示最新进展：日志里不再出现一串相同的标题。
+ * 出过错的步骤单独保留。
+ */
+export function mergeRepeatedSteps(steps: AgentRunStep[]): AgentRunStep[] {
+	const merged: AgentRunStep[] = [];
+	for (const step of steps) {
+		const last = merged[merged.length - 1];
+		const same =
+			last &&
+			last.status !== "error" &&
+			last.agent === step.agent &&
+			last.title === step.title &&
+			last.parallelGroup === step.parallelGroup;
+		if (!same) {
+			merged.push(step);
+			continue;
+		}
+		merged[merged.length - 1] = {
+			...step,
+			summary: step.summary ?? last.summary,
+			startedAtMs: last.startedAtMs ?? step.startedAtMs,
+			durationMs: spanMs(last, step),
+			thoughtLog: [...(last.thoughtLog ?? []), ...(step.thoughtLog ?? [])],
+		};
+	}
+	return merged;
+}
+
 const AGENT_DISPLAY_NAMES: Record<string, string> = {
 	supervisor: "主控",
-	main_agent: "主智能体",
-	intent_recognition_agent: "意图识别",
-	profile_agent: "画像",
-	learning_path_intake_agent: "课程草案",
-	learning_path_agent: "学习路径",
-	course_knowledge_agent: "课程知识",
-	learning_resource_agent: "资源推荐",
-	dynamic_update_agent: "动态更新",
-	course_resources: "课程资源",
-	section_markdown_agent: "章节文案",
-	section_video_search_agent: "视频检索",
-	section_html_animation_agent: "互动动画",
-	compose_resource: "内容拼装",
-	chat: "日常对话",
+	memory_loader: "记忆",
+	[CHAT_AGENTS.profile]: "画像",
+	[CHAT_AGENTS.intake]: "课程草案",
+	[CHAT_AGENTS.path]: "学习路径",
+	[CHAT_AGENTS.outline]: "课程大纲",
+	[CHAT_AGENTS.resources]: "课程资源",
 };
 
 /** 日志里展示的智能体名：已知的转中文，未知的原样回退，避免内部 id 直接露给学生。 */

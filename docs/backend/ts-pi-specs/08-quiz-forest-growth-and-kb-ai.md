@@ -47,18 +47,19 @@
 ### 3.1 章节测验出题与按题型混合判分（TS 网关内部 AI 服务，由 Python `forest` 路由调用）
 1. **章节出题服务（`POST /internal/ai/quiz/generate`）**
    - Python 侧汇总该章下**全部二级小节**的练习任务、检查标准与知识点列表，连同 `user_uid` 发给 TS 网关。
-   - TS 网关用 Pi 结构化输出生成 3 道题（`single_choice`、`code`、`image_upload` 各 1 道），确定性校验器核验：① 三题型齐全；② 三题 `points` 之和严格等于 `100`；③ 单选题选项规范且 `correct_option_id` 有效；④ `knowledge_point_ids` 均属于本章清单。不合规则原地自修 1 次；仍失败直接返回明确错误，**彻底取消旧版静默塞 3 道通用假题的逻辑**。
+   - TS 网关用 Pi 结构化输出生成 3 道题（1 道 `single_choice`，另 2 道按章节内容从 `short_answer`、`code`、`image_upload` 中选择，可重复）。只在考察编程内容时出代码题。确定性校验器核验：① 题型组合合法，代码题有 `starter_code`；② 三题 `points` 之和严格等于 `100`；③ 单选题选项规范且 `correct_option_id` 有效；④ `knowledge_point_ids` 均属于本章清单。不合规则原地自修 1 次；仍失败直接返回明确错误，**彻底取消旧版静默塞 3 道通用假题的逻辑**。
 2. **按题型混合判分服务（`POST /internal/ai/quiz/grade`）**
    - **单选题（纯规则）**：直接比对用户选项与 `correct_option_id`，0 毫秒精准给分与解析，不消耗模型。
    - **代码题（Pi 文本/推理模型）**：对照题干、`starter_code`、检查标准与学生代码，输出得分与具体改进建议。
+   - **简答题（Pi 文本/推理模型）**：对照题干评估答案、论证或计算过程。
    - **图片上传题（Pi 视觉模型）**：真正将学生提交的图片 `data_url` 连同题干要求送入用户配置的视觉模型审阅；若学生未传图仅填文字描述，则按文字描述降级评分。
-   - **并发执行与程序汇总**：代码题与图片题并发判分；三题分数由程序严格累加得到 `score`（0–100）并判定 `passed = score > 70`，再汇总整卷中文 `summary` 返回 Python 侧走原有幂等落库与薄弱点分析。
+   - **并发执行与程序汇总**：非单选题并发判分；三题分数由程序严格累加得到 `score`（0–100）并判定 `passed = score > 70`，再汇总整卷中文 `summary` 返回 Python 侧走原有幂等落库与薄弱点分析。
 
 ### 3.2 Forest AI 苏格拉底式多模态答疑（`POST /api/forest/ai/stream` 直连 TS 网关）
 - 鉴权后按当前测验上下文判断学生状态：
   - **提交/通过前（未判分或未提交）**：系统指令强制开启 **苏格拉底式分步引导模式**——先肯定思路或指出关键概念，每次只抛 1 个启发式小问题或排查方向，**严禁直接输出单选题正确选项或代码题完整答案**。
   - **提交判分后**：自动切换为**完整解析模式**，结合判题反馈、错因与知识点给出清晰完整讲解。
-- **只读查阅工具与多轮追问**：支持带图提问与当前测验页近期对话历史；挂载只读工具 `read_chapter_learning_material`（调 Python 内部接口查阅本章小节讲解与绑定教材原文），让答疑紧扣课程内容。
+- **只读查阅工具与多轮追问**：支持带图提问与当前测验页近期对话历史；挂载只读工具 `read_chapter_learning_material`（调 Python 内部接口查阅本章小节讲解），让答疑紧扣课程内容。
 
 ### 3.3 成森累计 AI 成长报告（`POST /api/branch/canopy/report/stream` 直连 TS 网关）
 - 严格保持既有三阶段流式推送：
@@ -78,7 +79,7 @@
 
 1. **数据库迁移（`0009_kb_job_triggered_by.py`）**：`KnowledgeBaseIngestionJob` 新增可空字段 `triggered_by_uid`（`max_length=64`）。
 2. **Python 内部接口新增**：
-   - `GET /internal/forest/chapters/{course_node_id}/{chapter_id}/material?user_uid=...`：供 Forest AI 按需查阅本章小节正文与绑定教材片段。
+   - `GET /internal/forest/chapters/{course_node_id}/{chapter_id}/material?user_uid=...`：供 Forest AI 按需查阅本章小节讲解正文；带 `quiz_id` 且已有提交时还返回 `submitted: true`、该测验题目（含答案）和最新一次提交 `attempt`（`score`、`passed`、`answers`、`grading_result`），提交前这两项为空，不向苏格拉底模式泄露答案。
    - `GET /internal/canopy/{user_uid}/report-context`：返回成森成长报告的 `ReportContext` 总览与证据目录。
    - `POST /internal/canopy/{user_uid}/report-evidence`：按 `tool` + `evidence_id` 读取单条只读证据详情（测验/章节/教材）。
 3. **TS 网关内部接口新增（供 Python 调用）**：

@@ -3,16 +3,30 @@ from __future__ import annotations
 from fastapi import HTTPException, status
 from sqlmodel import Session
 
-from app.models import ChapterProgress, User
-from app.schemas import LeafCourseRead, LeafCourseReadResponse, LeafGenerationStatusRead
+from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt, User
+from app.orchestration.source_mode import source_mode_of
+from app.schemas import (
+    LeafChapterProgressRead,
+    LeafCourseRead,
+    LeafCourseReadResponse,
+    LeafGenerationStatusRead,
+    LeafSectionProgressRead,
+)
 from app.services.course_generation_status_service import get_course_generation_status
+from app.services.course_identity import course_statuses
 from app.services.course_knowledge_service import get_user_course_knowledge_outline
 from app.services.cultivation_program_service import get_matched_program_for_student
-from app.services.forest_service import first_generatable_chapter_id
+from app.services.forest_progress_service import (
+    attempt_weak_points,
+    top_level_sections,
+    weak_section_ids,
+)
+from app.services.forest_service import (
+    _chapter_is_available,
+    first_generatable_chapter_id,
+)
 from app.services.learning_path_service import (
-    compare_grade_years,
     get_all_year_learning_paths,
-    get_current_grade_year_from_path,
     get_current_learning_course,
     get_grade_courses,
 )
@@ -25,37 +39,8 @@ def _clean_text(value: object) -> str:
 def _status_for_course(
     path_data: dict, rendered_grade_id: str, courses: list[dict], index: int
 ) -> str:
-    current_grade_id = get_current_grade_year_from_path(path_data)
-    grade_compare = compare_grade_years(rendered_grade_id, current_grade_id)
-    if grade_compare < 0:
-        return "completed"
-    if grade_compare > 0:
-        return "locked"
-
     current = get_current_learning_course(path_data)
-    current_course_id = (
-        _clean_text(current.get("course_node_id")) if isinstance(current, dict) else ""
-    )
-    current_index = next(
-        (
-            item_index
-            for item_index, course in enumerate(courses)
-            if course.get("course_node_id") == current_course_id
-        ),
-        -1,
-    )
-    if current_index < 0:
-        return "locked"
-    if index < current_index:
-        return "completed"
-    if index == current_index:
-        progress_state = (
-            _clean_text(current.get("progress_state"))
-            if isinstance(current, dict)
-            else ""
-        )
-        return "completed" if progress_state == "completed" else "current"
-    return "locked"
+    return course_statuses(courses, current, rendered_grade_id)[index]
 
 
 def _find_course(
@@ -75,6 +60,18 @@ def _find_course(
     return None
 
 
+def course_allows_resource_generation(
+    found: tuple[dict, str, dict, int, str] | None,
+) -> bool:
+    return found is not None and found[-1] == "current"
+
+
+def is_current_leaf_course(session: Session, user_uid: str, course_id: str) -> bool:
+    return course_allows_resource_generation(
+        _find_course(get_all_year_learning_paths(session, user_uid), course_id)
+    )
+
+
 def _grade_id_for_program_course(course: dict) -> str:
     time_arrangement = course.get("time_arrangement")
     semester_scope = (
@@ -86,6 +83,8 @@ def _grade_id_for_program_course(course: dict) -> str:
         semester = int(semester_scope or "1")
     except (TypeError, ValueError):
         semester = 0
+    if semester >= 9:
+        return "year_5"
     if semester >= 7:
         return "year_4"
     if semester >= 5:
@@ -95,18 +94,18 @@ def _grade_id_for_program_course(course: dict) -> str:
     return "year_1"
 
 
+def _matched_program_courses(session: Session, user_uid: str) -> list[dict]:
+    student = session.get(User, user_uid)
+    program = get_matched_program_for_student(session, student) if student else None
+    if program is None:
+        return []
+    return [course for course in program.courses if isinstance(course, dict)]
+
+
 def _find_matched_program_course(
     session: Session, user_uid: str, course_node_id: str
 ) -> tuple[str, dict, str] | None:
-    student = session.get(User, user_uid)
-    if student is None:
-        return None
-    program = get_matched_program_for_student(session, student)
-    if program is None:
-        return None
-    for course in program.courses:
-        if not isinstance(course, dict):
-            continue
+    for course in _matched_program_courses(session, user_uid):
         if course.get("course_node_id") != course_node_id:
             continue
         course_status = (
@@ -116,11 +115,101 @@ def _find_matched_program_course(
     return None
 
 
+def _program_block_reason(course: dict) -> str:
+    return (
+        f"《{_clean_text(course.get('course_or_chapter_theme'))}》来自班级培养方案，"
+        "还没有排进你的学习路径，暂时不能生成大纲和讲解。"
+        "请先在课程草案里加入这门课，再生成学习路径。"
+    )
+
+
+def program_course_block_reason(
+    session: Session, user_uid: str, course_ref: str
+) -> str:
+    """course_ref 指向一门只在培养方案里的课时，说明为什么不能生成；否则为空串。"""
+    ref = course_ref.strip()
+    if not ref:
+        return ""
+    for course in _matched_program_courses(session, user_uid):
+        names = (course.get("course_node_id"), course.get("course_or_chapter_theme"))
+        if ref in {_clean_text(name) for name in names}:
+            return _program_block_reason(course)
+    return ""
+
+
+_PROGRESS_PHASES = ("markdown", "video", "animation", "compose")
+_PROGRESS_STATUSES = {"completed", "failed"}
+
+
+def _section_progress(outline: object) -> dict[str, LeafSectionProgressRead]:
+    """Expose the per-section phase checkpoints so a page can resume after a reload."""
+    if not isinstance(outline, dict):
+        return {}
+    stored = outline.get("section_resource_checkpoints")
+    if not isinstance(stored, dict):
+        return {}
+    progress: dict[str, LeafSectionProgressRead] = {}
+    for section_id, phases in stored.items():
+        if not isinstance(phases, dict):
+            continue
+        values = {}
+        for phase in _PROGRESS_PHASES:
+            checkpoint = phases.get(phase)
+            status_value = (
+                checkpoint.get("status") if isinstance(checkpoint, dict) else None
+            )
+            if status_value in _PROGRESS_STATUSES:
+                values[phase] = status_value
+        if values:
+            progress[str(section_id)] = LeafSectionProgressRead(**values)
+    return progress
+
+
+def _chapter_progress_read(
+    session: Session,
+    user_uid: str,
+    course_node_id: str,
+    chapter: dict,
+    chapters: list[dict],
+    outline: dict | None,
+) -> LeafChapterProgressRead:
+    chapter_id = chapter["section_id"]
+    progress = session.get(ChapterProgress, (user_uid, course_node_id, chapter_id))
+    if progress is None:
+        available = _chapter_is_available(
+            session, user_uid, course_node_id, chapter_id, chapters
+        )
+        return LeafChapterProgressRead(
+            chapter_id=chapter_id, state="available" if available else "locked"
+        )
+    attempt = (
+        session.get(ChapterQuizAttempt, progress.latest_attempt_id)
+        if progress.latest_attempt_id
+        else None
+    )
+    weak_sections: list[str] = []
+    if attempt is not None and not attempt.passed:
+        quiz = session.get(ChapterQuiz, attempt.quiz_id)
+        weak_sections = weak_section_ids(
+            outline, chapter_id, attempt_weak_points(attempt, quiz)
+        )
+    return LeafChapterProgressRead(
+        chapter_id=chapter_id,
+        state=progress.state,
+        best_score=progress.best_score,
+        latest_attempt_id=progress.latest_attempt_id,
+        latest_score=attempt.score if attempt is not None else None,
+        latest_passed=attempt.passed if attempt is not None else None,
+        weak_section_ids=weak_sections,
+    )
+
+
 def read_leaf_course(
     session: Session, user_uid: str, course_node_id: str
 ) -> LeafCourseReadResponse:
     year_paths = get_all_year_learning_paths(session, user_uid)
     found = _find_course(year_paths, course_node_id)
+    blocked_reason = None
     if found is None:
         matched_course = _find_matched_program_course(session, user_uid, course_node_id)
         if matched_course is None:
@@ -128,6 +217,8 @@ def read_leaf_course(
                 status_code=status.HTTP_404_NOT_FOUND, detail="课程不存在"
             )
         grade_id, course, course_status = matched_course
+        # 大纲和讲解都只从个人学习路径选课，培养方案课程排进路径之前不能生成。
+        blocked_reason = _program_block_reason(course)
     else:
         _path_data, grade_id, course, _index, course_status = found
     outline = get_user_course_knowledge_outline(session, user_uid, course_node_id)
@@ -147,6 +238,7 @@ def read_leaf_course(
     section_errors = (
         dict(section_errors_value) if isinstance(section_errors_value, dict) else {}
     )
+    section_progress = _section_progress(outline)
     running = get_course_generation_status(user_uid, course_node_id)
 
     generation_status = (
@@ -169,6 +261,7 @@ def read_leaf_course(
         or "继续沿着学习路径稳步推进。",
         status=course_status,
         has_outline=has_outline,
+        source_mode=source_mode_of(course),
     )
 
     if course_status == "locked":
@@ -185,50 +278,31 @@ def read_leaf_course(
             locked_reason="这门课程还未解锁。",
         )
 
+    can_generate = course_allows_resource_generation(found)
     first_chapter_id = (
         first_generatable_chapter_id(session, user_uid, course_node_id, outline)
-        if course_status == "current"
+        if can_generate
         else None
     )
 
-    from app.services.forest_service import _chapter_is_available, _top_level_sections
-
-    chapters = _top_level_sections(outline or {})
+    chapters = top_level_sections(outline or {})
     return LeafCourseReadResponse(
         access_state="available",
         chapter_progress=[
-            {
-                "chapter_id": chapter["section_id"],
-                "state": progress.state
-                if progress
-                else (
-                    "available"
-                    if _chapter_is_available(
-                        session,
-                        user_uid,
-                        course_node_id,
-                        chapter["section_id"],
-                        chapters,
-                    )
-                    else "locked"
-                ),
-                "best_score": progress.best_score if progress else 0,
-                "latest_attempt_id": progress.latest_attempt_id if progress else None,
-            }
+            _chapter_progress_read(
+                session, user_uid, course_node_id, chapter, chapters, outline
+            )
             for chapter in chapters
-            for progress in [
-                session.get(
-                    ChapterProgress, (user_uid, course_node_id, chapter["section_id"])
-                )
-            ]
         ],
         course=leaf_course,
         outline=outline,
         sections=sections,
         section_composed_markdowns=composed,
         section_resource_errors=section_errors,
+        section_progress=section_progress,
         generation_status=generation_status,
-        can_generate=course_status == "current",
+        can_generate=can_generate,
+        generation_blocked_reason=blocked_reason,
         first_generatable_chapter_id=first_chapter_id,
         locked_reason=None,
     )

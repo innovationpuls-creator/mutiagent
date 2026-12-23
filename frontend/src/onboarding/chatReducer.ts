@@ -23,6 +23,7 @@ export const initialChatStore: ChatStore = {
 export type ChatAction =
 	| {
 			type: "ADD_USER_MESSAGE";
+			turnId?: string;
 			id: string;
 			content: string;
 			imageAttachment?: string | null;
@@ -47,6 +48,10 @@ export type ChatAction =
 			sessionId?: string;
 			retryAction?: "retry_learning_path" | null;
 	  }
+	/** 学生按了停止：保留已收到的内容，不算出错。 */
+	| { type: "RUN_STOPPED"; messageId: string }
+	/** 消息没有发出去（还没配置模型）：从对话里撤回，原文放回输入框。 */
+	| { type: "TURN_WITHDRAWN"; messageIds: readonly string[] }
 	| { type: "CONNECTING" }
 	| { type: "STREAMING_STARTED" }
 	| { type: "TEXT_CHUNK"; messageId: string; chunk: string }
@@ -115,6 +120,7 @@ export function chatReducer(state: ChatStore, action: ChatAction): ChatStore {
 		case "ADD_USER_MESSAGE": {
 			const userMsg: ChatMessage = {
 				id: action.id,
+				turnId: action.turnId,
 				role: "user",
 				content: action.content,
 				status: "completed",
@@ -370,6 +376,36 @@ export function chatReducer(state: ChatStore, action: ChatAction): ChatStore {
 				),
 			};
 		}
+
+		case "RUN_STOPPED":
+			return {
+				...state,
+				state: "idle",
+				messages: updateAssistantById(
+					state.messages,
+					action.messageId,
+					(msg) => ({
+						...msg,
+						status: "completed",
+						stopped: true,
+						partialData: null,
+						activeStepId: null,
+						runTrace: (msg.runTrace ?? []).filter(
+							(step) => step.status !== "running",
+						),
+					}),
+				),
+			};
+
+		case "TURN_WITHDRAWN":
+			return {
+				...state,
+				state: "idle",
+				errorMessage: null,
+				messages: state.messages.filter(
+					(message) => !action.messageIds.includes(message.id),
+				),
+			};
 
 		case "CLEAR_ERROR":
 			return { ...state, errorMessage: null };

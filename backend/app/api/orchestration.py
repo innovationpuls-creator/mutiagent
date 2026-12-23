@@ -13,6 +13,8 @@ from app.schemas import (
     ChatStartRequest,
     SessionStateResponse,
 )
+from app.services.unfinished_draft_service import latest_unfinished_draft
+from app.student_state_schemas import UnfinishedDraftResponse
 
 SessionDependency = Callable[[], Generator[Session, None, None]]
 
@@ -37,6 +39,16 @@ def create_orchestration_router(session_dependency: SessionDependency) -> APIRou
         return ChatResponse(
             session_id=session_id,
             reply_text="你好！我是你的学习助手。请告诉我你的基本情况，比如年级、专业、想学什么？",
+        )
+
+    @router.get("/drafts/latest", response_model=UnfinishedDraftResponse)
+    def get_latest_draft(
+        current_user: User = Depends(get_current_user),
+        session: Session = Depends(session_dependency),
+    ) -> UnfinishedDraftResponse:
+        """最近一份还没变成学习路径的课程草案，不依赖地址栏里的会话 id。"""
+        return UnfinishedDraftResponse(
+            draft=latest_unfinished_draft(session, current_user.uid)
         )
 
     @router.get("/sessions/{session_id}", response_model=SessionStateResponse)
@@ -64,6 +76,9 @@ def create_orchestration_router(session_dependency: SessionDependency) -> APIRou
             )
 
         profile = get_user_profile(session, current_user.uid)
+        draft = (conv.session_state or {}).get("profile_draft")
+        if draft:
+            profile = draft["profile"]
         year_paths = get_all_year_learning_paths(session, current_user.uid)
         latest_grade_year = get_latest_grade_year(session, current_user.uid)
         current_course_id = get_current_course_id_from_year_learning_paths(

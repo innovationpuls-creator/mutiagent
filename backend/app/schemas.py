@@ -9,7 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-OAuthProvider = Literal["qq", "xuexitong"]
+from app.core.quiz_policy import PASSING_SCORE
+
 AuthType = Literal["password", "oauth"]
 UserRole = Literal["student", "admin"]
 AdminBatchAction = Literal["activate", "deactivate", "delete", "set_role"]
@@ -123,11 +124,6 @@ class RegisterRequest(BaseModel):
     def class_name_must_not_equal_identifier(self) -> "RegisterRequest":
         _validate_class_name_is_not_identifier(self.identifier, self.class_name)
         return self
-
-
-class OAuthRequest(BaseModel):
-    provider: OAuthProvider
-    authorization_code: str = Field(min_length=4, max_length=64)
 
 
 class UserRead(BaseModel):
@@ -600,6 +596,7 @@ class YearLearningPathsReadResponse(BaseModel):
 
 
 BranchCourseStatus = Literal["completed", "current", "locked"]
+CourseSourceMode = Literal["textbook", "general"]
 
 
 class BranchCourseNodeRead(BaseModel):
@@ -608,6 +605,8 @@ class BranchCourseNodeRead(BaseModel):
     course_goal: str
     status: BranchCourseStatus
     has_outline: bool
+    # general 表示这门课没有合适教材，内容由 AI 编写。
+    source_mode: CourseSourceMode = "textbook"
 
 
 class BranchYearRead(BaseModel):
@@ -630,6 +629,7 @@ class CanopyCourseNode(BaseModel):
     title: str
     grade: str
     status: str
+    # 该课已通过章节 best_score 的平均（四舍五入）；没有已通过章节为 None。
     score: int | None = None
     description: str
     prerequisite_ids: list[str] = Field(default_factory=list)
@@ -642,24 +642,17 @@ class CanopyMilestone(BaseModel):
     reached: bool
 
 
-class CourseQualityScore(BaseModel):
-    accuracy: int = Field(default=0, ge=0, le=100)
-    difficulty_fit: int = Field(default=0, ge=0, le=100)
-    completeness: int = Field(default=0, ge=0, le=100)
-    overall: int = Field(default=0, ge=0, le=100)
-    suggestions: list[str] = Field(default_factory=list)
-    scored_at: str | None = None
-
-
 class CanopyOverviewResponse(BaseModel):
     courses: list[CanopyCourseNode] = Field(default_factory=list)
     growth_stage: int
     completed_count: int
     active_rate: int
     avg_score: int
-    focused_hours: float
+    # 章节测验交卷次数；系统不记录学习时长，不再按完成章数估算"专注时长"。
+    quiz_attempts: int
     milestones: list[CanopyMilestone] = Field(default_factory=list)
-    quality_scores: dict[str, CourseQualityScore] = Field(default_factory=dict)
+    # 最近一次章节通过（ChapterProgress.passed_at 最新）所属课程；从未通过为 None。
+    focus_course_id: str | None = None
 
 
 LeafAccessState = Literal["available", "locked"]
@@ -672,6 +665,8 @@ class LeafCourseRead(BaseModel):
     course_goal: str
     status: BranchCourseStatus
     has_outline: bool
+    # general 表示这门课没有合适教材，内容由 AI 编写。
+    source_mode: CourseSourceMode = "textbook"
 
 
 class LeafGenerationStatusRead(BaseModel):
@@ -686,6 +681,25 @@ class LeafChapterProgressRead(BaseModel):
     state: Literal["locked", "available", "passed"]
     best_score: int = 0
     latest_attempt_id: str | None = None
+    # 最近一次作答的分数与是否通过；没有作答为 None。
+    latest_score: int | None = None
+    latest_passed: bool | None = None
+    # 通过判定为 score > passing_score。
+    passing_score: int = PASSING_SCORE
+    # 最近一次作答未通过时，失分知识点所在的本章小节 id（按题目顺序去重）。
+    weak_section_ids: list[str] = Field(default_factory=list)
+
+
+LeafPhaseStatus = Literal["completed", "failed"]
+
+
+class LeafSectionProgressRead(BaseModel):
+    """Per-phase checkpoint status of one section; absent phase = not run yet."""
+
+    markdown: LeafPhaseStatus | None = None
+    video: LeafPhaseStatus | None = None
+    animation: LeafPhaseStatus | None = None
+    compose: LeafPhaseStatus | None = None
 
 
 class LeafCourseReadResponse(BaseModel):
@@ -696,13 +710,16 @@ class LeafCourseReadResponse(BaseModel):
     sections: list[dict] = Field(default_factory=list)
     section_composed_markdowns: dict[str, dict] = Field(default_factory=dict)
     section_resource_errors: dict[str, dict] = Field(default_factory=dict)
+    section_progress: dict[str, LeafSectionProgressRead] = Field(default_factory=dict)
     generation_status: LeafGenerationStatusRead | None = None
     can_generate: bool
     first_generatable_chapter_id: str | None = None
     locked_reason: str | None = None
+    # 课程可以查看但不能生成大纲和讲解时的原因（例如只在培养方案里的课）。
+    generation_blocked_reason: str | None = None
 
 
-ForestQuestionType = Literal["single_choice", "code", "image_upload"]
+ForestQuestionType = Literal["single_choice", "code", "image_upload", "short_answer"]
 ForestProgressState = Literal["locked", "available", "passed"]
 ForestQuizStatus = Literal["generating", "ready", "error"]
 
@@ -750,14 +767,36 @@ class ForestChapterProgressRead(BaseModel):
     updated_at: datetime
 
 
+class ForestWeaknessRead(BaseModel):
+    knowledge_point_id: str
+    knowledge_point_name: str = ""
+    severity: int = 1
+    # 知识点所在的本章小节；知识点不在任何小节的 key_knowledge_points 里时为 None。
+    section_id: str | None = None
+    section_title: str | None = None
+
+
+class ForestNextChapterRead(BaseModel):
+    section_id: str
+    title: str
+    # 该章下的小节数。
+    section_count: int
+
+
 class ForestQuizSessionReadResponse(BaseModel):
     course: LeafCourseRead
     chapter: dict
     quiz: ForestQuizRead | None = None
     latest_attempt: ForestAttemptRead | None = None
     progress: ForestChapterProgressRead
+    # 通过判定为 score > passing_score。
+    passing_score: int = PASSING_SCORE
+    # 本章已通过时的下一步，与提交结果的算法一致。
     next_unlocked_chapter_id: str | None = None
     next_course_id: str | None = None
+    next_chapter: ForestNextChapterRead | None = None
+    # 最近一次作答的失分知识点。
+    weaknesses: list[ForestWeaknessRead] = Field(default_factory=list)
 
 
 class ForestQuizGenerateRequest(BaseModel):
@@ -780,10 +819,12 @@ class ForestQuizAttemptCreateRequest(BaseModel):
 
 class ForestSubmissionRead(BaseModel):
     attempt: ForestAttemptRead
-    weaknesses: list[dict]
+    weaknesses: list[ForestWeaknessRead]
     canopy_overview: CanopyOverviewResponse
+    passing_score: int = PASSING_SCORE
     next_unlocked_chapter_id: str | None = None
     next_course_id: str | None = None
+    next_chapter: ForestNextChapterRead | None = None
 
 
 class ForestAiContext(BaseModel):
@@ -819,4 +860,3 @@ class ProfileDashboardReadResponse(BaseModel):
     profileCompleteness: int
     profileSummaryText: str
     todayLearning: dict
-    recommendations: list[dict]

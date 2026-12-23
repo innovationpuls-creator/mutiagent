@@ -6,10 +6,14 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from app.orchestration.agents.course_resources import animation as animation_module
 from app.orchestration.agents.course_resources.common import (
-    SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT,
     _resource_query_with_prompt_budget,
+)
+from app.orchestration.agents.course_resources.markdown_prompts import (
+    SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT,
 )
 
 
@@ -498,20 +502,135 @@ def test_markdown_quality_gate_rejects_glued_headings():
     assert "粘连" in issue
 
 
-def test_deterministic_animation_html_generates_interactive_glassmorphism():
+def test_template_animation_plays_the_brief_on_the_shared_stage():
     from app.orchestration.agents.course_resources.animation import (
         _deterministic_animation_html,
+        _normalized_animation_quality_issue,
     )
 
+    brief = {
+        "animation_id": "anim_1",
+        "title": "数组入栈",
+        "concept": "push 把元素放到栈顶",
+        "target_markdown_heading": "步骤讲解",
+        "target_paragraph_summary": "push(7) 之后 top 指向新元素",
+        "simulation_type": "data_structure_stack",
+        "layout": "栈竖排在左，top 指针在右",
+        "interaction": "逐步查看",
+        "success_check": ["DOM 中能看到 top"],
+        "visual_model": {
+            "entities": [
+                {"id": "stack", "kind": "数组", "label": "栈 [3, 5]"},
+                {"id": "top", "kind": "指针", "label": "top"},
+                {"id": "seven", "kind": "元素", "label": "7"},
+            ],
+            "relations": [{"from": "top", "to": "seven", "kind": "指向"}],
+        },
+        "timeline": [
+            {
+                "step": 1,
+                "action": "show",
+                "target": "stack",
+                "caption": "栈里已有 3 和 5",
+            },
+            {"step": 2, "action": "push", "target": "seven", "caption": "push(7)"},
+            {"step": 3, "action": "move", "target": "top", "caption": "top 指向 7"},
+        ],
+    }
     html_content = _deterministic_animation_html(
-        "anim_1", "维度对齐流程", "说明概念", ["分块", "向量化", "对齐"]
+        "anim_1", brief["title"], brief["concept"], [], brief
     )
 
-    assert "backdrop-filter: blur" in html_content
-    assert "box-shadow:" in html_content
-    assert "@keyframes pulse" in html_content
-    assert 'data-animation-id="anim_1"' in html_content
-    assert "function selectStep" in html_content or "addEventListener" in html_content
+    # Each object enters on the step that first names it and is the focus there.
+    assert 'data-entity="seven" data-show="2-" data-focus="2"' in html_content
+    assert 'data-entity="top" data-show="3-" data-focus="3"' in html_content
+    # The relation enters once both ends are on stage.
+    assert 'data-from="top" data-to="seven" data-show="3-"' in html_content
+    assert '<li data-step="2">push(7)</li>' in html_content
+    # No hand-rolled player, timers or looping effects: the stage owns playback.
+    assert "setInterval" not in html_content
+    assert "<button" not in html_content
+    assert "@keyframes" not in html_content
+    assert (
+        _normalized_animation_quality_issue(
+            [{"animation_id": "anim_1", "html": html_content}],
+            [brief],
+            {"section_id": "1.1", "title": "栈"},
+        )
+        is None
+    )
+
+
+def _stack_brief() -> dict:
+    return {
+        "animation_id": "anim_1",
+        "title": "数组入栈",
+        "concept": "push 把元素放到栈顶",
+        "target_markdown_heading": "步骤讲解",
+        "target_paragraph_summary": "push(7) 之后 top 指向新元素",
+        "simulation_type": "data_structure_stack",
+        "layout": "栈竖排在左",
+        "interaction": "逐步查看",
+        "success_check": ["DOM 中能看到 top"],
+        "visual_model": {
+            "entities": [
+                {"id": "stack", "kind": "数组", "label": "栈 [3, 5]"},
+                {"id": "top", "kind": "指针", "label": "top"},
+            ],
+            "relations": [{"from": "top", "to": "stack", "kind": "指向"}],
+        },
+        "timeline": [
+            {
+                "step": 1,
+                "action": "show",
+                "target": "stack",
+                "caption": "栈里有 3 和 5",
+            },
+            {"step": 2, "action": "move", "target": "top", "caption": "top 指向 5"},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("mutate", "expected"),
+    [
+        (lambda html: html.replace("stage-captions", "captions"), "stage-captions"),
+        (
+            lambda html: html.replace(
+                "</section>", "<script>setInterval(f, 900)</script></section>"
+            ),
+            "setInterval",
+        ),
+        (
+            lambda html: html.replace(
+                ".section-animation{", ".section-animation{min-height:100vh;"
+            ),
+            "vh",
+        ),
+    ],
+)
+def test_animation_validation_sends_hand_rolled_players_back(mutate, expected):
+    from app.orchestration.agents.course_resources.animation import (
+        _deterministic_animation_html,
+        _normalized_animation_quality_issue,
+    )
+
+    brief = _stack_brief()
+    good = _deterministic_animation_html(
+        "anim_1", brief["title"], brief["concept"], [], brief
+    )
+    section = {"section_id": "1.1", "title": "栈"}
+
+    assert (
+        _normalized_animation_quality_issue(
+            [{"animation_id": "anim_1", "html": good}], [brief], section
+        )
+        is None
+    )
+    issue = _normalized_animation_quality_issue(
+        [{"animation_id": "anim_1", "html": mutate(good)}], [brief], section
+    )
+    assert issue and expected in issue
 
 
 # ---------------------------------------------------------------------------
@@ -628,17 +747,15 @@ def test_e2e_animation_html_is_self_contained_and_accessible():
     assert "http" not in html.lower() or "href" not in html.lower(), (
         "No external CSS/JS"
     )
-    assert "<script>" in html
     assert "<style>" in html
 
     # Accessibility: reduced-motion support
     assert "prefers-reduced-motion" in html
 
-    # Dark mode
-    assert "prefers-color-scheme: dark" in html
-
-    # Interactive: click handler
-    assert "addEventListener" in html or "onclick" in html
+    # Plays on the shared stage: one caption per step, objects enter per step.
+    assert '<ol class="stage-captions">' in html
+    assert html.count("<li data-step=") == 3
+    assert 'data-show="1-"' in html
 
     # OKLCH colors (no hex/rgb)
     assert "#" not in html.split("<style>")[1].split("</style>")[0].replace(
@@ -650,5 +767,5 @@ def test_e2e_animation_html_is_self_contained_and_accessible():
     assert "去噪" in html
     assert "标准化" in html
 
-    # IIFE pattern for JS isolation
-    assert "(function()" in html or "(function() {" in html
+    # No scene script needed: the stage drives the steps.
+    assert "<script" not in html

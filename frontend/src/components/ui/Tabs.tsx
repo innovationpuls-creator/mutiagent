@@ -1,7 +1,7 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import type { ReactNode } from "react";
 import { useId } from "react";
-import { motionTokens } from "../../styles/motion-tokens";
+import { useVerb } from "../../lib/motion";
 
 export interface TabItem<T extends string> {
 	value: T;
@@ -33,7 +33,8 @@ export function Tabs<T extends string>({
 	size = "md",
 	mode = "tabs",
 }: TabsProps<T>) {
-	const reduceMotion = useReducedMotion();
+	// 选中的底块在标签之间滑动：travel 动词。
+	const travel = useVerb("travel").enter;
 	const pillLayoutId = `ui-tabs-pill-${useId()}`;
 	const classes = ["ui-tabs", className].filter(Boolean).join(" ");
 	const renderLabel = (item: TabItem<T>, selected: boolean) => (
@@ -42,7 +43,7 @@ export function Tabs<T extends string>({
 				<motion.span
 					className="ui-tab-pill"
 					layoutId={pillLayoutId}
-					transition={reduceMotion ? motionTokens.instant : motionTokens.lazy}
+					transition={travel}
 					aria-hidden="true"
 				/>
 			) : null}

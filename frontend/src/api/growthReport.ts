@@ -1,4 +1,10 @@
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import { frameJson, readSseFrames, type SseFrame } from "../lib/sse";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 // The report stream is served by the TS AI gateway (not part of the Python OpenAPI),
 // so the event payload contract is declared here. It mirrors what the backend's
@@ -33,7 +39,6 @@ export interface GrowthReport {
 	evidence: ReportEvidence[];
 	coverage: string;
 }
-export type ReportStage = "collecting" | "analyzing" | "writing";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object";
@@ -92,45 +97,37 @@ function parseReport(value: unknown): GrowthReport {
 	return value as unknown as GrowthReport;
 }
 
+/** 报告流里的一帧（交给 AI 动作运行时归约成“收集 → 分析 → 撰写”三个单元）。 */
+export interface ReportFrame {
+	event: string;
+	data: Record<string, unknown>;
+}
+
 function handleEvent(
-	frame: string,
-	onStage: (stage: ReportStage) => void,
+	frame: SseFrame,
+	onFrame: (frame: ReportFrame) => void,
 ): GrowthReport | null {
-	const lines = frame.split("\n");
-	const event = lines
-		.find((line) => line.startsWith("event:"))
-		?.slice(6)
-		.trim();
-	const data = lines
-		.filter((line) => line.startsWith("data:"))
-		.map((line) => line.slice(5).trimStart())
-		.join("\n");
-	if (!data) return null;
-	const value: unknown = JSON.parse(data);
-	if (event === "report_error")
-		throw new Error(
-			isRecord(value) && typeof value.message === "string"
-				? value.message
-				: "成长报告生成失败。",
-		);
-	if (event === "report_completed") return parseReport(value);
-	if (event === "report_stage" && isRecord(value)) {
-		if (
-			value.stage === "collecting" ||
-			value.stage === "analyzing" ||
-			value.stage === "writing"
-		)
-			onStage(value.stage);
+	const value = frameJson(frame);
+	const data = isRecord(value) ? value : {};
+	if (frame.event === "report_completed") {
+		const report = parseReport(value);
+		onFrame({ event: frame.event, data: {} });
+		return report;
 	}
+	onFrame({ event: frame.event, data });
+	if (frame.event === "report_error")
+		throw new Error(
+			typeof data.message === "string" ? data.message : "成长报告生成失败。",
+		);
 	return null;
 }
 
 export async function streamGrowthReport(
 	token: string,
 	signal: AbortSignal,
-	onStage: (stage: ReportStage) => void,
+	onFrame: (frame: ReportFrame) => void,
 ): Promise<GrowthReport> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/branch/canopy/report/stream`,
 		{
 			method: "POST",
@@ -140,7 +137,7 @@ export async function streamGrowthReport(
 	);
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			typeof error?.detail === "string"
 				? error.detail
@@ -148,28 +145,9 @@ export async function streamGrowthReport(
 		);
 	}
 	if (!response.body) throw new Error("报告连接不可用，请重试。");
-	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	let buffer = "";
-	try {
-		while (true) {
-			const { done, value } = await reader.read();
-			buffer += done
-				? decoder.decode()
-				: decoder.decode(value, { stream: true });
-			buffer = buffer.replace(/\r\n/g, "\n");
-			let end = buffer.indexOf("\n\n");
-			while (end >= 0) {
-				const report = handleEvent(buffer.slice(0, end), onStage);
-				buffer = buffer.slice(end + 2);
-				if (report) return report;
-				end = buffer.indexOf("\n\n");
-			}
-			if (done) break;
-		}
-		throw new Error("报告连接已中断，请重新生成。");
-	} finally {
-		await reader.cancel().catch(() => undefined);
-		reader.releaseLock();
+	for await (const frame of readSseFrames(response.body, { signal })) {
+		const report = handleEvent(frame, onFrame);
+		if (report) return report;
 	}
+	throw new Error("报告连接已中断，请重新生成。");
 }

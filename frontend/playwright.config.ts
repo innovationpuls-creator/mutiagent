@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
 	testDir: "./e2e",
-	testIgnore: "student-integration.spec.ts",
+	testIgnore: ["student-integration.spec.ts", "motion/**"],
 	timeout: 30_000,
 	webServer: [
 		{

@@ -1,0 +1,14 @@
+{
+	"outcome": "failed",
+	"notice": {
+		"kind": "error",
+		"message": "学习路径生成失败，请重试生成学习路径。你已确认的课程草稿仍然保留。",
+		"retryable": true
+	},
+	"groups": ["path"],
+	"units": {
+		"path:draft": "ready",
+		"path:plan": "failed · 学习路径生成失败，请重试生成学习路径。你已确认的课程草稿仍然保留。",
+		"path:save": "seed"
+	}
+}

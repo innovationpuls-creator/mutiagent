@@ -1,0 +1,19 @@
+{
+	"outcome": "failed",
+	"notice": {
+		"kind": "error",
+		"message": "课程资源生成失败：小节 1.1、1.2 未能生成，请稍后重试。",
+		"retryable": true
+	},
+	"groups": ["1.1", "1.2"],
+	"units": {
+		"1.1:markdown": "ready",
+		"1.1:video": "ready",
+		"1.1:animation": "failed · 小节 1.1 的动画生成失败：动画结构不合格。",
+		"1.1:compose": "seed",
+		"1.2:markdown": "ready",
+		"1.2:video": "ready",
+		"1.2:animation": "failed · 小节 1.2 的动画生成失败：动画结构不合格。",
+		"1.2:compose": "seed"
+	}
+}

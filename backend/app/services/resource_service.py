@@ -19,14 +19,20 @@ from app.models import ChapterWeakness, UserProfile
 from app.orchestration.agents.course_resources import animation as animation_mod
 from app.orchestration.agents.course_resources import bilibili as bilibili_mod
 from app.orchestration.agents.course_resources import common as common_mod
+from app.orchestration.agents.course_resources import compose as compose_mod
 from app.orchestration.agents.course_resources import main as resource_main
 from app.orchestration.agents.course_resources import markdown as markdown_mod
 from app.orchestration.agents.course_resources import video as video_mod
+from app.orchestration.agents.course_resources.markdown_prompts import (
+    markdown_system_prompt,
+)
 from app.orchestration.agents.prompts import SECTION_HTML_ANIMATION_AGENT_SYSTEM_PROMPT
 from app.orchestration.contracts import quality_passed
 from app.orchestration.recovery import update_section_phase_checkpoint
+from app.orchestration.source_mode import section_source_issue
 from app.services.course_generation_status_service import (
     finish_course_generation,
+    renew_course_generation,
     start_course_generation,
 )
 from app.services.course_knowledge_service import (
@@ -38,9 +44,9 @@ from app.services.forest_service import (
     first_generatable_chapter_id,
 )
 from app.services.knowledge_base_service import require_student_visible_textbooks
+from app.services.leaf_service import is_current_leaf_course
 from app.services.learning_path_service import (
     get_all_year_learning_paths,
-    get_current_course_id_from_year_learning_paths,
     get_latest_grade_year,
 )
 from app.services.student_lock import lock_student
@@ -87,6 +93,21 @@ def _section(outline: dict, section_id: str) -> dict:
     return section
 
 
+def _source_checked_section(outline: dict, section_id: str) -> dict:
+    """写正文的小节必须来源完整：教材课丢了绑定时如实报错，不当成无教材课。"""
+    section = _section(outline, section_id)
+    _require_section_sources([section])
+    return section
+
+
+def _require_section_sources(sections: list[dict]) -> None:
+    for section in sections:
+        if issue := section_source_issue(section):
+            raise ResourceRequestError(
+                f"小节「{_clean(section.get('title'))}」{issue}，请重新生成课程大纲。"
+            )
+
+
 def _checkpoint_status(outline: dict, section_id: str) -> dict[str, str]:
     stored = outline.get("section_resource_checkpoints")
     stored = stored.get(section_id) if isinstance(stored, dict) else None
@@ -108,10 +129,9 @@ def prepare_generation(
 
     Returns a status of `refused` (message), `needs_focus`, `busy` or `ready`.
     """
+    lock_student(session, user_uid)
     outline = get_user_course_knowledge_outline(session, user_uid, course_id)
-    year_paths = get_all_year_learning_paths(session, user_uid)
-    latest = get_latest_grade_year(session, user_uid)
-    if course_id != get_current_course_id_from_year_learning_paths(year_paths, latest):
+    if not is_current_leaf_course(session, user_uid, course_id):
         return {"status": "refused", "message": "只能为当前课程生成教学内容。"}
     ref = chapter_ref.strip()
     if not ref or ref in {"default", "__default__"}:
@@ -127,6 +147,7 @@ def prepare_generation(
         targets = common_mod._target_sections_for_scope(
             outline, ref, "chapter_sections"
         )
+        _require_section_sources(targets)
     except ValueError as exc:
         return {"status": "refused", "message": str(exc)}
     if not targets:
@@ -140,7 +161,7 @@ def prepare_generation(
     if mode == "generate" and has_composed:
         return {"status": "needs_focus", "chapter_section_id": ref}
     try:
-        start_course_generation(user_uid, course_id, ref)
+        lease = start_course_generation(user_uid, course_id, ref)
     except ValueError as exc:
         return {"status": "busy", "message": str(exc)}
 
@@ -163,6 +184,7 @@ def prepare_generation(
         "course_id": course_id,
         "course_name": _clean(outline.get("course_name")),
         "chapter_section_id": ref,
+        "lease_id": lease.lease_id,
         "sections": sections,
     }
 
@@ -176,7 +198,7 @@ def markdown_prompt(
     regeneration_focus: str,
 ) -> dict:
     outline = _load(session, user_uid, course_id)
-    section = _section(outline, section_id)
+    section = _source_checked_section(outline, section_id)
     query = markdown_mod._markdown_expansion_input(
         _state(session, user_uid, outline),
         outline,
@@ -188,7 +210,7 @@ def markdown_prompt(
     if regeneration_focus.strip():
         query += f"\n\n学生希望下一版重点侧重：{regeneration_focus.strip()}"
     return {
-        "system_prompt": common_mod.SECTION_MARKDOWN_EXPANSION_SYSTEM_PROMPT,
+        "system_prompt": markdown_system_prompt(section),
         "query": query,
     }
 
@@ -199,27 +221,29 @@ def validate_markdown(
     course_id: str,
     section_id: str,
     raw_output: str,
+    *,
+    video_briefs: list[dict] | None = None,
+    animation_briefs: list[dict] | None = None,
 ) -> dict:
     outline = _load(session, user_uid, course_id)
-    section = _section(outline, section_id)
+    section = _source_checked_section(outline, section_id)
     headings = common_mod._REQUIRED_MARKDOWN_HEADING_TITLES
 
     def bodies_of(data: dict) -> dict[str, str]:
         return {
-            heading: markdown_mod._scaffolded_markdown_section_body(
-                section,
-                heading,
-                markdown_mod._markdown_section_body(
-                    _clean(data.get("markdown")), heading
-                ),
+            heading: markdown_mod._markdown_section_body(
+                _clean(data.get("markdown")), heading
             )
             for heading in headings
         }
 
     data = markdown_mod._markdown_data_from_full_document(raw_output, section)
+    submitted_briefs = video_briefs is not None or animation_briefs is not None
+    if submitted_briefs:
+        data["video_briefs"] = video_briefs or []
+        data["animation_briefs"] = animation_briefs or []
     data = markdown_mod._normalize_markdown_resources(data, section)
-    # The legacy pipeline scaffolds missing parts, which would hide a bad draft from
-    # the model: judge what the model actually wrote first so it can repair itself.
+    # Judge what the model actually wrote before composing, so it can repair itself.
     written = _clean(data.get("markdown"))
     raw_issues = [
         issue
@@ -230,6 +254,12 @@ def validate_markdown(
             )
         )
     ]
+    if submitted_briefs:
+        # 规划不完整时，归一化会悄悄换成按标题拼的模板规划，动画和视频检索都会变成
+        # 空话：在那之前把问题交还给模型修正。
+        raw_issues += markdown_mod._submitted_brief_issues(
+            video_briefs or [], animation_briefs or []
+        )
     if raw_issues:
         return {"ok": False, "issue": "；".join(raw_issues)}
     data = markdown_mod._compose_llm_section_markdown(data, section, bodies_of(data))
@@ -486,7 +516,7 @@ def save_section_phase(
                 animations = (outline.get("section_html_animations") or {}).get(
                     section_id
                 ) or {}
-                value = common_mod._compose_section_content(
+                value = compose_mod._compose_section_content(
                     markdown_value, videos, animations
                 )
                 outline.setdefault("section_composed_markdowns", {})[section_id] = value
@@ -534,8 +564,9 @@ def finish_generation(
     course_id: str,
     chapter_id: str,
     succeeded_section_ids: list[str],
+    lease_id: str,
 ) -> dict:
-    """Release the chapter lock (always) and, when something was produced, score it."""
+    """Release this run's chapter lease (always); score what was produced."""
     scored = False
     try:
         if succeeded_section_ids:
@@ -560,5 +591,14 @@ def finish_generation(
             "Resource scoring failed for %s/%s", user_uid, course_id, exc_info=True
         )
     finally:
-        finish_course_generation(user_uid, course_id, chapter_id)
-    return {"released": True, "scored": scored}
+        released = finish_course_generation(user_uid, course_id, chapter_id, lease_id)
+    return {"released": released, "scored": scored}
+
+
+def renew_generation(
+    user_uid: str, course_id: str, chapter_id: str, lease_id: str
+) -> dict:
+    """Keep this run's chapter lease alive; ``renewed`` is false once it was lost."""
+    return {
+        "renewed": renew_course_generation(user_uid, course_id, chapter_id, lease_id)
+    }

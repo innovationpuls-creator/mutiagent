@@ -83,45 +83,6 @@
 				}
 			}
 		},
-		"/api/auth/oauth/mock": {
-			"post": {
-				"tags": ["auth"],
-				"summary": "Oauth",
-				"operationId": "oauth_api_auth_oauth_mock_post",
-				"requestBody": {
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/OAuthRequest"
-							}
-						}
-					},
-					"required": true
-				},
-				"responses": {
-					"200": {
-						"description": "Successful Response",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/AuthResponse"
-								}
-							}
-						}
-					},
-					"422": {
-						"description": "Validation Error",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/HTTPValidationError"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
 		"/api/auth/me": {
 			"get": {
 				"tags": ["auth"],
@@ -1242,6 +1203,31 @@
 				]
 			}
 		},
+		"/api/chat/drafts/latest": {
+			"get": {
+				"tags": ["chat"],
+				"summary": "Get Latest Draft",
+				"description": "\u6700\u8fd1\u4e00\u4efd\u8fd8\u6ca1\u53d8\u6210\u5b66\u4e60\u8def\u5f84\u7684\u8bfe\u7a0b\u8349\u6848\uff0c\u4e0d\u4f9d\u8d56\u5730\u5740\u680f\u91cc\u7684\u4f1a\u8bdd id\u3002",
+				"operationId": "get_latest_draft_api_chat_drafts_latest_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UnfinishedDraftResponse"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
 		"/api/chat/sessions/{session_id}": {
 			"get": {
 				"tags": ["chat"],
@@ -1300,6 +1286,73 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ProfileDashboardReadResponse"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			}
+		},
+		"/api/profile/grade": {
+			"get": {
+				"tags": ["profile"],
+				"summary": "Read Grade",
+				"operationId": "read_grade_api_profile_grade_get",
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProfileGradeRead"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"HTTPBearer": []
+					}
+				]
+			},
+			"put": {
+				"tags": ["profile"],
+				"summary": "Put Grade",
+				"description": "\u53ea\u66f4\u65b0\u5e74\u7ea7\uff0c\u7528\u4e8e\u5347\u5165\u4e0b\u4e00\u5b66\u5e74\uff1b\u5404\u5e74\u7ea7\u5df2\u6709\u7684\u5b66\u4e60\u5185\u5bb9\u548c\u8fdb\u5ea6\u4e0d\u53d8\u3002",
+				"operationId": "put_grade_api_profile_grade_put",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProfileGradeUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Successful Response",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ProfileGradeRead"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Validation Error",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/HTTPValidationError"
 								}
 							}
 						}
@@ -3019,6 +3072,12 @@
 					"has_outline": {
 						"type": "boolean",
 						"title": "Has Outline"
+					},
+					"source_mode": {
+						"type": "string",
+						"enum": ["textbook", "general"],
+						"title": "Source Mode",
+						"default": "textbook"
 					}
 				},
 				"type": "object",
@@ -3202,9 +3261,9 @@
 						"type": "integer",
 						"title": "Avg Score"
 					},
-					"focused_hours": {
-						"type": "number",
-						"title": "Focused Hours"
+					"quiz_attempts": {
+						"type": "integer",
+						"title": "Quiz Attempts"
 					},
 					"milestones": {
 						"items": {
@@ -3213,12 +3272,16 @@
 						"type": "array",
 						"title": "Milestones"
 					},
-					"quality_scores": {
-						"additionalProperties": {
-							"$ref": "#/components/schemas/CourseQualityScore"
-						},
-						"type": "object",
-						"title": "Quality Scores"
+					"focus_course_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Focus Course Id"
 					}
 				},
 				"type": "object",
@@ -3227,7 +3290,7 @@
 					"completed_count",
 					"active_rate",
 					"avg_score",
-					"focused_hours"
+					"quiz_attempts"
 				],
 				"title": "CanopyOverviewResponse"
 			},
@@ -3301,58 +3364,6 @@
 				"type": "object",
 				"required": ["query"],
 				"title": "ChatStartRequest"
-			},
-			"CourseQualityScore": {
-				"properties": {
-					"accuracy": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Accuracy",
-						"default": 0
-					},
-					"difficulty_fit": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Difficulty Fit",
-						"default": 0
-					},
-					"completeness": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Completeness",
-						"default": 0
-					},
-					"overall": {
-						"type": "integer",
-						"maximum": 100.0,
-						"minimum": 0.0,
-						"title": "Overall",
-						"default": 0
-					},
-					"suggestions": {
-						"items": {
-							"type": "string"
-						},
-						"type": "array",
-						"title": "Suggestions"
-					},
-					"scored_at": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						],
-						"title": "Scored At"
-					}
-				},
-				"type": "object",
-				"title": "CourseQualityScore"
 			},
 			"CultivationProgramRead": {
 				"properties": {
@@ -3828,6 +3839,25 @@
 				],
 				"title": "ForestChapterProgressRead"
 			},
+			"ForestNextChapterRead": {
+				"properties": {
+					"section_id": {
+						"type": "string",
+						"title": "Section Id"
+					},
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"section_count": {
+						"type": "integer",
+						"title": "Section Count"
+					}
+				},
+				"type": "object",
+				"required": ["section_id", "title", "section_count"],
+				"title": "ForestNextChapterRead"
+			},
 			"ForestQuizAttemptCreateRequest": {
 				"properties": {
 					"answers": {
@@ -3883,7 +3913,7 @@
 					},
 					"type": {
 						"type": "string",
-						"enum": ["single_choice", "code", "image_upload"],
+						"enum": ["single_choice", "code", "image_upload", "short_answer"],
 						"title": "Type"
 					},
 					"prompt": {
@@ -4009,6 +4039,11 @@
 					"progress": {
 						"$ref": "#/components/schemas/ForestChapterProgressRead"
 					},
+					"passing_score": {
+						"type": "integer",
+						"title": "Passing Score",
+						"default": 70
+					},
 					"next_unlocked_chapter_id": {
 						"anyOf": [
 							{
@@ -4030,6 +4065,23 @@
 							}
 						],
 						"title": "Next Course Id"
+					},
+					"next_chapter": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ForestNextChapterRead"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"weaknesses": {
+						"items": {
+							"$ref": "#/components/schemas/ForestWeaknessRead"
+						},
+						"type": "array",
+						"title": "Weaknesses"
 					}
 				},
 				"type": "object",
@@ -4043,14 +4095,18 @@
 					},
 					"weaknesses": {
 						"items": {
-							"additionalProperties": true,
-							"type": "object"
+							"$ref": "#/components/schemas/ForestWeaknessRead"
 						},
 						"type": "array",
 						"title": "Weaknesses"
 					},
 					"canopy_overview": {
 						"$ref": "#/components/schemas/CanopyOverviewResponse"
+					},
+					"passing_score": {
+						"type": "integer",
+						"title": "Passing Score",
+						"default": 70
 					},
 					"next_unlocked_chapter_id": {
 						"anyOf": [
@@ -4073,11 +4129,64 @@
 							}
 						],
 						"title": "Next Course Id"
+					},
+					"next_chapter": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ForestNextChapterRead"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"type": "object",
 				"required": ["attempt", "weaknesses", "canopy_overview"],
 				"title": "ForestSubmissionRead"
+			},
+			"ForestWeaknessRead": {
+				"properties": {
+					"knowledge_point_id": {
+						"type": "string",
+						"title": "Knowledge Point Id"
+					},
+					"knowledge_point_name": {
+						"type": "string",
+						"title": "Knowledge Point Name",
+						"default": ""
+					},
+					"severity": {
+						"type": "integer",
+						"title": "Severity",
+						"default": 1
+					},
+					"section_id": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Section Id"
+					},
+					"section_title": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Section Title"
+					}
+				},
+				"type": "object",
+				"required": ["knowledge_point_id"],
+				"title": "ForestWeaknessRead"
 			},
 			"HTTPValidationError": {
 				"properties": {
@@ -4856,6 +4965,40 @@
 							}
 						],
 						"title": "Latest Attempt Id"
+					},
+					"latest_score": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Latest Score"
+					},
+					"latest_passed": {
+						"anyOf": [
+							{
+								"type": "boolean"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Latest Passed"
+					},
+					"passing_score": {
+						"type": "integer",
+						"title": "Passing Score",
+						"default": 70
+					},
+					"weak_section_ids": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Weak Section Ids"
 					}
 				},
 				"type": "object",
@@ -4888,6 +5031,12 @@
 					"has_outline": {
 						"type": "boolean",
 						"title": "Has Outline"
+					},
+					"source_mode": {
+						"type": "string",
+						"enum": ["textbook", "general"],
+						"title": "Source Mode",
+						"default": "textbook"
 					}
 				},
 				"type": "object",
@@ -4954,6 +5103,13 @@
 						"type": "object",
 						"title": "Section Resource Errors"
 					},
+					"section_progress": {
+						"additionalProperties": {
+							"$ref": "#/components/schemas/LeafSectionProgressRead"
+						},
+						"type": "object",
+						"title": "Section Progress"
+					},
 					"generation_status": {
 						"anyOf": [
 							{
@@ -4989,6 +5145,17 @@
 							}
 						],
 						"title": "Locked Reason"
+					},
+					"generation_blocked_reason": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Generation Blocked Reason"
 					}
 				},
 				"type": "object",
@@ -5023,6 +5190,61 @@
 					"message"
 				],
 				"title": "LeafGenerationStatusRead"
+			},
+			"LeafSectionProgressRead": {
+				"properties": {
+					"markdown": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Markdown"
+					},
+					"video": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Video"
+					},
+					"animation": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Animation"
+					},
+					"compose": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": ["completed", "failed"]
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Compose"
+					}
+				},
+				"type": "object",
+				"title": "LeafSectionProgressRead",
+				"description": "Per-phase checkpoint status of one section; absent phase = not run yet."
 			},
 			"LivenessResponse": {
 				"properties": {
@@ -5097,24 +5319,6 @@
 				"type": "object",
 				"required": ["provider_id", "model_id"],
 				"title": "ModelRef"
-			},
-			"OAuthRequest": {
-				"properties": {
-					"provider": {
-						"type": "string",
-						"enum": ["qq", "xuexitong"],
-						"title": "Provider"
-					},
-					"authorization_code": {
-						"type": "string",
-						"maxLength": 64,
-						"minLength": 4,
-						"title": "Authorization Code"
-					}
-				},
-				"type": "object",
-				"required": ["provider", "authorization_code"],
-				"title": "OAuthRequest"
 			},
 			"PreferencesPayload": {
 				"properties": {
@@ -5269,14 +5473,6 @@
 						"additionalProperties": true,
 						"type": "object",
 						"title": "Todaylearning"
-					},
-					"recommendations": {
-						"items": {
-							"additionalProperties": true,
-							"type": "object"
-						},
-						"type": "array",
-						"title": "Recommendations"
 					}
 				},
 				"type": "object",
@@ -5285,10 +5481,48 @@
 					"profile",
 					"profileCompleteness",
 					"profileSummaryText",
-					"todayLearning",
-					"recommendations"
+					"todayLearning"
 				],
 				"title": "ProfileDashboardReadResponse"
+			},
+			"ProfileGradeRead": {
+				"properties": {
+					"current_grade": {
+						"type": "string",
+						"title": "Current Grade"
+					},
+					"grade_year": {
+						"type": "string",
+						"title": "Grade Year"
+					},
+					"next_grade": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"title": "Next Grade"
+					}
+				},
+				"type": "object",
+				"required": ["current_grade", "grade_year"],
+				"title": "ProfileGradeRead"
+			},
+			"ProfileGradeUpdateRequest": {
+				"properties": {
+					"current_grade": {
+						"type": "string",
+						"maxLength": 64,
+						"minLength": 1,
+						"title": "Current Grade"
+					}
+				},
+				"type": "object",
+				"required": ["current_grade"],
+				"title": "ProfileGradeUpdateRequest"
 			},
 			"ProviderUpsert": {
 				"properties": {
@@ -6278,6 +6512,103 @@
 					"textbook_id"
 				],
 				"title": "TextbookSectionContentRead"
+			},
+			"UnfinishedDraftCourseRead": {
+				"properties": {
+					"title": {
+						"type": "string",
+						"title": "Title"
+					},
+					"purpose": {
+						"type": "string",
+						"title": "Purpose"
+					},
+					"source_mode": {
+						"type": "string",
+						"enum": ["textbook", "general"],
+						"title": "Source Mode",
+						"default": "textbook"
+					},
+					"source_textbook_title": {
+						"type": "string",
+						"title": "Source Textbook Title",
+						"default": ""
+					}
+				},
+				"type": "object",
+				"required": ["title", "purpose"],
+				"title": "UnfinishedDraftCourseRead"
+			},
+			"UnfinishedDraftRead": {
+				"properties": {
+					"session_id": {
+						"type": "string",
+						"title": "Session Id"
+					},
+					"status": {
+						"type": "string",
+						"enum": ["draft", "risk_pending", "confirmed"],
+						"title": "Status"
+					},
+					"grade_year": {
+						"type": "string",
+						"title": "Grade Year"
+					},
+					"grade_name": {
+						"type": "string",
+						"title": "Grade Name"
+					},
+					"learning_topic": {
+						"type": "string",
+						"title": "Learning Topic"
+					},
+					"courses": {
+						"items": {
+							"$ref": "#/components/schemas/UnfinishedDraftCourseRead"
+						},
+						"type": "array",
+						"title": "Courses"
+					},
+					"risk_warnings": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"title": "Risk Warnings"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time",
+						"title": "Updated At"
+					}
+				},
+				"type": "object",
+				"required": [
+					"session_id",
+					"status",
+					"grade_year",
+					"grade_name",
+					"learning_topic",
+					"courses",
+					"updated_at"
+				],
+				"title": "UnfinishedDraftRead"
+			},
+			"UnfinishedDraftResponse": {
+				"properties": {
+					"draft": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/UnfinishedDraftRead"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"title": "UnfinishedDraftResponse"
 			},
 			"UsageBucket": {
 				"properties": {

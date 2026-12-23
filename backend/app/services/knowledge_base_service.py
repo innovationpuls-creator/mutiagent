@@ -1041,6 +1041,24 @@ def get_textbook_section_binding_context(
     ]
 
 
+def validate_course_textbook_binding(
+    session: Session, textbook_id: str, section_ids: list[str]
+) -> list[dict[str, object]]:
+    """课程可跨章，但须绑定目录中一个连续区间，每个小节只选一次。"""
+    textbook = session.get(Textbook, textbook_id)
+    if textbook is None or textbook.student_availability_status != "published":
+        raise ValueError("教材不存在或未发布。")
+    if not 1 <= len(section_ids) <= _EVIDENCE_SECTION_LIMIT:
+        raise ValueError("课程必须绑定 1–7 个教材小节。")
+    if len(set(section_ids)) != len(section_ids):
+        raise ValueError("课程绑定的教材小节不能重复。")
+    rows = get_textbook_section_binding_context(session, textbook_id, section_ids)
+    orders = [int(str(row["order_index"])) for row in rows]
+    if orders != list(range(orders[0], orders[0] + len(orders))):
+        raise ValueError("课程绑定的教材小节必须在目录中连续，可以跨教材章。")
+    return rows
+
+
 def create_or_update_knowledge_gap(
     session: Session, normalized_topic: str, student_goal_summary: str = ""
 ) -> KnowledgeGap:

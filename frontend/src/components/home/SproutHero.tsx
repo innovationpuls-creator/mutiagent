@@ -1,268 +1,166 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { fetchProfileDashboard } from "../../api/profile";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAiWidget } from "../../contexts/AiWidgetContext";
 import { useAuth } from "../../contexts/AuthContext";
-import { motionTokens } from "../../styles/motion-tokens";
-import type { ProfileDashboardData } from "../../types/profile";
+import { useModelConfig } from "../../contexts/ModelConfigContext";
+import {
+	branchPathKey,
+	sproutProfileKey,
+	useActionSucceeded,
+} from "../../lib/ai-action";
+import { usePlanningRunning } from "../learning/usePlanningRunning";
 import { Button } from "../ui/Button";
 import { FeedbackState } from "../ui/FeedbackState";
-import { ProfileCard } from "./ProfileCard";
 import { ProfileDetailOverlay } from "./ProfileDetailOverlay";
-import { RecommendationCard } from "./RecommendationCard";
-import { TodayLearningCard } from "./TodayLearningCard";
+import { SproutFoot } from "./SproutFoot";
+import { SproutQuiet } from "./SproutQuiet";
+import { SproutStage } from "./SproutStage";
+import { withPlanning } from "./sproutPlanning";
+import { buildSproutFoot, buildSproutQuiet } from "./sproutStageModel";
 import { TodayLearningDetailOverlay } from "./TodayLearningDetailOverlay";
-import "./SproutHero.css";
+import { useSproutData } from "./useSproutData";
+import "./sprout-stage.css";
 
-/**
- * 获取当前时段的中文问候语
- */
-function getGreeting(): string {
-	const hour = new Date().getHours();
-	if (hour < 6) return "夜深了";
-	if (hour < 12) return "早上好";
-	if (hour < 14) return "中午好";
-	if (hour < 18) return "下午好";
-	return "晚上好";
+/** 加载态：舞台形状的静态占位（不跑循环动画，不常驻合成图层）。 */
+function SproutLoading() {
+	return (
+		<section className="sprout-hero sprout-page" aria-busy="true">
+			<div className="sprout-first">
+				<div className="sprout-stage" data-travel-part="">
+					<span className="sprout-skeleton sprout-skeleton--mascot" />
+					<span className="sprout-skeleton sprout-skeleton--eyebrow" />
+					<span className="sprout-skeleton sprout-skeleton--say" />
+					<span className="sprout-skeleton sprout-skeleton--lead" />
+				</div>
+			</div>
+		</section>
+	);
+}
+
+function SproutError({
+	message,
+	onRetry,
+}: {
+	message: string;
+	onRetry: () => void;
+}) {
+	return (
+		<section className="sprout-hero sprout-page">
+			<FeedbackState
+				variant="error"
+				title="学习概览加载失败"
+				description={message}
+				actions={
+					<Button variant="secondary" onClick={onRetry}>
+						重新加载
+					</Button>
+				}
+			/>
+		</section>
+	);
+}
+
+/** 收起对话时重新取数：草案、画像可能刚在对话里改过。 */
+function useOnChatClosed(onClosed: () => void) {
+	const { widgetState } = useAiWidget();
+	const previous = useRef(widgetState);
+	const latest = useRef(onClosed);
+	latest.current = onClosed;
+	useEffect(() => {
+		const wasOpen = previous.current === "EXPANDED";
+		previous.current = widgetState;
+		if (wasOpen && widgetState !== "EXPANDED") latest.current();
+	}, [widgetState]);
+}
+
+/** ?panel=profile 深链打开画像浮层；关闭时把参数去掉。 */
+function useProfilePanel(ready: boolean) {
+	const [params, setParams] = useSearchParams();
+	const [open, setOpen] = useState(false);
+	useEffect(() => {
+		if (params.get("panel") === "profile" && ready) setOpen(true);
+	}, [params, ready]);
+	const close = () => {
+		setOpen(false);
+		if (!params.has("panel")) return;
+		const next = new URLSearchParams(params);
+		next.delete("panel");
+		setParams(next, { replace: true });
+	};
+	return { open, show: () => setOpen(true), close };
 }
 
 /**
- * 获取当前星期的中文名
- */
-function getWeekday(): string {
-	const days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-	return days[new Date().getDay()];
-}
-
-/**
- * SproutHero — 萌芽页面的 Hero 仪表板
- *
- * 复刻 Headspace 的版式和信息层级：
- * 1. 问候区 — 个性化 whisper + 大标题
- * 2. 辅助信息条 — 完成度 · 专业 · 阶段
- * 3. 双卡区 — 画像主卡 + 今日学习副卡
- * 4. 底部推荐行 — 3 列柔色小卡
+ * 萌芽：首屏一句“现在做什么”（舞台）和底边旁注，折下是学习画像与当前课程、下一门。
+ * 对话里画像或学习路径生成成功后重新取数，画像在原位长出一次。
  */
 export function SproutHero() {
 	const auth = useAuth();
-	const navigate = useNavigate();
-	const { setWidgetState } = useAiWidget();
-	const [params, setParams] = useSearchParams();
-	const reduceMotion = useReducedMotion();
-	const [data, setData] = useState<ProfileDashboardData | null>(null);
-	const [retry, setRetry] = useState(0);
-	const [error, setError] = useState<string | null>(null);
-	const [isOverlayOpen, setIsOverlayOpen] = useState(false);
-	const [isTodayOverlayOpen, setIsTodayOverlayOpen] = useState(false);
-
-	const username = auth.user?.username ?? "同学";
-
-	useEffect(() => {
-		if (!auth.token) {
-			setError("请先登录后查看画像数据。");
-			return;
-		}
-
-		const token = auth.token;
-		void retry;
-		let alive = true;
-		const loadDashboard = () => {
-			fetchProfileDashboard(token)
-				.then((dashboard) => {
-					if (!alive) return;
-					setData(dashboard);
-					setError(null);
-				})
-				.catch((err) => {
-					if (!alive) return;
-					setError(err instanceof Error ? err.message : "画像数据加载失败");
-				});
-		};
-
-		loadDashboard();
-		window.addEventListener("mutiagent-profile-updated", loadDashboard);
-
-		return () => {
-			alive = false;
-			window.removeEventListener("mutiagent-profile-updated", loadDashboard);
-		};
-	}, [auth.token, retry]);
-
-	useEffect(() => {
-		if (params.get("panel") === "profile" && data) setIsOverlayOpen(true);
-	}, [params, data]);
-
-	if (error) {
-		return (
-			<section className="sprout-hero">
-				<FeedbackState
-					variant="error"
-					title="学习概览暂时不可用"
-					description={error}
-					actions={
-						<Button variant="secondary" onClick={() => setRetry((n) => n + 1)}>
-							重新加载
-						</Button>
-					}
-				/>
-			</section>
-		);
-	}
-
-	/* 加载态：skeleton 呼吸 */
-	if (!data) {
-		return (
-			<section className="sprout-hero">
-				<div className="hero-greeting-zone">
-					<motion.div
-						style={{
-							width: 200,
-							height: 20,
-							borderRadius: "var(--radius-full)",
-							background: "var(--color-surface)",
-						}}
-						animate={reduceMotion ? undefined : { opacity: [0.56, 0.86, 0.56] }}
-						transition={{ duration: 2.1, repeat: Infinity, ease: "easeInOut" }}
-					/>
-				</div>
-			</section>
-		);
-	}
-
-	const currentLearningCourse = data.todayLearning.currentLearningCourse;
-	const canStartCurrentLearning = Boolean(
-		currentLearningCourse &&
-			currentLearningCourse.progress_state !== "completed",
+	const uid = auth.user?.uid;
+	const [reload, setReload] = useState(0);
+	const [grown, setGrown] = useState(0);
+	useActionSucceeded(
+		[sproutProfileKey(uid ?? "anonymous"), branchPathKey(uid ?? "anonymous")],
+		() => {
+			setGrown((n) => n + 1);
+			setReload((n) => n + 1);
+		},
 	);
+	const { needsSetup } = useModelConfig();
+	const planning = usePlanningRunning();
+	useOnChatClosed(() => setReload((n) => n + 1));
+	const data = useSproutData(auth.token, uid, reload, needsSetup);
+	const profilePanel = useProfilePanel(data.status === "ready");
+	const [outlineOpen, setOutlineOpen] = useState(false);
 
+	if (data.status === "error")
+		return (
+			<SproutError
+				message={data.message}
+				onRetry={() => setReload((n) => n + 1)}
+			/>
+		);
+	if (data.status === "loading") return <SproutLoading />;
+
+	const { dashboard } = data;
+	// 课程详情没回来时浮层打不开：不给“查看完整大纲”这个空入口。
+	const base =
+		data.stage.secondary?.kind === "outline" &&
+		!dashboard.todayLearning.currentCourseDetail
+			? { ...data.stage, secondary: null }
+			: data.stage;
+	const stage = withPlanning(base, planning);
 	return (
-		<section className="sprout-hero">
-			{/* ── 问候区 ── */}
-			<div className="hero-greeting-zone">
-				<motion.p
-					className="hero-whisper"
-					initial={reduceMotion ? false : { opacity: 0 }}
-					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={motionTokens.fast}
-				>
-					{getWeekday()} · {getGreeting()}，{username}
-				</motion.p>
-
-				<motion.h1
-					className="hero-title"
-					initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-					animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-					transition={{ ...motionTokens.routeStudent, delay: 0.04 }}
-				>
-					{canStartCurrentLearning
-						? "继续今天的学习"
-						: data.hasCompleteProfile
-							? "准备好，迈出下一步"
-							: "从了解自己开始"}
-				</motion.h1>
-
-				{/* 辅助信息条 — 对应 Headspace 的 streak / sunrise */}
-				<motion.div
-					className="hero-meta-strip"
-					initial={reduceMotion ? false : { opacity: 0 }}
-					animate={reduceMotion ? undefined : { opacity: 1 }}
-					transition={{ ...motionTokens.routeStudent, delay: 0.08 }}
-				>
-					<span className="hero-meta-highlight">
-						<span className="hero-whisper-dot" aria-hidden="true" />
-						画像完成度 {data.profileCompleteness}%
-					</span>
-					<span className="hero-meta-separator" aria-hidden="true" />
-					<span>{data.profile.major}</span>
-					<span className="hero-meta-separator" aria-hidden="true" />
-					<span>{data.profile.currentGrade}</span>
-				</motion.div>
+		<section
+			className="sprout-hero sprout-page"
+			data-state={stage.kind}
+			data-tone={stage.tone}
+		>
+			<div className="stage-tint" data-tone={stage.tone} aria-hidden="true" />
+			<div className="sprout-ring" aria-hidden="true" />
+			<div className="sprout-first">
+				<SproutStage stage={stage} onOutline={() => setOutlineOpen(true)} />
+				<SproutFoot foot={buildSproutFoot(data.canopy)} />
 			</div>
 
-			{(!data.hasCompleteProfile || !canStartCurrentLearning) && (
-				<div className="hero-primary-actions">
-					{!data.hasCompleteProfile && (
-						<Button
-							variant="primary"
-							onClick={() => setWidgetState("EXPANDED")}
-						>
-							完善学习画像
-						</Button>
-					)}
-					{!canStartCurrentLearning && data.hasCompleteProfile && (
-						<Button variant="primary" onClick={() => navigate("/branch")}>
-							查看学习路径
-						</Button>
-					)}
-					<Button variant="secondary" onClick={() => setIsOverlayOpen(true)}>
-						查看学习画像
-					</Button>
-				</div>
-			)}
-			{/* ── 双卡区 ── */}
-			<div className="hero-cards-row">
-				<ProfileCard
-					profile={data.profile}
-					completeness={data.profileCompleteness}
-					summaryText={data.profileSummaryText}
-					onClick={() => setIsOverlayOpen(true)}
-				/>
-				<TodayLearningCard
-					data={data.todayLearning}
-					onClick={
-						currentLearningCourse
-							? () => setIsTodayOverlayOpen(true)
-							: undefined
-					}
-					onStartLearning={
-						canStartCurrentLearning
-							? () =>
-									navigate(
-										`/leaf/${encodeURIComponent(currentLearningCourse?.course_node_id ?? "")}`,
-									)
-							: undefined
-					}
-				/>
-			</div>
+			<SproutQuiet
+				quiet={buildSproutQuiet(dashboard, stage)}
+				grown={grown}
+				onOpenProfile={profilePanel.show}
+			/>
 
-			{data.hasCompleteProfile && canStartCurrentLearning && (
-				<div className="hero-primary-actions">
-					<Button variant="secondary" onClick={() => setIsOverlayOpen(true)}>
-						查看学习画像
-					</Button>
-				</div>
-			)}
-			{/* ── 底部推荐行 ── */}
-			<div className="hero-recs-row">
-				{data.recommendations.map((rec, i) => (
-					<RecommendationCard key={rec.id} data={rec} index={i} />
-				))}
-			</div>
-
-			<AnimatePresence>
-				{isOverlayOpen && (
-					<ProfileDetailOverlay
-						isOpen={isOverlayOpen}
-						onClose={() => {
-							setIsOverlayOpen(false);
-							if (params.has("panel")) {
-								const next = new URLSearchParams(params);
-								next.delete("panel");
-								setParams(next, { replace: true });
-							}
-						}}
-						profile={data.profile}
-					/>
-				)}
-				{isTodayOverlayOpen && (
-					<TodayLearningDetailOverlay
-						isOpen={isTodayOverlayOpen}
-						onClose={() => setIsTodayOverlayOpen(false)}
-						data={data.todayLearning}
-					/>
-				)}
-			</AnimatePresence>
+			{/* 两个详情都从各自的起点升起；常驻挂载，关闭时才能飞回去。 */}
+			<ProfileDetailOverlay
+				isOpen={profilePanel.open}
+				onClose={profilePanel.close}
+				profile={dashboard.profile}
+			/>
+			<TodayLearningDetailOverlay
+				isOpen={outlineOpen}
+				onClose={() => setOutlineOpen(false)}
+				data={dashboard.todayLearning}
+				progress={data.course?.progress ?? null}
+			/>
 		</section>
 	);
 }

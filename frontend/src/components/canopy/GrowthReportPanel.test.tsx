@@ -8,15 +8,20 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GrowthReport } from "../../api/growthReport";
+import { actionStore } from "../../lib/ai-action";
 import { GrowthReportPanel } from "./GrowthReportPanel";
 import { useGrowthReport } from "./useGrowthReport";
 
 const stream = vi.fn();
+const scrollIntoView = vi.fn();
 Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
 	configurable: true,
-	value: vi.fn(),
+	value: scrollIntoView,
 });
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	actionStore.clear();
+});
 const navigate = vi.fn();
 vi.mock("../../api/growthReport", () => ({
 	streamGrowthReport: (...args: unknown[]) => stream(...args),
@@ -55,16 +60,14 @@ const report: GrowthReport = {
 	],
 };
 function Harness({ token = "token" }: { token?: string }) {
-	const state = useGrowthReport(token);
-	return (
-		<>
-			<button type="button" disabled={!!state.stage} onClick={state.generate}>
-				生成
-			</button>
-			<GrowthReportPanel {...state} onGenerate={state.generate} />
-		</>
-	);
+	const state = useGrowthReport(token, `uid-${token}`);
+	return <GrowthReportPanel {...state} onGenerate={state.generate} />;
 }
+
+type FrameSink = (frame: {
+	event: string;
+	data: Record<string, unknown>;
+}) => void;
 beforeEach(() => {
 	stream.mockReset();
 	navigate.mockReset();
@@ -73,7 +76,7 @@ describe("growth report panel", () => {
 	it("generates, exposes evidence and navigates to the course", async () => {
 		stream.mockResolvedValue(report);
 		render(<Harness />);
-		fireEvent.click(screen.getByRole("button", { name: "生成" }));
+		fireEvent.click(screen.getByRole("button", { name: "生成成长报告" }));
 		expect(await screen.findByText(report.overview)).toBeDefined();
 		fireEvent.click(screen.getAllByText("查看依据 · 1")[0]);
 		expect(screen.getAllByText("最近作答 85 分").length).toBeGreaterThan(0);
@@ -85,11 +88,44 @@ describe("growth report panel", () => {
 			.mockResolvedValueOnce(report)
 			.mockRejectedValueOnce(new Error("模型暂时不可用"));
 		render(<Harness />);
-		fireEvent.click(screen.getByRole("button", { name: "生成" }));
+		fireEvent.click(screen.getByRole("button", { name: "生成成长报告" }));
 		await screen.findByText(report.overview);
 		fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
 		expect(await screen.findByRole("alert")).toBeDefined();
 		expect(screen.getByText(report.overview)).toBeDefined();
+		expect(screen.getByRole("status").textContent).toBe("");
+	});
+	it("进度写在报告卡里：三步依次推进，当前步骤读屏可见；不滚动页面（MQ-10）", async () => {
+		let push: FrameSink = () => undefined;
+		let finish: (value: GrowthReport) => void = () => undefined;
+		stream.mockImplementation(
+			(_token: string, _signal: AbortSignal, onFrame: FrameSink) =>
+				new Promise<GrowthReport>((resolve) => {
+					push = onFrame;
+					finish = resolve;
+				}),
+		);
+		render(<Harness />);
+		fireEvent.click(screen.getByRole("button", { name: "生成成长报告" }));
+		expect(
+			screen.getByRole("button", { name: "正在生成成长报告…" }),
+		).toHaveProperty("disabled", true);
+		await act(async () => {
+			push({ event: "report_stage", data: { stage: "collecting" } });
+			push({ event: "report_stage", data: { stage: "analyzing" } });
+			await Promise.resolve();
+		});
+		expect(screen.getByRole("status").textContent).toBe("正在分析测验表现");
+		expect(screen.getByText("：完成")).toBeDefined();
+		await act(async () => {
+			push({ event: "report_completed", data: {} });
+			finish(report);
+		});
+		expect(await screen.findByText(report.overview)).toBeDefined();
+		// 步骤行卸载了，常驻播报区报完成，读屏不会停在“正在撰写报告”。
+		expect(screen.getByRole("status").textContent).toBe("成长报告已生成");
+		expect(screen.getByRole("button", { name: "重新生成" })).toBeDefined();
+		expect(scrollIntoView).not.toHaveBeenCalled();
 	});
 	it("clears report and aborts pending work on account change", async () => {
 		let finish: (value: GrowthReport) => void = () => undefined;
@@ -100,7 +136,7 @@ describe("growth report panel", () => {
 				}),
 		);
 		const { rerender } = render(<Harness token="one" />);
-		fireEvent.click(screen.getByRole("button", { name: "生成" }));
+		fireEvent.click(screen.getByRole("button", { name: "生成成长报告" }));
 		const signal = stream.mock.calls[0][1] as AbortSignal;
 		rerender(<Harness token="two" />);
 		expect(signal.aborted).toBe(true);

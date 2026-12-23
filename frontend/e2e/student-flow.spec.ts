@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { slideToSubmit, submitThumb } from "./support/slide";
 
 const stamp = "2026-10-07T00:00:00Z";
 const auth = {
@@ -99,11 +100,10 @@ const quiz = {
 const canopy = {
 	courses: [],
 	active_rate: 50,
-	quality_scores: {},
 	completed_count: 0,
 
 	avg_score: 90,
-	focused_hours: 0,
+	quiz_attempts: 1,
 	growth_stage: 2,
 
 	milestones: [],
@@ -251,9 +251,9 @@ async function install(
 						},
 				latest_attempt: null,
 				progress: {
-					course_node_id: "c1",
+					course_node_id: url.pathname.includes("/locked/") ? "locked" : "c1",
 					chapter_id: "1",
-					state: "available",
+					state: url.pathname.includes("/locked/") ? "locked" : "available",
 					best_score: 0,
 					latest_attempt_id: null,
 					passed_at: null,
@@ -322,9 +322,11 @@ for (const width of [375, 768, 1280])
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		const server = await install(page);
 		await page.goto("/sprout");
-		await expect(
-			page.getByRole("heading", { name: "继续今天的学习" }),
-		).toBeVisible();
+		// 舞台大句说“现在做什么”；这门课的章下还没有小节，先进课程。
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+			"开始学这门课。",
+		);
+		await expect(page.locator(".sprout-lead")).toBeVisible();
 		for (const name of [
 			"学习首页",
 			"学习路径",
@@ -333,11 +335,17 @@ for (const width of [375, 768, 1280])
 			"学习成长",
 		])
 			await expect(
-				page.getByRole("link", { name: new RegExp(name) }),
+				page
+					.getByRole("navigation", { name: "学习阶段", exact: true })
+					.getByRole("link", { name: new RegExp(name) }),
 			).toBeVisible();
 		await page.getByRole("button", { name: "打开 AI 学习助手" }).focus();
 		await page.keyboard.press("Enter");
-		await expect(page.getByLabel("AI 基础画像对话")).toBeVisible();
+		// 画像已经建好的同学：开场说能调整什么，不再从年级、专业问起。
+		const chat = page.getByLabel("AI 调整画像与路径");
+		await expect(chat).toBeVisible();
+		await expect(chat.getByText(/你的画像已经建好/)).toBeVisible();
+		await expect(chat.getByText(/告诉我你的年级、专业/)).toHaveCount(0);
 		await page.keyboard.press("Escape");
 		await expect(
 			page.getByRole("button", { name: "打开 AI 学习助手" }),
@@ -347,7 +355,8 @@ for (const width of [375, 768, 1280])
 			fullPage: true,
 		});
 		if (width < 1024) {
-			const profileCard = page.getByRole("button", { name: /今天.*你的画像/ });
+			// 折下的学习画像：入口要能完整滚进视口，不被底栏挡住。
+			const profileCard = page.getByRole("button", { name: "查看完整画像" });
 			await profileCard.scrollIntoViewIfNeeded();
 			await expect(profileCard).toBeInViewport({ ratio: 1 });
 			const card = await profileCard.boundingBox();
@@ -360,10 +369,14 @@ for (const width of [375, 768, 1280])
 				path: test.info().outputPath(`home-bottom-${width}.png`),
 			});
 		}
-		await page.getByRole("button", { name: "继续学习" }).click();
+		await page.getByRole("button", { name: "开始学习" }).click();
 		await expect(page).toHaveURL(/\/leaf\/c1/);
-		await page.getByRole("link", { name: /章节测验/ }).click();
-		await expect(page.getByText("尚未解锁")).toBeVisible();
+		await expect(page.getByRole("button", { name: /第一章测验/ })).toHaveCount(
+			0,
+		);
+		await page.goto("/forest/locked?chapter_id=1");
+		await expect(page.getByRole("heading", { name: /尚未解锁/ })).toBeVisible();
+		await page.getByRole("link", { name: "返回章节列表" }).click();
 		await page.getByRole("button", { name: "查看章节" }).click();
 		await page.getByRole("link", { name: "开始测验" }).click();
 		await page.getByLabel("分析问题").check();
@@ -421,7 +434,7 @@ for (const width of [375, 768, 1280])
 		await page.screenshot({
 			path: test.info().outputPath(`quiz-submit-${width}.png`),
 		});
-		await submitButton.click();
+		await slideToSubmit(page);
 		await expect(page.getByRole("dialog", { name: "测验结果" })).toBeVisible();
 		await expect(page.getByText("90", { exact: true })).toBeVisible();
 		expect(server.writes()).toBe(1);
@@ -430,6 +443,8 @@ for (const width of [375, 768, 1280])
 		await expect(
 			page.getByRole("dialog", { name: "测验结果" }),
 		).not.toBeVisible();
+		// VS-7：关闭后焦点回到起点控件（提交滑块）。
+		await expect(submitButton).toBeFocused();
 		expect(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= innerWidth,
@@ -504,7 +519,9 @@ test("unconfirmed submission survives reload and retries only on demand with the
 	const server = await install(page, { unconfirmed: true });
 	await page.goto("/forest/c1?chapter_id=1");
 	await page.getByLabel("分析问题").check();
-	await page.getByRole("button", { name: "提交测验", exact: true }).click();
+	// 键盘用户：聚焦滑块按回车直接提交。
+	await submitThumb(page).focus();
+	await page.keyboard.press("Enter");
 	await expect(
 		page.getByRole("button", { name: "使用原答案重试" }),
 	).toBeVisible();
@@ -542,21 +559,21 @@ test("a chapter without questions offers an enabled generation action", async ({
 	await install(page, { noQuiz: true });
 	await page.goto("/forest/c1?chapter_id=1");
 	await expect(
-		page.getByRole("heading", { name: "这一章还没有题目" }),
+		page.getByRole("heading", { name: "这一章还没有测验题" }),
 	).toBeVisible();
 	await expect(page.getByRole("button", { name: "生成测验" })).toBeEnabled();
 });
 
-test("no courses offers the learning path instead of a dead start action", async ({
+test("no courses offers generating the learning path instead of a dead start action", async ({
 	page,
 }) => {
 	await install(page, { noCourses: true });
 	await page.goto("/sprout");
 	await expect(
-		page.getByRole("button", { name: "查看学习路径" }),
+		page.getByRole("button", { name: "生成学习路径" }),
 	).toBeVisible();
 	await expect(
-		page.getByRole("button", { name: "继续学习", exact: true }),
+		page.getByRole("button", { name: "开始学习", exact: true }),
 	).not.toBeVisible();
 });
 
@@ -636,7 +653,7 @@ test("failed submission snapshot stays editable and can be saved and submitted a
 	});
 	await page.getByLabel("分析问题").check();
 	await expect(page.getByRole("button", { name: "重试保存" })).toBeVisible();
-	await page.getByRole("button", { name: "提交测验", exact: true }).click();
+	await slideToSubmit(page);
 	await expect(
 		page.getByText("storage temporarily unavailable").first(),
 	).toBeVisible();
@@ -652,7 +669,7 @@ test("failed submission snapshot stays editable and can be saved and submitted a
 	});
 	await page.getByRole("button", { name: "重试保存" }).click();
 	await expect(page.getByText("已保存到本机")).toBeVisible();
-	await page.getByRole("button", { name: "提交测验", exact: true }).click();
+	await slideToSubmit(page);
 	await expect(
 		page.getByRole("button", { name: "重新查询提交结果" }),
 	).toBeVisible();

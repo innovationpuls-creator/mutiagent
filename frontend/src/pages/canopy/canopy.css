@@ -1,0 +1,158 @@
+.canopy-page {
+	--cn-ring-stage: oklch(72% 0.14 42);
+	--cn-ring-track: oklch(55% 0.04 55 / 0.12);
+
+	position: relative;
+	isolation: isolate;
+	min-block-size: 100svh;
+	overflow-x: clip;
+	color: var(--color-text-primary);
+}
+
+.canopy-page :is(.stats-section, .timeline-card) {
+	padding-block-start: var(--space-40);
+	border-block-start: 1px solid var(--cn-rule);
+}
+
+.canopy-page .stats-section {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-areas:
+		"hero badge"
+		"facts facts";
+	align-items: center;
+	gap: var(--space-32) var(--space-48);
+	padding: 0;
+}
+.canopy-page .canopy-hero {
+	grid-area: hero;
+}
+.canopy-page .canopy-hero h2 {
+	margin: 0;
+	color: var(--color-text-primary);
+	font-size: var(--text-stage-head);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+	line-height: 1.05;
+}
+.canopy-page .growth-badge {
+	grid-area: badge;
+	display: grid;
+	justify-items: center;
+	gap: var(--space-12);
+	inline-size: 11rem;
+	margin: 0;
+}
+.canopy-page .growth-ring {
+	--ring-size: 8.5rem;
+	--ring-track: var(--cn-ring-track);
+	--ring-fill: var(--cn-ring-stage);
+}
+.canopy-page .growth-tree-panel {
+	display: grid;
+	place-items: center;
+	/* 树画在 240 见方的画布中间、只占一小块：画布和环一样大，小树才有分量 */
+	inline-size: calc(var(--ring-size) * 1.15);
+	aspect-ratio: 1;
+	transform: translateY(calc(var(--space-12) * -1));
+}
+.canopy-page .canopy-kicker {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-stage-note);
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+}
+.canopy-page .canopy-facts {
+	grid-area: facts;
+	padding-block: 0;
+	gap: var(--space-24) var(--space-48);
+}
+.canopy-page .cn-quiet > .growth-report {
+	grid-area: auto;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--matte-tint);
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+	box-shadow: none;
+}
+.canopy-page .cn-quiet > .growth-report[data-has-report="false"] {
+	position: relative;
+	overflow: hidden;
+	padding: var(--space-48);
+	outline: 0;
+	background:
+		radial-gradient(
+			48% 80% at 106% 110%,
+			var(--ink-ember),
+			var(--ink-ember-0) 72%
+		),
+		var(--gradient-night);
+	box-shadow: var(--shadow-lg);
+	color: var(--ink-text);
+	--color-text-primary: var(--dark-text-primary);
+	--color-text-secondary: var(--dark-text-secondary);
+	--color-text-muted: var(--dark-text-muted);
+	--color-border: var(--dark-border);
+}
+.canopy-page .growth-report[data-has-report="false"] .growth-report-header {
+	grid-template-columns: minmax(0, 1fr) minmax(14rem, 20rem);
+	align-items: end;
+}
+.canopy-page .growth-report-preview {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--dark-text-secondary);
+	font-size: var(--text-stage-note);
+}
+.canopy-page .growth-report-preview li {
+	padding-block: var(--space-12);
+	border-block-start: 1px solid var(--dark-border);
+}
+.canopy-page .growth-report-preview li:last-child {
+	border-block-end: 1px solid var(--dark-border);
+}
+.canopy-page .growth-report[data-has-report="false"] .growth-report-eyebrow {
+	color: var(--ink-kicker);
+}
+.canopy-page .growth-report[data-has-report="false"] h2 {
+	color: var(--ink-text);
+	font-family: var(--font-heading);
+	font-size: var(--text-stage-head);
+	letter-spacing: -0.02em;
+}
+.canopy-page .growth-report[data-has-report="false"] .growth-report-muted {
+	color: var(--dark-text-secondary);
+}
+@media (max-width: 960px) {
+	.canopy-page .stats-section {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas:
+			"hero"
+			"badge"
+			"facts";
+		justify-items: start;
+	}
+}
+@media (max-width: 767px) {
+	.canopy-page .growth-ring {
+		--ring-size: 7rem;
+	}
+	.canopy-page .cn-quiet > .growth-report[data-has-report="false"] {
+		padding: var(--space-32) var(--space-24);
+	}
+	.canopy-page .growth-report[data-has-report="false"] .growth-report-header {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.canopy-page .growth-report-preview {
+		display: none;
+	}
+	.canopy-page .stats-section .canopy-facts {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-16) var(--space-32);
+	}
+}

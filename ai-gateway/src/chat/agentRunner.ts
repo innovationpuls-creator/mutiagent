@@ -8,6 +8,10 @@ const MAX_HISTORY_MESSAGES = 24;
 /** Hard bound on model<->tool round trips within one graph node. */
 export const MAX_AGENT_TURNS = 8;
 
+/** 所有智能体共用的文风规则，由 runAgent 统一接在系统提示词末尾；各提示词不再重复。 */
+export const STYLE_RULE =
+	"文风：所有给学生看的文字（包括通过工具提交的文字）都用简洁的功能性中文，直接说明结果和下一步，不寒暄、不夸赞、不喊口号；不使用任何表情符号（emoji）或颜文字，历史消息里出现过也不要沿用；中文句子和标题用全角标点（，。：；？），公式、代码和英文除外。篇幅和格式以上面的具体要求为准。";
+
 const ZERO_USAGE = {
 	input: 0,
 	output: 0,
@@ -25,20 +29,24 @@ export function parseImageDataUrl(dataUrl: string | null | undefined): ImageCont
 	return { type: "image", data: match[2], mimeType: match[1] };
 }
 
-function modelAcceptsImages(handle: AgentStreamHandle): boolean {
+export function modelAcceptsImages(handle: AgentStreamHandle): boolean {
 	const input = (handle.model as { input?: string[] }).input;
 	return Array.isArray(input) && input.includes("image");
 }
 
+/** One user turn; images (data URLs) are attached in order when the model can see them. */
 export function userMessage(
 	handle: AgentStreamHandle,
 	text: string,
-	imageDataUrl?: string | null,
+	imageDataUrls?: string | null | ReadonlyArray<string | null | undefined>,
 ): UserMessage {
-	const image = modelAcceptsImages(handle) ? parseImageDataUrl(imageDataUrl) : undefined;
+	const urls = Array.isArray(imageDataUrls) ? imageDataUrls : [imageDataUrls as string | null | undefined];
+	const images = modelAcceptsImages(handle)
+		? urls.map((url) => parseImageDataUrl(url)).filter((image): image is ImageContent => image !== undefined)
+		: [];
 	return {
 		role: "user",
-		content: image ? [{ type: "text", text }, image] : text,
+		content: images.length > 0 ? [{ type: "text", text }, ...images] : text,
 		timestamp: Date.now(),
 	};
 }
@@ -69,7 +77,8 @@ export interface AgentRunInput {
 	tools: AgentTool<any>[];
 	history: HistoryMessage[];
 	userText: string;
-	imageDataUrl?: string | null;
+	/** Data URLs attached to the user turn, in order. */
+	imageDataUrl?: string | null | ReadonlyArray<string | null | undefined>;
 	signal?: AbortSignal;
 	onTextDelta?: (delta: string) => void;
 	onToolStart?: (toolName: string, args: unknown) => void;
@@ -103,7 +112,7 @@ export async function runAgent(input: AgentRunInput): Promise<AgentRunResult> {
 	let turns = 0;
 	const agent = new Agent({
 		initialState: {
-			systemPrompt: input.systemPrompt,
+			systemPrompt: `${input.systemPrompt}\n\n${STYLE_RULE}`,
 			model: input.handle.model,
 			thinkingLevel: "off",
 			tools: input.tools,

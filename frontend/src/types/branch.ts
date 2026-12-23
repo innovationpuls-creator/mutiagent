@@ -1,3 +1,5 @@
+import type { CourseSourceMode } from "../lib/sourceMode";
+
 export type BranchCourseStatus = "completed" | "current" | "locked";
 
 export interface BranchCourseNode {
@@ -6,9 +8,12 @@ export interface BranchCourseNode {
 	course_goal: string;
 	status: BranchCourseStatus;
 	has_outline: boolean;
+	source_mode?: CourseSourceMode;
 
 	// 新增可选元数据
 	is_custom?: boolean;
+	/** 只在班级培养方案里、还没排进学习路径：不能生成大纲和讲解。 */
+	program_only?: boolean;
 	parent_preset_id?: string;
 	prerequisite_ids?: string[];
 	time_arrangement?: {

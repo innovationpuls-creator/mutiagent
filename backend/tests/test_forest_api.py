@@ -620,7 +620,9 @@ def test_submit_forest_quiz_attempt_stream_api_returns_error_event(
 
     assert response.status_code == 200
     assert "event: error" in response.text
-    assert "判题模型输入过长" in response.text
+    # 内部异常原文不外露，学生看到的是中文说明（验收 RT-9）。
+    assert "判题模型输入过长" not in response.text
+    assert "批改没有完成，答案已保存，请稍后重试" in response.text
 
 
 def test_submit_forest_quiz_attempt_stream_api_done_data_next_course(

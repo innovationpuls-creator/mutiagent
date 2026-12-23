@@ -44,6 +44,9 @@
   | :--- | :--- | :--- | :--- |
   | `session_id` | str | 是 | 会话 ID |
   | `message` | str | 是 | 用户输入的提问或指令 |
+  | `turn_id` | str | 否 | 1～80 字符，由前端为每条消息生成；重试同一条消息时沿用。同一会话同一 `turn_id` 只保留一份学生消息：没有回复或上次失败的，重新处理并把回复补写到原回合；已成功的，直接返回原回复。用于另一条消息时报错。不传则每次都追加新消息 |
+
+* **保存失败**：回复与会话状态、画像在同一事务里保存。没有保存成功时不发 `message_completed`，改发 `retryable: true` 的 `error`，学生的消息会保留。画像的同一字段刚在别处改过时也按此处理。
 
 * **响应** `200 OK` (内容类型 `text/event-stream`)
   每一行返回符合下述格式的事件帧：
@@ -112,7 +115,7 @@
     "completed_count": 4,
     "active_rate": 80,
     "avg_score": 88,
-    "focused_hours": 12.5,
+    "quiz_attempts": 6,
     "milestones": [
       {
         "date": "2026-06-18",
@@ -121,21 +124,19 @@
         "reached": true
       }
     ],
-    "quality_scores": {
-      "data-structure": {
-        "accuracy": 92,
-        "difficulty_fit": 90,
-        "completeness": 94,
-        "overall": 92,
-        "suggestions": [],
-        "scored_at": "2026-06-19T10:00:00Z"
-      }
-    }
+    "focus_course_id": "data-structure"
   }
   ```
 
+  * `avg_score`：已通过章节最高分的平均值，不是全部测验的平均分。
+  * `courses[].score`：这门课已通过章节 `best_score` 的平均值（四舍五入，只计 `best_score > 0`）；这门课还没有通过的章节时为 `null`。
+  * `focus_course_id`：最近一次章节通过（`ChapterProgress.passed_at` 最新）所属的课程，只在本响应 `courses` 列表里的课程中选；列表中的课程都没有通过记录时为 `null`。最后一章通过后 `current_learning_course` 会立刻推进到下一门课，前端用这个字段认出刚学完的那门课。
+  * `quiz_attempts`：章节测验交卷次数（含重复作答）。系统不记录学习时长，不提供"专注时长"。
+  * 资源质量分只用于路径调整和管理端数据页，不在成森图谱上展示给学生。
+
+
 ### 2.2 GET `/branch/overview` — 获取全学年路径总览
-拉取大一到大四的完整课程拓扑路线图及当前活跃节点状态。
+拉取大一到大四的完整课程拓扑路线图及当前活跃节点状态；有大五课程时多返回 `year_5`。
 
 * **响应参数** `200 OK` (对应 `BranchOverviewReadResponse` 模式)
   ```json
@@ -170,6 +171,7 @@
     "updated_at": "2026-06-19T10:30:00Z"
   }
   ```
+  * `courses[].source_mode`：`textbook`（依据教材）或 `general`（AI 编写，未引用教材）。`GET /leaf/courses/{course_node_id}` 的 `course` 也有这个字段。
   * `status` 的枚举值：`locked` (未解锁) / `current` (当前进行中) / `completed` (已通关/完成)。
 
 ### 2.3 GET `/learning-path/me` — 获取用户自己的全部学年路径列表
@@ -230,7 +232,11 @@
         "chapter_id": "sec-1",
         "state": "available",
         "best_score": 85,
-        "latest_attempt_id": "attempt-uuid-123"
+        "latest_attempt_id": "attempt-uuid-123",
+        "latest_score": 54,
+        "latest_passed": false,
+        "passing_score": 70,
+        "weak_section_ids": ["sec-1.2"]
       }
     ],
     "access_state": "available",
@@ -261,6 +267,9 @@
       }
     },
     "section_resource_errors": {},
+    "section_progress": {
+      "sec-1": { "markdown": "completed", "video": "completed", "animation": "failed", "compose": null }
+    },
     "generation_status": {
       "course_node_id": "data-structure",
       "chapter_section_id": "sec-1",
@@ -269,9 +278,25 @@
     },
     "can_generate": true,
     "first_generatable_chapter_id": "sec-1",
-    "locked_reason": null
+    "locked_reason": null,
+    "generation_blocked_reason": null
   }
   ```
+  * `outline.source_mode` 与 `sections[].source_mode`：`textbook`（依据教材）或 `general`（AI 编写，未引用教材）；旧大纲没有这个字段，按 `textbook` 处理。不要用教材字段是否为空来判断。
+  * `can_generate`：这门课是不是它所属学年的当前课程；生成接口用同一判断，规划了下一学年也不影响上一学年正在学的课。
+  * `generation_blocked_reason`：课程可以查看但不能生成大纲和讲解的原因，可直接显示。目前用于只在班级培养方案里、还没排进学习路径的课程，此时 `can_generate` 为 `false`、`first_generatable_chapter_id` 为 `null`；其他情况为 `null`。
+  * `section_progress`：各小节四个阶段（文案、视频、动画、拼装）的检查点状态，只出现 `completed` / `failed`；`null` 表示该阶段尚未运行。页面刷新后据此显示“已暂停，可继续”，继续生成时已完成的阶段直接复用。
+
+### 3.2 POST `/leaf/courses/{course_node_id}/chapters/{chapter_id}/generate` — 生成本章教学内容 (SSE，网关提供)
+叶茂页“让 AI 生成本章内容”“重试当前章节”“按侧重点重新生成”的唯一入口，不经过聊天会话。
+
+* **请求体**：`{ "mode": "generate" | "regenerate", "focus": "可选，≤2000 字，仅 regenerate 使用" }`，空体等同 `{"mode":"generate"}`。
+* **事件**：
+  * `agent_calling` / `agent_progress` / `agent_result`：`kind` 为 `course_resource_chapter`（整章）或 `course_resource_section`（小节），小节帧带 `section_id`、`phase`（markdown/video/animation/compose）、`status`（running/completed/error）；视频跳过时带 `video_unavailable: true`。
+  * `generation_completed`（终态）：`outcome` 为 `completed`（可带 `failed` 列表，表示部分小节自动重试后仍失败）/ `failed` / `busy` / `needs_focus` / `refused`，以及 `message`、`chapter_section_id`、`succeeded`、`failed[{section_id, phase, reason}]`。
+  * `generation_error`（终态）：运行中断，`{ message, retryable, error_code? }`。
+* **中断语义**：客户端关闭连接即中止生成，不再发起新的模型调用或保存；章节锁立即释放，已完成阶段的检查点保留，再次调用 `generate` 从断点继续。
+* 帧形状以共享契约 `contracts/sse/leaf-chapter-*.jsonl` 为准，网关与前端测试读取同一份文件。
 
 ---
 
@@ -331,10 +356,18 @@
       "updated_at": "2026-06-19T10:35:00Z"
     },
     "latest_attempt": null,
+    "passing_score": 70,
     "next_unlocked_chapter_id": null,
-    "next_course_id": null
+    "next_course_id": null,
+    "next_chapter": null,
+    "weaknesses": []
   }
   ```
+
+  * `passing_score`：通过线，判定为 `score > passing_score`（70 分不通过，71 分通过）。
+  * `next_unlocked_chapter_id` / `next_course_id`：本章累计进度 `progress.state == "passed"` 时给出下一步（提交结果同样按累计进度，先通过后重考未过仍给下一步；`attempt.passed` 只表示本次作答），算法与提交结果相同：有下一章只给下一章；本章是最后一章且学习路径的当前课程已推进到别的课程时给那门课；本章未通过时两者都为 `null`。
+  * `next_chapter`：`next_unlocked_chapter_id` 对应章节的 `{section_id, title, section_count}`，`section_count` 是该章下的小节数；没有下一章时为 `null`。
+  * `weaknesses`：最近一次作答的失分知识点，每项 `{knowledge_point_id, knowledge_point_name, severity, section_id, section_title}`。`section_id` / `section_title` 是失分题的来源小节：题目带 `source_section_id`（出题时由模型从本章小节中选填）就用它；旧题没有来源时按大纲 `sections[].key_knowledge_points` 匹配，知识点只出现在一个小节里才定位，不在任何小节或同名出现在多个小节时为 `null`。同一知识点来自不同来源小节时分开列出。优先读提交时的恢复快照；没有快照时只在作答记录了题目版本且与当前题目一致时按批改结果重算，作答缺少版本或版本不一致时为空列表。
 
 ### 4.2 POST `/forest/courses/{course_node_id}/chapters/{chapter_id}/quiz/generate` — 动态生成章节试卷
 请求智能体为特定章节动态组装出一套测验。
@@ -415,7 +448,7 @@
   返回事件包括：
   * `event: status` -> `phase = "grading"`（正在批改答案）
   * `event: status` -> `phase = "analyzing"`（正在分析学习进度与薄弱点）
-  * `event: done` -> 包含 `attempt`、`weaknesses`、`canopy_overview`、`next_unlocked_chapter_id`、`next_course_id`
+  * `event: done` -> 包含 `attempt`、`weaknesses`（每项带 `section_id` / `section_title`，可空）、`canopy_overview`、`passing_score`、`next_unlocked_chapter_id`、`next_course_id`、`next_chapter`（字段含义同 4.1）
   * `event: error` -> 包含 `message` 与 `status_code`
 
 ### 4.5 POST `/forest/ai/stream` — 森林测验 AI 答疑助手 (SSE)
@@ -440,8 +473,8 @@
   | `quiz_id` | str (可空) | 测验 ID |
   | `question_id` | str (可空) | 问题 ID |
   | `question` | dict (可空) | 问题的完整结构体 (包括题干及选项) |
-  | `answer` | object (可空) | 用户的作答值 |
-  | `grading_result` | dict (可空) | 该题目的批改解析结果 |
+  | `answer` | object (可空) | 用户当前的作答值（图片题为 `{file_name, data_url, description}`，网关会把 `data_url` 作为图片发给模型） |
+  | `grading_result` | dict (可空) | 本次提交的完整批改结果（`score`、`question_results`、`summary`）；带 `quiz_id` 时网关以服务端记录的最新提交为准，此字段只在没有 `quiz_id` 时兜底 |
 
 * **响应** `text/event-stream`
   * 发送流式文本帧 `forest_ai_text_chunk` ➡️ 完成标识 `forest_ai_completed`（异常时返回 `forest_error`）。
@@ -477,16 +510,7 @@
         "course_node_id": "data-structure",
         "course_or_chapter_theme": "数据结构"
       }
-    },
-    "recommendations": [
-      {
-        "id": "rec-profile-goal",
-        "title": "学习目标拆解",
-        "duration": "每周15小时",
-        "description": "围绕近期目标拆解学习任务",
-        "accent": "sage"
-      }
-    ]
+    }
   }
   ```
 
@@ -597,13 +621,37 @@
 ## 学生关键流程与提交恢复
 
 - `GET /api/profile/dashboard` 增加 `hasCompleteProfile: boolean`，使用服务端画像完整性判定。学生登录进入首页；画像采集仅由学生主动开始，已有会话可继续。
-- `GET /api/leaf/courses/{course_node_id}` 增加 `chapter_progress`，每项包含 `chapter_id`、`state`、`best_score`、可空 `latest_attempt_id`。状态为 `locked / available / passed`。读取课程列表和章节摘要不创建进度；Leaf 与 Forest 使用相同课程访问规则，包括匹配人培课程。
+- `GET /api/leaf/courses/{course_node_id}` 增加 `chapter_progress`，每项包含 `chapter_id`、`state`、`best_score`、可空 `latest_attempt_id`、可空 `latest_score` / `latest_passed`（最近一次作答，没有作答为 `null`）、`passing_score`（判定为 `score > passing_score`）、`weak_section_ids`（最近一次作答未通过时，失分知识点所在的本章小节 id，按题目顺序去重；最近一次已通过、没有作答或映射不到时为空列表）。状态为 `locked / available / passed`。读取课程列表和章节摘要不创建进度；Leaf 与 Forest 使用相同课程访问规则，包括匹配人培课程。
 - 测验响应的 `quiz_version` 是完整规范化题目内容（含批改字段）的 SHA256。attempt 的 `quiz_version` 可空；历史记录不推断版本。只有相同版本的历史答案可以回填。
 - 普通提交和 SSE 提交请求继续兼容 `{answers}`。新客户端必须成对发送 `client_submission_id`（UUID）和 `quiz_version`（64 位十六进制），与固定答案快照一起持久化。同一用户的同一 UUID 绑定相同测验、版本、答案；不同内容返回 409。已完成的重复提交返回原结果，不重复写入成绩或推进路径。
-- `GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` 仅查询本人提交。200 返回与 SSE `done` 相同的结果对象：`attempt`、`weaknesses`、`canopy_overview`、`next_unlocked_chapter_id`、`next_course_id`；404 表示尚未确认，不等于提交失败。成功结果保存时的成长概览和后续学习信息随原结果返回。
+- `GET /api/forest/quizzes/{quiz_id}/submissions/{client_submission_id}` 仅查询本人提交。200 返回与 SSE `done` 相同的结果对象：`attempt`、`weaknesses`、`canopy_overview`、`passing_score`、`next_unlocked_chapter_id`、`next_course_id`、`next_chapter`（本次改动前保存的结果没有 `next_chapter` 和小节字段，按 `null` 返回）；404 表示尚未确认，不等于提交失败。成功结果保存时的成长概览和后续学习信息随原结果返回。
 - SSE 保留 `status / done / error` 事件。断网、错误事件或没有 `done` 就结束时，客户端退出提交状态并查询该 UUID。尚未确认时保留快照，允许重新查询或以同一 UUID 原样重试。刷新后只查询，不自动重新提交。课程、章节或版本失效时要求重新进入有效测验。
 - 批改在数据库锁之外执行。最终短事务按 User → ChapterQuiz 加锁、重读权限及版本，将 attempt、薄弱点、章节进度、实际年度路径、恢复快照一次提交。仅首次通过且课程仍为当前课程时推进路径；已通过状态和首次通过时间不降级或覆盖。题目生成、路径替换和大纲写入使用同一用户协调锁。
 
 ### 学生测验与生成的一致性
 
 题目生成使用生成前的章节内容快照，在 User 协调锁内重新读取章节内容和解锁状态；内容变化时返回 409，未解锁返回 403，不覆盖已有题目。课程大纲生成在同一协调锁内对照生成前后年度课程列表的 ID、主题、目标及顺序，路径替换后不回写旧大纲。批改不持数据库锁，结果落库时再次校验权限和题目版本。
+
+---
+
+## 附：学生当前状态接口
+
+### GET `/profile/grade`、PUT `/profile/grade` — 查询、单独更新年级
+* 请求体（PUT）：`{ "current_grade": "大三" }`，接受本科大一到大五、专科一到三年级的常见写法，保存为规范写法。
+* 响应 `200`：`{ "current_grade": "大三", "grade_year": "year_3", "next_grade": "大四" }`。`next_grade` 用于规划下一学年，大四、大五、专科三年级为 `null`。
+* 只改年级，不动其他画像字段，也不影响任何年级已有的路径、大纲和进度。
+* `409`：还没有完整画像。`422`：年级不在支持范围，`detail` 是可以直接显示的说明。
+
+### 大纲按钮的聊天消息（`POST /chat/message`）
+* 消息里带下面的参数块时，网关不经过总控，直接为指定课程生成大纲。结束标记可省略，学生可见的文字写在参数块前后均可：
+  ```
+  [COURSE_OUTLINE_GENERATION]
+  course_node_id: year_3_course_1
+  [/COURSE_OUTLINE_GENERATION]
+  ```
+* 课程必须在该学生的学习路径里，否则回复后端给出的原因，不调用模型。
+* 一次生成多门课时，某门课来源有问题只影响这一门，原因写在回复里，其余课程照常保存。
+
+### GET `/chat/drafts/latest` — 最近一份未完成的课程草案
+* 响应 `200`：`{ "draft": null }`，或 `draft` 含 `session_id`、`status`（`draft` / `risk_pending` / `confirmed`）、`grade_year`、`grade_name`、`learning_topic`、`courses[]`（`title`、`purpose`、`source_mode`、`source_textbook_title`）、`risk_warnings[]`、`updated_at`。
+* 用返回的 `session_id` 继续对话即可接着确认或修改。草案之后同一年级已生成过路径的，不再返回。

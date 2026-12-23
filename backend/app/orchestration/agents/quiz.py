@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-PASSING_SCORE = 70
-SUPPORTED_QUESTION_TYPES = {"single_choice", "code", "image_upload"}
+from app.core.quiz_policy import PASSING_SCORE, is_passing_score
+
+__all__ = ["PASSING_SCORE", "normalize_grading_result", "normalize_quiz_questions"]
+SUPPORTED_QUESTION_TYPES = {"single_choice", "code", "image_upload", "short_answer"}
 
 
 def _clean_text(value: object) -> str:
@@ -89,6 +91,7 @@ def normalize_quiz_questions(value: object) -> list[dict[str, Any]]:
         else:
             knowledge_point_ids = []
 
+        source_section_id = _clean_text(item.get("source_section_id"))
         normalized.append(
             {
                 "question_id": question_id,
@@ -100,9 +103,38 @@ def normalize_quiz_questions(value: object) -> list[dict[str, Any]]:
                 "image_prompt": _clean_text(item.get("image_prompt")),
                 "points": int(points) if isinstance(points, int) else 0,
                 "knowledge_point_ids": knowledge_point_ids,
+                **(
+                    {"source_section_id": source_section_id}
+                    if source_section_id
+                    else {}
+                ),
             }
         )
     return normalized
+
+
+CODE_EVIDENCE_ERROR = "该小节没有编程内容依据，请把代码题改为 short_answer（文字作答）"
+
+
+def validate_quiz_code_evidence(questions: list[dict], code_sections: set[str]) -> None:
+    for question in questions:
+        if (
+            question.get("type") == "code"
+            and question.get("source_section_id") not in code_sections
+        ):
+            raise ValueError(CODE_EVIDENCE_ERROR)
+
+
+def validate_generated_quiz(
+    value: object, *, code_sections: set[str] | None = None
+) -> list[dict[str, Any]]:
+    questions = normalize_quiz_questions(value)
+    if len(questions) != 3 or sum(q["type"] == "single_choice" for q in questions) != 1:
+        raise ValueError("测验必须包含 1 道单选和 2 道非单选题")
+    if any(q["type"] == "code" and not q["starter_code"] for q in questions):
+        raise ValueError("代码题必须提供 starter_code")
+    validate_quiz_code_evidence(questions, code_sections or set())
+    return questions
 
 
 def normalize_grading_result(value: object) -> dict[str, Any]:
@@ -116,11 +148,11 @@ def normalize_grading_result(value: object) -> dict[str, Any]:
     if not isinstance(question_results, list):
         question_results = []
     summary = _clean_text(value.get("summary")) or (
-        "已经通过。" if score > PASSING_SCORE else "建议复习后再试一次。"
+        "已经通过。" if is_passing_score(score) else "建议复习后再试一次。"
     )
     return {
         "score": score,
-        "passed": score > PASSING_SCORE,
+        "passed": is_passing_score(score),
         "question_results": question_results,
         "summary": summary,
     }

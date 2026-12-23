@@ -51,11 +51,14 @@ export function ProbeButton({
 	modelId,
 	disabled,
 	label = "测试连接",
+	variant = "secondary",
 }: {
 	providerId: string;
 	modelId: string | null;
 	disabled?: boolean;
 	label?: string;
+	/** 行内的次要操作用 ghost（文字按钮），只给主操作留描边。 */
+	variant?: "secondary" | "ghost";
 }) {
 	const { token } = useAuth();
 	const [result, setResult] = useState<ProbeResult | null>(null);
@@ -79,7 +82,7 @@ export function ProbeButton({
 	return (
 		<div className="mc-probe-wrap">
 			<Button
-				variant="ghost"
+				variant={variant}
 				size="sm"
 				onClick={() => void run()}
 				disabled={disabled || running || !modelId}

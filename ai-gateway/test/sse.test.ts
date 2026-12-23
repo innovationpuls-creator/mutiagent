@@ -30,7 +30,7 @@ describe("SSE adapter (AC-6)", () => {
 	});
 
 	it("matches the golden fixture byte for byte", () => {
-		const fixture = readFileSync(new URL("./fixtures/sse-contract.txt", import.meta.url), "utf8");
+		const fixture = readFileSync(new URL("../../contracts/sse/chat-frames.txt", import.meta.url), "utf8");
 		expect(buildContractFrames()).toBe(fixture);
 	});
 

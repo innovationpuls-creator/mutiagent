@@ -21,6 +21,7 @@ from app.services.knowledge_base_service import (
     publish_textbook,
     upsert_structured_textbook,
 )
+from app.services.learning_path_service import upsert_year_learning_path
 from app.services.outline_service import split_text_ranges
 from tests.postgres import postgresql_test_url
 from tests.test_learning_path_agent_contract import (
@@ -290,22 +291,35 @@ def test_batch_save_is_fingerprinted_and_partial_friendly(ctx) -> None:
         rows = session.exec(select(UserCourseKnowledgeOutline)).all()
         assert len(rows) == 4
 
-    # The path changes while a generation is "in flight": the stale outline is refused.
-    changed = dict(path)
-    changed["grade_plans"] = {
-        "year_3": {
+    def _save_path(**changes) -> None:
+        nodes = path["grade_plans"]["year_3"]["course_nodes"]
+        plan = {
             **path["grade_plans"]["year_3"],
-            "course_nodes": [
-                {**node, "course_goal": "全新的课程目标"}
-                for node in path["grade_plans"]["year_3"]["course_nodes"]
-            ],
+            "course_nodes": [{**node, **changes} for node in nodes],
         }
-    }
-    client.put(
-        f"/internal/students/{DEMO_USER_UID}/learning-paths/year_3",
+        # 直接写库模拟别处已经换了路径；经接口替换有内容的课要先确认影响。
+        with Session(engine) as session:
+            upsert_year_learning_path(
+                session,
+                DEMO_USER_UID,
+                "year_3",
+                "数据结构",
+                {**path, "grade_plans": {"year_3": plan}},
+            )
+
+    # Rewording a goal does not change which course it is: the outline still fits.
+    _save_path(course_goal="全新的课程目标")
+    client.post(
+        f"/internal/students/{DEMO_USER_UID}/course-outlines/batch",
         headers=INTERNAL,
-        json={"learning_topic": "数据结构", "path_data": changed},
+        json={
+            "path_fingerprints": context["path_fingerprints"],
+            "outlines": outlines[:1],
+        },
     ).raise_for_status()
+
+    # The courses change while a generation is "in flight": refused.
+    _save_path(source_outline_section_ids=["other-section"])
     stale = client.post(
         f"/internal/students/{DEMO_USER_UID}/course-outlines/batch",
         headers=INTERNAL,
@@ -338,6 +352,7 @@ def test_course_without_a_binding_is_refused_not_guessed(ctx) -> None:
     client, engine, path = ctx
     for node in path["grade_plans"]["year_3"]["course_nodes"]:
         node["source_outline_section_ids"] = []
+    path.pop("_base_path_version")  # 直接改库模拟旧数据，不是重新规划
     client.put(
         f"/internal/students/{DEMO_USER_UID}/learning-paths/year_3",
         headers=INTERNAL,

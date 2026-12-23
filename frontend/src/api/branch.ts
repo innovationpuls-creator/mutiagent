@@ -1,3 +1,4 @@
+import { parseSourceMode } from "../lib/sourceMode";
 import type {
 	BranchCourseNode,
 	BranchCourseStatus,
@@ -10,7 +11,12 @@ import type {
 	CanopyMilestone,
 	CanopyOverview,
 } from "../types/canopy";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object";
@@ -101,6 +107,7 @@ export function normalizeCourse(value: unknown): BranchCourseNode {
 		course_or_chapter_theme: theme,
 		course_goal: goal,
 		status,
+		source_mode: parseSourceMode(value.source_mode),
 		has_outline: hasOutline,
 		is_custom: isCustom,
 		parent_preset_id: parentPresetId,
@@ -142,31 +149,6 @@ function normalizeCanopyCourse(value: unknown): CanopyCourseNode {
 		description,
 		prerequisite_ids: prerequisiteIds,
 	};
-}
-
-function normalizeQualityScores(
-	raw: unknown,
-): Record<string, import("../types/canopy").CourseQualityScore> {
-	if (!raw || typeof raw !== "object") return {};
-	const result: Record<string, import("../types/canopy").CourseQualityScore> =
-		{};
-	for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-		if (isRecord(value)) {
-			result[key] = {
-				accuracy: typeof value.accuracy === "number" ? value.accuracy : 0,
-				difficulty_fit:
-					typeof value.difficulty_fit === "number" ? value.difficulty_fit : 0,
-				completeness:
-					typeof value.completeness === "number" ? value.completeness : 0,
-				overall: typeof value.overall === "number" ? value.overall : 0,
-				suggestions: Array.isArray(value.suggestions)
-					? value.suggestions.filter((s): s is string => typeof s === "string")
-					: [],
-				scored_at: typeof value.scored_at === "string" ? value.scored_at : null,
-			};
-		}
-	}
-	return result;
 }
 
 function normalizeCanopyMilestone(value: unknown): CanopyMilestone {
@@ -224,15 +206,18 @@ function normalizeYear(value: unknown): BranchYear {
 export async function fetchBranchOverview(
 	token: string,
 ): Promise<BranchOverview> {
-	const response = await fetch(`${API_BASE_URL}/api/branch/overview`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/branch/overview`,
+		{
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
 		},
-	});
+	);
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"繁枝数据加载失败",
@@ -264,30 +249,38 @@ export async function fetchBranchOverview(
 export async function fetchCanopyOverview(
 	token: string,
 ): Promise<CanopyOverview> {
-	const response = await fetch(`${API_BASE_URL}/api/branch/canopy`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/branch/canopy`,
+		{
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
 		},
-	});
+	);
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"成森数据加载失败",
 		);
 	}
 
-	const payload = (await response.json()) as {
+	return normalizeCanopyOverview(await response.json());
+}
+
+/** 解析 /api/branch/canopy 的返回；focus_course_id 缺省时为 null。 */
+export function normalizeCanopyOverview(value: unknown): CanopyOverview {
+	const payload = value as {
 		courses: unknown;
 		growth_stage: unknown;
 		completed_count: unknown;
 		active_rate: unknown;
 		avg_score: unknown;
-		focused_hours: unknown;
+		quiz_attempts: unknown;
 		milestones: unknown;
-		quality_scores: unknown;
+		focus_course_id?: unknown;
 	};
 
 	if (
@@ -296,7 +289,7 @@ export async function fetchCanopyOverview(
 		typeof payload.completed_count !== "number" ||
 		typeof payload.active_rate !== "number" ||
 		typeof payload.avg_score !== "number" ||
-		typeof payload.focused_hours !== "number" ||
+		typeof payload.quiz_attempts !== "number" ||
 		!Array.isArray(payload.milestones)
 	) {
 		throw new Error("成森数据格式不正确");
@@ -308,8 +301,11 @@ export async function fetchCanopyOverview(
 		completedCount: payload.completed_count,
 		activeRate: payload.active_rate,
 		avgScore: payload.avg_score,
-		focusedHours: payload.focused_hours,
+		quizAttempts: payload.quiz_attempts,
 		milestones: payload.milestones.map(normalizeCanopyMilestone),
-		qualityScores: normalizeQualityScores(payload.quality_scores),
+		focusCourseId:
+			typeof payload.focus_course_id === "string"
+				? payload.focus_course_id
+				: null,
 	};
 }

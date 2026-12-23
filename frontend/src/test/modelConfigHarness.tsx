@@ -7,6 +7,7 @@ import type {
 	ModelConfigView,
 	ProbeResult,
 } from "../api/modelConfig";
+import { AiWidgetProvider } from "../contexts/AiWidgetContext";
 import { AuthProvider } from "../contexts/AuthContext";
 import { ModelConfigProvider } from "../contexts/ModelConfigContext";
 
@@ -167,7 +168,9 @@ export function renderWithModels(ui: ReactElement, route = "/settings/models") {
 	return render(
 		<MemoryRouter initialEntries={[route]}>
 			<AuthProvider>
-				<ModelConfigProvider>{ui}</ModelConfigProvider>
+				<ModelConfigProvider>
+					<AiWidgetProvider>{ui}</AiWidgetProvider>
+				</ModelConfigProvider>
 			</AuthProvider>
 		</MemoryRouter>,
 	);

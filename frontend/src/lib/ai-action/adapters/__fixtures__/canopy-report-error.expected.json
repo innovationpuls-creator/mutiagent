@@ -1,0 +1,14 @@
+{
+	"outcome": "failed",
+	"notice": {
+		"kind": "error",
+		"message": "成长报告暂时未能生成，请稍后重试。",
+		"retryable": true
+	},
+	"groups": ["report"],
+	"units": {
+		"report:collect": "ready",
+		"report:analyze": "ready",
+		"report:write": "failed · 成长报告暂时未能生成，请稍后重试。"
+	}
+}

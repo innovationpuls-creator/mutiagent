@@ -1,0 +1,9 @@
+{
+	"outcome": "succeeded",
+	"notice": null,
+	"groups": ["attempt"],
+	"units": {
+		"attempt:grade": "ready",
+		"attempt:analyze": "ready"
+	}
+}

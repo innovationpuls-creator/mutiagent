@@ -172,7 +172,8 @@ def test_login_rejects_wrong_password(tmp_path: Path) -> None:
     assert response.json()["detail"] == "账号或密码不正确"
 
 
-def test_mock_oauth_creates_provider_user(tmp_path: Path) -> None:
+def test_mock_oauth_endpoint_is_gone(tmp_path: Path) -> None:
+    """登录页没有第三方登录：开发环境也不再有会凭空建出"QQ 同学"账号的模拟接口。"""
     client = make_client(tmp_path)
 
     response = client.post(
@@ -180,12 +181,7 @@ def test_mock_oauth_creates_provider_user(tmp_path: Path) -> None:
         json={"provider": "xuexitong", "authorization_code": "mock-code"},
     )
 
-    assert response.status_code == 200
-    body = response.json()
-    assert body["auth_type"] == "oauth"
-    assert body["user"]["provider"] == "xuexitong"
-    assert body["user"]["identifier"].endswith("@mock.local")
-    assert body["user"]["role"] == "student"
+    assert response.status_code == 404
 
 
 def test_me_returns_current_user_with_valid_token(tmp_path: Path) -> None:
@@ -264,3 +260,57 @@ def test_login_updates_last_login_at(tmp_path: Path) -> None:
         headers={"Authorization": f"Bearer {login_response.json()['access_token']}"},
     )
     assert me_before.json()["last_login_at"] is not None
+
+
+def test_disabled_account_is_rejected_at_login_with_error_code(tmp_path: Path) -> None:
+    database_url = postgresql_test_url(tmp_path, "auth-disabled")
+    client = TestClient(create_app(database_url=database_url))
+    registered = client.post(
+        "/api/auth/register",
+        json={
+            "username": "停用同学",
+            "identifier": "disabled@example.com",
+            "password": "learn-agent-123",
+            "confirm_password": "learn-agent-123",
+            "school": "南山大学",
+            "major": "护理学",
+            "class_name": "一班",
+        },
+    ).json()
+    with Session(build_engine(database_url)) as session:
+        user = session.get(User, registered["user"]["uid"])
+        user.is_active = False
+        session.add(user)
+        session.commit()
+
+    expected = {"detail": "账号已被禁用", "error_code": "ACCOUNT_DISABLED"}
+    login = client.post(
+        "/api/auth/login",
+        json={"account": "disabled@example.com", "password": "learn-agent-123"},
+    )
+    assert login.status_code == 403
+    assert login.json() == expected
+    # 密码不对时不透露账号状态。
+    wrong = client.post(
+        "/api/auth/login",
+        json={"account": "disabled@example.com", "password": "wrong-password"},
+    )
+    assert wrong.status_code == 401
+    assert wrong.json() == {"detail": "账号或密码不正确"}
+    # 已经登录的会话随后被禁用：带同一个错误码。
+    headers = {"Authorization": f"Bearer {registered['access_token']}"}
+    session_check = client.get("/api/profile/dashboard", headers=headers)
+    assert session_check.status_code == 403
+    assert session_check.json() == expected
+
+
+def test_invalid_token_carries_auth_invalid_code(tmp_path: Path) -> None:
+    client = make_client(tmp_path)
+    response = client.get(
+        "/api/profile/dashboard", headers={"Authorization": "Bearer not-a-token"}
+    )
+    assert response.status_code == 401
+    assert response.json() == {
+        "detail": "无效的认证凭证",
+        "error_code": "AUTH_INVALID",
+    }

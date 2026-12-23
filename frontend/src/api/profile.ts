@@ -2,20 +2,28 @@ import {
 	isProfileDashboardData,
 	type ProfileDashboardData,
 } from "../types/profile";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 export async function fetchProfileDashboard(
 	token: string,
 ): Promise<ProfileDashboardData> {
-	const response = await fetch(`${API_BASE_URL}/api/profile/dashboard`, {
-		headers: {
-			Authorization: `Bearer ${token}`,
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/profile/dashboard`,
+		{
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
 		},
-	});
+	);
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"画像数据加载失败",

@@ -4,10 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, createAppRouter } from "./App";
 import { AUTH_INVALID_EVENT } from "./api/http";
 import { AuthProvider } from "./contexts/AuthContext";
+import { captureAuthGeneration } from "./lib/authGeneration";
 import type { AuthRole } from "./types/auth";
 
 vi.mock("./components/auth/AuthPage", () => ({
 	AuthPage: () => <div>Auth Page</div>,
+}));
+vi.mock("./pages/landing/LandingPage", () => ({
+	LandingPage: () => <div>Landing Page</div>,
 }));
 
 vi.mock("./pages/SproutPage", () => ({
@@ -241,7 +245,12 @@ describe("App routing", () => {
 		});
 
 		await act(async () => {
-			window.dispatchEvent(new Event(AUTH_INVALID_EVENT));
+			// 失效事件现在带着请求所属的认证世代，不带的一律不算（见 accountSwitch.test）。
+			window.dispatchEvent(
+				new CustomEvent(AUTH_INVALID_EVENT, {
+					detail: captureAuthGeneration(),
+				}),
+			);
 			await Promise.resolve();
 		});
 
@@ -251,13 +260,36 @@ describe("App routing", () => {
 		});
 	});
 
-	it("redirects removed onboarding and canvas routes back to login", async () => {
+	it("sends a signed-in student on an unknown address to their home, not the login page", async () => {
+		stubStoredAuth(true);
+		window.history.replaceState({}, "", "/no-such-page");
+		renderApp();
+
+		await waitFor(() => {
+			expect(screen.getByText("Sprout Page")).toBeTruthy();
+		});
+		expect(screen.queryByText("Auth Page")).toBeNull();
+	});
+
+	it("没登录时，已删掉的旧地址回到产品首页", async () => {
 		stubStoredAuth(false);
 		window.history.replaceState({}, "", "/onboarding");
 		renderApp();
 
 		await waitFor(() => {
-			expect(screen.getByText("Auth Page")).toBeTruthy();
+			expect(screen.getByText("Landing Page")).toBeTruthy();
 		});
+		expect(window.location.pathname).toBe("/");
+	});
+
+	it("根路径是产品首页，登录在 /login 单独一页", async () => {
+		stubStoredAuth(false);
+		window.history.replaceState({}, "", "/");
+		renderApp();
+
+		await waitFor(() => {
+			expect(screen.getByText("Landing Page")).toBeTruthy();
+		});
+		expect(screen.queryByText("Auth Page")).toBeNull();
 	});
 });

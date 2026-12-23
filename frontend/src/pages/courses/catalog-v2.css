@@ -1,0 +1,538 @@
+/* 课程目录去卡片化（借鉴 Brilliant 课程目录与 Things 的列表）：
+ * 正在学的课程是一段没有盒子的大标题，立体图标越出版心；
+ * 其余课程是一行行目录条目：圆形图标 + 课名 + 一行目标 + 行动，靠细线分隔。
+ * 年级名是左侧一列大字，随滚动停住，课程列表在右侧。 */
+.student-course-layout {
+	--cv-rule: oklch(55% 0.04 55 / 0.18);
+	--cv-disc: oklch(99% 0.012 78 / 0.85);
+	--cv-done: oklch(93% 0.05 145);
+	--cv-locked-line: oklch(80% 0.015 70);
+	--cv-disc-ink: oklch(38% 0.05 45);
+	--cv-done-ink: oklch(42% 0.09 150);
+	--cv-locked-ink: oklch(60% 0.01 75);
+	--cv-halo: oklch(88% 0.11 60 / 0.6);
+	--cv-halo-0: oklch(88% 0.11 60 / 0);
+	--cv-selected: oklch(97% 0.03 65 / 0.75);
+}
+
+/* ── 年级：左侧大字一列，右侧条目 ── */
+.grade-section {
+	display: grid;
+	grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+	gap: var(--space-8) var(--space-48);
+	align-items: start;
+}
+.grade-section + .grade-section {
+	margin-block-start: var(--space-64);
+}
+.grade-section > * {
+	grid-column: 2;
+}
+.grade-section > .grade-section-head {
+	position: sticky;
+	inset-block-start: var(--space-96);
+	grid-column: 1;
+	grid-row: 1 / span 4;
+	display: grid;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.grade-section-head h2 {
+	font-size: var(--type-section-title);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+	line-height: 1.1;
+}
+.grade-section-stats {
+	display: grid;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+	line-height: 1.6;
+}
+
+/* ── 课程条目 ── */
+.course-grid,
+.student-course-layout[data-mode="quiz"] .course-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+}
+.course-card,
+.student-course-layout[data-mode="quiz"] .course-card {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-areas:
+		"disc head foot"
+		"disc title foot"
+		"disc goal foot";
+	align-items: center;
+	gap: var(--space-4) var(--space-20);
+	padding: var(--space-16) var(--space-12);
+	border: 0;
+	border-block-end: 1px solid var(--cv-rule);
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	transition: background-color var(--duration-fast) var(--ease-lazy);
+}
+.course-card:not([data-state="locked"]):hover {
+	transform: none;
+	background: var(--cv-selected);
+}
+.course-card[data-state="locked"] {
+	border-style: solid;
+	background: none;
+}
+.course-card[data-selected] {
+	border-color: var(--cv-rule);
+	border-radius: var(--radius-lg);
+	background: var(--cv-selected);
+	box-shadow: none;
+}
+/* 课程图标圆盘：和萌芽、繁枝的关卡同一套状态——学完浅绿平涂、可学纸底、没解锁只剩轮廓；都不带阴影 */
+.course-card-disc {
+	grid-area: disc;
+	display: grid;
+	place-items: center;
+	padding: var(--space-8);
+	border-radius: var(--radius-full);
+	background: var(--cv-disc);
+	transition: transform var(--duration-fast) var(--ease-lazy);
+}
+.course-card[data-state="completed"] .course-card-disc {
+	background: var(--cv-done);
+}
+.course-card:not([data-state="locked"]):hover .course-card-disc {
+	transform: translateY(calc(var(--space-4) * -1)) rotate(-6deg);
+}
+.course-card[data-state="locked"] .course-card-disc {
+	background: none;
+	outline: 1.5px solid var(--cv-locked-line);
+	outline-offset: -1.5px;
+}
+/* 圆盘里是单色线条图标（不再用立体表情）：颜色只表示状态 */
+.course-card-disc svg {
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	stroke-width: 1.6;
+	color: var(--cv-disc-ink);
+}
+.course-card[data-state="completed"] .course-card-disc svg {
+	color: var(--cv-done-ink);
+}
+.course-card[data-state="locked"] .course-card-disc svg {
+	color: var(--cv-locked-ink);
+}
+.course-card-head,
+.student-course-layout[data-mode="quiz"] .course-card-head {
+	grid-area: head;
+	justify-content: flex-start;
+}
+.course-card h3,
+.student-course-layout[data-mode="quiz"] .course-card h3 {
+	grid-area: title;
+}
+.course-card-goal,
+.student-course-layout[data-mode="quiz"] .course-card-goal {
+	grid-area: goal;
+	-webkit-line-clamp: 1;
+	line-clamp: 1;
+}
+.course-card-foot,
+.student-course-layout[data-mode="quiz"] .course-card-foot {
+	grid-area: foot;
+	margin: 0;
+	padding: 0;
+}
+.course-card-lock {
+	max-inline-size: 12em;
+	text-align: end;
+}
+.locked-courses,
+.grade-program {
+	margin-block-start: var(--space-24);
+}
+
+@media (max-width: 767px) {
+	.grade-section {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.grade-section > *,
+	.grade-section > .grade-section-head {
+		position: static;
+		grid-column: 1;
+		grid-row: auto;
+	}
+	.course-card,
+	.student-course-layout[data-mode="quiz"] .course-card {
+		gap: var(--space-4) var(--space-16);
+	}
+	/* 窄屏行尾只留箭头，文字给读屏 */
+	.course-row-action span {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.course-card-lock {
+		text-align: start;
+	}
+	.course-card-disc svg {
+		inline-size: 1.3rem;
+		block-size: 1.3rem;
+	}
+}
+
+/*
+ * 整行可点（借鉴 Linear / Things 的列表行）：行尾只有一个箭头，悬停或聚焦时箭头前移、浮出“进入课程”；
+ * 不再每行放一个描边按钮。点击区是行尾链接撑开的 ::after，盖住整行。
+ */
+.course-card {
+	position: relative;
+}
+.course-row-action {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-4);
+	padding: var(--space-8) var(--space-4) var(--space-8) var(--space-12);
+	border: 0;
+	background: none;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--text-caption);
+	text-decoration: none;
+	cursor: pointer;
+}
+.course-row-action::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: var(--radius-lg);
+}
+.course-row-action span {
+	opacity: 0;
+	transform: translateX(var(--space-8));
+	transition:
+		opacity var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
+}
+.course-row-action svg {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	stroke-width: 1.8;
+	transition: transform var(--duration-fast) var(--ease-lazy);
+}
+.course-card:hover .course-row-action,
+.course-row-action:focus-visible,
+.course-row-action[aria-pressed="true"] {
+	color: var(--color-primary-text);
+}
+.course-card:hover .course-row-action span,
+.course-row-action:focus-visible span,
+.course-row-action[aria-pressed="true"] span {
+	opacity: 1;
+	transform: none;
+}
+.course-card:hover .course-row-action svg {
+	transform: translateX(var(--space-4));
+}
+.course-row-action:focus-visible {
+	outline: none;
+}
+.course-card:has(.course-row-action:focus-visible) {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-lg);
+}
+@media (hover: none) {
+	.course-row-action span {
+		opacity: 1;
+		transform: none;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.course-row-action span,
+	.course-row-action svg {
+		transition: opacity var(--duration-instant) ease;
+		transform: none;
+	}
+}
+/* 行动按钮放在标题下方，左对齐；立体图标独占右侧，不和按钮重叠 */
+.course-card:not([data-state="locked"]):hover,
+.course-card[data-selected] {
+	border-radius: var(--radius-lg);
+}
+/* 未解锁的课程收成一行文字，不再是一个虚线框 */
+.locked-courses {
+	border: 0;
+	background: none;
+	padding-inline: var(--space-12);
+}
+
+/* 测验页左栏窄：年级名回到列表上方，不再占一列 */
+.student-course-layout[data-mode="quiz"] .grade-section {
+	grid-template-columns: minmax(0, 1fr);
+}
+.student-course-layout[data-mode="quiz"] .grade-section > *,
+.student-course-layout[data-mode="quiz"] .grade-section > .grade-section-head {
+	position: static;
+	grid-column: 1;
+	grid-row: auto;
+}
+.student-course-layout[data-mode="quiz"] .grade-section > .grade-section-head {
+	margin-block-end: var(--space-12);
+}
+
+/* ── 章节测验右栏：页面上唯一的深色主任务面板，顶部一条课程封面，下面通过率环 ── */
+.student-course-layout {
+	--cv-night-muted: oklch(85% 0.02 240 / 0.72);
+	--cv-night-rule: oklch(100% 0 0 / 0.1);
+	--cv-badge-pass: oklch(74% 0.12 150);
+	--cv-badge-pass-ink: oklch(26% 0.05 150);
+	--cv-badge-lock: oklch(100% 0 0 / 0.14);
+	--cv-ring-track: oklch(35% 0.03 230);
+	--cv-badge-plain: oklch(34% 0.03 225);
+	--cv-badge-plain-ink: oklch(90% 0.02 235);
+}
+.student-chapters {
+	position: relative;
+	overflow: hidden;
+	padding: var(--space-40) var(--space-32) var(--space-24);
+	border: 0;
+	background: var(--gradient-night);
+	box-shadow: var(--shadow-xl);
+	color: var(--color-text-inverse);
+}
+/* 面板顶部一条课程色调的网格渐变封面，铺到面板边，白色线条图标靠右 */
+.quiz-panel-cover {
+	display: grid;
+	place-items: center end;
+	block-size: 8.5rem;
+	margin: calc(var(--space-40) * -1) calc(var(--space-32) * -1) var(--space-24);
+	padding-inline-end: var(--space-32);
+	--cover-mark-size: 5.5rem;
+}
+.quiz-panel-cover .cover-art-mark {
+	transform: rotate(-8deg) translateY(var(--space-12));
+}
+.quiz-panel-cover-icon {
+	stroke-width: 1.2;
+}
+.student-chapters .quiz-panel-head {
+	display: grid;
+	gap: var(--space-24);
+}
+.quiz-panel-kicker {
+	margin: 0 0 var(--space-4);
+	color: var(--cv-night-muted);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+/* 通过率环 + 两行事实 */
+.quiz-panel-ring {
+	display: flex;
+	align-items: center;
+	gap: var(--space-24);
+}
+.quiz-ring {
+	--ring-size: 3.5rem;
+	--ring-track: var(--cv-ring-track);
+	--ring-fill: var(--cv-badge-pass);
+}
+.quiz-ring-value {
+	color: var(--color-text-inverse);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	font-variant-numeric: tabular-nums;
+}
+.quiz-ring-value small {
+	color: var(--cv-night-muted);
+	font-size: var(--text-caption);
+}
+.quiz-panel-facts {
+	display: grid;
+	gap: var(--space-8);
+	margin: 0;
+}
+.quiz-panel-facts div {
+	display: flex;
+	gap: var(--space-12);
+	align-items: baseline;
+}
+.quiz-panel-facts dt {
+	min-inline-size: 4em;
+	color: var(--cv-night-muted);
+	font-size: var(--text-caption);
+}
+.quiz-panel-facts dd {
+	margin: 0;
+	color: var(--color-text-inverse);
+	font-size: var(--text-body);
+	font-variant-numeric: tabular-nums;
+}
+.student-chapters .quiz-panel-head h2,
+.student-chapters .quiz-chapter h3 {
+	color: var(--color-text-inverse);
+}
+.student-chapters .quiz-panel-head h2 {
+	font-size: var(--type-feature-title);
+	font-weight: var(--font-weight-medium);
+}
+.student-chapters
+	:is(.quiz-panel-head span, .quiz-panel-note, .quiz-chapter p) {
+	color: var(--cv-night-muted);
+}
+.student-chapters .quiz-chapter + .quiz-chapter {
+	border-color: var(--cv-night-rule);
+}
+/* 章节编号：小圆角方块、平涂，状态只靠颜色区分（八角渐变徽章太像游戏奖章） */
+.quiz-badge {
+	display: grid;
+	place-items: center;
+	inline-size: 2rem;
+	block-size: 2rem;
+	border-radius: 0.5rem;
+	background: var(--cv-badge-plain);
+	color: var(--cv-badge-plain-ink);
+	font-size: var(--text-body-sm);
+	font-weight: var(--font-weight-medium);
+	font-variant-numeric: tabular-nums;
+}
+.quiz-chapter[data-state="passed"] .quiz-badge {
+	background: var(--cv-badge-pass);
+	color: var(--cv-badge-pass-ink);
+}
+.quiz-chapter[data-state="locked"] .quiz-badge {
+	background: none;
+	outline: 1px solid var(--cv-badge-lock);
+	outline-offset: -1px;
+	color: var(--cv-night-muted);
+}
+.student-chapters .ui-feedback :is(h2, p) {
+	color: var(--color-text-inverse);
+}
+@media (max-width: 767px) {
+	.quiz-panel-cover {
+		block-size: 6.5rem;
+		margin: calc(var(--space-40) * -1) calc(var(--space-32) * -1)
+			var(--space-20);
+		--cover-mark-size: 4rem;
+	}
+}
+
+/* ── 页头进度：两个大数字 ── */
+.catalog-summary {
+	margin: var(--space-24) 0 0;
+}
+
+/* ── 正在学：和繁枝课程卡同一种样子，横过来 ── */
+.current-course {
+	--cc-art-a: oklch(93% 0.06 62);
+	--cc-art-b: oklch(85% 0.1 42);
+	--cc-ring: oklch(100% 0 0 / 0.28);
+	--cc-ring-0: oklch(100% 0 0 / 0);
+	--cc-surface: oklch(99.4% 0.008 80 / 0.94);
+	--cc-art-shadow: oklch(35% 0.06 45 / 0.35);
+	--cc-chip: oklch(96% 0.025 70);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+	margin-block: var(--space-40) var(--space-80);
+	overflow: hidden;
+	border-radius: var(--radius-xl);
+	background: var(--cc-surface);
+	box-shadow: var(--shadow-lg);
+}
+.current-course[data-status="completed"] {
+	--cc-art-a: oklch(94% 0.04 150);
+	--cc-art-b: oklch(86% 0.07 145);
+}
+.current-course-body {
+	display: grid;
+	align-content: center;
+	justify-items: start;
+	gap: var(--space-16);
+	min-inline-size: 0;
+	padding: var(--space-48);
+}
+.current-course-overline {
+	margin: 0;
+	color: var(--color-primary-text);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+.current-course-overline span {
+	color: var(--color-text-muted);
+}
+.current-course h2 {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--type-section-title);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.02em;
+	line-height: 1.2;
+}
+.current-course-goal {
+	max-inline-size: 36em;
+	margin: 0;
+	color: var(--color-text-secondary);
+	line-height: 1.7;
+}
+.current-course-points {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.current-course-points li {
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-full);
+	background: var(--cc-chip);
+	font-size: var(--text-caption);
+}
+.current-course-cta {
+	margin-block-start: var(--space-8);
+}
+.current-course-cta svg {
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+}
+/* 封面：网格渐变 + 白色线条图标（CoverArt），图标偏右下，不居中摆一个大表情 */
+.current-course-art {
+	display: grid;
+	place-items: end;
+	min-block-size: 16rem;
+	padding: var(--space-32);
+	--cover-mark-size: 8rem;
+}
+.current-course-art .cover-art-mark {
+	transform: rotate(-8deg);
+}
+
+@media (max-width: 767px) {
+	.current-course {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.current-course-art {
+		order: -1;
+		min-block-size: 9rem;
+		padding: var(--space-20);
+		--cover-mark-size: 4.5rem;
+	}
+	.current-course-body {
+		padding: var(--space-24);
+	}
+	.current-course-cta {
+		justify-self: stretch;
+		justify-content: center;
+	}
+}

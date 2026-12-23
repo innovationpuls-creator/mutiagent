@@ -12,8 +12,22 @@ export type Stage = "A" | "B" | "C";
 export type Handoff =
 	| { kind: "profile_agent"; reason: string }
 	| { kind: "intake"; reason: string }
-	| { kind: "outline"; courseRef: string; reason: string }
+	| { kind: "outline"; courseRef: string; reason: string; confirmedImpact?: string }
 	| { kind: "resources"; chapterRef: string; reason: string };
+
+/** 等学生确认的大纲重写，存在会话状态 `pending_outline_rebuild`。 */
+export interface PendingOutlineRebuild {
+	course_id: string;
+	course_name: string;
+	fingerprint: string;
+}
+
+export function readPendingRebuild(raw: unknown): PendingOutlineRebuild | null {
+	if (!raw || typeof raw !== "object") return null;
+	const { course_id, course_name, fingerprint } = raw as Record<string, unknown>;
+	if (typeof course_id !== "string" || typeof fingerprint !== "string" || !course_id || !fingerprint) return null;
+	return { course_id, course_name: String(course_name ?? ""), fingerprint };
+}
 
 export interface StageInfo {
 	stage: Stage;
@@ -56,6 +70,7 @@ const STAGE_HINT: Record<Stage, string> = {
 export function buildSupervisorPrompt(info: StageInfo, context: ChatContext): string {
 	const followup = context.session_state.pending_profile_followup;
 	const intakeStatus = intakeStatusOf(readIntake(context.session_state.learning_path_intake));
+	const rebuild = readPendingRebuild(context.session_state.pending_outline_rebuild);
 	return [
 		"你是 OneTree 学习平台的「主管智能体」，面向大学生，帮助他们完成画像、学习路径、课程大纲与课程学习。",
 		"原则：",
@@ -66,6 +81,9 @@ export function buildSupervisorPrompt(info: StageInfo, context: ChatContext): st
 		`当前阶段：${info.stage}。${STAGE_HINT[info.stage]}`,
 		intakeStatus !== "none"
 			? `注意：当前存在课程草案（状态 ${intakeStatus}）。学生对草案的任何回应——确认、修改、取消或追问某门课——都必须委派 delegate_learning_path_intake，不要自己回答或改动草案。`
+			: "",
+		rebuild
+			? `注意：已告诉学生重写《${rebuild.course_name}》的大纲会删除哪些内容，正在等学生确认。只有学生明确同意重写这门课时才调用 confirm_outline_rebuild；没有同意就不要调用。`
 			: "",
 		followup ? `注意：上一轮正在向学生采集画像字段，待回答追问：${JSON.stringify(followup)}。学生若在回答它，请委派画像智能体。` : "",
 	]
@@ -93,6 +111,7 @@ function text(value: string, extra: Partial<AgentToolResult<unknown>> = {}): Age
 
 export async function runSupervisor(input: SupervisorInput): Promise<SupervisorResult> {
 	const info = stageOf(input.context);
+	const rebuild = readPendingRebuild(input.context.session_state.pending_outline_rebuild);
 	let handoff: Handoff | undefined;
 	let step = 0;
 
@@ -146,7 +165,7 @@ export async function runSupervisor(input: SupervisorInput): Promise<SupervisorR
 			name: "delegate_course_knowledge",
 			label: "delegate_course_knowledge",
 			description:
-				"委派课程大纲智能体：生成或重新生成课程大纲。course_ref 可填课程名称或课程 ID；学生要“本学年/所有课程”的大纲时填 __all_current_grade__；不填则为学生当前课程。",
+				"委派课程大纲智能体：生成课程大纲，或重写学生点名的那门课的大纲。course_ref 可填课程名称或课程 ID；学生要“本学年/所有课程”的大纲时填 __all_current_grade__，只补还没有大纲的课；学生没点名课程时不填，表示当前课程。",
 			parameters: OUTLINE_ARGS,
 			async execute(_id, params: any) {
 				handoff = {
@@ -154,6 +173,17 @@ export async function runSupervisor(input: SupervisorInput): Promise<SupervisorR
 					courseRef: String(params?.course_ref ?? "").trim(),
 					reason: String(params?.reason ?? "").trim(),
 				};
+				return text("已委派，本轮由对应智能体接手。", { terminate: true });
+			},
+		},
+		confirm_outline_rebuild: {
+			name: "confirm_outline_rebuild",
+			label: "confirm_outline_rebuild",
+			description: "学生看过影响说明后，明确同意重写大纲并删除列出的内容时调用。",
+			parameters: NO_ARGS,
+			async execute() {
+				if (!rebuild) return text("当前没有等待确认的大纲重写。", { isError: true });
+				handoff = { kind: "outline", courseRef: rebuild.course_id, confirmedImpact: rebuild.fingerprint, reason: "学生已确认重写大纲" };
 				return text("已委派，本轮由对应智能体接手。", { terminate: true });
 			},
 		},
@@ -224,6 +254,7 @@ export async function runSupervisor(input: SupervisorInput): Promise<SupervisorR
 		),
 	};
 	const toolNames = gatedToolNames(info);
+	if (rebuild && info.stage === "C") toolNames.push("confirm_outline_rebuild");
 	const tools = toolNames.map((name) => registry[name]!);
 
 	input.emit("supervisor_thinking", { message: "正在分析你的需求..." });

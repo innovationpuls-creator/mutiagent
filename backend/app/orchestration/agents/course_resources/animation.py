@@ -4,11 +4,16 @@ from __future__ import annotations
 import html
 import re
 
+from app.orchestration.agents.course_resources.animation_colors import (
+    has_disallowed_style_color,
+    normalize_animation_colors,
+)
+from app.orchestration.agents.course_resources.briefs import (
+    _normalize_markdown_animation_briefs,
+)
 from app.orchestration.agents.course_resources.common import (
-    _DISALLOWED_ANIMATION_COLOR_PATTERN,
     _clean_text,
     _contains_chinese,
-    _normalize_markdown_animation_briefs,
     _parent_section,
     _resource_context,
     _resource_query_with_prompt_budget,
@@ -44,6 +49,124 @@ def _raw_animation_text(value: object) -> str:
     return str(value).strip()
 
 
+_TEMPLATE_STAGE_STYLE = (
+    "<style>"
+    ".section-animation{padding:4px 2px;}"
+    ".tpl-stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;}"
+    ".tpl-entity{border:1.5px solid var(--stage-line);border-radius:12px;padding:14px 12px;"
+    "background:var(--stage-paper);text-align:center;line-height:1.5;"
+    "transition:transform .45s var(--stage-ease);}"
+    ".tpl-entity strong{display:block;font-size:17px;font-weight:600;color:var(--stage-ink);}"
+    ".tpl-entity small{display:block;margin-top:4px;color:var(--stage-ink-soft);font-size:13px;}"
+    ".tpl-entity.is-focus{border-color:var(--stage-focus);background:var(--stage-focus-fill);transform:translateY(-3px);}"
+    ".tpl-entity.is-focus strong{color:var(--stage-focus-text);}"
+    ".tpl-relations{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding:0;list-style:none;}"
+    ".tpl-relation{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;"
+    "background:var(--stage-reason-fill);color:var(--stage-reason);font-size:13px;}"
+    ".tpl-relation svg{inline-size:22px;block-size:10px;overflow:visible;}"
+    ".tpl-relation line{stroke:var(--stage-reason);stroke-width:1.5;}"
+    "@media (prefers-reduced-motion: reduce) {"
+    ".section-animation .node,.section-animation .connector,"
+    ".section-animation [data-node],.section-animation [data-step]"
+    "{opacity: 1 !important;transform: none !important;}}"
+    "</style>"
+)
+
+
+def _template_entities(brief: dict | None, elements: list[str]) -> list[dict]:
+    visual_model = brief.get("visual_model") if isinstance(brief, dict) else None
+    entities = visual_model.get("entities") if isinstance(visual_model, dict) else None
+    if isinstance(entities, list) and entities:
+        return [dict(entity) for entity in entities if isinstance(entity, dict)]
+    return [
+        {"id": f"entity_{index}", "kind": "concept", "label": element}
+        for index, element in enumerate(elements, start=1)
+    ]
+
+
+def _template_relations(brief: dict | None, entities: list[dict]) -> list[dict]:
+    visual_model = brief.get("visual_model") if isinstance(brief, dict) else None
+    relations = (
+        visual_model.get("relations") if isinstance(visual_model, dict) else None
+    )
+    if isinstance(relations, list) and relations:
+        return [relation for relation in relations if isinstance(relation, dict)]
+    return [
+        {
+            "from": _clean_text(entities[index].get("id")),
+            "to": _clean_text(entities[index + 1].get("id")),
+            "kind": "接着",
+        }
+        for index in range(len(entities) - 1)
+    ]
+
+
+def _template_timeline(brief: dict | None, entities: list[dict]) -> list[dict]:
+    timeline = brief.get("timeline") if isinstance(brief, dict) else None
+    if isinstance(timeline, list) and timeline:
+        return [item for item in timeline if isinstance(item, dict)]
+    return [
+        {
+            "target": _clean_text(entity.get("id")),
+            "caption": _clean_text(entity.get("label")),
+        }
+        for entity in entities
+    ]
+
+
+def _template_scene(
+    entities: list[dict], relations: list[dict], timeline: list[dict]
+) -> str:
+    """Entities enter on the step that first names them and are the focus on the steps
+    that target them; relations enter once both ends are on stage."""
+    targets = [_clean_text(item.get("target")) for item in timeline]
+    first_step: dict[str, int] = {}
+    for index, entity in enumerate(entities, start=1):
+        entity_id = _clean_text(entity.get("id")) or f"entity_{index}"
+        entity["id"] = entity_id
+        steps = [
+            step for step, target in enumerate(targets, start=1) if target == entity_id
+        ]
+        first_step[entity_id] = steps[0] if steps else 1
+        entity["_focus"] = ",".join(str(step) for step in steps)
+    cards = "".join(
+        f'<div class="tpl-entity node" data-node="true" data-entity="{html.escape(entity["id"])}"'
+        f' data-show="{first_step[entity["id"]]}-"'
+        + (f' data-focus="{entity["_focus"]}"' if entity["_focus"] else "")
+        + f"><strong>{html.escape(_clean_text(entity.get('label')) or entity['id'])}</strong>"
+        f"<small>{html.escape(_clean_text(entity.get('kind')))}</small></div>"
+        for entity in entities
+    )
+    labels = {
+        entity["id"]: _clean_text(entity.get("label")) or entity["id"]
+        for entity in entities
+    }
+    chips = "".join(
+        f'<li class="tpl-relation connector" data-from="{html.escape(source)}" data-to="{html.escape(target)}"'
+        f' data-show="{max(first_step.get(source, 1), first_step.get(target, 1))}-">'
+        f"{html.escape(labels.get(source, source))}"
+        '<svg aria-hidden="true" viewBox="0 0 22 10"><line x1="0" y1="5" x2="18" y2="5"/>'
+        '<line x1="14" y1="1" x2="18" y2="5"/><line x1="14" y1="9" x2="18" y2="5"/></svg>'
+        f"{html.escape(labels.get(target, target))}"
+        f"<span>{html.escape(_clean_text(relation.get('kind')))}</span></li>"
+        for relation in relations
+        for source, target in [
+            (_clean_text(relation.get("from")), _clean_text(relation.get("to")))
+        ]
+    )
+    captions = "".join(
+        f'<li data-step="{step}">'
+        f"{html.escape(_clean_text(item.get('caption')) or _clean_text(item.get('action')) or labels.get(_clean_text(item.get('target')), ''))}"
+        "</li>"
+        for step, item in enumerate(timeline, start=1)
+    )
+    return (
+        f'<div class="tpl-stage">{cards}</div>'
+        f'<ul class="tpl-relations">{chips}</ul>'
+        f'<ol class="stage-captions">{captions}</ol>'
+    )
+
+
 def _deterministic_animation_html(
     animation_id: str,
     title: str,
@@ -51,186 +174,33 @@ def _deterministic_animation_html(
     visual_elements: list[str],
     brief: dict | None = None,
 ) -> str:
+    """Fallback when the model's animation never passes validation: the brief's own
+    objects, relations and steps on the shared stage — plain, but true to the plan."""
     clean_title = _clean_text(title) or "流程动画"
     clean_concept = _clean_text(concept) or f"展示{clean_title}的关键步骤。"
     elements = [_clean_text(item) for item in visual_elements if _clean_text(item)]
     if not elements:
-        elements = [clean_title, "处理步骤", "验收证据"]
-    visual_model = brief.get("visual_model") if isinstance(brief, dict) else None
-    entities = (
-        visual_model.get("entities")
-        if isinstance(visual_model, dict)
-        and isinstance(visual_model.get("entities"), list)
-        else []
-    )
-    relations = (
-        visual_model.get("relations")
-        if isinstance(visual_model, dict)
-        and isinstance(visual_model.get("relations"), list)
-        else []
-    )
-    timeline = brief.get("timeline") if isinstance(brief, dict) else []
-    if not isinstance(timeline, list) or not timeline:
-        timeline = [
-            {"step": index, "action": "show_entity", "target": f"entity_{index}"}
-            for index, _element in enumerate(elements, start=1)
-        ]
-    if not entities:
-        entities = [
-            {"id": f"entity_{index}", "kind": "concept", "label": element}
-            for index, element in enumerate(elements, start=1)
-        ]
-    if not relations and len(entities) > 1:
-        relations = [
-            {
-                "from": _clean_text(entities[index].get("id")),
-                "to": _clean_text(entities[index + 1].get("id")),
-                "kind": "flows_to",
-            }
-            for index in range(len(entities) - 1)
-            if isinstance(entities[index], dict)
-            and isinstance(entities[index + 1], dict)
-        ]
-
-    entity_cards: list[str] = []
-    for index, entity in enumerate(entities, start=1):
-        if not isinstance(entity, dict):
-            continue
-        entity_id = _clean_text(entity.get("id")) or f"entity_{index}"
-        label = _clean_text(entity.get("label")) or entity_id
-        fields = _text_items(entity.get("fields"))
-        field_html = "".join(
-            f'<span class="field" data-field="{html.escape(field)}">{html.escape(field)}</span>'
-            for field in fields
-        )
-        entity_cards.append(
-            f'<div class="node" data-node="true" data-entity-id="{html.escape(entity_id)}" data-step="{index}">'
-            f'<span class="step-label">{html.escape(entity_id)}</span>'
-            f"<strong>{html.escape(label)}</strong>"
-            f'<div class="fields">{field_html}</div>'
-            "</div>"
-        )
-
-    relation_lines = "\n".join(
-        (
-            '<g class="relation" data-relation="true" '
-            f'data-from="{html.escape(_clean_text(relation.get("from")))}" '
-            f'data-to="{html.escape(_clean_text(relation.get("to")))}" '
-            f'data-kind="{html.escape(_clean_text(relation.get("kind")))}">'
-            f'<line x1="{40 + index * 120}" y1="42" x2="{120 + index * 120}" y2="42" />'
-            f'<text x="{80 + index * 120}" y="30">{html.escape(_clean_text(relation.get("from")))} -> {html.escape(_clean_text(relation.get("to")))}</text>'
-            "</g>"
-        )
-        for index, relation in enumerate(relations)
-        if isinstance(relation, dict)
-    )
-    timeline_steps = "\n".join(
-        (
-            '<button type="button" class="timeline-step" '
-            f'data-timeline="{html.escape(str(item.get("step", index)))}" '
-            f'data-action="{html.escape(_clean_text(item.get("action")))}">'
-            f"{html.escape(str(item.get('step', index)))}. "
-            f"{html.escape(_clean_text(item.get('target') or item.get('to') or item.get('from') or clean_title))}"
-            "</button>"
-        )
-        for index, item in enumerate(timeline, start=1)
-        if isinstance(item, dict)
-    )
-    has_linked_list = (
-        isinstance(brief, dict)
+        elements = [clean_title]
+    entities = _template_entities(brief, elements)
+    relations = _template_relations(brief, entities)
+    timeline = _template_timeline(brief, entities)
+    linked_list = (
+        '<p class="tpl-relation" data-entity="linked-list-contract">'
+        "head → data | next → None</p>"
+        if isinstance(brief, dict)
         and _clean_text(brief.get("simulation_type")) == "data_structure_linked_list"
-    )
-    linked_list_terms = (
-        '<div class="linked-list-contract" data-entity-id="linked-list-contract">'
-        "<span>head</span><span>data</span><span>next</span><span>None</span>"
-        "</div>"
-        if has_linked_list
         else ""
     )
-
     return (
         '<!doctype html><html><head><meta charset="utf-8"></head><body>'
-        '<section class="section-animation">'
-        "<style>"
-        ":root{--space-xs:4px;--space-sm:8px;--space-md:16px;--space-lg:24px;"
-        "--surface:oklch(96% 0.025 92);--panel:oklch(100% 0 0 / 0.85);"
-        "--text:oklch(29% 0.045 245);--muted:oklch(48% 0.035 245);"
-        "--accent:oklch(65% 0.12 240);--line:oklch(85% 0.03 240);"
-        "--shadow-sm:0 2px 4px oklch(0% 0 0 / 0.02),0 10px 24px oklch(10% 0.03 240 / 0.05);}"
-        "@media (prefers-color-scheme: dark) {"
-        ":root {"
-        "--surface:oklch(16% 0.01 240);--panel:oklch(22% 0.015 240 / 0.85);"
-        "--text:oklch(92% 0.01 240);--muted:oklch(65% 0.02 240);"
-        "--accent:oklch(70% 0.12 240);--line:oklch(30% 0.02 240);"
-        "--shadow-sm:0 2px 4px oklch(0% 0 0 / 0.2),0 10px 24px oklch(0% 0 0 / 0.4);}"
-        "}"
-        ".section-animation{font-family:'LXGW WenKai',serif;background:var(--surface);color:var(--text);"
-        "padding:var(--space-lg);box-shadow:var(--shadow-sm);border-radius:16px;overflow:hidden;"
-        "border: 1px solid var(--line);}"
-        ".animation-context{margin-bottom:var(--space-md);line-height:1.8;color:var(--muted);}"
-        ".animation-title{font-size:20px;font-weight:500;margin:0 0 var(--space-sm);color:var(--text);}"
-        ".stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:var(--space-sm);align-items:stretch;margin-bottom:var(--space-md);}"
-        ".node{cursor:pointer;background:var(--panel);border:1px solid var(--line);"
-        "border-radius:12px;padding:var(--space-md);min-width:120px;flex:1;text-align:center;line-height:1.6;"
-        "backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);"
-        "transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), border-color 0.4s, background-color 0.4s, box-shadow 0.4s; position: relative;}"
-        ".node:hover{transform: translateY(-2px); border-color: var(--accent);}"
-        ".node.active{border-color: var(--accent); background: var(--panel); animation: pulse 2.5s infinite ease-in-out;}"
-        "@media (prefers-color-scheme: dark) { .node.active{ background: oklch(25% 0.02 240); } }"
-        ".node strong{font-weight:500;display:block;}.step-label{display:block;color:var(--accent);margin-bottom:var(--space-xs); font-size:12px;}"
-        ".fields{display:flex;gap:var(--space-xs);justify-content:center;flex-wrap:wrap;margin-top:var(--space-xs);}"
-        ".field{border:1px solid var(--line);border-radius:8px;padding:2px 6px;color:var(--muted);}"
-        ".relation-map{width:100%;height:96px;margin:var(--space-sm) 0;overflow:visible;}"
-        ".relation line{stroke:var(--accent);stroke-width:2;opacity:.9;}"
-        ".relation text{fill:var(--muted);font-size:11px;}"
-        ".timeline{display:flex;gap:var(--space-xs);flex-wrap:wrap;margin:var(--space-md) 0;}"
-        ".timeline-step{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:10px;padding:6px 10px;}"
-        ".linked-list-contract{display:flex;gap:var(--space-xs);margin:var(--space-sm) 0;color:var(--accent);}"
-        ".linked-list-contract span{border:1px solid var(--line);border-radius:8px;padding:4px 8px;}"
-        ".detail-panel{background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: var(--space-md);"
-        "backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);"
-        "box-shadow: var(--shadow-sm); transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1), border-color 0.4s, background-color 0.4s;}"
-        ".detail-title{font-weight: 500; margin-bottom: var(--space-xs); color: var(--accent);}"
-        ".detail-desc{font-size: 14px; line-height: 1.6; color: var(--text); margin-bottom: 6px;}"
-        ".detail-io{font-size: 12px; color: var(--muted); font-family: monospace;}"
-        "@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 oklch(65% 0.12 240 / 0.3); } 50% { box-shadow: 0 0 10px 3px oklch(65% 0.12 240 / 0.15); } }"
-        "@media (max-width: 640px){.stage{grid-template-columns:1fr}.relation-map{height:140px;}}"
-        "@media (prefers-reduced-motion: reduce){.section-animation *{animation:none !important;transition:none !important;opacity: 1 !important;}"
-        ".node,.connector,[data-node],[data-step]{transform: none !important;}}"
-        "</style>"
-        f'<h3 class="animation-title">{html.escape(clean_title)}</h3>'
+        f'<section class="section-animation" data-animation-id="{html.escape(animation_id)}">'
+        f"{_TEMPLATE_STAGE_STYLE}"
         '<div class="animation-context">'
         f'<div class="animation-context-title">{html.escape(clean_title)}</div>'
         f'<div class="animation-context-concept">{html.escape(clean_concept)}</div>'
         f'<div class="animation-context-elements">{html.escape("、".join(elements))}</div>'
         "</div>"
-        f'<div class="stage" data-animation-id="{html.escape(animation_id)}">{"".join(entity_cards)}</div>'
-        '<svg class="relation-map" role="img" aria-label="visual_model.relations">'
-        '<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="var(--accent)"></path></marker></defs>'
-        f"{relation_lines}</svg>"
-        f'<div class="timeline">{timeline_steps}</div>'
-        f"{linked_list_terms}"
-        f'<div class="detail-panel" id="detailPanel-{html.escape(animation_id)}">'
-        f'<div class="detail-title" id="detailTitle-{html.escape(animation_id)}">visual_model.entities 与 timeline 已按 brief 展示</div>'
-        f'<div class="detail-desc" id="detailDesc-{html.escape(animation_id)}">{html.escape(clean_concept)}</div>'
-        "</div>"
-        "<script>"
-        "(function(){"
-        f'const root=document.querySelector(".stage[data-animation-id=\\"{html.escape(animation_id)}\\"]");'
-        f'const panel=document.getElementById("detailTitle-{html.escape(animation_id)}");'
-        "function selectStep(step){"
-        "if(!root){return;}"
-        'root.querySelectorAll("[data-step]").forEach(function(node){'
-        'node.classList.toggle("active",node.getAttribute("data-step")===String(step));'
-        "});"
-        "if(panel){panel.textContent='当前步骤 '+step+' 已高亮';}"
-        "}"
-        'document.querySelectorAll(".timeline-step").forEach(function(button){'
-        'button.addEventListener("click",function(){selectStep(button.getAttribute("data-timeline"));});'
-        "});"
-        "selectStep(1);"
-        "})();"
-        "</script>"
+        f"{_template_scene(entities, relations, timeline)}{linked_list}"
         "</section></body></html>"
     )
 
@@ -266,12 +236,20 @@ def _deterministic_animation_data(
     return animations
 
 
+_ANIMATION_TIMER_PATTERN = re.compile(r"\bsetInterval\s*\(")
+_ANIMATION_VIEWPORT_HEIGHT_PATTERN = re.compile(
+    r"(?:height|min-height|block-size|min-block-size)\s*:\s*[^;{}]*\b\d+(?:\.\d+)?(?:vh|dvh|svh|lvh)\b",
+    re.IGNORECASE,
+)
+
+
 def _html_contains_visual_entity(html_text: str, entity: dict) -> bool:
     entity_id = _raw_animation_text(entity.get("id"))
     label = _raw_animation_text(entity.get("label"))
-    if entity_id and (
-        f'data-entity-id="{entity_id}"' in html_text
-        or f"data-entity-id='{entity_id}'" in html_text
+    if entity_id and any(
+        f"{attribute}={quote}{entity_id}{quote}" in html_text
+        for attribute in ("data-entity-id", "data-entity", "id")
+        for quote in ('"', "'")
     ):
         return True
     return bool(label and label in html_text)
@@ -315,6 +293,9 @@ def _animation_simulation_issue(html_text: str, brief: dict) -> str | None:
     timeline = brief.get("timeline")
     if not isinstance(timeline, list) or not timeline:
         return "动画 brief 缺少 timeline。"
+    if "stage-captions" not in html_text:
+        return '动画 HTML 缺少 <ol class="stage-captions"> 步骤说明，舞台无法切换步骤。'
+
     for index, item in enumerate(timeline, start=1):
         if not isinstance(item, dict):
             return "动画 HTML 未实现 timeline 或步骤状态。"
@@ -395,7 +376,7 @@ def _normalized_animation_quality_issue(
             return "动画 HTML 缺少中文上下文。"
         if _ENCODED_COLOR_TEXT_PATTERN.search(html_text):
             return "动画 HTML 包含编码颜色文本。"
-        if _DISALLOWED_ANIMATION_COLOR_PATTERN.search(html_text):
+        if has_disallowed_style_color(html_text):
             return "动画 HTML 使用了 HEX/RGB/HSL 硬编码颜色。"
         if (
             "opacity: 1 !important" not in html_text
@@ -404,6 +385,10 @@ def _normalized_animation_quality_issue(
             return "动画 HTML 缺少可见兜底样式。"
         if "prefers-reduced-motion" not in html_text:
             return "动画 HTML 缺少 prefers-reduced-motion 降级。"
+        if _ANIMATION_TIMER_PATTERN.search(html_text):
+            return "动画 HTML 使用了 setInterval；步骤推进由舞台负责，请改用 data-show / data-focus 或 OneTreeStage.onStep。"
+        if _ANIMATION_VIEWPORT_HEIGHT_PATTERN.search(html_text):
+            return "动画 HTML 用视口单位（vh/vw）定高；画框高度由舞台按内容自适应，请改用内容自身的高度。"
         if brief_terms and not any(term in html_text for term in brief_terms):
             return "动画 HTML 未体现 brief 内容。"
         brief = briefs_by_id.get(
@@ -424,6 +409,19 @@ def _normalized_animation_quality_issue(
         if not _ANIMATION_COLOR_TOKEN_PATTERN.search(html_text):
             return "动画 HTML 缺少 OKLCH/CSS 变量颜色。"
     return None
+
+
+def _linked_list_rule(animation_briefs: list[dict]) -> str:
+    """只有规划本身就是链表结构时才附加；质量检查对这一类型有对应要求。"""
+    if not any(
+        _clean_text(brief.get("simulation_type")) == "data_structure_linked_list"
+        for brief in animation_briefs
+    ):
+        return ""
+    return (
+        "\n链表必须画出 head、至少两个节点、节点的 data/next 字段、"
+        "next 指针连线、None 终点和步骤状态。"
+    )
 
 
 def _animation_input(state: OrchestrationState, outline: dict, section: dict) -> str:
@@ -447,11 +445,11 @@ def _animation_input(state: OrchestrationState, outline: dict, section: dict) ->
         "animation_briefs": animation_briefs,
     }
     instruction = (
-        "请为输入小节的 animation_briefs 生成可嵌入 HTML 动画片段。\n"
-        "你必须实现 animation_briefs 中的 visual_model.entities、"
-        "visual_model.relations 和 timeline。\n"
-        "禁止做成文字卡片轮播、PPT 式说明、只有中文解释段落的动画。\n"
-        "链表必须画出 head、节点 data/next 字段、next 指针连线、None 终点和步骤状态。"
+        "请为输入小节的 animation_briefs 生成在课程舞台上播放的 HTML 动画。\n"
+        "每个 timeline 步骤写一条 stage-captions 说明，并用 data-show / data-focus"
+        " 描述这一步出场与焦点的对象；实现 visual_model 的全部对象与关系。\n"
+        "道具用 section_markdown 正文例子里的真实数据；不要自己写播放控件和定时器。"
+        f"{_linked_list_rule(animation_briefs)}"
     )
     return _resource_query_with_prompt_budget(
         instruction,
@@ -500,7 +498,7 @@ def _animation_repair_input(
         "动效只能改变 transform 与 opacity，并提供 prefers-reduced-motion 降级。\n\n"
         "你必须实现 animation_briefs 中的 visual_model.entities、visual_model.relations 和 timeline。"
         "禁止做成文字卡片轮播、PPT 式说明、只有中文解释段落的动画。"
-        "链表必须画出 head、节点 data/next 字段、next 指针连线、None 终点和步骤状态。"
+        f"{_linked_list_rule(animation_briefs)}"
     )
     return _resource_query_with_prompt_budget(
         instruction,
@@ -543,50 +541,13 @@ def _inject_animation_context(normalized: str, brief: dict | None) -> str:
     return f"{normalized[: root_match.end()]}\n{context_html}{normalized[root_match.end() :]}"
 
 
-def _normalize_animation_colors(html_text: str) -> str:
-    normalized = re.sub(
-        r"#[0-9A-Fa-f]{3,8}\b",
-        "oklch(72% 0.08 240)",
-        html_text,
-    )
-    normalized = re.sub(
-        r"\brgba?\s*\([^)]*\)",
-        "oklch(0% 0 0 / 0.12)",
-        normalized,
-        flags=re.IGNORECASE,
-    )
-    normalized = re.sub(
-        r"\bhsla?\s*\([^)]*\)",
-        "oklch(72% 0.08 240)",
-        normalized,
-        flags=re.IGNORECASE,
-    )
-    normalized = re.sub(
-        r"(?i)(background(?:-color)?\s*:\s*)white\b",
-        r"\1oklch(98% 0.01 90)",
-        normalized,
-    )
-    normalized = re.sub(
-        r"(?i)(color\s*:\s*)white\b", r"\1oklch(98% 0.01 90)", normalized
-    )
-    normalized = re.sub(
-        r"(?i)(background(?:-color)?\s*:\s*)black\b",
-        r"\1oklch(18% 0.01 240)",
-        normalized,
-    )
-    normalized = re.sub(
-        r"(?i)(color\s*:\s*)black\b", r"\1oklch(18% 0.01 240)", normalized
-    )
-    return normalized
-
-
 def _normalize_animation_html(html_str: str, brief: dict | None = None) -> str:
     normalized = _clean_text(html_str)
     if not normalized:
         return ""
     if _ENCODED_COLOR_TEXT_PATTERN.search(normalized):
         return ""
-    normalized = _normalize_animation_colors(normalized)
+    normalized = normalize_animation_colors(normalized)
     visible_fallback = (
         "<style>"
         "@media (prefers-reduced-motion: reduce) {"

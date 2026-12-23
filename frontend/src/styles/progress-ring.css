@@ -1,0 +1,53 @@
+/* 进度环：几何与动效在 ProgressRing，颜色和尺寸由各页给 --ring-size / --ring-track / --ring-fill。 */
+.progress-ring {
+	--ring-size: 4rem;
+	--ring-track: oklch(60% 0.04 60 / 0.18);
+	--ring-fill: var(--color-primary);
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--ring-size);
+	block-size: var(--ring-size);
+}
+/* 只转环自己的 svg：环心里放的图形（成森的小树）不跟着转 */
+.progress-ring > svg {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	transform: rotate(-90deg);
+}
+.progress-ring > svg circle {
+	fill: none;
+	stroke-linecap: round;
+}
+.progress-ring-track {
+	stroke: var(--ring-track);
+}
+.progress-ring-fill {
+	stroke: var(--ring-fill);
+	transform-box: view-box;
+	transform-origin: 50% 50%;
+	animation: progress-ring-in var(--duration-reveal) var(--ease-editorial) both;
+}
+.progress-ring[data-still] .progress-ring-fill {
+	animation: none;
+}
+@keyframes progress-ring-in {
+	from {
+		opacity: 0;
+		transform: rotate(-60deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.progress-ring-fill {
+		animation: none;
+	}
+}
+.progress-ring-center {
+	position: relative;
+	font-family: var(--font-heading);
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}

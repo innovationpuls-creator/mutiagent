@@ -1,0 +1,166 @@
+.forest-overlay-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	display: grid;
+	place-items: center;
+	/* 不用 filter：打开期间页面层自己略缩（wait），遮罩只改透明度。 */
+	/* 暖墨遮罩：纸面压暗而不发灰（结果卡可能挂在 body 下，变量就地定义） */
+	--fq-scrim: oklch(32% 0.04 50 / 0.3);
+	background: var(--fq-scrim);
+	padding: var(--space-24);
+	/* 上沿给坐着的角色留出位置 */
+	padding-block-start: calc(var(--space-24) + var(--space-48));
+}
+
+/* 结果：一块深墨卡（brand-ink 的材质），AI 角色坐在上沿，像登录卡 */
+.forest-overlay-panel {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-24);
+	max-inline-size: 54rem;
+	inline-size: 100%;
+	padding: var(--space-64) var(--space-40) var(--space-40);
+	border-radius: var(--radius-xl);
+	background:
+		radial-gradient(
+			48% 60% at 106% 108%,
+			var(--ink-ember),
+			var(--ink-ember-0) 72%
+		),
+		var(--gradient-night);
+	box-shadow: var(--shadow-lg);
+	color: var(--dark-text-primary);
+	text-align: start;
+}
+
+/* 结果卡上的角色是静止的笑眯眼：卡片升起期间不再多开呼吸、眨眼与磨砂层（PF-5） */
+.forest-overlay-mascot .lp-mascot-glow,
+.forest-overlay-mascot .lp-mascot-body,
+.forest-overlay-mascot .lp-mascot-eye i {
+	animation: none;
+}
+
+.forest-overlay-mascot .lp-mascot-body {
+	backdrop-filter: none;
+}
+
+.forest-overlay-mascot {
+	position: absolute;
+	inset-block-start: calc(var(--m) * -0.72);
+	inset-inline-start: 50%;
+	translate: -50% 0;
+}
+
+.forest-overlay-close-btn {
+	position: absolute;
+	inset-block-start: var(--space-16);
+	inset-inline-end: var(--space-16);
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
+	border: 1px solid var(--dark-border);
+	border-radius: var(--radius-full);
+	background: none;
+	color: var(--dark-text-secondary);
+	cursor: pointer;
+	transition: opacity var(--duration-fast) var(--ease-lazy);
+}
+
+.forest-overlay-close-btn:hover {
+	opacity: 0.8;
+}
+
+.forest-overlay-content {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-32);
+	inline-size: 100%;
+	max-block-size: calc(100dvh - var(--space-96) - var(--space-96));
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.forest-overlay-content:has(.forest-overlay-breakdown) {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.forest-overlay-main {
+	display: grid;
+	align-content: start;
+	gap: var(--space-16);
+}
+
+.forest-overlay-kicker,
+.forest-overlay-meta {
+	margin: 0;
+	color: var(--ink-muted);
+	font-size: var(--text-stage-note);
+}
+
+.forest-overlay-score-title {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	column-gap: var(--space-8);
+	margin: 0;
+	font-size: var(--text-stage-lead);
+}
+
+.forest-overlay-score-title strong {
+	color: var(--ink-kicker);
+	font-size: var(--text-stage-display);
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+}
+
+.forest-overlay-next {
+	margin: 0;
+	font-size: var(--text-stage-head);
+	line-height: 1.3;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+
+.forest-overlay-breakdown {
+	min-inline-size: 0;
+	padding-inline-start: var(--space-24);
+	border-inline-start: 1px solid var(--ink-line);
+	overflow-wrap: anywhere;
+}
+
+.forest-overlay-breakdown h3 {
+	margin: 0 0 var(--space-12);
+	font-size: var(--text-stage-lead);
+}
+
+.forest-overlay-footer-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-12);
+}
+
+.forest-overlay-breakdown summary {
+	color: var(--ink-muted);
+	cursor: pointer;
+}
+
+@media (max-width: 767px) {
+	.forest-overlay-panel {
+		padding: var(--space-40) var(--space-20) var(--space-20);
+	}
+
+	.forest-overlay-content:has(.forest-overlay-breakdown) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.forest-overlay-breakdown {
+		padding-inline-start: 0;
+		padding-block-start: var(--space-16);
+		border-inline-start: 0;
+		border-block-start: 1px solid var(--ink-line);
+	}
+}

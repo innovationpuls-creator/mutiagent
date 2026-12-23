@@ -70,6 +70,9 @@ export function baseContext(sessionId: string, overrides: Partial<ChatContext> =
 		history: [],
 		session_state: {},
 		profile: null,
+		profile_draft: null,
+		account: null,
+		quiz_weaknesses: [],
 		has_complete_profile: false,
 		year_learning_paths: null,
 		latest_grade_year: null,
@@ -166,7 +169,7 @@ export interface ChatHarness {
 	primary: MockUpstream;
 	backup: MockUpstream;
 	app: ReturnType<typeof createApp>;
-	send(sessionId: string, message: string, opts?: { user?: string; token?: string | null }): Promise<{
+	send(sessionId: string, message: string, opts?: { user?: string; token?: string | null; turnId?: string }): Promise<{
 		status: number;
 		frames: SseFrame[];
 		text: string;
@@ -221,7 +224,7 @@ export function setupChatHarness(): ChatHarness {
 			}
 			harness.app = createApp({ config: testConfig(), backend: harness.backend, logSink: () => {} });
 		},
-		async send(sessionId: string, message: string, opts: { user?: string; token?: string | null } = {}) {
+		async send(sessionId: string, message: string, opts: { user?: string; token?: string | null; turnId?: string } = {}) {
 			const user = opts.user ?? CHAT_USER;
 			const token = opts.token === undefined ? await signToken(user) : opts.token;
 			const response = await harness.app.request("/api/chat/message", {
@@ -230,7 +233,7 @@ export function setupChatHarness(): ChatHarness {
 					"Content-Type": "application/json",
 					...(token ? { Authorization: `Bearer ${token}` } : {}),
 				},
-				body: JSON.stringify({ session_id: sessionId, message }),
+				body: JSON.stringify({ session_id: sessionId, message, turn_id: opts.turnId }),
 			});
 			const text = await response.text();
 			const isSse = (response.headers.get("content-type") ?? "").includes("text/event-stream");

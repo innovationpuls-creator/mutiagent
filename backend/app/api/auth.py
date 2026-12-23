@@ -10,13 +10,11 @@ from app.models import User
 from app.schemas import (
     AuthResponse,
     LoginRequest,
-    OAuthRequest,
     RegisterRequest,
     UserRead,
 )
 from app.services.auth_service import (
     login_user,
-    login_with_oauth,
     register_user,
     to_user_read,
 )
@@ -25,7 +23,7 @@ SessionDependency = Callable[[], Generator[Session, None, None]]
 
 
 def create_auth_router(
-    session_dependency: SessionDependency, *, allow_mock_oauth: bool
+    session_dependency: SessionDependency,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/auth", tags=["auth"])
     get_current_user = create_get_current_user(session_dependency)
@@ -45,14 +43,6 @@ def create_auth_router(
         payload: LoginRequest, session: Session = Depends(session_dependency)
     ) -> AuthResponse:
         return login_user(session, payload)
-
-    if allow_mock_oauth:
-
-        @router.post("/oauth/mock", response_model=AuthResponse)
-        def oauth(
-            payload: OAuthRequest, session: Session = Depends(session_dependency)
-        ) -> AuthResponse:
-            return login_with_oauth(session, payload)
 
     @router.get("/me", response_model=UserRead)
     def me(current_user: User = Depends(get_current_user)) -> UserRead:

@@ -1,0 +1,130 @@
+/*
+ * 换页时旧页面的照片（lib/motion/travelPhoto.ts，docs/ui-design/12 §7.4）。
+ * 位移由脚本按来处算（WAAPI），这里只写淡出、层次和“不挡点击”。只动 transform 与 opacity。
+ */
+
+/*
+ * 整张画面不拍：导航、AI 角色、背景和新页面都是活的，过渡中照常能点。
+ * 只有要走的东西（旧页面、按下的卡片、课程标题）临时起名、各拍一张。
+ */
+:root {
+	view-transition-name: none;
+}
+::view-transition {
+	pointer-events: none;
+}
+
+/*
+ * 拍照时不带毛玻璃：backdrop-filter 会把身后的背景一起拍进去，变成一块方形的底，
+ * 跟着卡片长大、缩小。这些卡片本身接近不透明，去掉模糊看不出差别。
+ */
+html [data-travel-named] {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+:root {
+	--travel-grow: 300ms;
+	--travel-shrink: 280ms;
+	--travel-ease: cubic-bezier(0.3, 0, 0, 1);
+}
+html[data-travel="shrink"] {
+	--travel-grow: var(--travel-shrink);
+}
+
+::view-transition-group(travel-page),
+::view-transition-group(travel-card) {
+	transform-origin: 0 0;
+	animation: none;
+}
+::view-transition-group(travel-page) {
+	clip-path: var(--travel-page-clip, none);
+}
+::view-transition-group(travel-card) {
+	z-index: 1;
+	clip-path: var(--travel-card-clip, none);
+}
+::view-transition-group(travel-hero) {
+	z-index: 2;
+	/* 比页面先到位：新页面显出来时标题已经在自己那一行，不压在别的字上 */
+	animation-duration: 210ms;
+	animation-timing-function: var(--travel-ease);
+}
+::view-transition-image-pair(travel-hero) {
+	isolation: auto;
+}
+::view-transition-old(travel-hero),
+::view-transition-new(travel-hero) {
+	mix-blend-mode: normal;
+}
+
+/* 往里走：旧页面先让开，卡片的样子跟着容器长大、在新页面显出来之前淡掉。 */
+::view-transition-old(travel-page) {
+	animation: travel-out 80ms linear both;
+}
+::view-transition-old(travel-card) {
+	animation: travel-card-out var(--travel-grow) linear both;
+}
+/* 往回走：旧页面缩向来处，边缩边淡。 */
+html[data-travel="shrink"]::view-transition-old(travel-page) {
+	animation: travel-page-out var(--travel-grow) linear both;
+}
+
+/* 标题：旧字样先淡出、新字样再淡入，两种排版的字不叠在一起。 */
+::view-transition-old(travel-hero) {
+	animation: travel-hero-out var(--travel-grow) linear both;
+}
+::view-transition-new(travel-hero) {
+	animation: travel-hero-in var(--travel-grow) linear both;
+}
+::view-transition-old(travel-hero):only-child {
+	animation: travel-out 80ms linear both;
+}
+
+@keyframes travel-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes travel-card-out {
+	12% {
+		opacity: 1;
+	}
+	36%,
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes travel-page-out {
+	8% {
+		opacity: 1;
+	}
+	38%,
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes travel-hero-out {
+	30%,
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes travel-hero-in {
+	0%,
+	30% {
+		opacity: 0;
+	}
+	58%,
+	100% {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}

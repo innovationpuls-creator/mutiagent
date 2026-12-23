@@ -1,10 +1,12 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import type { BackendClient, ChatContext, RawProgressSnapshot } from "../backendClient.js";
+import { PathImpactConflict } from "../backendClient.js";
 import { BackendBusinessError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
-import { type IntakeDraft, MAX_COURSES, MIN_COURSES } from "./intakeContract.js";
+import { profileForPrompt } from "./profileContract.js";
+import { type IntakeDraft, MAX_COURSES, MIN_COURSES, courseSourceText, draftAfterImpactChange, impactChangedText } from "./intakeContract.js";
 
 /** One in-place repair of the lightweight plan; the contract itself is assembled by the backend. */
 export const MAX_PLAN_CORRECTIONS = 1;
@@ -36,6 +38,8 @@ const PLAN_SCHEMA = obj({
 
 export type PathOutcome =
 	| { kind: "generated"; gradeYear: string; path: Record<string, unknown>; text: string }
+	/** 学生确认之后内容变了：没有保存，草案带着新的影响等学生重新确认。 */
+	| { kind: "reconfirm"; draft: IntakeDraft; text: string }
 	| { kind: "failed"; text: string; reason: string };
 
 export interface PathAgentInput {
@@ -69,6 +73,9 @@ export function formatSnapshots(snapshots: RawProgressSnapshot[]): string {
 
 export function validatePlan(plan: any, intake: IntakeDraft): string[] {
 	const errors: string[] = [];
+	for (const key of ["desired_outcome", "four_year_outcome", "next_action"]) {
+		if (!String(plan?.[key] ?? "").trim()) errors.push(`缺少 ${key}，请结合学生的专业和目标填写。`);
+	}
 	const specs = Array.isArray(plan?.course_specs) ? plan.course_specs : [];
 	if (specs.length < MIN_COURSES || specs.length > MAX_COURSES) {
 		errors.push(`course_specs 数量必须在 ${MIN_COURSES}-${MAX_COURSES} 门之间。`);
@@ -108,12 +115,12 @@ export function buildPathPrompt(input: PathAgentInput, snapshots: RawProgressSna
 		`请为 ${intake.grade_year}（${intake.grade_name}）规划「${intake.learning_topic}」的学年学习路径，并调用 submit_learning_path_plan 提交。`,
 		"规则：",
 		"1. course_specs 必须与已确认课程草案一一对应：数量相同、顺序相同；每门课给出学期范围、预计周期、节奏理由、课程目标、阶段标题（≥3）、核心知识点（≥3）、重难点（≥1）、验收标准（≥1）和难度等级（入门/基础/中级/高级）。",
-		"2. 课程标题与教材来源由系统按草案回填，你不要更改课程方向，也不要增删课程。",
-		"3. 如果已有学习进度，要在其基础上延续，不要让学生从第一门课重新开始。",
+		"2. 课程标题与教材来源由系统按草案回填，你不要更改课程方向，也不要增删课程。标注未引用教材的课程，阶段标题会用作大纲的章，请按这门课本身的知识结构来写，不要写教材名。",
+		"3. 没有被替换的课程由系统保留原有内容和进度，新课从头开始；你只写规划，不要改动或描述学生的完成情况。",
 		"4. 工具返回错误时按错误信息修正后重新提交。",
 		"5. 一次提交即可，不要输出自然语言长文。",
-		`已确认课程草案：\n${intake.courses.map((c, i) => `${i + 1}. ${c.title}：${c.purpose}`).join("\n")}`,
-		`学生画像：${JSON.stringify(input.context.profile?.confirmed_info ?? {})}`,
+		`已确认课程草案：\n${intake.courses.map((c, i) => `${i + 1}. ${c.title}：${c.purpose}（${courseSourceText(c)}）`).join("\n")}`,
+		profileForPrompt(input.context.profile, input.context.quiz_weaknesses),
 		`学习主题：${intake.learning_topic}`,
 		formatSnapshots(snapshots),
 		`学生最新输入：${input.userText}`,
@@ -158,7 +165,16 @@ export async function runPathAgent(input: PathAgentInput): Promise<PathOutcome> 
 				if (error instanceof BackendBusinessError && error.status === 422) return fail(error.detail);
 				throw error;
 			}
-			await backend.saveYearLearningPath(input.userUid, intake.grade_year, intake.learning_topic, pathData);
+			try {
+				({ path_data: pathData } = await backend.saveYearLearningPath(
+					input.userUid, intake.grade_year, intake.learning_topic, pathData, intake.impact_fingerprint,
+				));
+			} catch (error) {
+				if (!(error instanceof PathImpactConflict)) throw error;
+				const draft = draftAfterImpactChange(intake, error.impact);
+				outcome = { kind: "reconfirm", draft, text: impactChangedText(draft) };
+				return text("内容有变化，已请学生重新确认。", { terminate: true });
+			}
 			outcome = {
 				kind: "generated",
 				gradeYear: intake.grade_year,

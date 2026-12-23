@@ -77,8 +77,7 @@ test("成森成长报告：生成、证据、失败保留与移动端", async ({
 				completed_count: 3,
 				active_rate: 40,
 				avg_score: 85,
-				focused_hours: 14,
-				quality_scores: {},
+				quiz_attempts: 1,
 				milestones: [
 					{
 						date: "2026.09.01",
@@ -108,17 +107,37 @@ test("成森成长报告：生成、证据、失败保留与移动端", async ({
 	});
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	await page.goto("/canopy");
-	await page.getByRole("button", { name: "生成成长报告", exact: true }).click();
 	const panel = page.getByRole("region", { name: "AI 成长报告" });
-	await expect(panel.getByRole("status")).toContainText("正在整理学习记录");
-	await expect
-		.poll(async () => (await panel.boundingBox())?.y ?? -1)
-		.toBeGreaterThan(0);
-	await expect
-		.poll(async () => (await panel.boundingBox())?.y ?? 1000)
-		.toBeLessThan(300);
+	const trigger = panel.getByRole("button", {
+		name: "生成成长报告",
+		exact: true,
+	});
+	await trigger.scrollIntoViewIfNeeded();
+	// MQ-10：之后的一切都不许程序滚动页面；进度就写在按钮所在的报告卡里。
+	await page.evaluate(() => {
+		const w = window as unknown as { __scrolls: number };
+		w.__scrolls = 0;
+		const count = () => {
+			w.__scrolls += 1;
+		};
+		Element.prototype.scrollIntoView = count;
+		Element.prototype.scrollTo = count;
+		window.scrollTo = count;
+	});
+	const before = await trigger.boundingBox();
+	await trigger.click();
+	await expect(panel.getByRole("status")).toContainText("正在准备生成");
+	const during = await panel
+		.getByRole("button", { name: "正在生成成长报告…" })
+		.boundingBox();
+	expect(Math.abs((during?.y ?? 0) - (before?.y ?? 0))).toBeLessThanOrEqual(1);
 	release();
 	await expect(panel.getByText(report.overview)).toBeVisible();
+	expect(
+		await page.evaluate(
+			() => (window as unknown as { __scrolls: number }).__scrolls,
+		),
+	).toBe(0);
 	await panel.getByText("查看依据 · 1").first().click();
 	await expect(
 		panel.getByText(report.evidence[0].detail).first(),

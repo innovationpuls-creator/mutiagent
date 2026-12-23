@@ -5,6 +5,7 @@ export interface CanopyCourseNode {
 	title: string;
 	grade: string;
 	status: CanopyCourseStatus;
+	/** 该课已通过章节 best_score 的平均；没有已通过章节时缺省。 */
 	score?: number;
 	description: string;
 	prerequisite_ids: string[];
@@ -17,22 +18,15 @@ export interface CanopyMilestone {
 	reached: boolean;
 }
 
-export interface CourseQualityScore {
-	accuracy: number;
-	difficulty_fit: number;
-	completeness: number;
-	overall: number;
-	suggestions: string[];
-	scored_at: string | null;
-}
-
 export interface CanopyOverview {
 	courses: CanopyCourseNode[];
 	growthStage: number;
 	completedCount: number;
 	activeRate: number;
 	avgScore: number;
-	focusedHours: number;
+	/** 章节测验交卷次数。 */
+	quizAttempts: number;
 	milestones: CanopyMilestone[];
-	qualityScores: Record<string, CourseQualityScore>;
+	/** 最近一次章节通过所属的课程；从未通过为 null。 */
+	focusCourseId: string | null;
 }

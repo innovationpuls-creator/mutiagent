@@ -143,8 +143,8 @@
 	text-align: center;
 	font: inherit;
 	transition:
-		transform var(--duration-lazy-hover) var(--ease-lazy),
-		opacity var(--duration-lazy-hover) var(--ease-lazy);
+		transform var(--duration-fast) var(--ease-lazy),
+		opacity var(--duration-fast) var(--ease-lazy);
 	will-change: transform, opacity;
 }
 
@@ -338,7 +338,7 @@
 .branch-focus-button-arrow {
 	display: inline-flex;
 	line-height: 1;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .branch-focus-button:hover {
@@ -364,7 +364,7 @@
 	height: 100%;
 	filter: drop-shadow(0 10px 18px oklch(76% 0.12 55 / 0.18));
 	transform-origin: center;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .branch-blob-card-current:hover ~ .branch-mascot .branch-mascot-svg,
@@ -389,34 +389,6 @@
 	stroke: var(--color-secondary);
 	stroke-width: 4;
 	stroke-linecap: round;
-}
-
-.branch-stage-empty {
-	width: min(640px, 100%);
-	min-height: 200px;
-	padding: var(--space-32);
-	display: grid;
-	place-items: center;
-	gap: var(--space-12);
-	text-align: center;
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
-	border: 1px solid var(--color-border);
-	box-shadow: var(--shadow-sm);
-}
-
-.branch-stage-empty-title {
-	margin: 0;
-	color: var(--color-text-primary);
-	font-family: var(--font-heading);
-	font-size: var(--text-h4);
-	line-height: 1.4;
-}
-
-.branch-stage-empty-text {
-	color: var(--color-text-whisper);
-	font-size: var(--text-body-sm);
-	line-height: 1.8;
 }
 
 .branch-course-rail-hint {
@@ -465,37 +437,48 @@
 }
 
 @media (max-width: 960px) {
+	/* 窄屏不再用绝对定位叠三张卡（卡片高度随内容变化，叠在一起会互相遮住）：
+	   改成纵向排开的三步——上一门、当前、下一门，曲线藤蔓隐藏。 */
 	.branch-stage {
-		min-height: 680px;
+		min-height: 0;
 	}
 
 	.branch-stage-canvas {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		/* 卡片是不规则的 blob，外缘会比盒子略鼓，留足间距 */
+		gap: var(--space-48);
 		width: min(100%, 560px);
-		height: 680px;
+		height: auto;
+		padding-block: var(--space-24);
 	}
 
-	.branch-stage-slot-left,
-	.branch-stage-slot-center,
-	.branch-stage-slot-right {
-		left: 50%;
-		right: auto;
-		transform: translateX(-50%);
+	.branch-stage-curve {
+		display: none;
+	}
+
+	.branch-stage-slot.branch-stage-slot-left,
+	.branch-stage-slot.branch-stage-slot-center,
+	.branch-stage-slot.branch-stage-slot-right {
+		position: relative;
+		inset: auto;
+		transform: none;
 	}
 
 	.branch-stage-slot-left {
-		top: 14%;
-		width: 200px;
+		order: 1;
+		width: min(78%, 240px);
 	}
 
 	.branch-stage-slot-center {
-		top: 44%;
-		width: 280px;
-		transform: translate(-50%, -50%);
+		order: 2;
+		width: min(92%, 320px);
 	}
 
 	.branch-stage-slot-right {
-		top: 78%;
-		width: 170px;
+		order: 3;
+		width: min(78%, 240px);
 	}
 
 	.branch-mascot {
@@ -523,26 +506,6 @@
 		font-size: clamp(2.35rem, 10vw, 3rem);
 	}
 
-	.branch-stage {
-		min-height: 620px;
-	}
-
-	.branch-stage-canvas {
-		height: 620px;
-	}
-
-	.branch-stage-slot-left {
-		width: 180px;
-	}
-
-	.branch-stage-slot-center {
-		width: 260px;
-	}
-
-	.branch-stage-slot-right {
-		width: 160px;
-	}
-
 	.branch-blob-card-completed,
 	.branch-blob-card-locked {
 		padding: 1.2rem 1rem;
@@ -565,10 +528,6 @@
 		right: -16px;
 		width: 72px;
 		height: 72px;
-	}
-
-	.branch-stage-empty {
-		padding: var(--space-24);
 	}
 }
 
@@ -692,4 +651,47 @@
 	stroke-width: 4px;
 	stroke-linecap: round;
 	filter: drop-shadow(0 0 6px oklch(76% 0.12 55 / 0.5));
+}
+
+/* 新路径生成后课程卡原位生长的外层：占满所在格，不改变卡片布局 */
+.branch-grow {
+	display: flex;
+	justify-content: center;
+	inline-size: 100%;
+}
+
+/* 舞台下的全年轨道 */
+.branch-year-rail {
+	display: grid;
+	gap: var(--space-16);
+	inline-size: min(100%, var(--container-wide));
+	margin-block-start: var(--space-8);
+	padding: var(--space-24) var(--space-32);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-xl);
+	background: oklch(98% 0.012 80 / 0.78);
+	box-shadow: var(--shadow-sm);
+}
+.branch-year-rail-group {
+	display: grid;
+	gap: var(--space-12);
+}
+.branch-year-rail-group + .branch-year-rail-group {
+	padding-block-start: var(--space-16);
+	border-block-start: 1px dashed var(--color-border);
+}
+/* 两组用同样的列宽，课程少的一组靠左排，不被拉成一条长线 */
+.branch-year-rail .year-path-track {
+	grid-auto-columns: minmax(var(--space-120), 9.5rem);
+	justify-content: start;
+}
+.branch-year-rail-label {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+@media (max-width: 767px) {
+	.branch-year-rail {
+		padding: var(--space-16);
+	}
 }

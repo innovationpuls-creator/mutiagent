@@ -1,15 +1,21 @@
-import type {
-	ForestAiContext,
-	ForestAiEvent,
-	ForestAttempt,
-	ForestQuiz,
-	ForestQuizAttemptCreateRequest,
-	ForestQuizSession,
-	ForestSubmitStreamDonePayload,
-	ForestSubmitStreamEvent,
+import { frameJson, readSseFrames } from "../lib/sse";
+import {
+	type ChapterWeaknessData,
+	DEFAULT_PASSING_SCORE,
+	type ForestAiContext,
+	type ForestAiEvent,
+	type ForestAttempt,
+	type ForestNextChapter,
+	type ForestQuiz,
+	type ForestQuizAttemptCreateRequest,
+	type ForestQuizSession,
+	type ForestSubmitStreamDonePayload,
+	type ForestSubmitStreamEvent,
 } from "../types/forest";
 import {
 	API_BASE_URL,
+	authenticatedFetch,
+	getApiErrorAction,
 	getApiErrorCode,
 	getApiErrorProvider,
 	notifyAuthInvalidFromError,
@@ -22,6 +28,7 @@ export class ForestSubmissionError extends Error {
 		public status: number,
 		public errorCode: string | null = null,
 		public provider: string | null = null,
+		public action: string | null = null,
 	) {
 		super(message);
 	}
@@ -36,7 +43,37 @@ function requireString(value: unknown, message: string): string {
 	return value;
 }
 
-function normalizeForestQuizSession(value: unknown): ForestQuizSession {
+function stringOrNull(value: unknown): string | null {
+	return typeof value === "string" ? value : null;
+}
+
+function passingScoreOf(value: unknown): number {
+	return typeof value === "number" ? value : DEFAULT_PASSING_SCORE;
+}
+
+function normalizeNextChapter(value: unknown): ForestNextChapter | null {
+	if (!isRecord(value) || typeof value.section_id !== "string") return null;
+	return {
+		section_id: value.section_id,
+		title: typeof value.title === "string" ? value.title : value.section_id,
+		section_count:
+			typeof value.section_count === "number" ? value.section_count : 0,
+	};
+}
+
+/** 失分知识点：旧记录没有小节字段时 section_id / section_title 为 null。 */
+export function normalizeWeaknesses(value: unknown): ChapterWeaknessData[] {
+	if (!Array.isArray(value)) return [];
+	return value.filter(isRecord).map((item) => ({
+		knowledge_point_id: String(item.knowledge_point_id ?? ""),
+		knowledge_point_name: String(item.knowledge_point_name ?? ""),
+		severity: typeof item.severity === "number" ? item.severity : 1,
+		section_id: stringOrNull(item.section_id),
+		section_title: stringOrNull(item.section_title),
+	}));
+}
+
+export function normalizeForestQuizSession(value: unknown): ForestQuizSession {
 	if (
 		!isRecord(value) ||
 		!isRecord(value.course) ||
@@ -45,7 +82,30 @@ function normalizeForestQuizSession(value: unknown): ForestQuizSession {
 	) {
 		throw new Error("成林测验数据格式不正确");
 	}
-	return value as unknown as ForestQuizSession;
+	const session = value as unknown as ForestQuizSession;
+	return {
+		...session,
+		passing_score: passingScoreOf(value.passing_score),
+		next_unlocked_chapter_id: stringOrNull(value.next_unlocked_chapter_id),
+		next_course_id: stringOrNull(value.next_course_id),
+		next_chapter: normalizeNextChapter(value.next_chapter),
+		weaknesses: normalizeWeaknesses(value.weaknesses),
+	};
+}
+
+/** SSE done 与提交恢复查询共用：旧快照缺少的新字段给安全默认。 */
+export function normalizeSubmitDonePayload(
+	value: Record<string, unknown>,
+): ForestSubmitStreamDonePayload {
+	const payload = value as unknown as ForestSubmitStreamDonePayload;
+	return {
+		...payload,
+		weaknesses: normalizeWeaknesses(value.weaknesses),
+		passing_score: passingScoreOf(value.passing_score),
+		next_unlocked_chapter_id: stringOrNull(value.next_unlocked_chapter_id),
+		next_course_id: stringOrNull(value.next_course_id),
+		next_chapter: normalizeNextChapter(value.next_chapter),
+	};
 }
 
 function normalizeForestQuiz(value: unknown): ForestQuiz {
@@ -75,12 +135,13 @@ async function readForestError(
 	fallback: string,
 ): Promise<Error> {
 	const error = await readApiError(response);
-	notifyAuthInvalidFromError(response.status, error);
+	notifyAuthInvalidFromError(response, error);
 	return new ForestSubmissionError(
 		(typeof error?.detail === "string" ? error.detail : null) ?? fallback,
 		response.status,
 		getApiErrorCode(error),
 		getApiErrorProvider(error),
+		getApiErrorAction(error),
 	);
 }
 
@@ -89,7 +150,7 @@ export async function fetchForestQuizSession(
 	courseNodeId: string,
 	chapterId: string,
 ): Promise<ForestQuizSession> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/courses/${encodeURIComponent(courseNodeId)}/chapters/${encodeURIComponent(chapterId)}/quiz`,
 		{ headers: { Authorization: `Bearer ${token}` } },
 	);
@@ -103,7 +164,7 @@ export async function generateForestQuiz(
 	chapterId: string,
 	regenerate: boolean,
 ): Promise<ForestQuiz> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/courses/${encodeURIComponent(courseNodeId)}/chapters/${encodeURIComponent(chapterId)}/quiz/generate`,
 		{
 			method: "POST",
@@ -123,7 +184,7 @@ export async function submitForestQuizAttempt(
 	quizId: string,
 	payload: ForestQuizAttemptCreateRequest,
 ): Promise<ForestAttempt> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/quizzes/${encodeURIComponent(quizId)}/attempts`,
 		{
 			method: "POST",
@@ -144,55 +205,43 @@ export async function streamForestAi(
 	message: string,
 	onEvent: (event: ForestAiEvent) => void,
 	imageAttachment?: string | null,
+	signal?: AbortSignal,
 ): Promise<void> {
-	const response = await fetch(`${API_BASE_URL}/api/forest/ai/stream`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			Authorization: `Bearer ${token}`,
+	const response = await authenticatedFetch(
+		`${API_BASE_URL}/api/forest/ai/stream`,
+		{
+			method: "POST",
+			signal,
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${token}`,
+			},
+			body: JSON.stringify({
+				course_node_id: context.course_node_id,
+				chapter_id: context.chapter_id,
+				quiz_id: context.quiz_id,
+				question_id: context.question_id,
+				message,
+				active_question_context: context,
+				image_attachment: imageAttachment || undefined,
+			}),
 		},
-		body: JSON.stringify({
-			course_node_id: context.course_node_id,
-			chapter_id: context.chapter_id,
-			quiz_id: context.quiz_id,
-			question_id: context.question_id,
-			message,
-			active_question_context: context,
-			image_attachment: imageAttachment || undefined,
-		}),
-	});
+	);
 	if (!response.ok) throw await readForestError(response, "AI 助教暂时不可用");
-	const reader = response.body?.getReader();
-	if (!reader) return;
-	const decoder = new TextDecoder();
-	let buffer = "";
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		buffer += decoder.decode(value, { stream: true });
-		const parts = buffer.split("\n\n");
-		buffer = parts.pop() ?? "";
-		for (const part of parts) {
-			const eventLine = part
-				.split("\n")
-				.find((line) => line.startsWith("event: "));
-			const dataLine = part
-				.split("\n")
-				.find((line) => line.startsWith("data: "));
-			if (!eventLine || !dataLine) continue;
-			const event = requireString(
-				eventLine.slice("event: ".length),
-				"AI 助教返回的数据格式不正确",
-			);
-			const data = JSON.parse(dataLine.slice("data: ".length)) as Record<
-				string,
-				unknown
-			>;
-			onEvent({
-				event: event as ForestAiEvent["event"],
-				chunk: typeof data.chunk === "string" ? data.chunk : undefined,
-			});
-		}
+	if (!response.body) return;
+	for await (const frame of readSseFrames(response.body, { signal })) {
+		const event = requireString(frame.event, "AI 助教返回的数据格式不正确");
+		const data = frameJson(frame) as Record<string, unknown>;
+		onEvent({
+			event: event as ForestAiEvent["event"],
+			...(event === "forest_error" && {
+				message: stringOrNull(data.message) ?? undefined,
+				errorCode: stringOrNull(data.error_code),
+				provider: stringOrNull(data.provider),
+				action: stringOrNull(data.action),
+			}),
+			chunk: typeof data.chunk === "string" ? data.chunk : undefined,
+		});
 	}
 }
 
@@ -201,11 +250,13 @@ export async function submitForestQuizAttemptStream(
 	quizId: string,
 	payload: ForestQuizAttemptCreateRequest,
 	onEvent: (event: ForestSubmitStreamEvent) => void,
+	signal?: AbortSignal,
 ): Promise<void> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/quizzes/${encodeURIComponent(quizId)}/attempts/stream`,
 		{
 			method: "POST",
+			signal,
 			headers: {
 				"Content-Type": "application/json",
 				Authorization: `Bearer ${token}`,
@@ -214,55 +265,34 @@ export async function submitForestQuizAttemptStream(
 		},
 	);
 	if (!response.ok) throw await readForestError(response, "测验提交失败");
-	const reader = response.body?.getReader();
-	if (!reader) throw new Error("未收到提交结果，请查询本次提交");
+	if (!response.body) throw new Error("未收到提交结果，请查询本次提交");
 	let receivedDone = false;
-	const decoder = new TextDecoder();
-	let buffer = "";
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		buffer += decoder.decode(value, { stream: true });
-		const parts = buffer.split("\n\n");
-		buffer = parts.pop() ?? "";
-		for (const part of parts) {
-			const eventLine = part
-				.split("\n")
-				.find((line) => line.startsWith("event: "));
-			const dataLine = part
-				.split("\n")
-				.find((line) => line.startsWith("data: "));
-			if (!eventLine || !dataLine) continue;
-			const eventName = requireString(
-				eventLine.slice("event: ".length),
-				"事件格式不正确",
+	for await (const frame of readSseFrames(response.body, { signal })) {
+		const eventName = requireString(frame.event, "事件格式不正确");
+		const data = frameJson(frame) as Record<string, unknown>;
+		if (eventName === "status") {
+			onEvent({
+				event: "status",
+				phase: data.phase as ForestSubmitStreamEvent["phase"],
+				message: typeof data.message === "string" ? data.message : undefined,
+			});
+		} else if (eventName === "done") {
+			receivedDone = true;
+			onEvent({
+				event: "done",
+				doneData: normalizeSubmitDonePayload(data),
+			});
+		} else if (eventName === "error") {
+			const message =
+				typeof data.message === "string" ? data.message : "测验提交失败";
+			onEvent({ event: "error", message });
+			throw new ForestSubmissionError(
+				message,
+				typeof data.status_code === "number" ? data.status_code : 500,
+				stringOrNull(data.error_code),
+				stringOrNull(data.provider),
+				stringOrNull(data.action),
 			);
-			const dataText = dataLine.slice("data: ".length);
-			const data = JSON.parse(dataText) as Record<string, unknown>;
-
-			if (eventName === "status") {
-				onEvent({
-					event: "status",
-					phase: data.phase as ForestSubmitStreamEvent["phase"],
-					message: typeof data.message === "string" ? data.message : undefined,
-				});
-			} else if (eventName === "done") {
-				receivedDone = true;
-				onEvent({
-					event: "done",
-					doneData: data as unknown as ForestSubmitStreamDonePayload,
-				});
-			} else if (eventName === "error") {
-				onEvent({
-					event: "error",
-					message:
-						typeof data.message === "string" ? data.message : "测验提交失败",
-				});
-				throw new ForestSubmissionError(
-					typeof data.message === "string" ? data.message : "测验提交失败",
-					typeof data.status_code === "number" ? data.status_code : 500,
-				);
-			}
 		}
 	}
 	if (!receivedDone) throw new Error("连接已中断，尚未确认提交结果");
@@ -273,7 +303,7 @@ export async function fetchForestSubmission(
 	quizId: string,
 	submissionId: string,
 ): Promise<ForestSubmitStreamDonePayload | null> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/forest/quizzes/${encodeURIComponent(quizId)}/submissions/${encodeURIComponent(submissionId)}`,
 		{ headers: { Authorization: `Bearer ${token}` } },
 	);
@@ -287,5 +317,5 @@ export async function fetchForestSubmission(
 		!isRecord(data.canopy_overview)
 	)
 		throw new Error("提交结果格式不正确，请重新查询");
-	return data as unknown as ForestSubmitStreamDonePayload;
+	return normalizeSubmitDonePayload(data);
 }

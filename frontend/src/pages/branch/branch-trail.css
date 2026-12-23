@@ -1,0 +1,515 @@
+/*
+ * 繁枝 demo（借鉴 Brilliant 课程页）：左边固定的课程卡，右边按学期分段的之字形路径。
+ * 圆盘是课程，里面是这门课的单色线条图标；学完打勾、正在学发光、没解锁发灰。
+ * 每个学期段有网格渐变的单元头，关卡之间是一条走过的实线、没走的虚线。
+ */
+.trail {
+	--tr-step: 3.25rem;
+	--tr-disc: oklch(98.5% 0.012 78);
+	--tr-puck-ink: oklch(38% 0.05 45);
+	--tr-puck-done-ink: oklch(42% 0.09 150);
+	--tr-puck-locked-ink: oklch(60% 0.01 75);
+	--tr-done: oklch(70% 0.09 140);
+	--tr-done-ink: oklch(99% 0.01 140);
+	--tr-current: oklch(72% 0.14 42);
+	--tr-locked-line: oklch(80% 0.015 70);
+	--tr-now-ink: oklch(50% 0.12 38);
+	--tr-paper: oklch(96.5% 0.022 78);
+	--tr-seg: oklch(88% 0.02 70);
+	--tr-seg-done: oklch(58% 0.1 150);
+	--tr-seg-current: oklch(62% 0.15 38);
+	--tr-road: oklch(55% 0.04 55 / 0.35);
+	--tr-rule: oklch(55% 0.04 55 / 0.14);
+	--tr-step-bg: oklch(95% 0.02 70 / 0.9);
+	--tr-road-walked: oklch(74% 0.09 145);
+	--tr-banner-ink: oklch(30% 0.05 40);
+	--tr-banner-muted: oklch(42% 0.05 40);
+	--tr-done-bg: oklch(93% 0.05 145);
+	--tr-current-bg: oklch(99.5% 0.008 80);
+	--tr-select: oklch(42% 0.04 235 / 0.7);
+	--tr-muted: oklch(50% 0.03 235);
+	--tr-card: oklch(99% 0.012 78 / 0.7);
+	inline-size: min(100%, var(--container-wide, 72rem));
+	margin-inline: auto;
+}
+
+.trail-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--space-24);
+	margin-block-end: var(--space-48);
+}
+.trail-switch {
+	flex: none;
+}
+.trail-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--type-page-title);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.06;
+	letter-spacing: -0.035em;
+}
+.trail-caption {
+	margin: var(--space-12) 0 0;
+	color: var(--tr-muted);
+}
+
+.trail-grid {
+	display: grid;
+	grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+	align-items: start;
+	gap: var(--space-64);
+}
+
+/* ── 左：选中的课程（借鉴 Brilliant 课程页左侧的课程卡）──
+ * 整页唯一的一张卡：上半是一块按状态着色的插画区，立体图标落在一圈圈淡淡的同心圆上；
+ * 下半是文字和一个铺满宽度的主按钮。 */
+.trail-side {
+	position: sticky;
+	inset-block-start: var(--space-96);
+}
+.trail-detail {
+	--td-chip: oklch(99% 0.01 80 / 0.85);
+	--td-surface: oklch(99.4% 0.008 80 / 0.94);
+	position: relative;
+	display: grid;
+	overflow: hidden;
+	border-radius: var(--radius-xl);
+	background: var(--td-surface);
+	box-shadow: var(--shadow-lg);
+}
+/* 封面：网格渐变 + 白色线条图标（CoverArt），图标靠右下 */
+.trail-detail-art {
+	display: grid;
+	place-items: end;
+	block-size: 11rem;
+	padding: var(--space-24);
+	--cover-mark-size: 6rem;
+}
+.trail-detail-art .cover-art-mark {
+	transform: rotate(-8deg);
+}
+/* 上一门 / 下一门（借鉴 BoardUI 的翻页器）：卡片底部一条，中间写第几门 */
+.trail-detail-pager {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-12);
+	padding: var(--space-12) var(--space-16);
+	border-block-start: 1px solid var(--tr-rule);
+}
+.trail-detail-count {
+	color: var(--tr-muted);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.trail-detail-count strong {
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+}
+.trail-detail-step {
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-40);
+	block-size: var(--space-40);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--tr-step-bg);
+	color: var(--color-text-primary);
+	cursor: pointer;
+	transition:
+		transform var(--duration-fast) var(--ease-lazy),
+		opacity var(--duration-fast) var(--ease-lazy);
+}
+.trail-detail-step svg {
+	inline-size: var(--space-20);
+	block-size: var(--space-20);
+}
+.trail-detail-step:hover:not(:disabled) {
+	transform: translateX(calc(var(--space-4) * var(--tr-nudge, 1)));
+}
+.trail-detail-step:first-child {
+	--tr-nudge: -1;
+}
+.trail-detail-step:active:not(:disabled) {
+	transform: scale(0.92);
+}
+.trail-detail-step:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+.trail-detail-mark {
+	display: grid;
+}
+.trail-detail-body {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-12);
+	padding: var(--space-24) var(--space-32) var(--space-32);
+}
+.trail-detail-kicker {
+	margin: 0;
+	color: var(--tr-current);
+	font-size: var(--text-caption);
+	letter-spacing: 0.08em;
+}
+.trail-detail[data-status="completed"] .trail-detail-kicker {
+	color: var(--tr-done);
+}
+.trail-detail[data-status="locked"] .trail-detail-kicker {
+	color: var(--tr-muted);
+}
+.trail-detail-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--type-feature-title);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.25;
+	letter-spacing: -0.02em;
+}
+.trail-detail-goal {
+	display: -webkit-box;
+	overflow: hidden;
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+	line-height: 1.7;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+.trail-detail-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--tr-muted);
+	font-size: var(--text-caption);
+}
+.trail-detail-meta:empty {
+	display: none;
+}
+.trail-detail-meta li + li::before {
+	content: "·";
+	margin-inline-end: var(--space-8);
+}
+.trail-detail-body > .button {
+	justify-self: stretch;
+	margin-block-start: var(--space-8);
+}
+.trail-empty {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-40);
+}
+.trail-detail-locked {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	margin: var(--space-8) 0 0;
+	color: var(--tr-muted);
+	font-size: var(--text-body-sm);
+}
+
+/* ── 右：之字形路径 ── */
+.trail-path {
+	display: grid;
+	gap: var(--space-40);
+	padding-block-end: var(--space-96);
+}
+/* 学期段的单元头：暖纸底上只有段名、计数和分段进度，不再是一块上釉的珊瑚板 */
+.trail-banner {
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: var(--space-12) var(--space-16);
+	inline-size: min(100%, 28rem);
+	margin: 0 auto var(--space-40);
+	padding: 0 0 var(--space-16);
+	border-block-end: 1px solid var(--tr-rule);
+	color: var(--tr-banner-ink);
+}
+.trail-banner-title {
+	margin: 0;
+	font-family: var(--font-heading);
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.15;
+}
+.trail-banner-count {
+	margin: 0;
+	color: var(--tr-banner-muted);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.trail-banner-count strong {
+	color: var(--tr-banner-ink);
+	font-size: var(--text-h5);
+	font-weight: var(--font-weight-medium);
+}
+.trail-banner-segments {
+	grid-column: 1 / -1;
+	display: flex;
+	gap: var(--space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.trail-banner-segments li {
+	flex: 1;
+	block-size: var(--space-4);
+	border-radius: var(--radius-full);
+	background: var(--tr-seg);
+}
+.trail-banner-segments li[data-state="completed"] {
+	background: var(--tr-seg-done);
+}
+.trail-banner-segments li[data-state="current"] {
+	background: var(--tr-seg-current);
+}
+
+/* 关卡之间的小路：虚线是整段路，走过的部分是实线（TrailLine 量出圆心画曲线） */
+.trail-line {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	z-index: -1;
+	overflow: visible;
+	pointer-events: none;
+}
+.trail-line path {
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.trail-line-road {
+	stroke: var(--tr-road);
+	stroke-width: 6;
+	stroke-dasharray: 0.1 14;
+}
+.trail-line-walked {
+	stroke: var(--tr-road-walked);
+	stroke-width: 6;
+}
+
+.trail-stops {
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	justify-items: center;
+	gap: var(--space-16);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.trail-stop {
+	display: grid;
+	grid-template-columns: auto;
+	justify-items: center;
+	gap: var(--space-8);
+	transform: translateX(calc(var(--x) * var(--tr-step)));
+}
+
+/* 关卡（全站同一套状态）：学完浅绿底加勾、走过的路是实线；正在学只有一圈 2px 珊瑚线；
+ * 没解锁只剩一圈低对比轮廓，路是点线。不叠光晕、不叠阴影。 */
+.trail-puck {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 5rem;
+	block-size: 5rem;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--tr-disc);
+	box-shadow: var(--shadow-sm);
+	cursor: pointer;
+	transition: transform var(--duration-fast) var(--ease-lazy);
+	--tr-puck-icon: 2rem;
+}
+.trail-puck-icon {
+	inline-size: var(--tr-puck-icon);
+	block-size: var(--tr-puck-icon);
+	stroke-width: 1.6;
+	color: var(--tr-puck-ink);
+}
+.trail-puck-cover {
+	display: grid;
+	place-items: center;
+	inline-size: 100%;
+	block-size: 100%;
+	border-radius: var(--radius-full);
+	--cover-mark-size: 2.75rem;
+}
+.trail-puck-cover-icon {
+	stroke-width: 1.5;
+}
+.trail-stop[data-status="completed"] .trail-puck-icon {
+	color: var(--tr-puck-done-ink);
+}
+.trail-puck:hover {
+	transform: translateY(calc(var(--space-4) * -1));
+}
+.trail-puck:active {
+	transform: scale(0.96);
+}
+.trail-stop[data-status="completed"] .trail-puck {
+	background: var(--tr-done-bg);
+}
+.trail-stop[data-status="locked"] .trail-puck {
+	inline-size: 4rem;
+	block-size: 4rem;
+	--tr-puck-icon: 1.6rem;
+	background: var(--tr-paper);
+	box-shadow: none;
+	outline: 1.5px solid var(--tr-locked-line);
+	outline-offset: -1.5px;
+}
+/* 连续几站没解锁：站与站之间再收 8px，学完和正在学的站保留原来的呼吸 */
+.trail-stop[data-status="locked"] + .trail-stop[data-status="locked"] {
+	margin-block-start: calc(var(--space-8) * -1);
+}
+.trail-stop[data-status="locked"] .trail-puck-icon {
+	color: var(--tr-puck-locked-ink);
+}
+.trail-stop[data-status="current"] .trail-puck {
+	inline-size: 6rem;
+	block-size: 6rem;
+	background: var(--tr-current-bg);
+	outline: 2px solid var(--tr-current);
+	outline-offset: 3px;
+	box-shadow: none;
+	--tr-puck-icon: 2.75rem;
+}
+.trail-stop[data-status="current"] {
+	gap: var(--space-12);
+}
+/* 点选中的关卡：一圈 2px 墨灰线压过没解锁的轮廓；正在学的那一关选中时仍是自己的珊瑚线 */
+.trail-stop[data-status] .trail-puck[aria-pressed="true"] {
+	outline: 2px solid var(--tr-select);
+	outline-offset: 3px;
+}
+.trail-stop[data-status="current"] .trail-puck[aria-pressed="true"] {
+	outline-color: var(--tr-current);
+}
+.trail-stop-now {
+	margin-block-start: calc(var(--space-4) * -1);
+	padding: 0 var(--space-4);
+	background: var(--tr-paper);
+	color: var(--tr-now-ink);
+	font-size: var(--text-caption);
+	line-height: 1.4;
+}
+.trail-puck-badge {
+	position: absolute;
+	inset-block-start: calc(var(--space-4) * -1);
+	inset-inline-end: calc(var(--space-4) * -1);
+	display: grid;
+	place-items: center;
+	inline-size: 1.6rem;
+	block-size: 1.6rem;
+	border-radius: var(--radius-full);
+	background: var(--tr-done);
+	color: var(--tr-done-ink);
+}
+/* 课程名只在字底下垫一层纸色（不是胶囊）：小路从字后面断开，不压在字上 */
+.trail-stop-name {
+	max-inline-size: 12rem;
+	padding: 0 var(--space-4);
+	background: var(--tr-paper);
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+	line-height: 1.45;
+	text-align: center;
+}
+.trail-stop[data-status="current"] .trail-stop-name {
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
+}
+.trail-stop[data-status="locked"] .trail-stop-name {
+	color: var(--tr-puck-locked-ink);
+}
+
+@media (max-width: 1023px) {
+	.trail-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-40);
+	}
+	.trail-side {
+		position: static;
+	}
+}
+
+@media (max-width: 640px) {
+	.trail {
+		--tr-step: 1.9rem;
+	}
+	.trail-detail-body {
+		padding: var(--space-24);
+	}
+	.trail-detail-art {
+		block-size: 8.5rem;
+		padding: var(--space-16);
+		--cover-mark-size: 4.5rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.trail-puck {
+		transition: none;
+	}
+	.trail-puck:hover,
+	.trail-puck:active {
+		transform: none;
+	}
+}
+
+/* 刚生成路径：一次性的提示气泡，指向“进入学习” */
+.trail-coachmark {
+	position: relative;
+	display: block;
+	margin-block-end: var(--space-12);
+	padding: var(--space-8) var(--space-16);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--gradient-night);
+	color: var(--color-text-inverse);
+	font: inherit;
+	font-size: var(--text-body-sm);
+	box-shadow: var(--shadow-md);
+	cursor: pointer;
+}
+.trail-coachmark::after {
+	content: "";
+	position: absolute;
+	inset-block-end: calc(var(--space-4) * -1);
+	inset-inline-start: var(--space-32);
+	inline-size: var(--space-8);
+	block-size: var(--space-8);
+	background: inherit;
+	transform: rotate(45deg);
+}
+/* 对话里刚生成新路径：课程关卡依次长出一次 */
+.trail-path[data-grown] .trail-stop {
+	animation: trail-grow var(--duration-slow, 480ms) var(--ease-out, ease-out)
+		both;
+	animation-delay: calc(var(--i, 0) * 60ms);
+}
+@keyframes trail-grow {
+	from {
+		opacity: 0;
+		transform: translateX(calc(var(--x) * var(--tr-step))) scale(0.6);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.trail-path[data-grown] .trail-stop {
+		animation: none;
+	}
+}

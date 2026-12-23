@@ -1,21 +1,23 @@
 import { Annotation, Command, END, START, StateGraph } from "@langchain/langgraph";
 import type { LangGraphRunnableConfig } from "@langchain/langgraph";
-import type { BackendClient, ChatContext, LearningOverview } from "../backendClient.js";
+import type { BackendClient, ChatContext, LearningOverview, ProfileTurnUpdate } from "../backendClient.js";
 import type { Logger } from "../observability.js";
 import type { AgentStreamHandle, ModelRuntime } from "../models/runtime.js";
 import type { SseEventName, SsePayload } from "../sse.js";
 import { type IntakeDraft, readIntake } from "./intakeContract.js";
 import { runIntakeAgent } from "./intakeAgent.js";
 import { runOutlineAgent } from "./outlineAgent.js";
+import { parseOutlineRequest, withoutOutlineMarker } from "./outlineRequest.js";
 import { runPathAgent } from "./pathAgent.js";
 import type { WebConfig } from "../tools/web.js";
 import { parseLeafResourceRequest, readPendingRegeneration, runResourceAgent } from "./resourceAgent.js";
 import { runProfileAgent } from "./profileAgent.js";
-import { isCompleteProfile } from "./profileContract.js";
+import type { ProfileOutcome } from "./profileAgent.js";
 import { type Handoff, runSupervisor, stageOf } from "./supervisor.js";
 import type { Emit, GraphChunk } from "./types.js";
 
 export const LEAF_RESOURCE_MARKER = "[LEAF_RESOURCE_GENERATION]";
+export const SAVE_FAILED = "回复保存失败，请重试。";
 const FALLBACK_ANSWER = "我暂时没能给出有效回复，请换个说法再试一次。";
 
 export interface ChatGraphDeps {
@@ -26,11 +28,16 @@ export interface ChatGraphDeps {
 	web?: WebConfig;
 	userUid: string;
 	sessionId: string;
+	turnId?: string;
 	query: string;
 	imageAttachment: string | null;
 	signal?: AbortSignal;
 	/** Set by nodes so the route knows what to do when the stream fails midway. */
-	progress: { persisted: boolean };
+	progress: {
+		persisted: boolean;
+		/** 已经开始保存这一轮：连接这时断开，路由不再补存学生消息，避免存两遍。 */
+		persisting?: boolean;
+	};
 }
 
 export interface ChatFailure {
@@ -56,7 +63,7 @@ const ChatState = Annotation.Root({
 	context: Annotation<ChatContext>(last<ChatContext>()),
 	response: Annotation<string>({ ...last<string>(), default: () => "" }),
 	statePatch: Annotation<Record<string, unknown> | null>({ ...last<Record<string, unknown> | null>(), default: () => null }),
-	hasProfile: Annotation<boolean>({ ...last<boolean>(), default: () => false }),
+	profileOutcome: Annotation<ProfileOutcome | null>({ ...last<ProfileOutcome | null>(), default: () => null }),
 	handoff: Annotation<Handoff | null>({ ...last<Handoff | null>(), default: () => null }),
 	/** Set when a confirmed draft flows into the path node within the same request. */
 	confirmedIntake: Annotation<IntakeDraft | null>({ ...last<IntakeDraft | null>(), default: () => null }),
@@ -92,6 +99,7 @@ function memoryEvent(stepId: string, message: string, success?: boolean): SsePay
 
 /** Only explicit protocol actions skip the supervisor (no keyword interception). */
 export function explicitResourceRequest(query: string, sessionState: Record<string, unknown>): ResourceRequest | null {
+	if (parseOutlineRequest(query)) return null;
 	const parsed = parseLeafResourceRequest(query);
 	if (parsed) {
 		return {
@@ -122,6 +130,19 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 	async function entry(state: State, config: LangGraphRunnableConfig) {
 		const emit = writerOf(config);
 		const { context } = state;
+		if (context.turn_reply) {
+			// 同一条消息已经处理完：直接返回原回复，不再调用模型。
+			emit("session_started", { session_id: deps.sessionId, query: deps.query });
+			return new Command({ goto: "finalize", update: { response: context.turn_reply.assistant_message } });
+		}
+		const outlineCourseId = parseOutlineRequest(deps.query);
+		if (outlineCourseId) {
+			// 大纲按钮：课程由 id 指定，直达大纲节点；课程是否属于该学生由后端按学生的路径核对。
+			emit("session_started", { session_id: deps.sessionId, query: deps.query });
+			const handoff: Handoff = { kind: "outline", courseRef: outlineCourseId, reason: "" };
+			const statePatch = context.session_state.pending_leaf_regeneration ? { pending_leaf_regeneration: null } : null;
+			return new Command({ goto: "outline_agent", update: { handoff, statePatch } });
+		}
 		const resourceRequest = explicitResourceRequest(deps.query, context.session_state);
 		if (resourceRequest) {
 			// The button protocol and a pending-regeneration answer skip the supervisor, never a keyword guess.
@@ -195,29 +216,26 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		const emit = writerOf(config);
 		const stepId = "profile-agent";
 		emit("agent_calling", { stepId, kind: "agent", agent: "profile_agent", label: "画像智能体", message: "正在整理你的学习画像" });
+		const pendingFollowup = state.context.session_state.pending_profile_followup;
 		const outcome = await runProfileAgent({
 			handle: handle!,
 			history: state.context.history,
 			userText: deps.query,
 			imageDataUrl: deps.imageAttachment,
-			existingProfile: state.context.profile,
-			pendingFollowup: state.context.session_state.pending_profile_followup,
+			// 草稿只在问出这个问题的会话里续写；别的会话从已保存的画像开始。
+			existingProfile: (pendingFollowup ? state.context.profile_draft : null) ?? state.context.profile,
+			pendingFollowup,
+			account: state.context.account,
+			quizWeaknesses: state.context.quiz_weaknesses,
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "profile_agent", message }),
-			savePersisted: (profile) => deps.backend.putStudentProfile(deps.userUid, profile),
 		});
-		emit("data_update", {
-			update_type: outcome.kind === "basic_profile" ? "profile_saved" : "profile_collecting",
-			summary: outcome.kind === "basic_profile" ? "学习画像已保存" : "已记录画像草稿，等待学生补充",
-		});
-		emit("agent_result", { stepId, kind: "agent", agent: "profile_agent", label: "画像智能体", success: true, summary: outcome.kind === "basic_profile" ? "画像已生成" : "等待学生补充画像信息" });
-		emit("text_chunk", { chunk: outcome.text });
 		return new Command({
 			goto: "finalize",
 			update: {
 				response: outcome.text,
 				statePatch: outcome.statePatch,
-				hasProfile: isCompleteProfile(outcome.profile),
+				profileOutcome: outcome,
 			},
 		});
 	}
@@ -239,6 +257,8 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			pathText: overviewData?.path_text ?? "",
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "learning_path_intake", message }),
+			onGapRegistered: (topic, gapId) =>
+				emit("data_update", { update_type: "knowledge_gap_recorded", gap_id: gapId, summary: `已登记知识缺口：${topic}` }),
 		});
 		const done = (summary: string, success = true) =>
 			emit("agent_result", { stepId, kind: "agent", agent: "learning_path_intake", label: "课程草案智能体", success, summary });
@@ -256,14 +276,11 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			patch = { learning_path_intake: outcome.draft };
 			emit("data_update", {
 				update_type: "learning_path_intake",
-				summary: outcome.draft.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已更新",
+				summary: outcome.draft?.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已更新",
 			});
 		}
-		if (outcome.kind === "no_textbook") {
-			emit("data_update", { update_type: "knowledge_gap_recorded", gap_id: outcome.gapId, summary: `已登记知识缺口：${outcome.topic}` });
-		}
 		done(
-			outcome.kind === "proposed" ? "课程草案已生成" : outcome.kind === "failed" ? "课程草案生成失败" : "已回复",
+			outcome.kind === "proposed" ? (outcome.draft.status === "risk_pending" ? "课程草案待风险确认" : "课程草案已生成") : outcome.kind === "failed" ? "课程草案生成失败" : "已回复",
 			outcome.kind !== "failed",
 		);
 		emit("text_chunk", { chunk: outcome.text });
@@ -289,6 +306,14 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "learning_path_agent", message }),
 		});
+		if (outcome.kind === "reconfirm") {
+			const risky = outcome.draft.status === "risk_pending";
+			const summary = risky ? "课程草案待风险确认" : "课程草案待重新确认";
+			emit("data_update", { update_type: "learning_path_intake", summary });
+			emit("agent_result", { stepId, kind: "agent", agent: "learning_path_agent", label: "学习路径智能体", success: false, summary });
+			emit("text_chunk", { chunk: outcome.text });
+			return new Command({ goto: "finalize", update: { response: outcome.text, statePatch: { learning_path_intake: outcome.draft } } });
+		}
 		if (outcome.kind === "failed") {
 			emit("agent_result", { stepId, kind: "agent", agent: "learning_path_agent", label: "学习路径智能体", success: false, summary: "学习路径生成失败" });
 			// The confirmed draft stays in session_state so a retry only re-runs the path node.
@@ -328,7 +353,8 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			backend: deps.backend,
 			userUid: deps.userUid,
 			courseRef,
-			userText: deps.query,
+			confirmedImpact: state.handoff?.kind === "outline" ? state.handoff.confirmedImpact : undefined,
+			userText: withoutOutlineMarker(deps.query),
 			signal: deps.signal,
 			emitProgress: (message) => emit("agent_progress", { stepId, agent: "course_knowledge", message }),
 		});
@@ -355,7 +381,12 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 			});
 		}
 		emit("text_chunk", { chunk: outcome.text });
-		return new Command({ goto: "finalize", update: { response: outcome.text, outlineGenerated: ok } });
+		// 等确认时记下影响；确认后模型失败，保留已确认的影响供重试；其余结果都清掉。
+		const waiting = outcome.kind === "needs_confirmation" ? outcome.impact : null;
+		const retryable = outcome.kind === "failed" && state.handoff?.kind === "outline" && Boolean(state.handoff.confirmedImpact);
+		const changed = waiting || (state.context.session_state.pending_outline_rebuild && !retryable);
+		const statePatch = changed ? { ...state.statePatch, pending_outline_rebuild: waiting } : state.statePatch;
+		return new Command({ goto: "finalize", update: { response: outcome.text, outlineGenerated: ok, statePatch } });
 	}
 
 	async function resourceAgent(state: State, config: LangGraphRunnableConfig) {
@@ -425,32 +456,43 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 
 	async function finalize(state: State, config: LangGraphRunnableConfig) {
 		const emit = writerOf(config);
-		const { context } = state;
-		// Persist first; the frontend treats message_completed as "safe to refresh".
-		await deps.backend.persistTurn(deps.sessionId, deps.userUid, {
+		const { context, profileOutcome } = state;
+		const profileUpdate: ProfileTurnUpdate | undefined = profileOutcome ? {
+			profile: profileOutcome.profile,
+			base: context.profile,
+			draft_version: context.profile_draft_version,
+		} : undefined;
+		deps.progress.persisting = true;
+		const saved = await deps.backend.persistTurn(deps.sessionId, deps.userUid, {
+			turn_id: deps.turnId,
 			user_message: deps.query,
 			image_attachment: deps.imageAttachment,
 			assistant_message: state.response,
-			session_state_patch: state.statePatch,
+			session_state_patch: withoutStaleRebuild(state),
+			profile_update: profileUpdate,
+			turn_failed: state.failure !== null,
 		});
 		deps.progress.persisted = true;
-		const info = stageOf(context);
-		if (state.failure) {
-			emit("error", {
-				agent: state.failure.agent,
-				label: state.failure.label,
-				message: state.failure.message,
-				recoverable: true,
-				retryable: Boolean(state.failure.retryAction),
-				...(state.failure.retryAction ? { retryAction: state.failure.retryAction } : {}),
-				...state.failure.extra,
-			});
+		if (saved.conflict) {
+			emit("error", { message: saved.conflict, recoverable: true, retryable: true });
 			return {};
 		}
-		emit("message_completed", { full_text: state.response });
+		if (state.response.trim() && saved.persisted !== "full") {
+			emit("error", { message: SAVE_FAILED, recoverable: true, retryable: true });
+			return {};
+		}
+		if (state.failure && !saved.replayed) {
+			emit("error", failurePayload(state.failure));
+			return {};
+		}
+		const response = saved.assistant_message ?? state.response;
+		if (context.turn_reply) emit("text_chunk", { chunk: response });
+		else if (profileOutcome && !saved.replayed) emitProfileResult(emit, profileOutcome, response);
+		const info = stageOf(context);
+		emit("message_completed", { full_text: response });
 		emit("session_completed", {
 			session_id: deps.sessionId,
-			has_profile: state.hasProfile || info.hasProfile,
+			has_profile: profileOutcome?.kind === "basic_profile" || info.hasProfile,
 			has_paths: info.hasPaths || state.pathGenerated,
 			has_outline: info.hasOutline || state.outlineGenerated,
 		});
@@ -458,7 +500,7 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 	}
 
 	return new StateGraph(ChatState)
-		.addNode("entry", entry, { ends: ["supervisor", "resource_agent"] })
+		.addNode("entry", entry, { ends: ["supervisor", "outline_agent", "resource_agent", "finalize"] })
 		.addNode("supervisor", supervisor, { ends: ["profile_agent", "intake_agent", "outline_agent", "resource_agent", "finalize"] })
 		.addNode("profile_agent", profileAgent, { ends: ["finalize"] })
 		.addNode("intake_agent", intakeAgent, { ends: ["learning_path_agent", "finalize"] })
@@ -471,9 +513,42 @@ export function buildChatGraph(deps: ChatGraphDeps) {
 		.compile();
 }
 
-const AGENT_LABELS: Record<string, string> = {
+/** 智能体名与显示名；前端按同一份 contracts/internal/chat-agents.json 识别。 */
+export const AGENT_LABELS: Record<string, string> = {
 	profile_agent: "画像智能体",
 	learning_path_intake: "课程草案智能体",
+	learning_path_agent: "学习路径智能体",
 	course_knowledge: "课程大纲智能体",
 	course_resources: "课程资源智能体",
 };
+
+/** 重写大纲的确认只对紧接着的一轮有效：学生转去做别的，之后的“可以”不能再触发删除。 */
+function withoutStaleRebuild(state: State): Record<string, unknown> | null {
+	if (!state.context.session_state.pending_outline_rebuild || state.handoff?.kind === "outline") return state.statePatch;
+	return { ...state.statePatch, pending_outline_rebuild: null };
+}
+
+function failurePayload(failure: ChatFailure): SsePayload {
+	return {
+		agent: failure.agent,
+		label: failure.label,
+		message: failure.message,
+		recoverable: true,
+		retryable: Boolean(failure.retryAction),
+		...(failure.retryAction ? { retryAction: failure.retryAction } : {}),
+		...failure.extra,
+	};
+}
+
+function emitProfileResult(emit: Emit, outcome: ProfileOutcome, response: string): void {
+	const complete = outcome.kind === "basic_profile";
+	emit("data_update", {
+		update_type: complete ? "profile_saved" : "profile_collecting",
+		summary: complete ? "学习画像已保存" : "已记录画像草稿，等待学生补充",
+	});
+	emit("agent_result", {
+		stepId: "profile-agent", kind: "agent", agent: "profile_agent", label: "画像智能体",
+		success: true, summary: complete ? "画像已生成" : "等待学生补充画像信息",
+	});
+	emit("text_chunk", { chunk: response });
+}

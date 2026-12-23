@@ -104,11 +104,11 @@ html[data-overlay-open="true"] main {
 	text-decoration: none;
 	cursor: pointer;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		border-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy),
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy),
-		opacity var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		border-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy),
+		box-shadow var(--duration-fast) var(--ease-lazy),
+		opacity var(--duration-fast) var(--ease-lazy);
 }
 
 .button-sm {
@@ -245,8 +245,8 @@ html[data-overlay-open="true"] main {
 	box-shadow: var(--shadow-inset);
 	line-height: 1.5;
 	transition:
-		border-color var(--duration-lazy-hover) var(--ease-lazy),
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy);
+		border-color var(--duration-fast) var(--ease-lazy),
+		box-shadow var(--duration-fast) var(--ease-lazy);
 }
 
 textarea.field-control {
@@ -350,7 +350,7 @@ textarea.field-control {
 
 .ui-status-badge[data-variant="pill"][data-tone="info"] {
 	background: var(--color-info-bg);
-	color: var(--color-secondary);
+	color: var(--color-text-primary);
 }
 
 .ui-status-badge[data-variant="pill"][data-tone="accent"] {
@@ -414,11 +414,14 @@ fieldset.ui-tabs {
 	font-size: var(--text-caption);
 }
 
+/* 选中底块：浅色浮起的一块（和叶茂导航的选中块同一种），不用深蓝实心——
+ * 珊瑚色留给“正在学 / 主按钮”，选中只是“当前看的是这个”。 */
 .ui-tab-pill {
 	position: absolute;
 	inset: 0;
 	border-radius: var(--radius-full);
-	background: var(--color-secondary);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-sm);
 }
 
 .ui-tab-label {
@@ -435,7 +438,7 @@ fieldset.ui-tabs {
 }
 
 .ui-tab[data-selected="true"] {
-	color: var(--color-text-inverse);
+	color: var(--color-text-primary);
 	box-shadow: none;
 }
 
@@ -519,7 +522,7 @@ fieldset.ui-tabs {
 	border-block-end: 1px solid var(--color-border);
 	color: var(--color-text-primary);
 	font-size: var(--text-body-sm);
-	transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+	transition: background-color var(--duration-fast) var(--ease-lazy);
 }
 
 .data-table-row:last-child {
@@ -705,8 +708,8 @@ fieldset.ui-tabs {
 	color: var(--color-text-secondary);
 	cursor: pointer;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy);
 }
 
 .ui-close-btn:hover {
@@ -925,4 +928,30 @@ fieldset.ui-tabs {
 	min-block-size: 60vh;
 	color: var(--color-text-muted);
 	font-size: var(--text-body-sm);
+}
+
+/* 只给读屏软件的文字（视觉上隐藏，仍在无障碍树里） */
+.sr-only {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/*
+ * 容器变形里起点控件的“照片”（lib/motion/containerMorph）：只是一张静止的图，
+ * 里面的呼吸、眨眼等循环动画一律停掉，不额外占合成层。
+ */
+[data-morph-ghost],
+[data-morph-ghost] * {
+	animation: none !important;
+	transition: none !important;
+	will-change: auto !important;
+}
+
+/* 照片里的倾斜（3D 变换）也去掉：否则每个子元素各升一个合成层。 */
+[data-morph-ghost] * {
+	transform: none !important;
 }

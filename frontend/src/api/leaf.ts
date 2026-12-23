@@ -1,15 +1,25 @@
+import { parseSourceMode } from "../lib/sourceMode";
+import { DEFAULT_PASSING_SCORE } from "../types/forest";
 import type {
 	LeafAnimationBlock,
+	LeafChapterProgress,
 	LeafComposedSection,
 	LeafContentBlock,
 	LeafCourse,
 	LeafCourseResponse,
 	LeafGenerationStatus,
+	LeafPhaseStatus,
 	LeafSection,
+	LeafSectionProgress,
 	LeafSectionResourceError,
 	LeafVideoBlock,
 } from "../types/leaf";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object";
@@ -19,6 +29,37 @@ function isStringArray(value: unknown): value is string[] {
 	return (
 		Array.isArray(value) && value.every((item) => typeof item === "string")
 	);
+}
+
+function normalizeChapterState(value: unknown): LeafChapterProgress["state"] {
+	return value === "available" || value === "passed" ? value : "locked";
+}
+
+/** 章节进度：旧接口缺少最近一次分数、通过线和薄弱小节时给安全默认。 */
+export function normalizeChapterProgress(value: unknown): LeafChapterProgress {
+	if (!isRecord(value) || typeof value.chapter_id !== "string") {
+		throw new Error("叶茂章节进度格式不正确");
+	}
+	return {
+		chapter_id: value.chapter_id,
+		state: normalizeChapterState(value.state),
+		best_score: typeof value.best_score === "number" ? value.best_score : 0,
+		latest_attempt_id:
+			typeof value.latest_attempt_id === "string"
+				? value.latest_attempt_id
+				: null,
+		latest_score:
+			typeof value.latest_score === "number" ? value.latest_score : null,
+		latest_passed:
+			typeof value.latest_passed === "boolean" ? value.latest_passed : null,
+		passing_score:
+			typeof value.passing_score === "number"
+				? value.passing_score
+				: DEFAULT_PASSING_SCORE,
+		weak_section_ids: isStringArray(value.weak_section_ids)
+			? value.weak_section_ids
+			: [],
+	};
 }
 
 function normalizeCourse(value: unknown): LeafCourse {
@@ -33,7 +74,25 @@ function normalizeCourse(value: unknown): LeafCourse {
 	) {
 		throw new Error("叶茂数据格式不正确");
 	}
-	return value as unknown as LeafCourse;
+	return {
+		...(value as unknown as LeafCourse),
+		source_mode: parseSourceMode(value.source_mode),
+	};
+}
+
+function normalizeKnowledgePoints(value: unknown[]): string[] {
+	return value.flatMap((point) => {
+		const candidates =
+			typeof point === "string"
+				? [point]
+				: isRecord(point)
+					? [point.name, point.title, point.id, point.knowledge_point_id]
+					: [];
+		const name = candidates.find(
+			(candidate) => typeof candidate === "string" && candidate.trim() !== "",
+		);
+		return typeof name === "string" ? [name.trim()] : [];
+	});
 }
 
 function normalizeSection(value: unknown): LeafSection {
@@ -48,7 +107,7 @@ function normalizeSection(value: unknown): LeafSection {
 		typeof value.title !== "string" ||
 		typeof value.order_index !== "number" ||
 		typeof value.description !== "string" ||
-		!isStringArray(value.key_knowledge_points) ||
+		!Array.isArray(value.key_knowledge_points) ||
 		typeof value.source_textbook_id !== "string" ||
 		typeof value.source_textbook_title !== "string" ||
 		!isStringArray(value.source_section_ids) ||
@@ -57,7 +116,10 @@ function normalizeSection(value: unknown): LeafSection {
 	) {
 		throw new Error("叶茂数据格式不正确");
 	}
-	return value as unknown as LeafSection;
+	return {
+		...value,
+		key_knowledge_points: normalizeKnowledgePoints(value.key_knowledge_points),
+	} as unknown as LeafSection;
 }
 
 function normalizeVideoItem(value: unknown): LeafVideoBlock["videos"][number] {
@@ -169,6 +231,31 @@ function normalizeSectionResourceError(
 	return value as unknown as LeafSectionResourceError;
 }
 
+const PHASES = ["markdown", "video", "animation", "compose"] as const;
+
+function normalizePhaseStatus(value: unknown): LeafPhaseStatus {
+	return value === "completed" || value === "failed" ? value : null;
+}
+
+/** 阶段检查点：缺字段或未知值一律视为“未运行”，不让整页失败。 */
+function normalizeSectionProgress(
+	value: unknown,
+): Record<string, LeafSectionProgress> {
+	if (!isRecord(value)) return {};
+	const entries = Object.entries(value).filter(([, phases]) =>
+		isRecord(phases),
+	);
+	return Object.fromEntries(
+		entries.map(([sectionId, phases]) => {
+			const record = phases as Record<string, unknown>;
+			const progress = Object.fromEntries(
+				PHASES.map((phase) => [phase, normalizePhaseStatus(record[phase])]),
+			) as unknown as LeafSectionProgress;
+			return [sectionId, progress];
+		}),
+	);
+}
+
 function normalizeGenerationStatus(
 	value: unknown,
 ): LeafGenerationStatus | null {
@@ -189,7 +276,7 @@ export async function fetchLeafCourse(
 	token: string,
 	courseNodeId: string,
 ): Promise<LeafCourseResponse> {
-	const response = await fetch(
+	const response = await authenticatedFetch(
 		`${API_BASE_URL}/api/leaf/courses/${encodeURIComponent(courseNodeId)}`,
 		{
 			headers: { Authorization: `Bearer ${token}` },
@@ -198,7 +285,7 @@ export async function fetchLeafCourse(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"叶茂数据加载失败",
@@ -237,13 +324,14 @@ export async function fetchLeafCourse(
 	return {
 		access_state: payload.access_state,
 		chapter_progress: Array.isArray(payload.chapter_progress)
-			? (payload.chapter_progress as import("../types/leaf").LeafChapterProgress[])
+			? payload.chapter_progress.map(normalizeChapterProgress)
 			: [],
 		course: normalizeCourse(payload.course),
 		outline: isRecord(payload.outline) ? payload.outline : null,
 		sections: payload.sections.map(normalizeSection),
 		section_composed_markdowns: sectionComposedMarkdowns,
 		section_resource_errors: sectionResourceErrors,
+		section_progress: normalizeSectionProgress(payload.section_progress),
 		generation_status: normalizeGenerationStatus(payload.generation_status),
 		can_generate: payload.can_generate === true,
 		first_generatable_chapter_id:
@@ -252,5 +340,9 @@ export async function fetchLeafCourse(
 				: null,
 		locked_reason:
 			typeof payload.locked_reason === "string" ? payload.locked_reason : null,
+		generation_blocked_reason:
+			typeof payload.generation_blocked_reason === "string"
+				? payload.generation_blocked_reason
+				: null,
 	};
 }

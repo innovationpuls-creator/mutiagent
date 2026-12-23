@@ -95,46 +95,11 @@ uv run uvicorn app.main:app --port 8000 --reload
 | 状态码 | detail | 说明 |
 |---|---|---|
 | 401 | 账号或密码不正确 | 账号不存在或密码错误 |
+| 403 | 账号已被禁用 | 密码正确但账号已禁用，`error_code` 为 `ACCOUNT_DISABLED` |
 
 ---
 
-## 3. POST /oauth/mock — OAuth 模拟登录
-
-开发与测试环境用的模拟 OAuth 登录（仅 `APP_ENV != "production"` 时挂载，生产环境不开放），接受 QQ/学习通 provider。
-
-**请求体** `application/json`
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `provider` | string | 是 | `"qq"` 或 `"xuexitong"` |
-| `authorization_code` | string | 是 | 模拟授权码，4-64 字符 |
-
-**响应** `200 OK`
-
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIs...",
-  "token_type": "bearer",
-  "auth_type": "oauth",
-  "user": {
-    "uid": "user-uuid-123",
-    "username": "学习伙伴",
-    "identifier": "xuexitong-learner@mock.local",
-    "role": "student",
-    "school": "学习通试点学校",
-    "major": "人工智能",
-    "class_name": "AI班",
-    "provider": "xuexitong",
-    "is_active": true,
-    "created_at": "2026-05-30T16:30:10.302710",
-    "last_login_at": null
-  }
-}
-```
-
----
-
-## 4. GET /me — 获取当前用户
+## 3. GET /me — 获取当前用户
 
 验证 JWT token 有效性，返回当前登录用户信息。**需要鉴权**。
 
@@ -169,6 +134,8 @@ Authorization: Bearer <access_token>
 | 401 | 无效的认证凭证 | Token 缺失/过期/格式错误 |
 | 401 | 用户不存在 | Token 中的 uid 在数据库中找不到 |
 | 403 | 账号已被禁用 | 用户 is_active=false |
+
+登录失效的 401 响应带 `error_code: "AUTH_INVALID"`，账号禁用的 403 响应带 `error_code: "ACCOUNT_DISABLED"`。前端按 `error_code` 判断是否退出登录，不比对文案。
 
 ---
 

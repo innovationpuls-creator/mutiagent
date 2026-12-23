@@ -55,7 +55,13 @@ function TextPair({ label, value }: { label: string; value: string }) {
 	);
 }
 
-const gradeOrder: GradeId[] = ["year_1", "year_2", "year_3", "year_4"];
+const gradeOrder: GradeId[] = [
+	"year_1",
+	"year_2",
+	"year_3",
+	"year_4",
+	"year_5",
+];
 
 const relationTypeLabels: Record<string, string> = {
 	prerequisite: "先修",

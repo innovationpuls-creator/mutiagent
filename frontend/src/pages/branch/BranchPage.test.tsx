@@ -5,13 +5,28 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import type React from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiWidgetProvider } from "../../contexts/AiWidgetContext";
 import { AuthProvider } from "../../contexts/AuthContext";
+import {
+	actionStore,
+	BRANCH_PATH_ANCHOR,
+	branchPathAdapter,
+	branchPathKey,
+	createFrameChannel,
+} from "../../lib/ai-action";
 import { BranchPage } from "./BranchPage";
+
+/** 课程名在左侧课程卡和右侧路径上各出现一次：路径上的断言只看路径。 */
+function stageText(text: string) {
+	const stage = document.querySelector<HTMLElement>(".trail-path");
+	if (!stage) throw new Error("branch trail not rendered");
+	return within(stage).getByText(text);
+}
 
 vi.mock("../../contexts/AiWidgetContext", () => ({
 	useAiWidget: () => ({
@@ -161,7 +176,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -225,7 +239,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("AI 应用开发项目课")).toBeTruthy();
+			expect(stageText("AI 应用开发项目课")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("编程基础")).toBeNull();
@@ -263,7 +277,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -319,7 +332,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("编程基础")).toBeTruthy();
+			expect(stageText("编程基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("这个年级还没有课程路径")).toBeNull();
@@ -357,7 +370,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -421,7 +433,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("工程化 Web 开发基础")).toBeTruthy();
+			expect(stageText("工程化 Web 开发基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("AI 应用开发项目课")).toBeNull();
@@ -459,7 +471,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -523,7 +534,7 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("工程化 Web 开发基础")).toBeTruthy();
+			expect(stageText("工程化 Web 开发基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("AI 应用开发项目课")).toBeNull();
@@ -561,7 +572,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -631,12 +641,12 @@ describe("BranchPage", () => {
 		const { container } = renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("后端接口实战")).toBeTruthy();
+			expect(stageText("后端接口实战")).toBeTruthy();
 		});
 
-		const centerNode = container.querySelector(".branch-node-center");
+		const centerNode = container.querySelector(".trail-detail");
 		expect(centerNode?.textContent).toContain("后端接口实战");
-		expect(centerNode?.textContent).toContain("已完成");
+		expect(centerNode?.textContent).toContain("已学完");
 	});
 
 	it("uses the upper course nodes instead of rendering a lower course rail", async () => {
@@ -671,7 +681,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -742,7 +751,7 @@ describe("BranchPage", () => {
 
 		await waitFor(() => {
 			expect(
-				screen.getByText("这一学年共 3 门课程，按顺序慢慢推进。"),
+				screen.getByText("这一学年共 3 门课程，按顺序一门门解锁。"),
 			).toBeTruthy();
 		});
 
@@ -751,21 +760,21 @@ describe("BranchPage", () => {
 		expect(screen.queryByText("第 3 门 · AI 应用部署与监控实战")).toBeNull();
 		expect(container.querySelector(".branch-course-rail")).toBeNull();
 
-		let centerNode = container.querySelector(".branch-node-center");
+		let centerNode = container.querySelector(".trail-detail");
 		expect(centerNode?.textContent).toContain("AI 应用开发项目实战");
 
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 1 门课程（自选课程）：AI 应用开发基础能力搭建，已完成/,
+				name: /大三第 1 门课程（为你规划）：AI 应用开发基础能力搭建，已完成/,
 			}),
 		);
 
 		await waitFor(() => {
-			const nextCenterNode = container.querySelector(".branch-node-center");
+			const nextCenterNode = container.querySelector(".trail-detail");
 			expect(nextCenterNode?.textContent).toContain("AI 应用开发基础能力搭建");
 		});
 
-		centerNode = container.querySelector(".branch-node-center");
+		centerNode = container.querySelector(".trail-detail");
 		expect(centerNode?.textContent).toContain("AI 应用开发基础能力搭建");
 	});
 
@@ -801,7 +810,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 		fetchBranchOverviewMock.mockResolvedValue({
 			years: {
@@ -893,15 +901,15 @@ describe("BranchPage", () => {
 		});
 
 		const completedView = renderBranchWithLeafRoute();
-		await waitFor(() => expect(screen.getByText("当前课程")).toBeTruthy());
+		await waitFor(() => expect(stageText("当前课程")).toBeTruthy());
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 1 门课程（自选课程）：已完成课程，已完成/,
+				name: /大三第 1 门课程（为你规划）：已完成课程，已完成/,
 			}),
 		);
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 1 门课程（自选课程）：已完成课程，已完成/,
+				name: /大三第 1 门课程（为你规划）：已完成课程，已完成/,
 			}),
 		);
 		await waitFor(() =>
@@ -912,10 +920,10 @@ describe("BranchPage", () => {
 		completedView.unmount();
 
 		const currentView = renderBranchWithLeafRoute();
-		await waitFor(() => expect(screen.getByText("当前课程")).toBeTruthy());
+		await waitFor(() => expect(stageText("当前课程")).toBeTruthy());
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 2 门课程（自选课程）：当前课程，进行中/,
+				name: /大三第 2 门课程（为你规划）：当前课程，进行中/,
 			}),
 		);
 		await waitFor(() =>
@@ -926,15 +934,43 @@ describe("BranchPage", () => {
 		currentView.unmount();
 
 		renderBranchWithLeafRoute();
-		await waitFor(() => expect(screen.getByText("当前课程")).toBeTruthy());
+		await waitFor(() => expect(stageText("当前课程")).toBeTruthy());
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: /大三第 3 门课程（自选课程）：锁定课程，未开放/,
+				name: /大三第 3 门课程（为你规划）：锁定课程，未开放/,
 			}),
 		);
 		expect(screen.getByTestId("location").textContent).toBe("/branch");
 		expect(screen.getByRole("status").textContent).toBe(
-			"「锁定课程」还未开放，先完成前面的课程。",
+			"学完「当前课程」后解锁",
+		);
+
+		// 后台刷新课程（新数组、同样的课程）不能把刚给出的提示冲掉。
+		const calls = fetchBranchOverviewMock.mock.calls.length;
+		await act(async () => {
+			const channel = createFrameChannel();
+			actionStore.start(
+				branchPathKey("user-1"),
+				branchPathAdapter,
+				{ channel },
+				BRANCH_PATH_ANCHOR,
+			);
+			channel.push({
+				event: "agent_result",
+				data: {
+					agent: "learning_path_agent",
+					update_type: "learning_path_generated",
+					success: true,
+				},
+			});
+			channel.end();
+			await Promise.resolve();
+		});
+		await waitFor(() =>
+			expect(fetchBranchOverviewMock.mock.calls.length).toBeGreaterThan(calls),
+		);
+		expect(screen.getByRole("status").textContent).toBe(
+			"学完「当前课程」后解锁",
 		);
 	});
 
@@ -970,7 +1006,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1050,13 +1085,13 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("AI 应用开发项目课")).toBeTruthy();
+			expect(stageText("AI 应用开发项目课")).toBeTruthy();
 		});
 
 		fireEvent.click(screen.getByRole("button", { name: "大四" }));
 
 		await waitFor(() => {
-			expect(screen.getByText("就业级作品集与迭代优化")).toBeTruthy();
+			expect(stageText("就业级作品集与迭代优化")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("AI 应用开发项目课")).toBeNull();
@@ -1064,7 +1099,7 @@ describe("BranchPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: "大二" }));
 
 		await waitFor(() => {
-			expect(screen.getByText("工程化 Web 开发基础")).toBeTruthy();
+			expect(stageText("工程化 Web 开发基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("就业级作品集与迭代优化")).toBeNull();
@@ -1072,13 +1107,13 @@ describe("BranchPage", () => {
 		fireEvent.click(screen.getByRole("button", { name: "大一" }));
 
 		await waitFor(() => {
-			expect(screen.getByText("编程基础")).toBeTruthy();
+			expect(stageText("编程基础")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("工程化 Web 开发基础")).toBeNull();
 	});
 
-	it("renders PathInitOverlay when justGeneratedProfile state is passed, and shows coachmark after completion", async () => {
+	it("刚生成路径进入繁枝：课程在原位长出，不再盖全屏浮层，直接提示从哪里开始", async () => {
 		fetchProfileDashboardMock.mockResolvedValue({
 			profile: {
 				currentGrade: "大三",
@@ -1110,7 +1145,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1193,7 +1227,7 @@ describe("BranchPage", () => {
 			<AuthProvider>
 				<MemoryRouter
 					initialEntries={[
-						{ pathname: "/branch", state: { justGeneratedProfile: true } },
+						{ pathname: "/branch", state: { justGeneratedPath: true } },
 					]}
 				>
 					<Routes>
@@ -1203,28 +1237,12 @@ describe("BranchPage", () => {
 			</AuthProvider>,
 		);
 
-		// Verify overlay is shown
 		await waitFor(() => {
-			expect(
-				screen.getByText("你的自适应学习路径已顺利编织完成。"),
-			).toBeTruthy();
+			expect(screen.getByText("点击此处，开启第一章学习")).toBeTruthy();
 		});
-
-		// Since useReducedMotion returns true, the button is immediately rendered
-		const btn = screen.getByRole("button", {
-			name: "开始《AI 应用开发项目课》",
-		});
-		expect(btn).toBeTruthy();
-
-		// Click button to close overlay and trigger coachmark
-		fireEvent.click(btn);
-
-		// Wait for overlay to disappear
-		await waitFor(() => {
-			expect(
-				screen.queryByText("你的自适应学习路径已顺利编织完成。"),
-			).toBeNull();
-		});
+		// 不再有全屏浮层，也不再有写死的“剪枝精简了 2 门”之类的说法。
+		expect(screen.queryByText("你的自适应学习路径已顺利编织完成。")).toBeNull();
+		expect(screen.queryByText(/剪枝精简/)).toBeNull();
 
 		// Verify coachmark balloon is rendered
 		expect(screen.getByText("点击此处，开启第一章学习")).toBeTruthy();
@@ -1239,7 +1257,7 @@ describe("BranchPage", () => {
 		});
 	});
 
-	it("refreshes branch overview when the learning path update event is dispatched", async () => {
+	it("对话里生成了新路径（运行时报告成功）：静默刷新繁枝，新课程在原位出现", async () => {
 		fetchProfileDashboardMock.mockResolvedValue({
 			profile: {
 				currentGrade: "大三",
@@ -1271,7 +1289,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock
@@ -1377,20 +1394,37 @@ describe("BranchPage", () => {
 		renderBranchPage();
 
 		await waitFor(() => {
-			expect(screen.getByText("旧课程路径")).toBeTruthy();
+			expect(stageText("旧课程路径")).toBeTruthy();
 		});
 
-		act(() => {
-			window.dispatchEvent(
-				new CustomEvent("mutiagent-learning-path-updated", {
-					detail: { sessionId: "session-follow-up" },
-				}),
+		await act(async () => {
+			const channel = createFrameChannel();
+			actionStore.start(
+				branchPathKey("user-1"),
+				branchPathAdapter,
+				{ channel },
+				BRANCH_PATH_ANCHOR,
 			);
+			for (const event of [
+				"agent_calling",
+				"data_update",
+				"agent_result",
+			] as const)
+				channel.push({
+					event,
+					data: {
+						agent: "learning_path_agent",
+						update_type: "learning_path_generated",
+						success: true,
+					},
+				});
+			channel.end();
+			await Promise.resolve();
 		});
 
 		await waitFor(() => {
 			expect(fetchBranchOverviewMock).toHaveBeenCalledTimes(2);
-			expect(screen.getByText("AI Agent 开发基础能力搭建")).toBeTruthy();
+			expect(stageText("AI Agent 开发基础能力搭建")).toBeTruthy();
 		});
 
 		expect(screen.queryByText("旧课程路径")).toBeNull();
@@ -1428,7 +1462,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1548,18 +1581,22 @@ describe("BranchPage", () => {
 		);
 
 		await waitFor(() => {
-			expect(screen.getByText("编程导论")).toBeTruthy();
-			expect(screen.getByText("C++ 高级编程")).toBeTruthy();
+			expect(stageText("编程导论")).toBeTruthy();
+			expect(stageText("C++ 高级编程")).toBeTruthy();
 		});
 
-		const customCardButton = screen.getByRole("button", { name: /C\+\+/ });
+		const customCardButton = within(
+			document.querySelector<HTMLElement>(".trail-path") ?? document.body,
+		).getByRole("button", { name: /C\+\+/ });
 		expect(customCardButton).toBeTruthy();
 
 		fireEvent.click(customCardButton);
 
+		// 选中的培养方案课程显示在左侧课程详情里，并标明来源
 		await waitFor(() => {
-			const paths = screen.getAllByTestId("branch-highlight-path");
-			expect(paths.length).toBeGreaterThan(0);
+			const detail = document.querySelector(".trail-detail");
+			expect(detail?.textContent).toContain("C++ 高级编程");
+			expect(detail?.textContent).toContain("培养方案");
 		});
 	});
 
@@ -1595,7 +1632,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1713,22 +1749,22 @@ describe("BranchPage", () => {
 		);
 
 		await waitFor(() => {
-			expect(screen.getByText("编程导论")).toBeTruthy();
-			expect(screen.getByText("C++ 高级编程")).toBeTruthy();
+			expect(stageText("编程导论")).toBeTruthy();
+			expect(stageText("C++ 高级编程")).toBeTruthy();
 		});
 
 		expect(
 			screen.getByRole("button", {
-				name: /^大一第 1 门课程（自选课程）：编程导论，进行中$/,
+				name: /^大一第 1 门课程（为你规划）：编程导论，进行中$/,
 			}),
 		).toBeTruthy();
 		expect(
 			screen.getByRole("button", {
-				name: /^大一第 2 门课程（人培课程）：C\+\+ 高级编程，进行中$/,
+				name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，未开放$/,
 			}),
 		).toBeTruthy();
-		expect(screen.getByText("自选课程")).toBeTruthy();
-		expect(screen.getByText("人培课程")).toBeTruthy();
+		expect(screen.getByText(/· 为你规划$/)).toBeTruthy();
+		expect(screen.getByText("班级培养方案")).toBeTruthy();
 	});
 
 	it("loads custom-program courses from the student cohort binding", async () => {
@@ -1763,7 +1799,6 @@ describe("BranchPage", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		fetchBranchOverviewMock.mockResolvedValue({
@@ -1873,22 +1908,68 @@ describe("BranchPage", () => {
 		renderBranchWithLeafRoute();
 
 		await waitFor(() => {
-			expect(screen.getByText("编程导论")).toBeTruthy();
-			expect(screen.getByText("C++ 高级编程")).toBeTruthy();
+			expect(stageText("编程导论")).toBeTruthy();
+			expect(stageText("C++ 高级编程")).toBeTruthy();
 		});
 
-		let programCourseButton = screen.getByRole("button", {
-			name: /^大一第 2 门课程（人培课程）：C\+\+ 高级编程，进行中$/,
-		});
-		fireEvent.click(programCourseButton);
-		programCourseButton = await screen.findByRole("button", {
-			name: /^大一第 2 门课程（人培课程）：C\+\+ 高级编程，进行中$/,
-		});
-		fireEvent.click(programCourseButton);
-		await waitFor(() =>
-			expect(screen.getByTestId("location").textContent).toBe(
-				"/leaf/program_course_1",
-			),
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: /^大一第 2 门课程（培养方案）：C\+\+ 高级编程，未开放$/,
+			}),
 		);
+		expect(
+			await screen.findByText(/来自班级培养方案，还没排进学习路径/),
+		).toBeTruthy();
+		expect(screen.getByRole("button", { name: "加入学习路径" })).toBeTruthy();
+		// 路由没有离开路径页
+		expect(screen.queryByTestId("location")?.textContent ?? "/branch").toBe(
+			"/branch",
+		);
+	});
+
+	it("路径加载失败时可以重新加载", async () => {
+		fetchBranchOverviewMock.mockReset();
+		fetchBranchOverviewMock
+			.mockRejectedValueOnce(new Error("繁枝数据加载失败"))
+			.mockResolvedValue({ updatedAt: null, years: {} });
+		renderBranchPage();
+		fireEvent.click(await screen.findByRole("button", { name: "重新加载" }));
+		await waitFor(() =>
+			expect(screen.queryByText("繁枝数据加载失败")).toBeNull(),
+		);
+		expect(fetchBranchOverviewMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("画像和培养方案读取失败时，已有路径照常显示", async () => {
+		fetchBranchOverviewMock.mockReset();
+		fetchBranchOverviewMock.mockResolvedValue({
+			updatedAt: null,
+			years: {
+				year_1: {
+					grade_id: "year_1",
+					grade_name: "大一",
+					has_courses: true,
+					has_outline_content: false,
+					is_clickable: true,
+					current_course_id: "a",
+					courses: [
+						{
+							course_node_id: "a",
+							course_or_chapter_theme: "中国古代史",
+							course_goal: "目标",
+							status: "current",
+							has_outline: false,
+							source_mode: "general",
+						},
+					],
+				},
+			},
+		});
+		fetchProfileDashboardMock.mockRejectedValue(new Error("画像失败"));
+		getMatchedProgramMock.mockRejectedValue(new Error("方案失败"));
+		renderBranchPage();
+		await waitFor(() => expect(stageText("中国古代史")).toBeTruthy());
+		expect(screen.getByText(/班级培养方案没有加载出来/)).toBeTruthy();
+		expect(screen.getByText("AI 编写，未引用教材")).toBeTruthy();
 	});
 });

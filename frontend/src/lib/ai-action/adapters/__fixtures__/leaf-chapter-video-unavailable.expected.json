@@ -1,0 +1,15 @@
+{
+	"outcome": "succeeded",
+	"notice": null,
+	"groups": ["1.1", "1.2"],
+	"units": {
+		"1.1:markdown": "ready",
+		"1.1:video": "skipped · 这一节暂时没有找到合适的视频，文字和动画照常可读。",
+		"1.1:animation": "ready",
+		"1.1:compose": "ready",
+		"1.2:markdown": "ready",
+		"1.2:video": "skipped · 这一节暂时没有找到合适的视频，文字和动画照常可读。",
+		"1.2:animation": "ready",
+		"1.2:compose": "ready"
+	}
+}

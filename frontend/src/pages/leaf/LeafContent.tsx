@@ -1,10 +1,12 @@
-import { motion, useReducedMotion } from "framer-motion";
-import { BookOpen, FileText, LayoutDashboard, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AnimatePresence } from "framer-motion";
+import { FileText, Play } from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownRenderer } from "../../components/markdown";
+import { Button } from "../../components/ui/Button";
 import { FeedbackState } from "../../components/ui/FeedbackState";
 import { StatusBadge } from "../../components/ui/StatusBadge";
-import { motionTokens } from "../../styles/motion-tokens";
+import { VIDEO_SKIPPED_REASON } from "../../lib/ai-action";
+import { Grow } from "../../lib/motion";
 import type {
 	LeafAnimationBlock,
 	LeafComposedSection,
@@ -14,16 +16,26 @@ import type {
 	LeafVideoBlock,
 } from "../../types/leaf";
 import {
-	getLeafSectionDescription,
-	getLeafSectionHeading,
-	getLeafSectionLabel,
-} from "./leafContentParser";
+	ANIMATION_SIZE_MESSAGE,
+	composeAnimationDocument,
+} from "./animationStage";
+import { LeafGrowingSection } from "./LeafGrowingSection";
+import { getLeafSectionLabel } from "./leafContentParser";
+import { removeParagraph } from "./leafOpenerModel";
 
 interface LeafContentProps {
-	section: LeafSection | null;
+	section: LeafSection;
 	composedSection: LeafComposedSection | null;
 	sectionResourceError: LeafSectionResourceError | null;
-	lockedReason: string | null;
+	/** 首屏已经显示的第一段：正文里跳过它，不重复。 */
+	skipParagraph?: string | null;
+	/** 小节没有内容时的说明（能不能生成、先生成哪一章）。 */
+	emptyNote?: string | null;
+	/** 小节没有内容且本章能生成：给“生成本章内容”按钮。要传稳定的函数，便于 memo。 */
+	onGenerate?: (() => void) | null;
+	/** 正在原位生成：动作键（有旧内容时进度面板显示在其上方）。只传原始值，便于 memo。 */
+	growingActionKey?: string | null;
+	growingPaused?: boolean;
 }
 
 function escapeSvgText(value: string) {
@@ -61,19 +73,17 @@ function VideoCard({ block, index }: { block: LeafVideoBlock; index: number }) {
 		setCoverSrc(normalizedCoverUrl || fallbackCoverSrc);
 	}, [fallbackCoverSrc, normalizedCoverUrl]);
 
+	// 视频靠检索，没有合适的就跳过：与生成面板同一句话、中性语气，不当成失败。
 	if (block.status !== "available" || !firstVideo?.url) {
 		return (
-			<section
+			<p
 				className="leaf-media-missing"
+				data-tone="skipped"
 				key={`${block.brief_id}-${index}`}
 			>
 				<span className="leaf-media-kind">视频</span>
-				<h3 className="leaf-media-title">{block.title}</h3>
-				<p className="leaf-media-missing-purpose">{block.purpose}</p>
-				<StatusBadge variant="pill" tone="error" showDot={false}>
-					视频生成失败
-				</StatusBadge>
-			</section>
+				{VIDEO_SKIPPED_REASON}
+			</p>
 		);
 	}
 
@@ -137,14 +147,50 @@ function renderAnimation(block: LeafAnimationBlock, index: number) {
 				<span className="leaf-media-kind">互动画布</span>
 				<h3 className="leaf-media-title">{block.title}</h3>
 			</header>
-			<div className="leaf-animation-frame">
-				<iframe
-					title={block.title}
-					sandbox="allow-scripts"
-					srcDoc={block.html}
-				/>
-			</div>
+			<AnimationFrame title={block.title} html={block.html} />
 		</section>
+	);
+}
+
+const MIN_FRAME_HEIGHT = 200;
+const MAX_FRAME_HEIGHT = 1400;
+
+/** The animation runs on the shared stage and tells us how tall it is, so the frame fits it. */
+function AnimationFrame({ title, html }: { title: string; html: string }) {
+	const frameRef = useRef<HTMLIFrameElement>(null);
+	const [height, setHeight] = useState<number | null>(null);
+	const document = useMemo(() => composeAnimationDocument(html), [html]);
+
+	useEffect(() => {
+		const onMessage = (event: MessageEvent) => {
+			if (event.source !== frameRef.current?.contentWindow) return;
+			const data = event.data as { type?: unknown; height?: unknown } | null;
+			if (
+				data?.type !== ANIMATION_SIZE_MESSAGE ||
+				typeof data.height !== "number"
+			)
+				return;
+			setHeight(
+				Math.min(
+					Math.max(Math.ceil(data.height), MIN_FRAME_HEIGHT),
+					MAX_FRAME_HEIGHT,
+				),
+			);
+		};
+		window.addEventListener("message", onMessage);
+		return () => window.removeEventListener("message", onMessage);
+	}, []);
+
+	return (
+		<div className="leaf-animation-frame">
+			<iframe
+				ref={frameRef}
+				title={title}
+				sandbox="allow-scripts"
+				srcDoc={document}
+				style={height === null ? undefined : { blockSize: `${height}px` }}
+			/>
+		</div>
 	);
 }
 
@@ -195,15 +241,35 @@ function sanitizeMarkdown(markdown: string): string {
 		return line;
 	});
 
-	return finalLines.join("\n").trim();
+	return boldLinesToHeadings(finalLines).join("\n").trim();
 }
 
-function renderContentBlock(block: LeafContentBlock, index: number) {
+const BOLD_ONLY_LINE = /^\s*\*\*([^*]+)\*\*\s*[:：]?\s*$/;
+
+/** 整行只有粗体（“**2. 对数的定义**”）是小标题：排成三级标题，和正文的粗体强调分开。代码块里的不动。 */
+function boldLinesToHeadings(lines: string[]): string[] {
+	let inFence = false;
+	return lines.map((line) => {
+		if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+		const match = inFence ? null : line.match(BOLD_ONLY_LINE);
+		return match ? `### ${match[1].trim()}` : line;
+	});
+}
+
+function bodyMarkdown(markdown: string, skip: string | null): string {
+	return sanitizeMarkdown(skip ? removeParagraph(markdown, skip) : markdown);
+}
+
+function renderContentBlock(
+	block: LeafContentBlock,
+	index: number,
+	skip: string | null,
+) {
 	if (block.type === "markdown") {
 		return (
 			<div key={`markdown-${index}`}>
 				<MarkdownRenderer
-					content={sanitizeMarkdown(block.markdown)}
+					content={bodyMarkdown(block.markdown, skip)}
 					enableMath={true}
 					enableSyntaxHighlight={true}
 					enableMermaid={true}
@@ -220,72 +286,147 @@ function renderContentBlock(block: LeafContentBlock, index: number) {
 	return renderAnimation(block, index);
 }
 
-export function LeafContent({
+/**
+ * 正文会渲染整节 Markdown、视频和动画：生成中每来一帧，父组件都会重渲染，
+ * 这里用 memo 挡住，只有本节数据或生长状态变化时才重渲染（PF-3、PF-6）。
+ */
+export const LeafContent = memo(function LeafContent({
 	section,
 	composedSection,
 	sectionResourceError,
-	lockedReason,
+	skipParagraph = null,
+	emptyNote = null,
+	onGenerate = null,
+	growingActionKey = null,
+	growingPaused = false,
 }: LeafContentProps) {
-	const reduceMotion = useReducedMotion();
+	return (
+		<div className="leaf-read">
+			{/* 重新生成：旧内容还在，进度面板显示在它上方。 */}
+			<AnimatePresence initial={false}>
+				{growingActionKey && composedSection ? (
+					<LeafGrowingSection
+						key="growing-over"
+						actionKey={growingActionKey}
+						sectionId={section.section_id}
+						paused={growingPaused}
+					/>
+				) : null}
+			</AnimatePresence>
+			{/* 首次生成：面板先退场，内容再在同一位置长出来（mode="wait"）。
+			    两者同时在场会让内容先出现在面板下方、面板移除时再整体上跳，
+			    整节重新排版和栅格化挤在同一帧里（PF-3）。 */}
+			<AnimatePresence initial={false} mode="wait">
+				{growingActionKey && !composedSection ? (
+					<LeafGrowingSection
+						key="growing"
+						actionKey={growingActionKey}
+						sectionId={section.section_id}
+						paused={growingPaused}
+					/>
+				) : (
+					<Grow key="body">
+						<SectionBody
+							label={getLeafSectionLabel(section.section_id)}
+							composedSection={composedSection}
+							error={sectionResourceError}
+							skip={skipParagraph}
+							emptyNote={emptyNote}
+							onGenerate={onGenerate}
+						/>
+					</Grow>
+				)}
+			</AnimatePresence>
+		</div>
+	);
+});
 
-	if (!section) {
+function SectionBody({
+	label,
+	composedSection,
+	error,
+	skip,
+	emptyNote,
+	onGenerate,
+}: {
+	label: string;
+	composedSection: LeafComposedSection | null;
+	error: LeafContentProps["sectionResourceError"];
+	skip: string | null;
+	emptyNote: string | null;
+	onGenerate: (() => void) | null;
+}) {
+	if (error) {
 		return (
 			<FeedbackState
-				variant="empty"
-				title="课程章节还没有准备好"
-				description={lockedReason ?? "章节结构生成后会显示在这里。"}
-				icon={<LayoutDashboard aria-hidden="true" />}
+				variant="error"
+				title="这一节生成失败"
+				description={error.message}
+				icon={<FileText aria-hidden="true" />}
 			/>
 		);
 	}
-
+	if (composedSection)
+		return <ComposedBlocks composedSection={composedSection} skip={skip} />;
 	return (
-		<motion.article
-			key={section.section_id}
-			className="leaf-section"
-			initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-			animate={{ opacity: 1, y: 0 }}
-			transition={motionTokens.routeStudent}
-		>
-			<header className="leaf-section-head">
-				<p className="leaf-section-label">
-					<BookOpen aria-hidden="true" />
-					{getLeafSectionLabel(section.section_id)}
-				</p>
-				<h1>{getLeafSectionHeading(section)}</h1>
-				<p className="leaf-section-description">
-					{getLeafSectionDescription(section)}
-				</p>
-			</header>
+		<div className="leaf-empty">
+			<p className="leaf-empty-title">{label} 还没有内容</p>
+			{emptyNote ? <p className="stage-note">{emptyNote}</p> : null}
+			{onGenerate ? (
+				<Button
+					variant="primary"
+					className="leaf-empty-action"
+					onClick={onGenerate}
+				>
+					生成本章内容
+				</Button>
+			) : null}
+		</div>
+	);
+}
 
-			{sectionResourceError ? (
-				<FeedbackState
-					variant="error"
-					title="这一节生成失败"
-					description={sectionResourceError.message}
-					icon={<FileText aria-hidden="true" />}
-				/>
-			) : composedSection ? (
-				<div className="leaf-section-blocks">
-					{composedSection.blocks.length > 0 ? (
-						composedSection.blocks.map(renderContentBlock)
-					) : (
-						<MarkdownRenderer
-							content={sanitizeMarkdown(composedSection.markdown)}
-							enableMath={true}
-							enableSyntaxHighlight={true}
-							enableMermaid={true}
-						/>
-					)}
-				</div>
+/** 首屏那一段落在哪个文案块里：只从这一块删一次。 */
+function paragraphBlockIndex(
+	blocks: LeafContentBlock[],
+	skip: string | null,
+): number {
+	if (!skip) return -1;
+	return blocks.findIndex(
+		(block) =>
+			block.type === "markdown" &&
+			removeParagraph(block.markdown, skip) !== block.markdown,
+	);
+}
+
+/** 打开页面时已有的内容直接显示；看着它生成出来的内容在原位长出来。 */
+function ComposedBlocks({
+	composedSection,
+	skip,
+}: {
+	composedSection: LeafComposedSection;
+	skip: string | null;
+}) {
+	const [firstSeen] = useState(composedSection.generated_at);
+	const skipAt = useMemo(
+		() => paragraphBlockIndex(composedSection.blocks, skip),
+		[composedSection.blocks, skip],
+	);
+	const blocks = (
+		<div className="leaf-section-blocks">
+			{composedSection.blocks.length > 0 ? (
+				composedSection.blocks.map((block, index) =>
+					renderContentBlock(block, index, index === skipAt ? skip : null),
+				)
 			) : (
-				<FeedbackState
-					variant="empty"
-					title="这一节还没有生成内容"
-					description="可以从本章入口请 AI 生成 Markdown、视频资源和 HTML 动画。"
-					icon={<FileText aria-hidden="true" />}
+				<MarkdownRenderer
+					content={bodyMarkdown(composedSection.markdown, skip)}
+					enableMath={true}
+					enableSyntaxHighlight={true}
+					enableMermaid={true}
 				/>
 			)}
-		</motion.article>
+		</div>
 	);
+	if (composedSection.generated_at === firstSeen) return blocks;
+	return <Grow key={composedSection.generated_at}>{blocks}</Grow>;
 }

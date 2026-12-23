@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AGENT_LABELS } from "../src/chat/graph.js";
 import { gatedToolNames, stageOf } from "../src/chat/supervisor.js";
 import {
 	CHAT_USER,
@@ -10,6 +12,7 @@ import {
 	pathContext,
 	setupChatHarness,
 } from "./chatHarness.js";
+import { signToken } from "./helpers.js";
 
 const h = setupChatHarness();
 beforeEach(() => h.reset());
@@ -128,8 +131,18 @@ describe("AC-2/3/4 profile collection", () => {
 		expect(saved.confirmed_info.current_grade).toBe("");
 		expect(saved.confirmed_info.major).toBe("软件工程");
 		expect(saved.text).toContain("研二");
-		expect(saved.text).toContain("大一到大四");
-		expect(saved.question_box.options.map((o: any) => o.value)).toEqual(["大一", "大二", "大三", "大四", "__free_text__"]);
+		expect(saved.text).toContain("本科大一到大五、专科一到三年级");
+		expect(saved.question_box.options.map((o: any) => o.value)).toEqual([
+			"大一",
+			"大二",
+			"大三",
+			"大四",
+			"大五",
+			"专科一年级",
+			"专科二年级",
+			"专科三年级",
+			"__free_text__",
+		]);
 		expect(names(res.frames)).not.toContain("error");
 	});
 
@@ -278,6 +291,31 @@ describe("AC-6 persistence order and failures", () => {
 		expect(fallback.assistant_message ?? null).toBeNull();
 	});
 
+	it("keeps the student's message when the connection is closed midway", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:s-stop`, baseContext("s-stop"));
+		const response = await h.app.request("/api/chat/message", {
+			method: "POST",
+			headers: { "Content-Type": "application/json", Authorization: `Bearer ${await signToken(CHAT_USER)}` },
+			body: JSON.stringify({ session_id: "s-stop", message: "我是护理专业大一学生" }),
+		});
+		const reader = response.body!.getReader();
+		await reader.read();
+		// 模型正在回复时，学生停止或页面刷新。
+		h.primary.respond = () => {
+			void reader.cancel();
+			return { text: "好的" };
+		};
+		try {
+			await vi.waitFor(() => expect(h.backend.turns).toHaveLength(1), { timeout: 3000 });
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		} finally {
+			h.primary.respond = undefined;
+		}
+		expect(h.backend.turns).toHaveLength(1);
+		expect(h.backend.turns[0]!.turn.user_message).toBe("我是护理专业大一学生");
+		expect(h.backend.turns[0]!.turn.assistant_message ?? null).toBeNull();
+	});
+
 	it("an unconfigured model stops before the supervisor and writes nothing", async () => {
 		h.backend.contexts.set(`${UNCONFIGURED_USER}:s-n`, { ...baseContext("s-n"), user_uid: UNCONFIGURED_USER });
 		const res = await h.send("s-n", "你好", { user: UNCONFIGURED_USER });
@@ -311,6 +349,60 @@ describe("AC-6 persistence order and failures", () => {
 		expect(names(res.frames)).not.toContain("message_completed");
 		expect(h.backend.turns).toHaveLength(1);
 		expect(h.backend.turns[0]!.turn.assistant_message ?? null).toBeNull();
+	});
+});
+
+describe("turn_id and save results", () => {
+	const errorOf = (frames: { event: string; data: any }[]) => frames.find((f) => f.event === "error")?.data;
+
+	it("passes turn_id to the context read and the save, and rejects a bad one", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t1`, baseContext("t1"));
+		const read = vi.spyOn(h.backend, "getChatContext");
+		h.primary.queue.push({ text: "好的" });
+		await h.send("t1", "你好", { turnId: "turn-1" });
+		expect(read).toHaveBeenCalledWith("t1", CHAT_USER, "turn-1");
+		expect(h.backend.turns[0]!.turn.turn_id).toBe("turn-1");
+		expect((await h.send("t1", "你好", { turnId: "" })).status).toBe(422);
+		expect((await h.send("t1", "你好", { turnId: "x".repeat(81) })).status).toBe(422);
+	});
+
+	it("a turn that already has its reply is replayed without calling the model", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t2`, { ...baseContext("t2"), turn_reply: { assistant_message: "原回复" } });
+		h.backend.turnResults.push({ persisted: "full", replayed: true, assistant_message: "原回复" });
+		const res = await h.send("t2", "你好", { turnId: "turn-2" });
+		expect(h.primary.requests).toHaveLength(0);
+		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toBe("原回复");
+	});
+
+	it("a reply that was not saved ends in a retryable error, never in completion", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t3`, baseContext("t3"));
+		h.backend.turnResults.push({ persisted: "user_only" });
+		h.primary.queue.push({ text: "好的" });
+		const res = await h.send("t3", "你好");
+		expect(errorOf(res.frames)).toMatchObject({ message: "回复保存失败，请重试。", retryable: true });
+		expect(names(res.frames)).not.toContain("message_completed");
+	});
+
+	it("a profile conflict is reported before anything claims the profile was saved", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:t4`, baseContext("t4"));
+		h.backend.turnResults.push({ persisted: "user_only", conflict: "画像已在别处更新。" });
+		h.primary.queue.push(delegateProfile, { tool: "save_student_profile", args: { confirmed_info: FULL_CONFIRMED, summary_text: "总结" } });
+		const res = await h.send("t4", "更新画像");
+		expect(errorOf(res.frames)).toMatchObject({ message: "画像已在别处更新。", retryable: true });
+		expect(names(res.frames)).not.toContain("message_completed");
+		expect(res.frames.some((f) => f.data.update_type === "profile_saved")).toBe(false);
+	});
+});
+
+describe("shared writing style", () => {
+	it("every agent prompt carries the one no-emoji rule exactly once", async () => {
+		h.backend.contexts.set(`${CHAT_USER}:st`, baseContext("st"));
+		h.primary.queue.push(delegateProfile, { tool: "ask_profile_question", args: { partial_confirmed: {}, question_md: "你的专业是？", field: "major" } });
+		await h.send("st", "你好");
+		expect(h.primary.requests).toHaveLength(2);
+		for (const { body } of h.primary.requests) {
+			expect(JSON.stringify(body.messages).split("不使用任何表情符号")).toHaveLength(2);
+		}
 	});
 });
 
@@ -374,5 +466,14 @@ describe("HTTP contract", () => {
 		expect(h.primary.requests).toHaveLength(1);
 		expect(h.backup.requests).toHaveLength(1);
 		await h.app.request("/internal/health", { headers: { "X-Internal-Token": "test-internal-token" } });
+	});
+});
+
+describe("shared agent names", () => {
+	it("match contracts/internal/chat-agents.json, which the frontend reads too", () => {
+		const contract = JSON.parse(readFileSync(new URL("../../contracts/internal/chat-agents.json", import.meta.url), "utf8")) as {
+			agents: Record<string, string>;
+		};
+		expect(AGENT_LABELS).toEqual(contract.agents);
 	});
 });

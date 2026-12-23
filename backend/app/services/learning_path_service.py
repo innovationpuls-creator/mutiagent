@@ -7,39 +7,36 @@ from datetime import datetime, timezone
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app.core.quiz_policy import is_passing_score
 from app.models import (
     ChapterProgress,
     ChapterQuiz,
     ChapterQuizAttempt,
-    ChapterWeakness,
-    CourseResourceQuality,
     UserCourseKnowledgeOutline,
     UserProfile,
     UserYearLearningPath,
 )
-from app.services.resource_quality_service import get_quality_scores_for_user
+from app.orchestration.grade_contract import YEAR_ORDER
+from app.services.course_content_service import delete_course_content
+from app.services.course_identity import (
+    COMPLETED,
+    completed_course_ids,
+    course_id_of,
+    course_statuses,
+    next_unfinished_index,
+    same_course_source,
+    source_identity,
+    with_inherited_progress,
+)
 from app.services.student_lock import lock_student
 
-YEAR_ORDER = ("year_1", "year_2", "year_3", "year_4")
-YEAR_INDEX = {grade_year: index for index, grade_year in enumerate(YEAR_ORDER)}
+# 每个里程碑写的是那一步实际发生了什么；日期来自对应记录第一次出现的时间。
 MILESTONE_DEFINITIONS = {
-    1: {
-        "title": "萌芽期 - 画像建立完成",
-        "desc": "完成 AI 多轮对话评估，生成专属树苗。",
-    },
-    2: {"title": "繁枝期 - 学习路径规划完成", "desc": "成功生成完整四学年路径树分支。"},
-    3: {
-        "title": "叶茂期 - 点亮第一门课程",
-        "desc": "获取并确认首门课程大纲与详细知识树。",
-    },
-    4: {
-        "title": "成林期 - 开启首次章节测验",
-        "desc": "系统生成首套定制测验题，开启深度评估。",
-    },
-    5: {
-        "title": "成森期 - 顺利通过首门测验",
-        "desc": "成功通关首个章节测验，达成成森里程碑。",
-    },
+    1: {"title": "萌芽期 - 画像建立完成", "desc": "完成开场对话，有了自己的学习画像。"},
+    2: {"title": "繁枝期 - 学习路径规划完成", "desc": "学习路径智能体排好了课程顺序。"},
+    3: {"title": "叶茂期 - 点亮第一门课程", "desc": "第一门课程有了章节大纲。"},
+    4: {"title": "成林期 - 开启首次章节测验", "desc": "做了第一次章节测验。"},
+    5: {"title": "成森期 - 顺利通过首门测验", "desc": "第一次通过章节测验。"},
 }
 GROWTH_TREE_SEED_STAGE = 1
 GROWTH_TREE_MAX_ADVANCED_STEPS = 5
@@ -142,201 +139,62 @@ def get_grade_courses(path_data: dict, grade_year: str) -> list[dict]:
     return [course for course in course_nodes if isinstance(course, dict)]
 
 
-def compare_grade_years(left_grade_year: str, right_grade_year: str) -> int:
-    left_index = YEAR_INDEX.get(left_grade_year)
-    right_index = YEAR_INDEX.get(right_grade_year)
-    if left_index is None or right_index is None:
-        return 0
-    if left_index < right_index:
-        return -1
-    if left_index > right_index:
-        return 1
-    return 0
+def _course_identity(course: dict) -> tuple[str, ...]:
+    """节点 id 加教学来源；模型改写课程目标不会改变它。"""
+    return (course_id_of(course), *source_identity(course))
 
 
-def _course_index(courses: list[dict], course_id: str) -> int:
-    return next(
-        (
-            index
-            for index, course in enumerate(courses)
-            if isinstance(course, dict) and course.get("course_node_id") == course_id
-        ),
-        -1,
-    )
-
-
-def _course_identity(course: dict) -> tuple[str, str, str]:
-    return (
-        str(course.get("course_node_id") or ""),
-        str(course.get("course_or_chapter_theme") or ""),
-        str(course.get("course_goal") or ""),
-    )
-
-
-def _grade_course_id_set(path_data: dict, grade_year: str) -> set[str]:
+def removed_course_ids(
+    previous_path_data: dict, next_path_data: dict, grade_year: str
+) -> set[str]:
+    """换成新路径后不再存在（或同一 id 换成了别的课）的课程 id。"""
+    upcoming = {
+        course_id_of(course): course
+        for course in get_grade_courses(next_path_data, grade_year)
+    }
     return {
         course_id
-        for course_id, _theme, _goal in (
-            _course_identity(course)
-            for course in get_grade_courses(path_data, grade_year)
-        )
-        if course_id
-    }
-
-
-def _grade_courses_changed(
-    previous_path_data: dict, next_path_data: dict, grade_year: str
-) -> bool:
-    previous_courses = [
-        _course_identity(course)
         for course in get_grade_courses(previous_path_data, grade_year)
-    ]
-    next_courses = [
-        _course_identity(course)
-        for course in get_grade_courses(next_path_data, grade_year)
-    ]
-    return previous_courses != next_courses
-
-
-def _delete_course_runtime_state(
-    session: Session, user_uid: str, course_ids: set[str]
-) -> None:
-    if not course_ids:
-        return
-
-    quizzes = list(
-        session.exec(
-            select(ChapterQuiz).where(
-                ChapterQuiz.user_uid == user_uid,
-                ChapterQuiz.course_node_id.in_(course_ids),
-            )
-        ).all()
-    )
-    quiz_ids = [quiz.quiz_id for quiz in quizzes]
-    if quiz_ids:
-        attempts = list(
-            session.exec(
-                select(ChapterQuizAttempt).where(
-                    ChapterQuizAttempt.user_uid == user_uid,
-                    ChapterQuizAttempt.quiz_id.in_(quiz_ids),
-                )
-            ).all()
+        if (course_id := course_id_of(course))
+        and (
+            course_id not in upcoming
+            or not same_course_source(course, upcoming[course_id])
         )
-        for attempt in attempts:
-            session.delete(attempt)
-    for quiz in quizzes:
-        session.delete(quiz)
-
-    progress_rows = list(
-        session.exec(
-            select(ChapterProgress).where(
-                ChapterProgress.user_uid == user_uid,
-                ChapterProgress.course_node_id.in_(course_ids),
-            )
-        ).all()
-    )
-    for progress in progress_rows:
-        session.delete(progress)
-
-    weakness_rows = list(
-        session.exec(
-            select(ChapterWeakness).where(
-                ChapterWeakness.user_uid == user_uid,
-                ChapterWeakness.course_node_id.in_(course_ids),
-            )
-        ).all()
-    )
-    for weakness in weakness_rows:
-        session.delete(weakness)
-
-    quality_rows = list(
-        session.exec(
-            select(CourseResourceQuality).where(
-                CourseResourceQuality.user_uid == user_uid,
-                CourseResourceQuality.course_node_id.in_(course_ids),
-            )
-        ).all()
-    )
-    for quality in quality_rows:
-        session.delete(quality)
+    }
 
 
 def get_year_progress_snapshot(path_data: dict, grade_year: str) -> dict[str, object]:
     courses = get_grade_courses(path_data, grade_year)
-    total_courses = len(courses)
-    snapshot: dict[str, object] = {
+    current = get_current_learning_course(path_data) or {}
+    statuses = course_statuses(courses, current, grade_year)
+    current_id = course_id_of(current)
+    current_index = next(
+        (i for i, course in enumerate(courses) if course_id_of(course) == current_id),
+        -1,
+    )
+    has_current = (
+        bool(current_id)
+        and current_index >= 0
+        and get_current_grade_year_from_path(path_data) == grade_year
+    )
+    all_done = bool(courses) and all(status == COMPLETED for status in statuses)
+    if has_current:
+        progress_state = str(current.get("progress_state") or "").strip()
+    else:
+        progress_state = COMPLETED if all_done else ""
+    unfinished = [
+        course_id_of(course)
+        for course, status in zip(courses, statuses, strict=True)
+        if status != COMPLETED
+    ]
+    return {
         "grade_year": grade_year,
-        "total_courses": total_courses,
-        "completed_courses": 0,
-        "current_course_id": "",
-        "current_progress_state": "",
-        "next_course_id": "",
+        "total_courses": len(courses),
+        "completed_courses": statuses.count(COMPLETED),
+        "current_course_id": current_id if has_current else "",
+        "current_progress_state": progress_state,
+        "next_course_id": unfinished[0] if unfinished else "",
     }
-    if total_courses == 0:
-        return snapshot
-
-    current = get_current_learning_course(path_data)
-    current_grade_year = get_current_grade_year_from_path(path_data)
-    if not current_grade_year:
-        first_course_id = courses[0].get("course_node_id")
-        snapshot["next_course_id"] = (
-            first_course_id if isinstance(first_course_id, str) else ""
-        )
-        return snapshot
-
-    grade_compare = compare_grade_years(grade_year, current_grade_year)
-    if grade_compare < 0:
-        snapshot["completed_courses"] = total_courses
-        snapshot["current_progress_state"] = "completed"
-        return snapshot
-    if grade_compare > 0:
-        first_course_id = courses[0].get("course_node_id")
-        snapshot["next_course_id"] = (
-            first_course_id if isinstance(first_course_id, str) else ""
-        )
-        return snapshot
-
-    course_id = current.get("course_node_id") if isinstance(current, dict) else ""
-    if not isinstance(course_id, str) or not course_id.strip():
-        first_course_id = courses[0].get("course_node_id")
-        snapshot["next_course_id"] = (
-            first_course_id if isinstance(first_course_id, str) else ""
-        )
-        return snapshot
-
-    normalized_course_id = course_id.strip()
-    current_index = _course_index(courses, normalized_course_id)
-    if current_index < 0:
-        first_course_id = courses[0].get("course_node_id")
-        snapshot["next_course_id"] = (
-            first_course_id if isinstance(first_course_id, str) else ""
-        )
-        return snapshot
-
-    progress_state = current.get("progress_state")
-    normalized_progress_state = (
-        progress_state.strip()
-        if isinstance(progress_state, str) and progress_state.strip()
-        else ""
-    )
-    completed_courses = (
-        current_index + 1 if normalized_progress_state == "completed" else current_index
-    )
-
-    snapshot["completed_courses"] = min(completed_courses, total_courses)
-    snapshot["current_course_id"] = normalized_course_id
-    snapshot["current_progress_state"] = normalized_progress_state
-
-    if normalized_progress_state == "completed":
-        if current_index + 1 < total_courses:
-            next_course_id = courses[current_index + 1].get("course_node_id")
-            snapshot["next_course_id"] = (
-                next_course_id if isinstance(next_course_id, str) else ""
-            )
-        return snapshot
-
-    snapshot["next_course_id"] = normalized_course_id
-    return snapshot
 
 
 def get_learning_path_progress_snapshots(
@@ -440,29 +298,6 @@ def _string_list(value: object) -> list[str]:
     return [item.strip() for item in value if isinstance(item, str) and item.strip()]
 
 
-def _canopy_course_status(
-    rendered_grade_id: str,
-    current_grade_id: str,
-    current_index: int | None,
-    index: int,
-    current_progress_state: str,
-) -> str:
-    grade_compare = compare_grade_years(rendered_grade_id, current_grade_id)
-    if grade_compare < 0:
-        return "completed"
-    if grade_compare > 0:
-        return "locked"
-    if current_index is None:
-        return "locked"
-    if index < current_index:
-        return "completed"
-    if index == current_index:
-        if current_progress_state == "completed":
-            return "completed"
-        return "current"
-    return "locked"
-
-
 def _canopy_courses_from_paths(
     paths_by_year: dict[str, dict],
 ) -> list[dict[str, object]]:
@@ -470,33 +305,11 @@ def _canopy_courses_from_paths(
     for grade_id in YEAR_ORDER:
         path_data = paths_by_year.get(grade_id, {})
         grade_courses = get_grade_courses(path_data, grade_id)
-        current = get_current_learning_course(path_data)
-        current_grade_id = get_current_grade_year_from_path(path_data)
-        current_course_id = ""
-        current_progress_state = ""
-        if isinstance(current, dict):
-            course_id = current.get("course_node_id")
-            progress_state = current.get("progress_state")
-            current_course_id = (
-                course_id.strip()
-                if isinstance(course_id, str) and course_id.strip()
-                else ""
-            )
-            current_progress_state = (
-                progress_state.strip()
-                if isinstance(progress_state, str) and progress_state.strip()
-                else ""
-            )
-        current_index = next(
-            (
-                index
-                for index, course in enumerate(grade_courses)
-                if course.get("course_node_id") == current_course_id
-            ),
-            None,
+        statuses = course_statuses(
+            grade_courses, get_current_learning_course(path_data), grade_id
         )
 
-        for index, course in enumerate(grade_courses):
+        for course, course_status in zip(grade_courses, statuses, strict=True):
             course_id = course.get("course_node_id")
             if not isinstance(course_id, str) or not course_id.strip():
                 continue
@@ -509,13 +322,7 @@ def _canopy_courses_from_paths(
                     if isinstance(title, str) and title.strip()
                     else course_id.strip(),
                     "grade": grade_id,
-                    "status": _canopy_course_status(
-                        grade_id,
-                        current_grade_id,
-                        current_index,
-                        index,
-                        current_progress_state,
-                    ),
+                    "status": course_status,
                     "score": None,
                     "description": (
                         description.strip()
@@ -600,11 +407,12 @@ def get_canopy_overview(session: Session, user_uid: str) -> dict[str, object]:
             ChapterQuizAttempt.user_uid == user_uid
         )
     ).one()
-    focused_hours = completed_count * 3.5 + int(attempts_count or 0) * 0.5
 
     courses = _canopy_courses_from_paths(_year_learning_paths_from_rows(path_rows))
+    course_scores = _canopy_course_scores(session, user_uid)
+    for course in courses:
+        course["score"] = course_scores.get(str(course["id"]))
     active_rate = _canopy_active_rate(growth_stage)
-    quality_scores = get_quality_scores_for_user(session, user_uid)
 
     return {
         "courses": courses,
@@ -612,10 +420,47 @@ def get_canopy_overview(session: Session, user_uid: str) -> dict[str, object]:
         "completed_count": completed_count,
         "active_rate": active_rate,
         "avg_score": avg_score,
-        "focused_hours": focused_hours,
+        "quiz_attempts": int(attempts_count or 0),
         "milestones": milestones,
-        "quality_scores": quality_scores,
+        "focus_course_id": _canopy_focus_course_id(
+            session, user_uid, {str(course["id"]) for course in courses}
+        ),
     }
+
+
+def _canopy_course_scores(session: Session, user_uid: str) -> dict[str, int]:
+    """每门课已通过章节 best_score 的平均；与 avg_score 一样只计 best_score > 0。"""
+    rows = session.exec(
+        select(ChapterProgress.course_node_id, func.avg(ChapterProgress.best_score))
+        .where(
+            ChapterProgress.user_uid == user_uid,
+            ChapterProgress.state == "passed",
+            ChapterProgress.best_score > 0,
+        )
+        .group_by(ChapterProgress.course_node_id)
+    ).all()
+    return {course_id: round(float(avg)) for course_id, avg in rows}
+
+
+def _canopy_focus_course_id(
+    session: Session, user_uid: str, course_ids: set[str]
+) -> str | None:
+    """返回课程列表中最近一次通过章节所属的课程。"""
+    if not course_ids:
+        return None
+    return session.exec(
+        select(ChapterProgress.course_node_id)
+        .where(
+            ChapterProgress.user_uid == user_uid,
+            ChapterProgress.state == "passed",
+            ChapterProgress.passed_at.is_not(None),
+            ChapterProgress.course_node_id.in_(course_ids),
+        )
+        .order_by(
+            ChapterProgress.passed_at.desc(), ChapterProgress.course_node_id.asc()
+        )
+        .limit(1)
+    ).first()
 
 
 def iter_year_learning_paths(
@@ -660,6 +505,80 @@ def get_current_course_id_from_year_learning_paths(
     return ""
 
 
+def _split_multi_grade_rows(session: Session, user_uid: str) -> None:
+    """把早期一行存多个年级的路径拆成一年一行，时间沿用原行。
+
+    不拆的话，改写其中一个年级会丢掉同一行里其他年级的计划。
+    """
+    rows = session.exec(
+        select(UserYearLearningPath)
+        .where(UserYearLearningPath.user_uid == user_uid)
+        .order_by(UserYearLearningPath.updated_at.desc())
+    ).all()
+    owned = {row.grade_year for row in rows}
+    for row in rows:
+        path = _normalize_current_learning_courses(row.path_data or {})
+        grade_years = _expanded_grade_years(row.grade_year, path)
+        if len(grade_years) < 2:
+            continue
+        for grade_year in grade_years:
+            if grade_year in owned or not get_grade_courses(path, grade_year):
+                continue
+            owned.add(grade_year)
+            session.add(
+                UserYearLearningPath(
+                    user_uid=user_uid,
+                    grade_year=grade_year,
+                    learning_topic=row.learning_topic,
+                    path_data=_scoped_to_grade(path, grade_year),
+                    created_at=row.created_at,
+                    updated_at=row.updated_at,
+                )
+            )
+        if get_grade_courses(path, row.grade_year):
+            row.path_data = _scoped_to_grade(path, row.grade_year)
+            session.add(row)
+    session.flush()
+
+
+def _scoped_to_grade(path_data: dict, grade_year: str) -> dict:
+    """只保留一个年级，并保持这个年级原来的完成状态。"""
+    path = copy.deepcopy(path_data)
+    courses = get_grade_courses(path, grade_year)
+    current = get_current_learning_course(path)
+    statuses = course_statuses(courses, current, grade_year)
+    path["grade_plans"] = {grade_year: path["grade_plans"][grade_year]}
+    if get_current_grade_year_from_path(path) == grade_year:
+        return path
+    for course, status in zip(courses, statuses, strict=True):
+        if status == COMPLETED:
+            course["progress_state"] = COMPLETED
+    index = next_unfinished_index(courses)
+    scoped = _course_to_current(courses[index])
+    if index < 0:
+        scoped["progress_state"] = COMPLETED
+        scoped["next_action"] = "当前年级课程已完成"
+    path["current_learning_course"] = scoped
+    path["current_learning_courses"] = [scoped]
+    return path
+
+
+def _sync_outline_names(
+    session: Session, user_uid: str, path_data: dict, grade_year: str
+) -> None:
+    """保留下来的课如果改了课名，大纲上的课名跟着改，内容不动。"""
+    for course in get_grade_courses(path_data, grade_year):
+        title = str(course.get("course_or_chapter_theme") or "").strip()
+        outline = session.get(
+            UserCourseKnowledgeOutline, (user_uid, course_id_of(course))
+        )
+        if outline is None or not title or outline.course_name == title:
+            continue
+        outline.course_name = title
+        outline.outline_data = {**(outline.outline_data or {}), "course_name": title}
+        session.add(outline)
+
+
 def upsert_year_learning_path(
     session: Session,
     user_uid: str,
@@ -669,7 +588,9 @@ def upsert_year_learning_path(
     *,
     commit: bool = True,
 ) -> UserYearLearningPath:
+    """写入一个年级的路径；只清理这个年级里真正被替换掉的课程。"""
     lock_student(session, user_uid)
+    _split_multi_grade_rows(session, user_uid)
     now = datetime.now(timezone.utc)
     row = session.get(UserYearLearningPath, (user_uid, grade_year))
     if row is None:
@@ -683,11 +604,12 @@ def upsert_year_learning_path(
         )
     else:
         previous_path_data = row.path_data if isinstance(row.path_data, dict) else {}
-        if _grade_courses_changed(previous_path_data, path_data, grade_year):
-            affected_course_ids = _grade_course_id_set(
-                previous_path_data, grade_year
-            ) | _grade_course_id_set(path_data, grade_year)
-            _delete_course_runtime_state(session, user_uid, affected_course_ids)
+        delete_course_content(
+            session,
+            user_uid,
+            removed_course_ids(previous_path_data, path_data, grade_year),
+        )
+        _sync_outline_names(session, user_uid, path_data, grade_year)
         row.learning_topic = learning_topic
         row.path_data = path_data
         row.updated_at = now
@@ -729,6 +651,41 @@ def _course_to_current(course: dict) -> dict:
         "progress_state": "in_progress",
         "next_action": "开始本课程第一项学习任务",
     }
+
+
+def _completed_in_year(path: dict, grade_year: str) -> set[str]:
+    return completed_course_ids(
+        get_grade_courses(path, grade_year),
+        get_current_learning_course(path),
+        grade_year,
+    )
+
+
+def is_course_completed(
+    session: Session, user_uid: str, grade_year: str, course_id: str
+) -> bool:
+    path = get_year_learning_path(session, user_uid, grade_year) or {}
+    return course_id in _completed_in_year(path, grade_year)
+
+
+def reopen_course_after_outline_rebuild(
+    session: Session, user_uid: str, grade_year: str, course_id: str
+) -> None:
+    """大纲重写后这门课要重新学；其他课的完成状态不变。"""
+    # 先复制再改：就地改动会连同 ORM 里的旧值一起变，更新可能被判为没有变化。
+    path = copy.deepcopy(get_year_learning_path(session, user_uid, grade_year) or {})
+    completed = _completed_in_year(path, grade_year)
+    if course_id not in completed:
+        return
+    for course in get_grade_courses(path, grade_year):
+        if course_id_of(course) == course_id:
+            course.pop("progress_state", None)
+    path.pop("current_learning_course", None)
+    path.pop("current_learning_courses", None)
+    row = _persisted_year_row(session, user_uid, grade_year)
+    row.path_data = with_inherited_progress(path, grade_year, completed - {course_id})
+    row.updated_at = datetime.now(timezone.utc)
+    session.add(row)
 
 
 def _persisted_year_row(
@@ -806,15 +763,20 @@ def advance_current_learning_course(
         or current.get("progress_state") == "completed"
     ):
         return path_data
+    path_data = copy.deepcopy(path_data)
+    current = path_data["current_learning_course"]
     courses, index = _progress_course_position(path_data, current)
-    if score > 70 and index + 1 < len(courses):
-        next_course = courses[index + 1]
+    if is_passing_score(score):
+        courses[index]["progress_state"] = COMPLETED
+    next_index = next_unfinished_index(courses, after=index)
+    if is_passing_score(score) and next_index >= 0:
+        next_course = courses[next_index]
         if not isinstance(next_course, dict):
             raise ValueError("current_learning_course.course_node_id 无法定位。")
         next_current_course = _course_to_current(next_course)
         path_data["current_learning_course"] = next_current_course
         path_data["current_learning_courses"] = [next_current_course]
-    elif score > 70:
+    elif is_passing_score(score):
         current["progress_state"] = "completed"
         current["next_action"] = "当前年级课程已完成"
         path_data["current_learning_course"] = current

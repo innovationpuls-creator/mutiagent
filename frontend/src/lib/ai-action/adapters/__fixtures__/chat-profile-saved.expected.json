@@ -1,0 +1,9 @@
+{
+	"outcome": "succeeded",
+	"notice": null,
+	"groups": ["profile"],
+	"units": {
+		"profile:understand": "ready",
+		"profile:save": "ready"
+	}
+}

@@ -6,14 +6,8 @@
 	align-items: center;
 	justify-content: center;
 	padding: var(--space-24);
-}
-
-.today-detail-backdrop {
-	position: absolute;
-	inset: 0;
+	/* 遮罩只改透明度、不用 filter（§7.4 wait） */
 	background: var(--color-overlay);
-	backdrop-filter: var(--overlay-blur);
-	-webkit-backdrop-filter: var(--overlay-blur);
 }
 
 .today-detail-panel {
@@ -68,9 +62,9 @@
 	font-size: var(--text-h5);
 	line-height: 1;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .today-detail-header button:hover {
@@ -94,7 +88,7 @@
 
 .today-detail-hero h2 {
 	font-family: var(--font-heading);
-	font-size: clamp(1.8rem, 4vw, 2.4rem);
+	font-size: var(--type-feature-title);
 	font-weight: var(--font-weight-medium);
 	color: var(--dark-text-primary);
 	line-height: 1.3;

@@ -56,7 +56,7 @@ function context(count: number): OutlineSourceContext {
 
 /** Naming that covers every id any fake course uses, so lane scheduling order does not matter. */
 const naming = (title = "时间复杂度入门") => ({
-	personalization_summary: "按你的节奏安排",
+	personalization_summary: "按你的节奏安排。",
 	sections: ["1", "1.1", "1.2"].map((id) => ({
 		section_id: id,
 		title,
@@ -82,6 +82,7 @@ describe("single course", () => {
 		expect(h.backend.savedOutlines).toHaveLength(1);
 		expect(h.backend.savedOutlines[0]!.pathFingerprints).toEqual({ year_3: "fp-1" });
 		expect(done(res)).toMatch(/^课程大纲已生成：《课程1》/);
+		expect(done(res)).not.toContain("。。");
 		expect(done(res)).toContain("教材《教材1》");
 		expect(res.frames.find((f) => f.event === "data_update" && f.data.update_type === "course_knowledge_generated")).toBeTruthy();
 		const complete = res.frames.find((f) => f.event === "session_completed");
@@ -191,6 +192,100 @@ describe("AC-4 partial success", () => {
 		expect(h.backend.savedOutlines).toHaveLength(0);
 		expect(done(res)).toContain("课程大纲生成失败：《课程1》");
 		expect(h.backend.turns).toHaveLength(1);
+	});
+});
+
+describe("rebuilding an existing outline", () => {
+	const impact = { course_id: "year_3_course_1", course_name: "课程1", losses: ["2 个小节的讲解", "1 份章节测验"], fingerprint: "fp-loss" };
+	const pendingOf = (index: number) => h.backend.turns[index]!.turn.session_state_patch;
+	const withPending = (sessionId: string) => {
+		setup(sessionId, 1);
+		h.backend.contexts.get(`${CHAT_USER}:${sessionId}`)!.session_state = { pending_outline_rebuild: impact };
+		(h.backend.outlineContext as OutlineSourceContext).rebuild_impact = impact;
+	};
+
+	it("shows what will be lost before any model writes a section, and remembers the question", async () => {
+		setup("b1", 1);
+		(h.backend.outlineContext as OutlineSourceContext).rebuild_impact = impact;
+		h.primary.queue.push(delegate("课程1"));
+		const res = await h.send("b1", "重新生成课程1的大纲");
+		expect(h.primary.requests).toHaveLength(1);
+		expect(h.backend.savedOutlines).toHaveLength(0);
+		expect(done(res)).toContain("2 个小节的讲解、1 份章节测验");
+		expect(pendingOf(0)).toEqual({ pending_outline_rebuild: impact });
+	});
+
+	it("rebuilds after the student agrees, sending the confirmed impact, and clears the question", async () => {
+		withPending("b2");
+		h.primary.queue.push({ tool: "confirm_outline_rebuild", args: {} }, submit());
+		const res = await h.send("b2", "确认重写");
+		expect(h.backend.outlineLookups).toEqual(["year_3_course_1"]);
+		expect(h.backend.savedOutlines[0]).toMatchObject({ courseRef: "year_3_course_1", impactFingerprint: "fp-loss" });
+		expect(done(res)).toMatch(/^课程大纲已生成/);
+		expect(pendingOf(0)).toEqual({ pending_outline_rebuild: null });
+	});
+
+	it("asks again when content appeared while the outline was being written", async () => {
+		withPending("b3");
+		h.backend.outlineConflicts = [{ ...impact, losses: ["3 个小节的讲解"], fingerprint: "fp-more" }];
+		h.primary.queue.push({ tool: "confirm_outline_rebuild", args: {} }, submit());
+		const res = await h.send("b3", "确认重写");
+		expect(h.backend.savedOutlines).toHaveLength(0);
+		expect(done(res)).toContain("3 个小节的讲解");
+		expect(pendingOf(0)).toMatchObject({ pending_outline_rebuild: { fingerprint: "fp-more" } });
+	});
+
+	it("rebuilds straight away when nothing would be lost", async () => {
+		setup("b4", 1);
+		(h.backend.outlineContext as OutlineSourceContext).rebuild_impact = { ...impact, losses: [] };
+		h.primary.queue.push(delegate("课程1"), submit());
+		await h.send("b4", "重新生成课程1的大纲");
+		expect(h.backend.savedOutlines).toHaveLength(1);
+	});
+
+	it("offers the confirm tool only while a question is open", async () => {
+		setup("b5", 1);
+		h.primary.queue.push(delegate(), submit());
+		await h.send("b5", "生成大纲");
+		expect(h.toolNames(h.primary, 0)).not.toContain("confirm_outline_rebuild");
+		h.reset();
+		withPending("b6");
+		h.primary.queue.push({ tool: "confirm_outline_rebuild", args: {} }, submit());
+		await h.send("b6", "确认重写");
+		expect(h.toolNames(h.primary, 0)).toContain("confirm_outline_rebuild");
+	});
+
+	it("the question only holds for the next message: moving on closes it", async () => {
+		withPending("b8");
+		h.primary.queue.push({ text: "好的，大纲保持不变。" });
+		await h.send("b8", "先不重写了");
+		expect(pendingOf(0)).toEqual({ pending_outline_rebuild: null });
+		expect(h.backend.savedOutlines).toHaveLength(0);
+	});
+
+	it("keeps the confirmation for a retry only when the confirmed rebuild itself failed", async () => {
+		withPending("b9");
+		h.backend.composeAlwaysFail = new Set(["课程1"]);
+		h.primary.queue.push({ tool: "confirm_outline_rebuild", args: {} }, submit(), submit());
+		await h.send("b9", "确认重写");
+		expect(h.backend.savedOutlines).toHaveLength(0);
+		expect(pendingOf(0)?.pending_outline_rebuild).toBeUndefined();
+
+		withPending("b10");
+		(h.backend.outlineContext as OutlineSourceContext).rebuild_impact = null;
+		h.primary.queue.push(delegate("课程1"), submit(), submit());
+		await h.send("b10", "先生成另一门的大纲");
+		expect(pendingOf(1)).toEqual({ pending_outline_rebuild: null });
+	});
+
+	it("a batch never claims courses that were saved elsewhere meanwhile", async () => {
+		setup("b7", 2);
+		h.backend.outlinesAlreadySaved = new Set(["year_3_course_1"]);
+		h.primary.queue.push(delegate(ALL), submit(), submit());
+		const partial = await h.send("b7", "补齐大纲");
+		expect(h.backend.savedOutlines[0]!.courseRef).toBeUndefined();
+		expect(done(partial)).toContain("《课程2》");
+		expect(done(partial)).not.toContain("《课程1》");
 	});
 });
 

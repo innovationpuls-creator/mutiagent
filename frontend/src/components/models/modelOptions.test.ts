@@ -23,6 +23,14 @@ describe("modelOptions", () => {
 		);
 	});
 
+	it("keeps the saved model selectable when the catalogue failed to load", () => {
+		const options = buildModelOptions(makeConfig(), []);
+		expect(options.map((o) => o.key)).toEqual(["openai/gpt-text"]);
+		expect(options[0]?.label).toBe("gpt-text");
+		// Capabilities are unknown without the catalogue: not offered as a vision model.
+		expect(options[0]?.vision).toBe(false);
+	});
+
 	it("hides providers without a credential and merges custom provider models", () => {
 		const config = makeConfig();
 		config.providers[0] = {
@@ -81,8 +89,8 @@ describe("modelOptions", () => {
 				auth_type: "oauth",
 				oauth_status: "authorized",
 				oauth_expires_at: "2026-12-01T00:00:00",
-			}).tone,
-		).toBe("ok");
+			}),
+		).toEqual({ tone: "ok", label: "OAuth 已授权" });
 		expect(
 			providerUsable({ ...base, auth_type: "oauth", oauth_status: "expired" }),
 		).toBe(false);

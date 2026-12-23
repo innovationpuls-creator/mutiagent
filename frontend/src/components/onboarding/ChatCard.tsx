@@ -1,6 +1,6 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import React from "react";
-import { motionTokens } from "../../styles/motion-tokens";
+import { useVerb } from "../../lib/motion";
 import type {
 	ConfirmedInfo,
 	PartialStructuredData,
@@ -11,6 +11,7 @@ import { MarkdownRenderer } from "../markdown";
 import { Button } from "../ui/Button";
 import { StatusBadge } from "../ui/StatusBadge";
 import { CardWrapper } from "./ChatCard.styles";
+import { PROFILE_STAGE_LABELS } from "./profileStages";
 
 interface ChatCardProps {
 	message: SessionMessage;
@@ -19,7 +20,6 @@ interface ChatCardProps {
 	disabled?: boolean;
 	partialData?: PartialStructuredData | null;
 	/** 画像完成后的过渡说明；进入下一步的按钮只在对话底部输入区出现一次 */
-	showProfileTransition?: boolean;
 }
 
 type FieldKey = keyof ConfirmedInfo;
@@ -71,14 +71,6 @@ const FIELD_GROUPS: { title: string; keys: FieldKey[] }[] = [
 		],
 	},
 ];
-
-const STAGE_LABELS: Record<SessionMessage["stage"], string> = {
-	basic_info: "基础信息",
-	learning_preference: "学习偏好",
-	ability_basis: "能力基础",
-	goal_constraint: "目标约束",
-	generated: "画像完成",
-};
 
 function fieldValue(
 	info: Partial<ConfirmedInfo> | undefined,
@@ -155,9 +147,8 @@ export function ChatCard({
 	onFollowKnowledgeGap,
 	disabled = false,
 	partialData,
-	showProfileTransition = true,
 }: ChatCardProps) {
-	const reduceMotion = useReducedMotion();
+	const reveal = useVerb("reveal");
 	const [inputValue, setInputValue] = React.useState("");
 	const [hasSubmittedReply, setHasSubmittedReply] = React.useState(false);
 	const [formValues, setFormValues] = React.useState<
@@ -421,7 +412,9 @@ export function ChatCard({
 	return (
 		<CardWrapper data-state={message.type}>
 			<header className="card-head">
-				<span className="card-kicker">{STAGE_LABELS[message.stage]}</span>
+				<span className="card-kicker">
+					{PROFILE_STAGE_LABELS[message.stage]}
+				</span>
 				<StatusBadge
 					className="card-state"
 					tone={message.type === "basic_profile" ? "success" : "accent"}
@@ -432,45 +425,8 @@ export function ChatCard({
 
 			{message.type === "basic_profile" ? (
 				<>
-					{showProfileTransition && (
-						<div className="profile-transition-banner">
-							<StatusBadge
-								variant="pill"
-								tone="success"
-								showDot
-								className="completed-badge"
-							>
-								基础画像分析完成
-							</StatusBadge>
-							<div className="sprout-avatar-container">
-								<div className="sprout-orb">
-									<svg
-										aria-hidden="true"
-										width="40"
-										height="40"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="var(--color-primary)"
-										strokeWidth="2"
-										strokeLinecap="round"
-										strokeLinejoin="round"
-									>
-										<path d="M12 22V12"></path>
-										<path d="M12 12c0-2.8 2.2-5 5-5h2"></path>
-										<path d="M12 15c0-2.8-2.2-5-5-5H5"></path>
-									</svg>
-								</div>
-							</div>
-							<h3>了解自己，是成长的第一步。</h3>
-							<p className="transition-explanation">
-								已根据你的年级、专业以及优势与瓶颈整理好画像。点下方「进入学习路径草案智能体」，定制你的初步课程规划草案。
-							</p>
-						</div>
-					)}
-
 					<div className="profile-hero">
-						<span className="profile-eyebrow">基础画像</span>
-						<h3>画像已整理成可继续更新的学习底稿</h3>
+						<h3>基础画像</h3>
 						<MarkdownRenderer
 							content={profileSummary}
 							variant="compact"
@@ -546,11 +502,9 @@ export function ChatCard({
 											data-variant="pill"
 											key={key}
 											data-streaming={isFieldStreaming(key) ? true : undefined}
-											initial={
-												reduceMotion ? false : { opacity: 0, scale: 0.96 }
-											}
+											initial={reveal.pose({ opacity: 0, scale: 0.96 })}
 											animate={{ opacity: 1, scale: 1 }}
-											transition={motionTokens.fast}
+											transition={reveal.enter}
 										>
 											<strong>{FIELD_LABELS[key]}</strong>
 											{value}

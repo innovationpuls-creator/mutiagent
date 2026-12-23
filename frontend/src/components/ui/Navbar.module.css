@@ -43,7 +43,7 @@
 	align-items: center;
 	justify-content: space-between;
 	block-size: 100%;
-	padding-inline: var(--space-40);
+	padding-inline: var(--page-gutter);
 }
 
 /* ── Logo ── */
@@ -60,8 +60,8 @@
 	text-wrap: pretty;
 	flex-shrink: 0;
 	transition:
-		opacity var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		opacity var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .logoArea:hover {
@@ -107,171 +107,133 @@
 	white-space: nowrap;
 }
 
-/* ── Tab Bar (center navigation) ── */
+/* ── Tab Bar（降权顶栏，文档 16「混合稿系统规则」）：13px、字距 .12em，当前项下面一个珊瑚小点 ── */
 
 .tabBar {
+	position: relative;
 	display: flex;
 	align-items: center;
-	gap: var(--space-4);
-	padding: var(--space-4);
-	border-radius: var(--radius-full);
-	background: var(--color-pebble-matte);
-	backdrop-filter: var(--glass-pebble-blur-matte);
-	-webkit-backdrop-filter: var(--glass-pebble-blur-matte);
+	gap: var(--space-32);
 }
 
 .tabItem {
 	position: relative;
-	z-index: 0;
+	z-index: 1;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--space-4);
-	padding: var(--space-8) var(--space-16);
-	border-radius: var(--radius-full);
-	background: transparent;
-	color: var(--color-text-muted);
+	padding-block: var(--space-12);
+	color: var(--stage-ink-quiet);
 	text-decoration: none;
 	cursor: pointer;
 	line-height: 1;
 	white-space: nowrap;
-	transition:
-		color var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: color var(--duration-fast) var(--ease-lazy);
 }
 
-/* ── Liquid Tab Indicator ── */
-
+/*
+ * 当前项的珊瑚小点（NavTabIndicator）：外框和当前标签一样大、透明，
+ * 小点画在底边正中；换标签时整框只横向滑动。
+ */
 .tabIndicator {
 	position: absolute;
-	inset: 0;
-	z-index: -1;
+	top: 0;
+	left: 0;
+	z-index: 0;
+	pointer-events: none;
+}
+
+.tabIndicator::after {
+	content: "";
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-start: 50%;
+	inline-size: var(--space-4);
+	block-size: var(--space-4);
+	margin-inline-start: calc(var(--space-4) / -2);
 	border-radius: var(--radius-full);
-	background: var(--glass-bg);
-	border: 1px solid var(--glass-border);
-	box-shadow:
-		inset 0 1px 1px oklch(100% 0 0 / 0.5),
-		var(--shadow-pebble-float);
-	backdrop-filter: var(--glass-blur);
-	-webkit-backdrop-filter: var(--glass-blur);
+	background: var(--stage-coral-text);
 }
 
 .tabLabel {
 	position: relative;
 	z-index: 1;
-	font-size: var(--text-body-sm);
+	font-size: var(--text-stage-note);
 	font-weight: var(--font-weight-medium);
 	line-height: 1;
-	letter-spacing: 0.02em;
+	letter-spacing: var(--tracking-stage-nav);
 }
 
+/* 说明（学习首页、课程学习……）不显示，只留给读屏和标题提示 */
 .tabHint {
-	position: relative;
-	z-index: 1;
-	font-size: var(--text-caption);
-	font-weight: var(--font-weight-regular);
-	line-height: 1;
-	opacity: 1;
-	max-height: none;
-	transition: opacity var(--duration-lazy-hover) var(--ease-lazy);
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
-/* Hover — subtle wash + show hint */
-.tabItem:hover {
-	background: var(--color-hover-wash);
-	color: var(--color-text-primary);
-}
-
-.tabItem:hover .tabHint {
-	opacity: 0.6;
-	max-height: 1rem;
-}
-
-/* Active state — text styling only (background via LayoutIndicator) */
+.tabItem:hover,
 .tabItem.tabActive {
 	color: var(--color-text-primary);
-}
-
-.tabItem.tabActive .tabLabel {
-	color: var(--color-primary);
-}
-
-.tabItem.tabActive .tabHint {
-	opacity: 0.5;
-	max-height: 1rem;
-}
-
-.tabItem:active {
-	transform: scale(0.98);
 }
 
 /* ── Avatar / Menu ── */
 
 .menuArea {
 	position: relative;
-	flex-shrink: 0;
+	min-inline-size: 0;
+	flex-shrink: 1;
 }
 
 .avatarButton {
 	position: relative;
-	display: inline-grid;
-	place-items: center;
-	inline-size: calc(var(--space-40) + var(--space-4));
-	block-size: calc(var(--space-40) + var(--space-4));
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-12);
+	min-block-size: var(--space-44);
+	padding: 0;
 	background: transparent;
 	border: none;
+	color: var(--stage-ink-quiet);
+	font: inherit;
+	font-size: var(--text-stage-note);
 	cursor: pointer;
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
 }
 
-/* ── Organic Avatar Blob ── */
+.avatarName {
+	min-inline-size: 0;
+	max-inline-size: var(--space-96);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 
-.avatarButton span {
+.avatarMark {
 	display: inline-grid;
 	place-items: center;
-	inline-size: 100%;
-	block-size: 100%;
-	border-radius: 40% 60% 60% 40% / 50% 40% 60% 50%;
-	background: var(--gradient-coral);
-	box-shadow: var(--shadow-sm);
-	color: var(--color-on-primary);
-	font-size: var(--text-caption);
+	inline-size: calc(var(--space-32) + var(--space-4));
+	block-size: calc(var(--space-32) + var(--space-4));
+	flex-shrink: 0;
+	border-radius: var(--radius-full);
+	background: var(--matte-tint);
+	outline: 1px solid var(--matte-edge);
+	outline-offset: -1px;
+	color: var(--color-text-primary);
+	font-size: var(--text-stage-note);
 	font-weight: var(--font-weight-medium);
-	animation: avatar-breathe var(--duration-breathe) var(--ease-breathe) infinite
-		alternate;
-	transition: box-shadow var(--duration-lazy-hover) var(--ease-lazy);
-}
-
-@keyframes avatar-breathe {
-	0% {
-		border-radius: 40% 60% 60% 40% / 50% 40% 60% 50%;
-	}
-	25% {
-		border-radius: 55% 45% 45% 55% / 55% 45% 55% 45%;
-	}
-	50% {
-		border-radius: 45% 55% 55% 45% / 52% 50% 48% 50%;
-	}
-	75% {
-		border-radius: 52% 48% 52% 48% / 53% 47% 53% 47%;
-	}
-	100% {
-		border-radius: 40% 60% 60% 40% / 50% 40% 60% 50%;
-	}
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .avatarButton:hover,
 .avatarButton[aria-expanded="true"] {
-	transform: translateY(calc(var(--space-4) * -1)) scale(1.01);
+	color: var(--color-text-primary);
 }
 
-.avatarButton:hover span,
-.avatarButton[aria-expanded="true"] span {
-	box-shadow: var(--shadow-md);
-}
-
-.avatarButton:active {
-	transform: translateY(0) scale(0.995);
+.avatarButton:hover .avatarMark,
+.avatarButton[aria-expanded="true"] .avatarMark {
+	transform: translateY(calc(var(--space-4) * -0.5));
 }
 
 /* ── Dropdown ── */
@@ -334,8 +296,8 @@
 	line-height: 1;
 	text-align: start;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		color var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy);
 }
 
 .dropdownSymbol {
@@ -349,12 +311,12 @@
 	opacity: 0.5;
 	line-height: 1;
 	transition:
-		opacity var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		opacity var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .dropdownText {
-	transition: transform var(--duration-lazy-hover) var(--ease-lazy);
+	transition: transform var(--duration-fast) var(--ease-lazy);
 }
 
 .dropdownItem:hover {
@@ -430,8 +392,8 @@
 	font-size: var(--text-h4);
 	line-height: 1;
 	transition:
-		background-color var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		background-color var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .importCloseButton:hover {
@@ -499,8 +461,8 @@
 	font-size: var(--text-button);
 	line-height: 1;
 	transition:
-		box-shadow var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		box-shadow var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .importPrimaryButton {
@@ -525,29 +487,8 @@
 /* ── Responsive: Mobile ── */
 
 @media (max-width: 768px) {
-	.navContent {
-		padding-inline: var(--space-24);
-	}
-
 	.logoBrand {
 		font-size: 1.25rem;
-	}
-
-	.tabBar {
-		gap: var(--space-4);
-		padding: var(--space-4);
-	}
-
-	.tabItem {
-		padding: var(--space-8) var(--space-12);
-	}
-
-	.tabHint {
-		display: none;
-	}
-
-	.tabItem.tabActive .tabHint {
-		display: none;
 	}
 
 	.dropdownMenu {
@@ -566,29 +507,10 @@
 	}
 }
 
-/* Very small screens: horizontal scroll for tabs */
+/* 很窄的屏幕：logo 字号再缩一档（标签栏在 <1024 时已是底部五等分网格） */
 @media (max-width: 480px) {
 	.logoBrand {
 		font-size: 1rem;
-	}
-
-	.tabBar {
-		overflow-x: auto;
-		-webkit-overflow-scrolling: touch;
-		scrollbar-width: none;
-		max-inline-size: calc(100vw - var(--space-80) - var(--space-64));
-	}
-
-	.tabBar::-webkit-scrollbar {
-		display: none;
-	}
-
-	.tabItem {
-		padding: var(--space-8);
-	}
-
-	.tabLabel {
-		font-size: var(--text-caption);
 	}
 }
 
@@ -596,21 +518,15 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.logoArea:hover,
-	.avatarButton:hover,
-	.avatarButton[aria-expanded="true"],
-	.avatarButton:active,
-	.tabItem:hover,
-	.tabItem:active,
+	.avatarButton:hover .avatarMark,
+	.avatarButton[aria-expanded="true"] .avatarMark,
 	.dropdownItem:hover {
 		transform: none;
 	}
 
-	.tabHint {
+	.tabItem,
+	.avatarMark {
 		transition: none;
-	}
-
-	.avatarButton span {
-		animation: none;
 	}
 
 	.dropdownText,
@@ -694,12 +610,6 @@
 	}
 }
 
-.tabHint {
-	display: block;
-	opacity: 1;
-	visibility: visible;
-	transform: none;
-}
 .dropdownItem:disabled {
 	cursor: default;
 	opacity: 0.65;
@@ -713,6 +623,7 @@
 		grid-template-columns: repeat(5, minmax(0, 1fr));
 		max-inline-size: none;
 		inline-size: 100%;
+		gap: 0;
 		overflow: visible;
 		padding: var(--space-8) var(--space-4)
 			calc(var(--space-8) + env(safe-area-inset-bottom));
@@ -721,19 +632,16 @@
 		box-shadow: var(--shadow-md);
 	}
 	.tabItem {
+		justify-content: center;
 		min-block-size: var(--space-48);
 		min-inline-size: 0;
 		padding: var(--space-4);
 	}
-	.tabHint,
-	.tabItem.tabActive .tabHint {
-		display: block;
-		position: static;
-		font-size: var(--text-caption);
-		white-space: nowrap;
-	}
 	.tabLabel {
-		font-size: var(--text-body-sm);
+		letter-spacing: 0.06em;
+	}
+	.avatarName {
+		display: none;
 	}
 	.navContent {
 		justify-content: space-between;

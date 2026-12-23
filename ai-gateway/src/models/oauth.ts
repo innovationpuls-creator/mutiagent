@@ -6,6 +6,19 @@ import type { ModelRuntime, UserEntry } from "./runtime.js";
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const START_WAIT_MS = 15_000;
 
+/**
+ * Login methods that finish without a callback server on the gateway's own
+ * machine: the user's browser is elsewhere, so Pi's "browser" method can only
+ * work by accident (same host). Copy-code pastes the code back; device-code is
+ * polled by Pi itself.
+ */
+const HEADLESS_LOGIN_METHODS: ReadonlySet<string> = new Set(["copy_code", "device_code", "device-code"]);
+
+/** Answers Pi's "choose a login method" prompt with the headless method, if offered. */
+export function pickHeadlessMethod(options: readonly { id: string }[]): string | undefined {
+	return options.find((option) => HEADLESS_LOGIN_METHODS.has(option.id))?.id;
+}
+
 export type OAuthStatus = "pending" | "authorized" | "failed" | "expired";
 
 interface Session {
@@ -92,6 +105,10 @@ export class OAuthSessions {
 				if (event.type === "auth_url" || event.type === "device_code") announce(event);
 			},
 			prompt: (prompt: AuthPrompt) => {
+				if (prompt.type === "select") {
+					const method = pickHeadlessMethod(prompt.options);
+					return method ? Promise.resolve(method) : Promise.reject(new Error("该服务商没有可在网页中完成的登录方式"));
+				}
 				if (prompt.type !== "manual_code") {
 					return Promise.reject(new Error("不支持的交互类型"));
 				}

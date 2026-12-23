@@ -143,7 +143,7 @@ describe("forest api", () => {
 		const sseChunks = [
 			'event: status\ndata: {"phase":"grading","message":"正在判题…"}\n\n',
 			'event: status\ndata: {"phase":"analyzing","message":"分析薄弱方向…"}\n\n',
-			'event: done\ndata: {"attempt":{"attempt_id":"a1","quiz_id":"q1","score":85,"passed":true,"answers":{"q1":"A"},"grading_result":{"score":85},"created_at":"2026-06-09T00:00:00Z"},"weaknesses":[{"knowledge_point_id":"kp1","knowledge_point_name":"边界","severity":2}],"canopy_overview":{"courses":[],"completed_count":1,"active_rate":50,"avg_score":80,"focused_hours":12,"growth_stage":3,"milestones":[]},"next_unlocked_chapter_id":"ch2","next_course_id":null}\n\n',
+			'event: done\ndata: {"attempt":{"attempt_id":"a1","quiz_id":"q1","score":85,"passed":true,"answers":{"q1":"A"},"grading_result":{"score":85},"created_at":"2026-06-09T00:00:00Z"},"weaknesses":[{"knowledge_point_id":"kp1","knowledge_point_name":"边界","severity":2}],"canopy_overview":{"courses":[],"completed_count":1,"active_rate":50,"avg_score":80,"quiz_attempts":3,"growth_stage":3,"milestones":[]},"next_unlocked_chapter_id":"ch2","next_course_id":null}\n\n',
 		];
 		const encoder = new TextEncoder();
 		vi.stubGlobal(
@@ -199,7 +199,7 @@ describe("forest api", () => {
 	test("parses submitForestQuizAttemptStream error event", async () => {
 		const sseChunks = [
 			'event: status\ndata: {"phase":"grading","message":"正在判题…"}\n\n',
-			'event: error\ndata: {"message":"内部错误"}\n\n',
+			'event: error\ndata: {"message":"模型能力不匹配","status_code":422,"error_code":"MODEL_CAPABILITY_MISMATCH","provider":"example","action":"open_model_settings"}\n\n',
 		];
 		const encoder = new TextEncoder();
 		vi.stubGlobal(
@@ -225,9 +225,15 @@ describe("forest api", () => {
 				{ answers: { q1: "A" } },
 				(event) => events.push(event),
 			),
-		).rejects.toThrow("内部错误");
+		).rejects.toMatchObject({
+			message: "模型能力不匹配",
+			status: 422,
+			errorCode: "MODEL_CAPABILITY_MISMATCH",
+			provider: "example",
+			action: "open_model_settings",
+		});
 		expect(events).toHaveLength(2);
 		expect(events[0].event).toBe("status");
-		expect(events[1]).toEqual({ event: "error", message: "内部错误" });
+		expect(events[1]).toEqual({ event: "error", message: "模型能力不匹配" });
 	});
 });

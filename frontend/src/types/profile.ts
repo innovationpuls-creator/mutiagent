@@ -29,16 +29,6 @@ export interface UserProfile {
 	constraints: string;
 }
 
-export type RecommendationAccent = "lavender" | "sage" | "peach";
-
-export interface LearningRecommendation {
-	id: string;
-	title: string;
-	duration: string;
-	description: string;
-	accent: RecommendationAccent;
-}
-
 export interface TodayLearning {
 	title: string;
 	description: string;
@@ -56,7 +46,6 @@ export interface ProfileDashboardData {
 	profileCompleteness: number;
 	profileSummaryText: string;
 	todayLearning: TodayLearning;
-	recommendations: LearningRecommendation[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,10 +56,6 @@ function isStringArray(value: unknown): value is string[] {
 	return (
 		Array.isArray(value) && value.every((item) => typeof item === "string")
 	);
-}
-
-function isRecommendationAccent(value: unknown): value is RecommendationAccent {
-	return value === "lavender" || value === "sage" || value === "peach";
 }
 
 function isTimeArrangement(
@@ -162,19 +147,6 @@ function isTodayLearning(value: unknown): value is TodayLearning {
 	);
 }
 
-function isLearningRecommendation(
-	value: unknown,
-): value is LearningRecommendation {
-	return (
-		isRecord(value) &&
-		typeof value.id === "string" &&
-		typeof value.title === "string" &&
-		typeof value.duration === "string" &&
-		typeof value.description === "string" &&
-		isRecommendationAccent(value.accent)
-	);
-}
-
 export function isProfileDashboardData(
 	value: unknown,
 ): value is ProfileDashboardData {
@@ -183,8 +155,6 @@ export function isProfileDashboardData(
 		isUserProfile(value.profile) &&
 		typeof value.profileCompleteness === "number" &&
 		typeof value.profileSummaryText === "string" &&
-		isTodayLearning(value.todayLearning) &&
-		Array.isArray(value.recommendations) &&
-		value.recommendations.every((item) => isLearningRecommendation(item))
+		isTodayLearning(value.todayLearning)
 	);
 }

@@ -7,14 +7,16 @@ from sqlmodel import Session, select
 
 from app.core.security import create_get_current_user
 from app.models import User, UserCourseKnowledgeOutline
+from app.orchestration.grade_contract import YEAR_ORDER, grade_display_name
+from app.orchestration.source_mode import source_mode_of
 from app.schemas import (
     BranchCourseNodeRead,
     BranchOverviewReadResponse,
     BranchYearRead,
     CanopyOverviewResponse,
 )
+from app.services.course_identity import course_statuses
 from app.services.learning_path_service import (
-    compare_grade_years,
     get_all_year_learning_paths,
     get_canopy_overview,
     get_current_grade_year_from_path,
@@ -25,14 +27,6 @@ from app.services.learning_path_service import (
 
 SessionDependency = Callable[[], Generator[Session, None, None]]
 
-YEAR_ORDER = ("year_1", "year_2", "year_3", "year_4")
-YEAR_FALLBACK_NAMES = {
-    "year_1": "大一",
-    "year_2": "大二",
-    "year_3": "大三",
-    "year_4": "大四",
-}
-
 
 def _grade_name(path_data: dict, grade_id: str) -> str:
     grade_plans = path_data.get("grade_plans")
@@ -42,7 +36,7 @@ def _grade_name(path_data: dict, grade_id: str) -> str:
             grade_name = grade_plan.get("grade_name")
             if isinstance(grade_name, str) and grade_name.strip():
                 return grade_name.strip()
-    return YEAR_FALLBACK_NAMES[grade_id]
+    return grade_display_name(grade_id)
 
 
 def _grade_courses(path_data: dict, grade_id: str) -> list[dict]:
@@ -64,39 +58,6 @@ def _current_course_id(
     if isinstance(course_id, str) and course_id.strip():
         return course_id.strip()
     return None
-
-
-def _current_progress_state(path_data: dict) -> str | None:
-    current_learning_course = get_current_learning_course(path_data)
-    if not isinstance(current_learning_course, dict):
-        return None
-    progress_state = current_learning_course.get("progress_state")
-    if isinstance(progress_state, str) and progress_state.strip():
-        return progress_state.strip()
-    return None
-
-
-def _course_status(
-    rendered_grade_id: str,
-    current_grade_id: str,
-    current_index: int | None,
-    index: int,
-    current_progress_state: str | None,
-) -> str:
-    grade_compare = compare_grade_years(rendered_grade_id, current_grade_id)
-    if grade_compare < 0:
-        return "completed"
-    if grade_compare > 0:
-        return "locked"
-    if current_index is None:
-        return "locked"
-    if index < current_index:
-        return "completed"
-    if index == current_index:
-        if current_progress_state == "completed":
-            return "completed"
-        return "current"
-    return "locked"
 
 
 def _has_outline_payload(outline_data: object, course_id: str, grade_id: str) -> bool:
@@ -161,21 +122,17 @@ def create_branch_router(session_dependency: SessionDependency) -> APIRouter:
         for grade_id in YEAR_ORDER:
             path_data = paths_by_year.get(grade_id, {})
             courses = _grade_courses(path_data, grade_id)
-            current_grade_id = get_current_grade_year_from_path(path_data)
+            if grade_id == "year_5" and not courses:
+                # 只有五年制学生有大五；其他学生不显示这一年。
+                continue
             current_course_id = _current_course_id(path_data, grade_id, courses)
-            current_progress_state = _current_progress_state(path_data)
-            current_index = next(
-                (
-                    index
-                    for index, course in enumerate(courses)
-                    if course.get("course_node_id") == current_course_id
-                ),
-                None,
+            statuses = course_statuses(
+                courses, get_current_learning_course(path_data), grade_id
             )
 
             branch_courses: list[BranchCourseNodeRead] = []
             has_outline_content = False
-            for index, course in enumerate(courses):
+            for course, course_status in zip(courses, statuses, strict=True):
                 course_id = course.get("course_node_id")
                 if not isinstance(course_id, str) or not course_id.strip():
                     continue
@@ -194,14 +151,9 @@ def create_branch_router(session_dependency: SessionDependency) -> APIRouter:
                         course_goal=goal.strip()
                         if isinstance(goal, str) and goal.strip()
                         else "继续沿着学习路径稳步推进。",
-                        status=_course_status(
-                            grade_id,
-                            current_grade_id,
-                            current_index,
-                            index,
-                            current_progress_state,
-                        ),
+                        status=course_status,
                         has_outline=has_outline,
+                        source_mode=source_mode_of(course),
                     )
                 )
 

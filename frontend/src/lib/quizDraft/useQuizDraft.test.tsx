@@ -52,6 +52,16 @@ function setup() {
 	return renderHook(() => useQuizDraft(scope, answers, "code", restore));
 }
 
+describe("saved time", () => {
+	it("records when the draft was last saved to this device", async () => {
+		const before = Date.now();
+		const { result } = setup();
+		expect(result.current.savedAt).toBeNull();
+		await waitFor(() => expect(result.current.message).toBe("已保存到本机"));
+		expect(result.current.savedAt).toBeGreaterThanOrEqual(before);
+	});
+});
+
 describe("submission snapshot persistence", () => {
 	it("does not lock answers or publish a pending submission before the transaction succeeds", async () => {
 		const { result } = setup();

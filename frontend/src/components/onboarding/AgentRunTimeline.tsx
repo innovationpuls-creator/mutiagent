@@ -6,7 +6,7 @@ import type { AgentRunStep, MessageStatus } from "../../types/chat";
 import { CollapsedBar } from "./CollapsedBar";
 import { ExpandedLog } from "./ExpandedLog";
 import { StatusBar } from "./StatusBar";
-import { formatStepTitle } from "./stepLabels";
+import { formatStepTitle, mergeRepeatedSteps } from "./stepLabels";
 
 const COLLAPSE_DELAY_MS = 2000;
 
@@ -113,7 +113,7 @@ export function AgentRunTimeline({
 
 	const timelineSteps = useMemo(
 		() =>
-			steps.map((step) => {
+			mergeRepeatedSteps(steps).map((step) => {
 				if (step.status !== "running" || typeof step.startedAtMs !== "number")
 					return step;
 				return {

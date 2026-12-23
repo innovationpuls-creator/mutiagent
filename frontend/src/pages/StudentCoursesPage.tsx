@@ -1,26 +1,41 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { adminProgramApi } from "../api/adminProgram";
 import { fetchBranchOverview } from "../api/branch";
 import { fetchLeafCourse } from "../api/leaf";
+import { PathStart, useAddToPath } from "../components/learning/PathStart";
 import { Button } from "../components/ui/Button";
 import { FeedbackState } from "../components/ui/FeedbackState";
-import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAuth } from "../contexts/AuthContext";
+import { branchPathKey, useActionSucceeded } from "../lib/ai-action";
+import { bringIntoView, Reveal } from "../lib/motion";
 import {
 	mergeProgramCourses,
 	normalizeProgramCourses,
 } from "../lib/studentCourses";
 import type { BranchOverview } from "../types/branch";
 import type { LeafCourseResponse } from "../types/leaf";
+import {
+	CatalogSummary,
+	CurrentCourseCard,
+	GradeSection,
+} from "./courses/CourseCatalog";
+import { groupByGrade, pickCurrentCourse } from "./courses/catalogData";
+import { QuizChapterPanel } from "./courses/QuizChapterPanel";
+import "./courses/courses.css";
+// 去卡片化的目录样式，覆盖 courses.css，所以要在它之后引入
+import "./courses/catalog-v2.css";
 import "./student-workspace.css";
 
 export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
-	const { token } = useAuth();
+	const { token, user } = useAuth();
+	const addToPath = useAddToPath();
 	const [overview, setOverview] = useState<BranchOverview | null>(null);
 	const [courseId, setCourseId] = useState<string | null>(null);
 	const [detail, setDetail] = useState<LeafCourseResponse | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [programMissing, setProgramMissing] = useState(false);
 	const [retry, setRetry] = useState(0);
 	const [loading, setLoading] = useState(true);
 	useEffect(() => {
@@ -29,9 +44,14 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 		let cancelled = false;
 		setLoading(true);
 		setError(null);
+		setProgramMissing(false);
 		Promise.all([
 			fetchBranchOverview(token),
-			adminProgramApi.getMatchedProgram(token),
+			// 培养方案单独失败时，学习路径照常显示。
+			adminProgramApi.getMatchedProgram(token).catch(() => {
+				if (!cancelled) setProgramMissing(true);
+				return null;
+			}),
 		])
 			.then(([data, program]) => {
 				if (cancelled) return;
@@ -67,21 +87,57 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 			cancelled = true;
 		};
 	}, [token, courseId, mode, retry]);
+	// 在这一页的对话里生成了路径：回来就能看到课程。
+	useActionSucceeded([branchPathKey(user?.uid ?? "anonymous")], () =>
+		setRetry((n) => n + 1),
+	);
 	const courses = Object.values(overview?.years ?? {}).flatMap(
 		(year) => year.courses,
 	);
+	const chaptersRef = useRef<HTMLElement>(null);
+	// 窄屏是单列、章节在课程列表上方：换了课程就把章节区滚回视口，不然看不到变化。
+	function showChapters(id: string) {
+		setCourseId(id);
+		if (window.matchMedia?.("(max-width: 1023px)").matches) {
+			bringIntoView(chaptersRef.current);
+		}
+	}
+	// 测验页是“课程 | 章节”两栏：进来就选中地址里指定的课程（可学时），否则选当前
+	// 在学的课程，右栏不留空。
+	const [params] = useSearchParams();
+	const requested = params.get("course");
+	const requestedOpen = groupByGrade(overview)
+		.flatMap((group) => group.courses)
+		.some(
+			(course) =>
+				course.course_node_id === requested && course.status !== "locked",
+		);
+	const defaultCourseId =
+		mode !== "quiz"
+			? null
+			: requestedOpen
+				? requested
+				: (pickCurrentCourse(overview)?.course_node_id ?? null);
+	useEffect(() => {
+		if (defaultCourseId) setCourseId((id) => id ?? defaultCourseId);
+	}, [defaultCourseId]);
+	const groups = groupByGrade(overview);
+	const current = pickCurrentCourse(overview);
+	const hasPath = courses.some((course) => !course.program_only);
 	return (
 		<section
 			className="student-workspace"
+			data-mode={mode}
 			aria-label={mode === "learn" ? "课程学习" : "章节测验"}
 		>
-			<header>
+			<header className="student-workspace-head" data-travel-part="">
 				<h1>{mode === "learn" ? "课程学习" : "章节测验"}</h1>
 				<p>
 					{mode === "learn"
 						? "继续当前课程，或回顾已经完成的内容。"
-						: "选择课程与章节，检验理解，再继续下一步。"}
+						: "选一门课，逐章检验理解，通过后解锁下一章。"}
 				</p>
+				{courses.length > 0 && <CatalogSummary groups={groups} />}
 			</header>
 			{error && (
 				<FeedbackState
@@ -99,123 +155,87 @@ export function StudentCoursesPage({ mode }: { mode: "learn" | "quiz" }) {
 					}
 				/>
 			)}
+			{programMissing && !loading && (
+				<p className="student-program-missing" role="status">
+					班级培养方案没有加载出来，下面只显示你的学习路径。
+					<button type="button" onClick={() => setRetry((n) => n + 1)}>
+						重新加载
+					</button>
+				</p>
+			)}
 			{loading ? (
 				<FeedbackState variant="loading" title="正在加载课程…" />
 			) : !courses.length ? (
-				<FeedbackState
-					variant="empty"
-					title="还没有学习课程"
-					description="先完善学习画像，再规划学习路径。"
-					actions={
-						<Link className="button button-secondary button-sm" to="/sprout">
-							返回学习首页
-						</Link>
-					}
-				/>
+				!error && <PathStart title="还没有学习课程" />
 			) : (
-				<div className="student-course-layout">
-					<ul className="student-course-list">
-						{courses.map((course) => (
-							<li key={course.course_node_id}>
-								<div>
-									<h2>{course.course_or_chapter_theme}</h2>
-									<p>{course.course_goal}</p>
-									<StatusBadge
-										tone={
-											course.status === "locked"
-												? "neutral"
-												: course.status === "completed"
-													? "success"
-													: "info"
-										}
-									>
-										{course.status === "locked"
-											? "尚未解锁"
-											: course.status === "completed"
-												? "已完成"
-												: "可学习"}
-									</StatusBadge>
-								</div>
-								{course.status !== "locked" &&
-									(mode === "learn" ? (
+				<div
+					className="student-course-layout"
+					data-mode={mode}
+					data-travel-part=""
+				>
+					<div className="student-course-catalog">
+						{!hasPath && <PathStart title="还没有学习路径" />}
+						{mode === "learn" && current && (
+							<CurrentCourseCard course={current} />
+						)}
+						{groups.map((group) => (
+							<GradeSection
+								key={group.gradeId}
+								group={group}
+								all={courses}
+								selectedId={mode === "quiz" ? courseId : null}
+								collapseLocked
+								renderAction={(course) =>
+									course.program_only ? (
+										<button
+											type="button"
+											className="course-row-action"
+											onClick={() => addToPath(course.course_or_chapter_theme)}
+										>
+											<span>加入学习路径</span>
+											<ChevronRight aria-hidden="true" />
+										</button>
+									) : mode === "learn" ? (
 										<Link
-											className="button button-secondary button-sm"
+											className="course-row-action"
 											to={`/leaf/${encodeURIComponent(course.course_node_id)}`}
 										>
-											{course.status === "completed" ? "回顾课程" : "进入课程"}
+											<span>
+												{course.status === "completed"
+													? "回顾课程"
+													: "进入课程"}
+											</span>
+											<ChevronRight aria-hidden="true" />
 										</Link>
 									) : (
-										<Button
-											variant="secondary"
-											size="sm"
+										<button
+											type="button"
+											className="course-row-action"
 											aria-pressed={courseId === course.course_node_id}
-											onClick={() => setCourseId(course.course_node_id)}
+											onClick={() => showChapters(course.course_node_id)}
 										>
-											查看章节
-										</Button>
-									))}
-							</li>
+											<span>查看章节</span>
+											<ChevronRight aria-hidden="true" />
+										</button>
+									)
+								}
+							/>
 						))}
-					</ul>
+					</div>
 					{mode === "quiz" && courseId && (
-						<section className="student-chapters" aria-label="章节进度">
-							{!detail && !error ? (
-								<FeedbackState variant="loading" title="正在加载章节…" />
+						<section
+							ref={chaptersRef}
+							className="student-chapters"
+							aria-label="章节进度"
+						>
+							{detail ? (
+								<Reveal key={courseId}>
+									<QuizChapterPanel courseId={courseId} detail={detail} />
+								</Reveal>
 							) : (
-								detail &&
-								(detail.access_state === "locked" ? (
-									<p>{detail.locked_reason}</p>
-								) : !detail.chapter_progress?.length ? (
-									<FeedbackState
-										variant="empty"
-										title="这门课程还没有章节大纲。"
-										actions={
-											<Link
-												className="button button-secondary button-sm"
-												to={`/leaf/${encodeURIComponent(courseId)}`}
-											>
-												进入课程准备大纲
-											</Link>
-										}
-									/>
-								) : (
-									<>
-										<h2>{detail.course.course_or_chapter_theme}</h2>
-										<ol>
-											{detail.chapter_progress.map((chapter) => (
-												<li key={chapter.chapter_id}>
-													<div>
-														<h3>
-															{detail.sections.find(
-																(s) => s.section_id === chapter.chapter_id,
-															)?.title ?? chapter.chapter_id}
-														</h3>
-														<p>
-															{chapter.state === "passed"
-																? "已通过"
-																: chapter.state === "locked"
-																	? "通过上一章后解锁"
-																	: "可测验"}
-															{chapter.latest_attempt_id
-																? ` · 最好成绩 ${chapter.best_score} 分`
-																: ""}
-														</p>
-													</div>
-													{chapter.state !== "locked" && (
-														<Link
-															className="button button-secondary button-sm"
-															to={`/forest/${encodeURIComponent(courseId)}?chapter_id=${encodeURIComponent(chapter.chapter_id)}`}
-														>
-															{chapter.state === "passed"
-																? "再次测验"
-																: "开始测验"}
-														</Link>
-													)}
-												</li>
-											))}
-										</ol>
-									</>
-								))
+								!error && (
+									<FeedbackState variant="loading" title="正在加载章节…" />
+								)
 							)}
 						</section>
 					)}

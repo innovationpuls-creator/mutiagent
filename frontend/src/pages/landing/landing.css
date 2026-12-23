@@ -1,0 +1,257 @@
+/*
+ * 首页与登录页的基础样式（docs/ui-design/14）：颜色变量、流动渐变场、AI 角色、导航、按钮、进场。
+ * 借鉴：Duolingo / Headspace / Brilliant 让品牌角色当主角；Raycast / Stripe 满屏只有一个招牌视觉。
+ * 颜色只在 .lp-root 顶部定义为 OKLCH 变量（渐变场的五种颜色由 WarmField 读出交给着色器）；
+ * 间距用 --space-*，阴影用 --shadow-*。DOM 动画只动 transform 与 opacity；非 full 档与减少动效时循环全部停下。
+ */
+
+.lp-root {
+	--lp-ink: var(--color-text-primary);
+	--lp-ink-soft: oklch(38% 0.04 50);
+	--lp-muted: var(--color-text-secondary);
+	--lp-paper: oklch(97.5% 0.018 75);
+	--lp-coral: oklch(68% 0.16 38);
+	/* 品牌字标：落在暖色渐变上也够对比度（≥4.5:1） */
+	--lp-coral-deep: oklch(50% 0.15 34);
+	--lp-line: oklch(42% 0.04 50 / 0.1);
+	--lp-line-strong: oklch(42% 0.05 50 / 0.18);
+	--lp-glass: oklch(99% 0.012 80 / 0.62);
+	--lp-glass-strong: oklch(99% 0.01 80 / 0.84);
+	--lp-frame: oklch(98.5% 0.012 75);
+	--lp-shine: oklch(100% 0 0 / 0.55);
+	--lp-night-text: var(--dark-text-primary);
+	--lp-veil: oklch(98% 0.02 80 / 0.6);
+	--lp-veil-0: oklch(98% 0.02 80 / 0);
+	--lp-paper-0: oklch(97.5% 0.018 75 / 0);
+	/* 渐变场：奶油、蜜桃、珊瑚、晨光、玫瑰 */
+	--lp-field-1: oklch(95.5% 0.035 82);
+	--lp-field-2: oklch(86% 0.1 60);
+	--lp-field-3: oklch(77% 0.13 38);
+	--lp-field-4: oklch(91% 0.1 92);
+	--lp-field-5: oklch(84% 0.08 14);
+	/* AI 角色 */
+	--lp-mascot-hi: oklch(86% 0.12 63 / 0.55);
+	--lp-mascot-sage: oklch(78% 0.08 135 / 0.35);
+	--lp-mascot-rim: oklch(100% 0 0 / 0.7);
+	--lp-mascot-glow: oklch(88% 0.12 70 / 0.75);
+	--lp-mascot-glow-0: oklch(88% 0.12 70 / 0);
+	--lp-paw: oklch(90% 0.06 60);
+	--lp-max: 76rem;
+
+	position: relative;
+	min-block-size: 100dvh;
+	overflow-x: clip;
+	background: var(--lp-paper);
+	color: var(--lp-ink);
+}
+
+/* 只给链接一个不带优先级的默认色，按钮和品牌自己的颜色优先 */
+:where(.lp-root) a {
+	color: inherit;
+	text-decoration: none;
+}
+
+/* ── 流动渐变场（WarmField）────────────────────────── */
+
+/* ── 顶部导航 ─────────────────────────────────────── */
+.lp-nav {
+	position: fixed;
+	inset: 0 0 auto;
+	z-index: 20;
+	padding-block: var(--space-12);
+}
+
+/* 滚动后出现的玻璃底：独立层，只淡入 */
+.lp-nav::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--lp-glass-strong);
+	backdrop-filter: blur(18px) saturate(1.4);
+	border-block-end: 1px solid var(--lp-line);
+	box-shadow: var(--shadow-sm);
+	opacity: 0;
+	transition: opacity var(--duration-fast) var(--ease-editorial);
+}
+
+.lp-nav[data-scrolled]::before {
+	opacity: 1;
+}
+
+.lp-nav-inner {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-32);
+	inline-size: min(100% - 2 * var(--space-24), var(--lp-max));
+	margin-inline: auto;
+}
+
+.lp-brand-mark {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	font-family: var(--font-brand);
+	font-size: 1.6rem;
+	font-weight: var(--font-weight-bold);
+	color: var(--lp-coral-deep);
+}
+
+.lp-brand-mark img {
+	inline-size: 2rem;
+	block-size: 2rem;
+	border-radius: var(--radius-full);
+}
+
+/* ── 按钮 ─────────────────────────────────────────── */
+
+.lp-btn {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-8);
+	min-block-size: 3.25rem;
+	padding-inline: var(--space-28);
+	border-radius: var(--radius-full);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+	white-space: nowrap;
+	transition: transform var(--duration-fast) var(--ease-editorial);
+}
+
+.lp-btn:hover {
+	transform: translateY(-2px);
+}
+
+.lp-btn:active {
+	transform: translateY(0) scale(0.98);
+}
+
+.lp-btn:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: 3px;
+}
+
+.lp-btn svg {
+	transition: transform var(--duration-fast) var(--ease-editorial);
+}
+
+.lp-btn:hover svg {
+	transform: translateX(3px);
+}
+
+.lp-btn--primary {
+	background: var(--gradient-coral);
+	color: var(--color-on-primary);
+	box-shadow: var(--shadow-glow);
+}
+
+/* 主按钮上隔一会扫过一道光 */
+.lp-btn--primary::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: linear-gradient(
+		105deg,
+		transparent 35%,
+		var(--lp-shine) 50%,
+		transparent 65%
+	);
+	transform: translateX(-120%);
+	animation: lp-shine 4.2s var(--ease-editorial) 1.6s infinite;
+}
+
+@keyframes lp-shine {
+	0%,
+	60% {
+		transform: translateX(-120%);
+	}
+	100% {
+		transform: translateX(120%);
+	}
+}
+
+.lp-btn--ghost {
+	background: var(--lp-glass);
+	border: 1px solid var(--lp-line-strong);
+	backdrop-filter: blur(12px);
+	color: var(--lp-ink);
+}
+
+.lp-btn--small {
+	min-block-size: 2.5rem;
+	padding-inline: var(--space-20);
+	font-size: var(--text-body-sm);
+	background: var(--material-dark-panel);
+	color: var(--lp-night-text);
+	box-shadow: var(--shadow-sm);
+}
+
+.lp-btn--night {
+	background: var(--material-dark-panel);
+	color: var(--lp-night-text);
+	box-shadow: var(--shadow-md);
+}
+
+.lp-text-link {
+	position: relative;
+	padding-block: var(--space-4);
+	font-size: var(--text-body);
+	color: var(--lp-ink);
+}
+
+.lp-text-link::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	block-size: 1px;
+	background: currentColor;
+	transform: scaleX(0.35);
+	transform-origin: left;
+	transition: transform 360ms var(--ease-editorial);
+}
+
+.lp-text-link:hover::after,
+.lp-text-link:focus-visible::after {
+	transform: scaleX(1);
+}
+
+/* ── 进场 ─────────────────────────────────────────── */
+/* 进场：依次升起。标题行从框外升进来，其余从下方 16px */
+.lp-rise {
+	animation: lp-rise 0.9s var(--ease-editorial) both;
+	animation-delay: calc(var(--i, 0) * 90ms + 120ms);
+}
+
+.lp-title-line .lp-rise {
+	animation-name: lp-rise-line;
+	animation-duration: 1.05s;
+}
+
+@keyframes lp-rise {
+	from {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes lp-rise-line {
+	from {
+		opacity: 0;
+		transform: translateY(105%);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}

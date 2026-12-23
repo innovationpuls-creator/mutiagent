@@ -2,9 +2,12 @@ import { SignJWT } from "jose";
 import type {
 	BackendClient,
 	ChatContext,
+	ForestMaterial,
 	LearningOverview,
+	OutlineRebuildImpact,
 	OutlineSourceContext,
-	ProtectedCourse,
+	OutlineSourceCourse,
+	PathImpact,
 	ResourcePhase,
 	ResourcePrepare,
 	ResourceSectionInfo,
@@ -12,13 +15,23 @@ import type {
 	PublishedTextbook,
 	TextbookOutline,
 	TurnPayload,
+	TurnResult,
 	UsageReport,
 	UserAuthStatus,
 } from "../src/backendClient.js";
+import { OutlineRebuildConflict, PathImpactConflict } from "../src/backendClient.js";
 import type { RuntimeConfig } from "../src/models/types.js";
 import { createApp } from "../src/app.js";
 import { type GatewayConfig, loadConfig } from "../src/config.js";
 import { BackendBusinessError, internalServiceUnavailable } from "../src/errors.js";
+
+/** 后端校验通过后补上的报告外层字段（generated_at、stats、evidence、coverage）。 */
+const REPORT_ENVELOPE = {
+	generated_at: "2026-09-05T06:00:00Z",
+	stats: { passed_chapters: 1, tested_chapters: 1, attempts: 1 },
+	evidence: [{ id: "quiz:q1", kind: "quiz", title: "编程基础 · 循环测验", detail: "最近作答 85 分。", course_id: null }],
+	coverage: "统计覆盖累计记录；正文判断关联具体测验。",
+};
 
 export const JWT_SECRET = "test-jwt-secret";
 export const INTERNAL_TOKEN = "test-internal-token";
@@ -48,24 +61,34 @@ export interface FakeBackend extends BackendClient {
 	/** Every textbook-catalog call in order: "list", "outline:<id>". */
 	textbookLookups: string[];
 	gaps: Array<{ topic: string; summary: string; gapId: string }>;
-	protectedCourses: ProtectedCourse[];
+	/** 后端算出的“将删除的内容”；按调用时的草案返回。 */
+	impactWarnings: (gradeYear: string, courses: Array<{ title: string }>) => string[];
+	impactCalls: Array<{ gradeYear: string; titles: string[] }>;
 	snapshots: RawProgressSnapshot[];
 	/** When set, assemble answers 422 with this detail (once per entry). */
 	assembleFailures: string[];
 	assembled: Array<{ gradeYear: string; plan: any }>;
-	savedPaths: Array<{ userUid: string; gradeYear: string; topic: string; path: Record<string, unknown> }>;
+	/** 下一次保存回合时返回的结果；空则按有没有回复返回 full / user_only。 */
+	turnResults: TurnResult[];
+	savedPaths: Array<{ userUid: string; gradeYear: string; topic: string; path: Record<string, unknown>; impactFingerprint?: string }>;
+	/** 保存路径时后端发现内容变了，依次返回这些新影响。 */
+	pathConflicts: PathImpact[];
 	/** Source context served to the outline agent; a string makes the lookup answer 422 with it. */
 	outlineContext: OutlineSourceContext | string;
 	outlineLookups: string[];
 	/** Course names whose compose should always answer 422 (simulates an unrecoverable failure). */
 	composeAlwaysFail: Set<string>;
 	composed: Array<{ course: string; naming: any }>;
-	savedOutlines: Array<{ pathFingerprints: Record<string, string>; outlines: Record<string, unknown>[] }>;
+	savedOutlines: Array<{ pathFingerprints: Record<string, string>; outlines: Record<string, unknown>[]; courseRef?: string; impactFingerprint?: string }>;
+	/** 保存大纲时后端要求先确认的影响。 */
+	outlineConflicts: OutlineRebuildImpact[];
+	/** 保存时已有大纲、被后端跳过的课程。 */
+	outlinesAlreadySaved: Set<string>;
 	/** When true the batch save answers 409 (path changed meanwhile). */
 	saveConflict: boolean;
 	resource: FakeResources;
 	forest: {
-		material: { chapter_title: string; sections: Array<{ section_id: string; title: string; markdown: string }>; submitted: boolean };
+		material: ForestMaterial;
 		lookups: Array<{ userUid: string; quizId: string | null }>;
 	};
 	report: {
@@ -84,7 +107,10 @@ export interface FakeResources {
 	sections: string[];
 	locked: boolean;
 	prepares: Array<{ chapterRef: string; mode: string }>;
-	finishes: Array<{ chapterId: string; succeeded: string[] }>;
+	finishes: Array<{ chapterId: string; succeeded: string[]; leaseId: string }>;
+	renews: Array<{ chapterId: string; leaseId: string }>;
+	/** What renewals answer; false = another run now holds the chapter. */
+	renewResult: boolean;
 	saves: Array<{ sectionId: string; phase: ResourcePhase; value?: unknown; failure?: string; at: number }>;
 	checkpoints: Map<string, Partial<Record<ResourcePhase, string>>>;
 	markdownFocus: string[];
@@ -105,6 +131,23 @@ export interface FakeResources {
 	markdownDelayMs: Record<string, number>;
 }
 
+/** 只模拟后端最关键的一条规则：每章至少一个小节。完整规则在后端测试里。 */
+function composeGeneralOutline(course: OutlineSourceCourse, sections: Array<Record<string, any>>): Record<string, unknown> {
+	const chapters = sections.filter((s) => !s.parent_section_id);
+	const empty = chapters.find((c) => !sections.some((s) => s.parent_section_id === c.section_id));
+	if (empty) throw new BackendBusinessError(422, `第 ${empty.section_id} 章至少要有一个小节。`);
+	return {
+		course_id: course.course_node_id,
+		course_name: course.course_name,
+		grade_year: course.grade_year,
+		source_mode: "general",
+		sections: sections.map((s) => ({ ...s, depth: s.parent_section_id ? 2 : 1 })),
+	};
+}
+
+/** 假后端的影响快照：指纹随内容变化。 */
+export const impactOf = (warnings: string[]): PathImpact => ({ removed_courses: [], warnings, fingerprint: `fp:${warnings.join("|")}` });
+
 export function fakeBackend(): FakeBackend {
 	const backend: FakeBackend = {
 		users: new Map(),
@@ -123,16 +166,21 @@ export function fakeBackend(): FakeBackend {
 		textbookOutlines: new Map(),
 		textbookLookups: [],
 		gaps: [],
-		protectedCourses: [],
+		impactWarnings: () => [],
+		impactCalls: [],
 		snapshots: [],
 		assembleFailures: [],
 		assembled: [],
+		turnResults: [],
 		savedPaths: [],
+		pathConflicts: [],
 		outlineContext: "请先生成学习路径。",
 		outlineLookups: [],
 		composeAlwaysFail: new Set(),
 		composed: [],
 		savedOutlines: [],
+		outlineConflicts: [],
+		outlinesAlreadySaved: new Set(),
 		saveConflict: false,
 		forest: {
 			material: { chapter_title: "进程管理", sections: [{ section_id: "1.1", title: "进程", markdown: "进程是资源分配的基本单位。" }], submitted: false },
@@ -154,6 +202,8 @@ export function fakeBackend(): FakeBackend {
 			locked: false,
 			prepares: [],
 			finishes: [],
+			renews: [],
+			renewResult: true,
 			saves: [],
 			checkpoints: new Map(),
 			markdownFocus: [],
@@ -174,7 +224,7 @@ export function fakeBackend(): FakeBackend {
 			const r = backend.resource;
 			r.prepares.push({ chapterRef, mode });
 			if (r.prepareOverride) return structuredClone(r.prepareOverride);
-			if (r.locked) return { status: "busy", message: "这一章正在生成中，请等它完成后再试；如果超过 30 分钟仍没有进展，可以重新发起。" };
+			if (r.locked) return { status: "busy", message: "这一章正在生成中，请等它完成后再试；如果生成意外中断，约 2 分钟后可以重新发起。" };
 			r.locked = true;
 			const sections: ResourceSectionInfo[] = r.sections.map((id) => ({
 				section_id: id,
@@ -183,18 +233,30 @@ export function fakeBackend(): FakeBackend {
 				has_composed: r.checkpoints.get(id)?.compose === "completed",
 				has_markdown: Boolean(r.checkpoints.get(id)?.markdown),
 			}));
-			return { status: "ready", course_id: courseId, course_name: "课程", chapter_section_id: chapterRef || "1", sections };
+			return {
+				status: "ready",
+				course_id: courseId,
+				course_name: "课程",
+				chapter_section_id: chapterRef || "1",
+				lease_id: `lease-${r.prepares.length}`,
+				sections,
+			};
 		},
-		async finishResourceGeneration(_uid, _course, chapterId, succeeded) {
-			backend.resource.finishes.push({ chapterId, succeeded });
+		async finishResourceGeneration(_uid, _course, chapterId, succeeded, leaseId) {
+			backend.resource.finishes.push({ chapterId, succeeded, leaseId });
 			backend.resource.locked = false;
+		},
+		async renewResourceGeneration(_uid, _course, chapterId, leaseId) {
+			backend.resource.renews.push({ chapterId, leaseId });
+			return backend.resource.renewResult;
 		},
 		async getMarkdownPrompt(_uid, _course, _sectionId, focus) {
 			backend.resource.markdownFocus.push(focus);
 			await new Promise((r) => setTimeout(r, backend.resource.markdownDelayMs[_sectionId] ?? 0));
 			return { system_prompt: "你是小节教学文档智能体。", query: `请为小节 ${_sectionId} 生成文档。` };
 		},
-		async validateMarkdown(_uid, _course, sectionId, raw) {
+		async validateMarkdown(_uid, _course, sectionId, submission) {
+			const raw = submission.markdown;
 			backend.resource.validations.push({ sectionId, markdown: raw });
 			if (!raw.includes("## 学习目标")) return { ok: false, issue: "缺少“学习目标”标题。" };
 			return { ok: true, value: { section_id: sectionId, markdown: raw } };
@@ -255,7 +317,8 @@ export function fakeBackend(): FakeBackend {
 		async validateReport(_uid, narrative, details) {
 			backend.report.validations.push({ narrative, details });
 			const issue = backend.report.reject(narrative, details);
-			return issue ? { ok: false, issue } : { ok: true, report: { ...(narrative as object), stats: { attempts: 1 }, evidence: [] } };
+			// 与后端 GrowthReport（backend/app/report_schemas.py）同形：契约夹具会被前端按真实形状解析。
+			return issue ? { ok: false, issue } : { ok: true, report: { ...(narrative as object), ...REPORT_ENVELOPE } };
 		},
 		async saveSectionResource(_uid, _course, sectionId, body) {
 			const r = backend.resource;
@@ -275,6 +338,7 @@ export function fakeBackend(): FakeBackend {
 		async composeOutline(_userUid, course, naming: any) {
 			backend.composed.push({ course: course.course_name, naming });
 			if (backend.composeAlwaysFail.has(course.course_name)) throw new BackendBusinessError(422, "章节命名始终不合规。");
+			if (course.source_mode === "general") return { outline: composeGeneralOutline(course, naming.sections) };
 			const texts = (naming.section_texts ?? {}) as Record<string, any>;
 			const missing = course.skeleton.filter((s) => !texts[s.section_id]).map((s) => s.section_id);
 			if (missing.length > 0) throw new BackendBusinessError(422, `缺少章节文案：${missing.join("、")}`);
@@ -293,11 +357,13 @@ export function fakeBackend(): FakeBackend {
 				},
 			};
 		},
-		async saveOutlines(_userUid, pathFingerprints, outlines) {
+		async saveOutlines(_userUid, pathFingerprints, outlines, courseRef, impactFingerprint) {
 			if (backend.saveConflict) throw new BackendBusinessError(409, "学习路径已更新，请重新生成课程大纲。");
 			backend.order.push("save_outlines");
-			backend.savedOutlines.push({ pathFingerprints, outlines });
-			return { saved_course_ids: outlines.map((o) => String(o.course_id)) };
+			const conflict = backend.outlineConflicts.shift();
+			if (conflict) throw new OutlineRebuildConflict(conflict);
+			backend.savedOutlines.push({ pathFingerprints, outlines, courseRef, impactFingerprint });
+			return { saved_course_ids: outlines.map((o) => String(o.course_id)).filter((id) => !backend.outlinesAlreadySaved.has(id)) };
 		},
 		async getKnowledgeBaseOverview() {
 			return structuredClone(backend.kb.overview);
@@ -340,8 +406,10 @@ export function fakeBackend(): FakeBackend {
 			backend.gaps.push({ topic, summary, gapId });
 			return gapId;
 		},
-		async getProtectedCourses() {
-			return structuredClone(backend.protectedCourses);
+		async getPathImpact(_userUid, gradeYear, intakeCourses) {
+			const courses = intakeCourses as Array<{ title: string }>;
+			backend.impactCalls.push({ gradeYear, titles: courses.map((course) => course.title) });
+			return impactOf(backend.impactWarnings(gradeYear, courses));
 		},
 		async getProgressSnapshots() {
 			return structuredClone(backend.snapshots);
@@ -366,9 +434,12 @@ export function fakeBackend(): FakeBackend {
 				},
 			};
 		},
-		async saveYearLearningPath(userUid, gradeYear, topic, path) {
+		async saveYearLearningPath(userUid, gradeYear, topic, path, impactFingerprint) {
+			const conflict = backend.pathConflicts.shift();
+			if (conflict) throw new PathImpactConflict(conflict);
 			backend.order.push("save_path");
-			backend.savedPaths.push({ userUid, gradeYear, topic, path });
+			backend.savedPaths.push({ userUid, gradeYear, topic, path, impactFingerprint });
+			return { path_data: path };
 		},
 		async getChatContext(sessionId, userUid) {
 			backend.calls.push(`context:${sessionId}`);
@@ -377,13 +448,13 @@ export function fakeBackend(): FakeBackend {
 			return structuredClone(context);
 		},
 		async persistTurn(sessionId, userUid, turn) {
+			if (turn.profile_update) {
+				backend.order.push("profile");
+				backend.profiles.push({ userUid, profile: turn.profile_update.profile });
+			}
 			backend.order.push("persist");
 			backend.turns.push({ sessionId, userUid, turn });
-			return { persisted: turn.assistant_message ? "full" : "user_only" };
-		},
-		async putStudentProfile(userUid, profile) {
-			backend.order.push("profile");
-			backend.profiles.push({ userUid, profile });
+			return backend.turnResults.shift() ?? { persisted: turn.assistant_message ? "full" : "user_only" };
 		},
 		async getLearningOverview(userUid) {
 			backend.calls.push(`overview:${userUid}`);
@@ -438,3 +509,41 @@ export async function signToken(
 	jwt.setExpirationTime(options.expiresIn ?? "2h");
 	return jwt.sign(new TextEncoder().encode(options.secret ?? JWT_SECRET));
 }
+
+/** The video and animation plan a real markdown agent submits with its document. */
+export const SECTION_BRIEFS = {
+	video_briefs: [
+		{
+			video_id: "video_1",
+			title: "栈和队列讲解",
+			target_markdown_heading: "核心概念",
+			target_paragraph_summary: "解释栈后进先出、队列先进先出",
+			purpose: "看懂两种接口的区别",
+			search_terms: ["栈和队列的区别", "后进先出", "先进先出"],
+		},
+	],
+	animation_briefs: [
+		{
+			animation_id: "anim_1",
+			title: "入栈与出栈",
+			concept: "栈只在顶部进出",
+			target_markdown_heading: "步骤讲解",
+			target_paragraph_summary: "依次压入 3、5、7 再弹出",
+			simulation_type: "data_structure_stack",
+			visual_model: {
+				entities: [
+					{ id: "top", kind: "pointer", label: "栈顶" },
+					{ id: "n3", kind: "value", label: "3" },
+				],
+				relations: [{ from: "top", to: "n3", kind: "points_to" }],
+			},
+			timeline: [
+				{ step: 1, action: "push", target: "n3", caption: "压入 3" },
+				{ step: 2, action: "pop", target: "n3", caption: "弹出 3" },
+			],
+			layout: "竖直的栈",
+			interaction: "点击单步",
+			success_check: ["DOM 中包含 栈顶"],
+		},
+	],
+};

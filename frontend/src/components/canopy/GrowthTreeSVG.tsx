@@ -1,13 +1,48 @@
+import { useEffect, useId, useState } from "react";
+import "./growth-tree.css";
+
 interface GrowthTreeSVGProps {
 	stage: number;
+	/**
+	 * 上次看到的阶段。比它高的层是“新叶”：先不显示，下一帧再长出来，只长一次。
+	 * 不传则直接显示当前阶段。
+	 */
+	grownFrom?: number;
 }
 
-function stageVisible(stage: number, requiredStage: number): string {
-	return stage >= requiredStage ? "is-visible" : "";
+function clampStage(stage: number) {
+	return Math.min(Math.max(Math.round(stage), 1), 6);
 }
 
-export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
-	const visibleStage = Math.min(Math.max(Math.round(stage), 1), 6);
+/** 先按旧阶段渲染，挂载后的下一帧切到新阶段，CSS 过渡负责“长出来”。 */
+function useGrowth(stage: number, grownFrom: number | undefined) {
+	const target = clampStage(stage);
+	const from =
+		grownFrom === undefined ? target : Math.min(clampStage(grownFrom), target);
+	const [shown, setShown] = useState(from);
+	useEffect(() => {
+		if (shown === target) return;
+		const frame = requestAnimationFrame(() =>
+			requestAnimationFrame(() => setShown(target)),
+		);
+		return () => cancelAnimationFrame(frame);
+	}, [shown, target]);
+	return { shown, from, target };
+}
+
+export function GrowthTreeSVG({ stage, grownFrom }: GrowthTreeSVGProps) {
+	const { shown, from, target } = useGrowth(stage, grownFrom);
+	const ids = useId().replace(/:/g, "");
+	const glowId = `tree-ground-glow-${ids}`;
+	const trunkId = `tree-trunk-${ids}`;
+	const layer = (required: number) =>
+		[
+			shown >= required ? "is-visible" : "",
+			required > from && required <= target ? "is-new" : "",
+		]
+			.filter(Boolean)
+			.join(" ");
+	const visibleStage = target;
 
 	return (
 		<svg
@@ -18,12 +53,12 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 			data-stage={visibleStage}
 		>
 			<defs>
-				<radialGradient id="tree-ground-glow" cx="50%" cy="50%" r="50%">
-					<stop offset="0%" stopColor="oklch(84% 0.08 58 / 0.48)" />
+				<radialGradient id={glowId} cx="50%" cy="50%" r="50%">
+					<stop offset="0%" stopColor="oklch(84% 0.08 58 / 0.12)" />
 					<stop offset="100%" stopColor="oklch(84% 0.08 58 / 0)" />
 				</radialGradient>
 				<linearGradient
-					id="tree-trunk"
+					id={trunkId}
 					x1="100"
 					y1="210"
 					x2="138"
@@ -40,7 +75,7 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 				cx="120"
 				cy="168"
 				r="78"
-				fill="url(#tree-ground-glow)"
+				fill={`url(#${glowId})`}
 			/>
 			<ellipse
 				className="tree-stage layer-ground is-visible"
@@ -59,7 +94,7 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 				fill="oklch(58% 0.07 62 / 0.34)"
 			/>
 
-			<g className={`tree-stage layer-seed ${stageVisible(visibleStage, 1)}`}>
+			<g className={`tree-stage layer-seed ${layer(1)}`}>
 				<ellipse
 					cx="120"
 					cy="180"
@@ -77,7 +112,7 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 				/>
 			</g>
 
-			<g className={`tree-stage layer-sprout ${stageVisible(visibleStage, 2)}`}>
+			<g className={`tree-stage layer-sprout ${layer(2)}`}>
 				<path
 					d="M118 183 C114 164 116 145 132 132"
 					fill="none"
@@ -91,13 +126,11 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 				/>
 			</g>
 
-			<g
-				className={`tree-stage layer-branches ${stageVisible(visibleStage, 3)}`}
-			>
+			<g className={`tree-stage layer-branches ${layer(3)}`}>
 				<path
 					d="M120 185 C118 154 122 124 132 82"
 					fill="none"
-					stroke="url(#tree-trunk)"
+					stroke={`url(#${trunkId})`}
 					strokeWidth="14"
 					strokeLinecap="round"
 				/>
@@ -131,9 +164,7 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 				/>
 			</g>
 
-			<g
-				className={`tree-stage layer-leaves canopy-breathe ${stageVisible(visibleStage, 4)}`}
-			>
+			<g className={`tree-stage layer-leaves canopy-breathe ${layer(4)}`}>
 				<ellipse cx="82" cy="74" rx="24" ry="16" fill="oklch(74% 0.09 135)" />
 				<ellipse cx="65" cy="113" rx="22" ry="15" fill="oklch(78% 0.08 132)" />
 				<ellipse cx="101" cy="105" rx="24" ry="17" fill="oklch(70% 0.1 138)" />
@@ -144,7 +175,7 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 				<ellipse cx="112" cy="70" rx="22" ry="15" fill="oklch(82% 0.07 130)" />
 			</g>
 
-			<g className={`tree-stage layer-grove ${stageVisible(visibleStage, 5)}`}>
+			<g className={`tree-stage layer-grove ${layer(5)}`}>
 				<path
 					d="M48 186 C46 167 48 150 54 131"
 					fill="none"
@@ -175,9 +206,7 @@ export function GrowthTreeSVG({ stage }: GrowthTreeSVGProps) {
 				/>
 			</g>
 
-			<g
-				className={`tree-stage layer-bloom canopy-breathe ${stageVisible(visibleStage, 6)}`}
-			>
+			<g className={`tree-stage layer-bloom canopy-breathe ${layer(6)}`}>
 				<circle cx="75" cy="70" r="5" fill="oklch(72% 0.13 28)" />
 				<circle cx="105" cy="102" r="5" fill="oklch(76% 0.12 55)" />
 				<circle cx="143" cy="75" r="5" fill="oklch(72% 0.13 28)" />

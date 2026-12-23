@@ -55,7 +55,7 @@ def test_profile_dashboard_returns_empty_state_before_profile_generated(
     assert body["profileCompleteness"] == 0
     assert body["profile"]["major"] == "暂未确认"
     assert body["todayLearning"]["currentCourseOutline"] is None
-    assert body["recommendations"] == []
+    assert "recommendations" not in body
 
 
 def test_profile_dashboard_treats_empty_profile_row_as_not_generated(
@@ -183,10 +183,10 @@ def test_profile_dashboard_marks_unsupported_postgraduate_grade_as_needing_revis
     assert response.status_code == 200
     body = response.json()
     assert body["profile"]["currentGrade"] == "研一"
-    assert "当前学习路径只支持大一到大四" in body["profileSummaryText"]
+    assert "当前学习路径支持本科大一到大五" in body["profileSummaryText"]
     assert body["todayLearning"]["source"] == "等待画像修正"
     assert body["todayLearning"]["currentLearningCourse"] is None
-    assert body["recommendations"] == []
+    assert "recommendations" not in body
 
 
 def test_profile_dashboard_treats_collecting_profile_as_incomplete(
@@ -243,7 +243,7 @@ def test_profile_dashboard_treats_collecting_profile_as_incomplete(
     assert body["profile"]["major"] == "暂未确认"
     assert body["profileCompleteness"] == 6
     assert body["todayLearning"]["source"] == "等待画像生成"
-    assert body["recommendations"] == []
+    assert "recommendations" not in body
 
 
 def test_profile_dashboard_prefers_current_learning_course_from_path(
@@ -515,7 +515,7 @@ def test_profile_dashboard_keeps_learning_path_visible_when_profile_is_collectin
         body["todayLearning"]["currentLearningCourse"]["course_node_id"]
         == "year_3_course_1"
     )
-    assert body["recommendations"] == []
+    assert "recommendations" not in body
 
 
 def test_profile_dashboard_prefers_latest_updated_learning_path_when_multiple_years_exist(  # noqa: E501

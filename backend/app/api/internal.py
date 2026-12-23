@@ -18,12 +18,22 @@ from app.model_config_schemas import (
 )
 from app.models import User
 from app.services import chat_context_service as chat_service
-from app.services import forest_ai_service, outline_service, resource_service
+from app.services import (
+    forest_ai_service,
+    outline_service,
+    resource_service,
+)
 from app.services import knowledge_base_service as kb_service
 from app.services import learning_path_runtime_service as path_service
 from app.services import model_config_service as model_service
 
 INTERNAL_TOKEN_HEADER = "X-Internal-Token"
+
+
+class ProfileTurnUpdate(BaseModel):
+    profile: dict
+    base: dict | None = None
+    draft_version: str | None = None
 
 
 class TurnPayload(BaseModel):
@@ -32,10 +42,9 @@ class TurnPayload(BaseModel):
     image_attachment: str | None = None
     assistant_message: str | None = None
     session_state_patch: dict | None = None
-
-
-class StudentProfilePayload(BaseModel):
-    profile_data: dict
+    turn_id: str | None = Field(default=None, min_length=1, max_length=80)
+    profile_update: ProfileTurnUpdate | None = None
+    turn_failed: bool = False
 
 
 class KnowledgeGapPayload(BaseModel):
@@ -63,9 +72,14 @@ class AssemblePathPayload(BaseModel):
     intake_courses: list[dict]
 
 
+class PathImpactPayload(BaseModel):
+    intake_courses: list[dict] = Field(max_length=20)
+
+
 class SaveYearPathPayload(BaseModel):
     learning_topic: str = Field(min_length=1)
     path_data: dict
+    impact_fingerprint: str | None = None
 
 
 class OutlineSourcePayload(BaseModel):
@@ -80,6 +94,8 @@ class ComposeOutlinePayload(BaseModel):
 class SaveOutlinesPayload(BaseModel):
     path_fingerprints: dict[str, str]
     outlines: list[dict] = Field(min_length=1)
+    course_ref: str = ""
+    impact_fingerprint: str | None = None
 
 
 class ReportEvidencePayload(BaseModel):
@@ -109,6 +125,9 @@ class PromptPayload(BaseModel):
 
 class ValidateMarkdownPayload(BaseModel):
     raw_output: str
+    # 模型和文档一起提交的视频 / 动画规划；为 None 表示调用方没有提交（旧路径）。
+    video_briefs: list[dict] | None = None
+    animation_briefs: list[dict] | None = None
 
 
 class ValidateAnimationPayload(BaseModel):
@@ -124,6 +143,11 @@ class SectionResourcePayload(BaseModel):
 
 class FinishPayload(BaseModel):
     succeeded_section_ids: list[str] = Field(default_factory=list)
+    lease_id: str
+
+
+class RenewPayload(BaseModel):
+    lease_id: str
 
 
 def create_internal_router(engine: Engine, internal_token: str | None) -> APIRouter:  # noqa: C901
@@ -246,11 +270,17 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
             raise HTTPException(status_code=404, detail="用户不存在")
 
     @router.get("/chat/sessions/{session_id}/context")
-    def chat_context(session_id: str, user_uid: str) -> JSONResponse:
+    def chat_context(
+        session_id: str,
+        user_uid: str,
+        turn_id: str | None = Query(default=None, min_length=1, max_length=80),
+    ) -> JSONResponse:
         with Session(engine) as session:
             _require_user(session, user_uid)
             try:
-                context = chat_service.build_chat_context(session, session_id, user_uid)
+                context = chat_service.build_chat_context(
+                    session, session_id, user_uid, turn_id
+                )
             except chat_service.SessionNotFoundError:
                 raise HTTPException(status_code=404, detail="会话不存在") from None
         return JSONResponse(content=jsonable_encoder(context))
@@ -267,18 +297,16 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
                     image_attachment=payload.image_attachment,
                     assistant_message=payload.assistant_message,
                     session_state_patch=payload.session_state_patch,
+                    turn_id=payload.turn_id,
+                    profile_update=payload.profile_update.model_dump()
+                    if payload.profile_update
+                    else None,
+                    turn_failed=payload.turn_failed,
                 )
             except chat_service.SessionNotFoundError:
                 raise HTTPException(status_code=404, detail="会话不存在") from None
-
-    @router.put("/students/{user_uid}/profile")
-    def put_student_profile(user_uid: str, payload: StudentProfilePayload) -> dict:
-        profile = payload.profile_data
-        if profile.get("type") not in {"collecting", "basic_profile"}:
-            raise HTTPException(status_code=422, detail="画像类型无效")
-        with Session(engine) as session:
-            _require_user(session, user_uid)
-            return chat_service.save_student_profile(session, user_uid, profile)
+            except chat_service.TurnConflictError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from None
 
     @router.get("/students/{user_uid}/learning-overview")
     def learning_overview(user_uid: str) -> JSONResponse:
@@ -336,11 +364,18 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
             "source_result": source_result.model_dump(),
         }
 
-    @router.get("/students/{user_uid}/protected-courses")
-    def protected_courses(user_uid: str) -> dict:
+    @router.post("/students/{user_uid}/learning-paths/{grade_year}/impact")
+    def path_change_impact(
+        user_uid: str, grade_year: str, payload: PathImpactPayload
+    ) -> dict:
         with Session(engine) as session:
             _require_user(session, user_uid)
-            return {"courses": path_service.protected_courses(session, user_uid)}
+            try:
+                return path_service.path_change_impact(
+                    session, user_uid, grade_year, payload.intake_courses
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
 
     @router.get("/students/{user_uid}/learning-paths/progress-snapshots")
     def progress_snapshots(user_uid: str) -> dict:
@@ -380,10 +415,26 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
     ) -> dict:
         with Session(engine) as session:
             _require_user(session, user_uid)
-            path_service.save_year_path(
-                session, user_uid, grade_year, payload.learning_topic, payload.path_data
-            )
-            return {"ok": True, "grade_year": grade_year}
+            try:
+                path = path_service.save_year_path(
+                    session,
+                    user_uid,
+                    grade_year,
+                    payload.learning_topic,
+                    payload.path_data,
+                    payload.impact_fingerprint,
+                )
+            except path_service.PathImpactChanged as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": "学习路径或待删除内容已更新。",
+                        "path_impact": exc.impact,
+                    },
+                ) from None
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from None
+            return {"ok": True, "grade_year": grade_year, "path_data": path}
 
     @router.post("/students/{user_uid}/outline-source-context")
     def outline_source_context(user_uid: str, payload: OutlineSourcePayload) -> dict:
@@ -415,8 +466,21 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
             _require_user(session, user_uid)
             try:
                 saved = outline_service.save_outlines(
-                    session, user_uid, payload.path_fingerprints, payload.outlines
+                    session,
+                    user_uid,
+                    payload.path_fingerprints,
+                    payload.outlines,
+                    payload.course_ref,
+                    payload.impact_fingerprint,
                 )
+            except outline_service.OutlineRebuildImpactChanged as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "message": "重建大纲前请确认影响。",
+                        "outline_impact": exc.impact,
+                    },
+                ) from None
             except outline_service.PathChangedError as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from None
             return {"saved_course_ids": saved}
@@ -449,8 +513,21 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
         return _resource_call(
             user_uid,
             lambda s: resource_service.finish_generation(
-                s, user_uid, course_id, chapter_id, payload.succeeded_section_ids
+                s,
+                user_uid,
+                course_id,
+                chapter_id,
+                payload.succeeded_section_ids,
+                payload.lease_id,
             ),
+        )
+
+    @router.post(_RES + "/chapters/{chapter_id}/generation-renew")
+    def generation_renew(
+        user_uid: str, course_id: str, chapter_id: str, payload: RenewPayload
+    ) -> dict:
+        return resource_service.renew_generation(
+            user_uid, course_id, chapter_id, payload.lease_id
         )
 
     @router.post(_RES + "/sections/{section_id}/markdown/prompt")
@@ -476,7 +553,13 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
         return _resource_call(
             user_uid,
             lambda s: resource_service.validate_markdown(
-                s, user_uid, course_id, section_id, payload.raw_output
+                s,
+                user_uid,
+                course_id,
+                section_id,
+                payload.raw_output,
+                video_briefs=payload.video_briefs,
+                animation_briefs=payload.animation_briefs,
             ),
         )
 

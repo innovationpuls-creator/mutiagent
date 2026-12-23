@@ -7,7 +7,13 @@ support structured output.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.orchestration.source_mode import GENERAL, TEXTBOOK, section_source_issue
+
+SourceMode = Literal["textbook", "general"]
 
 # ── Profile Agent ────────────────────────────────────────────────────────
 
@@ -34,16 +40,13 @@ class SectionItem(BaseModel):
     key_knowledge_points: list[str] = Field(
         min_length=1, description="章节内由课程大纲智能体设计的核心知识点"
     )
+    source_mode: SourceMode = Field(
+        default=TEXTBOOK, description="来源模式；general 的来源字段必须全空"
+    )
     source_textbook_id: str = Field(description="绑定教材 ID")
     source_textbook_title: str = Field(description="绑定教材标题")
-    source_section_ids: list[str] = Field(
-        min_length=1,
-        description="绑定教材小节 ID",
-    )
-    source_section_titles: list[str] = Field(
-        min_length=1,
-        description="绑定教材小节标题",
-    )
+    source_section_ids: list[str] = Field(description="绑定教材小节 ID")
+    source_section_titles: list[str] = Field(description="绑定教材小节标题")
     source_content_chars: int = Field(ge=0, description="绑定教材正文字符数")
     source_chunk_index: int | None = Field(
         default=None, ge=1, description="超长教材小节被拆分后的分段序号（从 1 开始）"
@@ -58,19 +61,29 @@ class SectionItem(BaseModel):
         description="分段在教材小节正文中的字符区间 [起, 止)",
     )
 
-    @field_validator(
-        "section_id", "title", "source_textbook_id", "source_textbook_title"
-    )
+    @field_validator("section_id", "title")
     @classmethod
     def require_text(cls, value: str, info) -> str:
         return _required_text(value, info.field_name)
 
-    @field_validator(
-        "key_knowledge_points", "source_section_ids", "source_section_titles"
-    )
+    @field_validator("key_knowledge_points")
     @classmethod
     def require_text_list(cls, value: list[str], info) -> list[str]:
         return _require_text_list(value, info.field_name)
+
+    @field_validator("source_section_ids", "source_section_titles")
+    @classmethod
+    def reject_blank_source_items(cls, value: list[str], info) -> list[str]:
+        return _require_text_list(value, info.field_name) if value else value
+
+    @model_validator(mode="after")
+    def validate_source_binding(self) -> "SectionItem":
+        if issue := section_source_issue(self.model_dump()):
+            raise ValueError(f"章节 {self.section_id} {issue}。")
+        has_content = self.source_content_chars or self.source_chunk_total
+        if self.source_mode == GENERAL and has_content:
+            raise ValueError(f"章节 {self.section_id} 是无教材课程，不能记录教材正文。")
+        return self
 
     @model_validator(mode="after")
     def validate_source_sections_length(self) -> "SectionItem":
@@ -95,6 +108,7 @@ class CourseKnowledgeOutput(BaseModel):
     course_id: str = Field(description="课程 ID")
     course_name: str = Field(description="课程名称")
     grade_year: str = Field(description="所属年级")
+    source_mode: SourceMode = Field(default=TEXTBOOK, description="来源模式")
     personalization_summary: str = Field(description="个性化安排说明")
     sections: list[SectionItem] = Field(description="章节列表，含层级关系")
     learning_sequence: list[str] = Field(

@@ -2,6 +2,17 @@ from __future__ import annotations
 
 import copy
 
+from app.core.quiz_policy import PASSING_SCORE
+from app.orchestration.agents.learning_path_nodes import (
+    _build_course_structure,
+    _course_node,
+    _critical_path,
+    _knowledge_relation,
+    _resource_direction,
+)
+from app.orchestration.grade_contract import grade_display_name
+from app.orchestration.source_mode import course_source_issue, course_source_of
+
 DEFAULT_TOPIC = "学习路径"
 MIN_LEARNING_PATH_COURSES = 4
 MAX_LEARNING_PATH_COURSES = 8
@@ -42,6 +53,13 @@ def _validate_learning_path_contract(path_data: dict) -> str:
         course.get("course_node_id") == course_id for course in normalized_course_nodes
     ):
         return "current_learning_course.course_node_id 无法定位。"
+    return _course_sources_issue(normalized_course_nodes)
+
+
+def _course_sources_issue(courses: list[dict]) -> str:
+    for course in courses:
+        if issue := course_source_issue(course):
+            return f"课程《{course.get('course_or_chapter_theme')}》{issue}。"
     return ""
 
 
@@ -56,168 +74,6 @@ def _path_courses(path_data: dict, grade_year: str) -> list[dict]:
     if not isinstance(course_nodes, list):
         return []
     return [course for course in course_nodes if isinstance(course, dict)]
-
-
-def _time_arrangement(
-    duration: str, pace_reason: str, semester_scope: str = "上学期"
-) -> dict:
-    return {
-        "semester_scope": semester_scope,
-        "duration": duration,
-        "pace_reason": pace_reason,
-    }
-
-
-def _knowledge_point(
-    *,
-    knowledge_point_id: str,
-    name: str,
-    level: str,
-    description: str,
-    mastery_standard: str,
-    parent_knowledge_point_id: str | None = None,
-) -> dict:
-    return {
-        "knowledge_point_id": knowledge_point_id,
-        "name": name,
-        "parent_knowledge_point_id": parent_knowledge_point_id,
-        "level": level,
-        "description": description,
-        "mastery_standard": mastery_standard,
-    }
-
-
-def _knowledge_hierarchy(
-    *,
-    hierarchy_id: str,
-    hierarchy_level: str,
-    title: str,
-    summary: str,
-    knowledge_point_ids: list[str],
-    parent_hierarchy_id: str | None = None,
-) -> dict:
-    return {
-        "hierarchy_id": hierarchy_id,
-        "parent_hierarchy_id": parent_hierarchy_id,
-        "hierarchy_level": hierarchy_level,
-        "title": title,
-        "summary": summary,
-        "knowledge_point_ids": knowledge_point_ids,
-    }
-
-
-def _knowledge_relation(
-    *,
-    from_node_id: str,
-    to_node_id: str,
-    relation_type: str,
-    description: str,
-) -> dict:
-    return {
-        "from_node_id": from_node_id,
-        "to_node_id": to_node_id,
-        "relation_type": relation_type,
-        "description": description,
-    }
-
-
-def _chapter_node(
-    *,
-    chapter_node_id: str,
-    chapter_theme: str,
-    knowledge_hierarchy: list[dict],
-    core_knowledge_point_ids: list[str],
-    key_points: list[str],
-    difficult_points: list[str],
-    prerequisite_node_ids: list[str],
-    learning_sequence: list[str],
-    knowledge_relations: list[dict],
-    downstream_resource_direction_ids: list[str],
-) -> dict:
-    return {
-        "chapter_node_id": chapter_node_id,
-        "chapter_theme": chapter_theme,
-        "knowledge_hierarchy": knowledge_hierarchy,
-        "core_knowledge_point_ids": core_knowledge_point_ids,
-        "key_points": key_points,
-        "difficult_points": difficult_points,
-        "prerequisite_node_ids": prerequisite_node_ids,
-        "learning_sequence": learning_sequence,
-        "knowledge_relations": knowledge_relations,
-        "downstream_resource_direction_ids": downstream_resource_direction_ids,
-    }
-
-
-def _resource_direction(
-    *,
-    resource_direction_id: str,
-    target_node_ids: list[str],
-    resource_type: str,
-    generation_goal: str,
-    content_requirements: list[str],
-    difficulty_level: str,
-) -> dict:
-    return {
-        "resource_direction_id": resource_direction_id,
-        "target_node_ids": target_node_ids,
-        "resource_type": resource_type,
-        "generation_goal": generation_goal,
-        "content_requirements": content_requirements,
-        "difficulty_level": difficulty_level,
-    }
-
-
-def _critical_path(path_id: str, purpose: str, ordered_node_ids: list[str]) -> dict:
-    return {
-        "path_id": path_id,
-        "purpose": purpose,
-        "ordered_node_ids": ordered_node_ids,
-    }
-
-
-def _course_node(
-    *,
-    course_node_id: str,
-    grade_id: str,
-    theme: str,
-    source_textbook_id: str,
-    source_textbook_title: str,
-    source_outline_section_ids: list[str],
-    course_stage_plan: list[str],
-    semester_scope: str = "上学期",
-    duration: str,
-    pace_reason: str,
-    goal: str,
-    key_points: list[str],
-    difficult_points: list[str],
-    learning_sequence: list[str],
-    acceptance_criteria: list[str],
-    prerequisite_node_ids: list[str],
-    chapter_nodes: list[dict],
-    core_knowledge_points: list[dict],
-    knowledge_relations: list[dict],
-    downstream_resource_direction_ids: list[str],
-) -> dict:
-    return {
-        "course_node_id": course_node_id,
-        "grade_id": grade_id,
-        "course_or_chapter_theme": theme,
-        "source_textbook_id": source_textbook_id,
-        "source_textbook_title": source_textbook_title,
-        "source_outline_section_ids": source_outline_section_ids,
-        "course_stage_plan": course_stage_plan,
-        "time_arrangement": _time_arrangement(duration, pace_reason, semester_scope),
-        "course_goal": goal,
-        "prerequisite_node_ids": prerequisite_node_ids,
-        "chapter_nodes": chapter_nodes,
-        "core_knowledge_points": core_knowledge_points,
-        "key_points": key_points,
-        "difficult_points": difficult_points,
-        "learning_sequence": learning_sequence,
-        "knowledge_relations": knowledge_relations,
-        "downstream_resource_direction_ids": downstream_resource_direction_ids,
-        "acceptance_criteria": acceptance_criteria,
-    }
 
 
 def _current_course_from_node(
@@ -236,126 +92,8 @@ def _current_course_from_node(
         "current_focus": current_focus
         or f"正在学习 {course['course_or_chapter_theme']}",
         "progress_state": progress_state,
-        "next_action": next_action or "开始第一章需求拆解",
+        "next_action": next_action or "开始第一章的学习",
     }
-
-
-def _build_course_structure(
-    *,
-    course_node_id: str,
-    theme: str,
-    stage_titles: list[str],
-    key_points: list[str],
-    difficult_points: list[str],
-    acceptance_criteria: list[str],
-    resource_direction_ids: list[str],
-) -> tuple[list[dict], list[dict], list[dict]]:
-    knowledge_points = [
-        _knowledge_point(
-            knowledge_point_id=f"{course_node_id}_kp_{index + 1}",
-            name=point,
-            level="核心" if index == 0 else "应用",
-            description=f"围绕{theme}需要稳定掌握的关键能力：{point}",
-            mastery_standard=f"能够把{point}用于{theme}当前阶段任务。",
-        )
-        for index, point in enumerate(key_points)
-    ]
-    knowledge_points.extend(
-        [
-            _knowledge_point(
-                knowledge_point_id=f"{course_node_id}_difficulty_{index + 1}",
-                name=point,
-                level="进阶",
-                description=f"{theme}中的重点难点：{point}",
-                mastery_standard=f"能够独立定位并处理与{point}相关的问题。",
-            )
-            for index, point in enumerate(difficult_points)
-        ]
-    )
-
-    point_ids = [
-        item["knowledge_point_id"]
-        for item in knowledge_points[: max(1, min(2, len(knowledge_points)))]
-    ]
-    chapter_nodes: list[dict] = []
-    knowledge_relations: list[dict] = []
-
-    for index, stage_title in enumerate(stage_titles, start=1):
-        chapter_node_id = f"{course_node_id}_chapter_{index}"
-        chapter_key_points = [stage_title]
-        if index - 1 < len(key_points):
-            chapter_key_points.append(key_points[index - 1])
-
-        stage_hierarchy_id = f"{chapter_node_id}_hier_stage"
-        task_hierarchy_id = f"{chapter_node_id}_hier_task"
-        chapter_nodes.append(
-            _chapter_node(
-                chapter_node_id=chapter_node_id,
-                chapter_theme=stage_title,
-                knowledge_hierarchy=[
-                    _knowledge_hierarchy(
-                        hierarchy_id=stage_hierarchy_id,
-                        hierarchy_level="章节",
-                        title=stage_title,
-                        summary=f"围绕{stage_title}推进{theme}的主线任务。",
-                        knowledge_point_ids=point_ids,
-                    ),
-                    _knowledge_hierarchy(
-                        hierarchy_id=task_hierarchy_id,
-                        parent_hierarchy_id=stage_hierarchy_id,
-                        hierarchy_level="主题",
-                        title=f"{stage_title}阶段任务",
-                        summary=f"把{stage_title}拆成可执行任务，并对齐验收要求。",
-                        knowledge_point_ids=point_ids,
-                    ),
-                ],
-                core_knowledge_point_ids=point_ids,
-                key_points=chapter_key_points,
-                difficult_points=difficult_points[:2],
-                prerequisite_node_ids=[chapter_nodes[-1]["chapter_node_id"]]
-                if chapter_nodes
-                else [],
-                learning_sequence=[stage_hierarchy_id, task_hierarchy_id],
-                knowledge_relations=[
-                    _knowledge_relation(
-                        from_node_id=course_node_id,
-                        to_node_id=chapter_node_id,
-                        relation_type="contains",
-                        description=f"{theme}课程包含章节 {stage_title}。",
-                    )
-                ],
-                downstream_resource_direction_ids=resource_direction_ids,
-            )
-        )
-        knowledge_relations.append(
-            _knowledge_relation(
-                from_node_id=chapter_node_id,
-                to_node_id=course_node_id,
-                relation_type="contains",
-                description=f"章节 {stage_title} 属于课程 {theme}。",
-            )
-        )
-        if index > 1:
-            knowledge_relations.append(
-                _knowledge_relation(
-                    from_node_id=f"{course_node_id}_chapter_{index - 1}",
-                    to_node_id=chapter_node_id,
-                    relation_type="prerequisite",
-                    description=f"先完成上一阶段，再进入 {stage_title}。",
-                )
-            )
-
-    if acceptance_criteria:
-        knowledge_relations.append(
-            _knowledge_relation(
-                from_node_id=course_node_id,
-                to_node_id=f"{course_node_id}_acceptance",
-                relation_type="applies_to",
-                description=f"{theme}最终以验收标准收束：{'；'.join(acceptance_criteria)}",
-            )
-        )
-
-    return chapter_nodes, knowledge_points, knowledge_relations
 
 
 def _normalize_goal_type(value: str) -> str:
@@ -429,12 +167,9 @@ def _normalize_grade_goal(
     return normalized
 
 
-_GRADE_NAMES = {"year_1": "大一", "year_2": "大二", "year_3": "大三", "year_4": "大四"}
-
-
-def _grade_defaults(grade_year: str, topic: str) -> tuple[str, str]:
-    """Display name and fallback goal of a grade (the plan comes from the agent)."""
-    return _GRADE_NAMES.get(grade_year, grade_year), f"围绕{topic}完成本学年学习"
+def _default_grade_goal(topic: str) -> str:
+    """Fallback goal of a grade (the plan itself comes from the agent)."""
+    return f"围绕{topic}完成本学年学习"
 
 
 def _build_learning_path_from_course_specs(
@@ -454,14 +189,21 @@ def _build_learning_path_from_course_specs(
     major = str(confirmed.get("major") or "")
     current_grade = str(confirmed.get("current_grade") or "")
     weekly_time = str(confirmed.get("weekly_available_time") or "")
-    constraints = str(confirmed.get("constraints") or "")
-    weaknesses_text = str(confirmed.get("weaknesses") or "")
+    # 系统按默认补全的字段不是学生自述，不写进学习基线。
+    defaulted = set(profile.get("defaulted_fields") or [])
+
+    def stated(field: str) -> str:
+        return "" if field in defaulted else str(confirmed.get(field) or "")
+
+    constraints = stated("constraints")
+    weaknesses_text = stated("weaknesses")
     weaknesses = [item for item in weaknesses_text.split("、") if item]
-    knowledge_foundation = str(confirmed.get("knowledge_foundation") or "")
+    knowledge_foundation = stated("knowledge_foundation")
     mastered_content = [knowledge_foundation] if knowledge_foundation else []
     topic = learning_topic or DEFAULT_TOPIC
     resource_directions: list[dict] = []
-    grade_name, default_grade_goal = _grade_defaults(grade_year, topic)
+    grade_name = grade_display_name(grade_year, current_grade)
+    default_grade_goal = _default_grade_goal(topic)
 
     def build_course_resources(
         course_node_id: str, theme: str, focus: list[str], difficulty_level: str
@@ -507,9 +249,7 @@ def _build_learning_path_from_course_specs(
                 course_node_id=spec["course_node_id"],
                 grade_id=grade_year,
                 theme=spec["theme"],
-                source_textbook_id=spec["source_textbook_id"],
-                source_textbook_title=spec["source_textbook_title"],
-                source_outline_section_ids=spec["source_outline_section_ids"],
+                source=spec["source"],
                 course_stage_plan=spec["course_stage_plan"],
                 semester_scope=_normalize_semester_scope(
                     str(spec.get("semester_scope") or ""),
@@ -563,7 +303,7 @@ def _build_learning_path_from_course_specs(
     normalized_next_action = (
         next_action.strip()
         if isinstance(next_action, str) and next_action.strip()
-        else "开始第一章需求拆解"
+        else "开始第一章的学习"
     )
     current_learning_course = _current_course_from_node(
         current_course,
@@ -615,22 +355,12 @@ def _build_learning_path_from_course_specs(
         },
         "dynamic_update_contract": {
             "trackable_metrics": ["题目得分", "项目里程碑完成度"],
-            "update_triggers": ["score > 70", "milestone completed"],
+            "update_triggers": [f"score > {PASSING_SCORE}", "milestone completed"],
             "adjustment_strategy": "通过后推进下一门课程，未通过则补强薄弱点",
         },
         "current_learning_courses": [current_learning_course],
         "current_learning_course": current_learning_course,
     }
-
-
-def _progress_snapshot_for_grade(
-    progress_snapshots: list[dict[str, object]],
-    grade_year: str,
-) -> dict[str, object] | None:
-    for snapshot in progress_snapshots:
-        if str(snapshot.get("grade_year", "")).strip() == grade_year:
-            return snapshot
-    return None
 
 
 def _scope_learning_path_to_grade_year(path_dict: dict, grade_year: str) -> dict:
@@ -674,15 +404,7 @@ def _bind_confirmed_course_sources(
     for index, course_node in enumerate(courses):
         intake_course = expected_courses[index]
         course_node["course_or_chapter_theme"] = str(intake_course["title"]).strip()
-        course_node["source_textbook_id"] = str(
-            intake_course["source_textbook_id"]
-        ).strip()
-        course_node["source_textbook_title"] = str(
-            intake_course["source_textbook_title"]
-        ).strip()
-        course_node["source_outline_section_ids"] = intake_course[
-            "source_outline_section_ids"
-        ]
+        course_node.update(course_source_of(intake_course))
         course_node["course_stage_plan"] = [
             str(item).strip()
             for item in course_node.get("course_stage_plan", [])
@@ -695,68 +417,6 @@ def _bind_confirmed_course_sources(
     return path_dict
 
 
-def _apply_existing_progress_to_path(
-    path_dict: dict,
-    grade_year: str,
-    progress_snapshot: dict[str, object] | None,
-) -> dict:
-    if progress_snapshot is None:
-        return path_dict
-
-    courses = _path_courses(path_dict, grade_year)
-    if not courses:
-        return path_dict
-
-    total_courses = len(courses)
-    completed_courses = int(progress_snapshot.get("completed_courses", 0) or 0)
-    next_course_id = str(progress_snapshot.get("next_course_id", "")).strip()
-
-    if completed_courses >= total_courses:
-        completed_course = _current_course_from_node(
-            courses[-1],
-            progress_state="completed",
-            current_focus="当前阶段课程已全部完成",
-            next_action="当前年级课程已完成",
-        )
-        path_dict["current_learning_course"] = completed_course
-        path_dict["current_learning_courses"] = [completed_course]
-        return path_dict
-
-    if next_course_id:
-        next_course = next(
-            (
-                course
-                for course in courses
-                if isinstance(course, dict)
-                and course.get("course_node_id") == next_course_id
-            ),
-            None,
-        )
-        if isinstance(next_course, dict):
-            current_course = _current_course_from_node(
-                next_course,
-                current_focus=(
-                    f"基于已完成进度，继续推进 {next_course['course_or_chapter_theme']}"
-                ),
-                next_action="延续当前完成度，从这一门课继续推进",
-            )
-            path_dict["current_learning_course"] = current_course
-            path_dict["current_learning_courses"] = [current_course]
-            return path_dict
-
-    next_index = max(0, min(completed_courses, total_courses - 1))
-    current_course = _current_course_from_node(
-        courses[next_index],
-        current_focus=(
-            f"基于已完成进度，继续推进 {courses[next_index]['course_or_chapter_theme']}"
-        ),
-        next_action="延续当前完成度，从这一门课继续推进",
-    )
-    path_dict["current_learning_course"] = current_course
-    path_dict["current_learning_courses"] = [current_course]
-    return path_dict
-
-
 def _build_learning_path_from_plan(
     profile: dict,
     *,
@@ -764,14 +424,14 @@ def _build_learning_path_from_plan(
     learning_topic: str,
     plan_data: dict,
     intake_courses: list[dict] | None = None,
+    course_node_ids: list[str] | None = None,
 ) -> dict:
+    """course_node_ids 与草案课程一一对应；不传时按位置编号。"""
     if plan_data.get("schema_version") == "learning_path.v2.course_node":
         scoped_path = _scope_learning_path_to_grade_year(plan_data, grade_year)
         return _bind_confirmed_course_sources(scoped_path, grade_year, intake_courses)
 
-    _grade_name, default_grade_goal = _grade_defaults(
-        grade_year, learning_topic or DEFAULT_TOPIC
-    )
+    default_grade_goal = _default_grade_goal(learning_topic or DEFAULT_TOPIC)
 
     raw_course_specs = plan_data.get("course_specs")
     if not isinstance(raw_course_specs, list):
@@ -807,15 +467,13 @@ def _build_learning_path_from_plan(
         spec_goal = str(spec.get("goal") or "").strip()
         course_specs.append(
             {
-                "course_node_id": f"{grade_year}_course_{index}",
+                "course_node_id": (
+                    course_node_ids[index - 1]
+                    if course_node_ids
+                    else f"{grade_year}_course_{index}"
+                ),
                 "theme": intake_title or str(spec.get("theme") or "").strip(),
-                "source_textbook_id": str(intake_course["source_textbook_id"]).strip(),
-                "source_textbook_title": str(
-                    intake_course["source_textbook_title"]
-                ).strip(),
-                "source_outline_section_ids": intake_course[
-                    "source_outline_section_ids"
-                ],
+                "source": course_source_of(intake_course),
                 "semester_scope": str(spec.get("semester_scope") or "").strip(),
                 "duration": str(spec.get("duration") or "").strip(),
                 "pace_reason": str(spec.get("pace_reason") or "").strip(),
@@ -860,13 +518,14 @@ def _build_learning_path_from_plan(
             grade_year=grade_year,
             default_grade_goal=default_grade_goal,
         ),
-        goal_type=str(plan_data.get("goal_type") or "项目实践").strip() or "项目实践",
+        goal_type=str(plan_data.get("goal_type") or "").strip() or "课程学习",
         desired_outcome=str(
             plan_data.get("desired_outcome")
-            or f"完成一个围绕 {learning_topic} 的课程级项目"
+            or next((spec["goal"] for spec in course_specs if spec["goal"]), "")
+            or f"掌握{learning_topic}本学年的核心内容"
         ).strip(),
         four_year_outcome=str(
-            plan_data.get("four_year_outcome") or "形成就业级项目作品集"
+            plan_data.get("four_year_outcome") or "形成本专业的系统能力"
         ).strip(),
         current_focus=str(plan_data.get("current_focus") or "").strip(),
         next_action=str(plan_data.get("next_action") or "").strip(),

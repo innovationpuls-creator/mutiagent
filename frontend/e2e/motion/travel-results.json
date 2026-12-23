@@ -1,0 +1,21 @@
+{
+	"MQ-4 hero first frame px from card title": 0.34,
+	"MQ-4 hero last frame px from page title": 0.05,
+	"MQ-4 hero reversals": 0,
+	"MQ-4 hero settle ms": 640,
+	"MQ-4 container first frame px from card": 0.09,
+	"MQ-4 container first frame width × card": 1,
+	"MQ-4 container last frame px from page": 0.03,
+	"MQ-4 both pages legible ms": 0,
+	"MQ-4 shrink last frame px from card": 0.09,
+	"MQ-4 shrink both pages legible ms": 0,
+	"MQ-11 part stagger ms": 64,
+	"MQ-11 tab enter first offset px": 54.4,
+	"MQ-11 tab enter reversals": 0,
+	"MQ-11 both pages legible ms": 0,
+	"MQ-11 nav indicator vertical drift px": 0,
+	"MQ-8 reduced view transitions": 0,
+	"PF travel 4x frame p95 ms": 34.2,
+	"PF travel 4x frame max ms": 49.9,
+	"PF travel 4x longest task ms": 0
+}

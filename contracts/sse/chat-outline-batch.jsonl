@@ -1,0 +1,22 @@
+{"event":"session_started","data":{"session_id":"s-ob","query":"生成本学年所有课程的大纲"}}
+{"event":"agent_calling","data":{"stepId":"memory-history-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"正在读取历史对话记录"}}
+{"event":"agent_result","data":{"stepId":"memory-history-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"历史对话记录已装入本轮上下文","success":true,"summary":"历史对话记录已装入本轮上下文"}}
+{"event":"agent_calling","data":{"stepId":"memory-profile-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"正在读取用户画像数据"}}
+{"event":"agent_result","data":{"stepId":"memory-profile-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"用户画像数据已装入本轮上下文","success":true,"summary":"用户画像数据已装入本轮上下文"}}
+{"event":"agent_calling","data":{"stepId":"memory-path-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"正在读取学习路径数据"}}
+{"event":"agent_result","data":{"stepId":"memory-path-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"学习路径数据已装入本轮上下文","success":true,"summary":"学习路径数据已装入本轮上下文"}}
+{"event":"agent_calling","data":{"stepId":"memory-outline-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"正在读取课程大纲数据"}}
+{"event":"agent_result","data":{"stepId":"memory-outline-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"课程大纲数据已装入本轮上下文","success":true,"summary":"课程大纲数据已装入本轮上下文"}}
+{"event":"agent_result","data":{"stepId":"memory-context-load","kind":"memory_loader","agent":"memory_loader","label":"记忆提取","message":"历史对话、用户画像、学习路径与课程大纲已完成状态组装","success":true,"summary":"历史对话、用户画像、学习路径与课程大纲已完成状态组装"}}
+{"event":"data_update","data":{"update_type":"profile_loaded","summary":"已加载历史学习画像"}}
+{"event":"data_update","data":{"update_type":"paths_loaded","years":["year_3"],"summary":"已加载 1 个年级的学习路径"}}
+{"event":"supervisor_thinking","data":{"message":"正在分析你的需求...","type":"supervisor_thinking"}}
+{"event":"supervisor_plan","data":{"agent":"course_knowledge","label":"课程大纲智能体","reason":"调用 课程大纲智能体","type":"supervisor_plan"}}
+{"event":"agent_calling","data":{"stepId":"course-knowledge-agent","kind":"agent","agent":"course_knowledge","label":"课程大纲智能体","message":"正在生成课程大纲"}}
+{"event":"agent_progress","data":{"stepId":"course-knowledge-agent","agent":"course_knowledge","message":"已完成《课程1》大纲（1/2）"}}
+{"event":"agent_progress","data":{"stepId":"course-knowledge-agent","agent":"course_knowledge","message":"已完成《课程2》大纲（2/2）"}}
+{"event":"agent_result","data":{"stepId":"course-knowledge-agent","kind":"agent","agent":"course_knowledge","label":"课程大纲智能体","success":true,"summary":"课程大纲已生成"}}
+{"event":"data_update","data":{"update_type":"course_knowledge_generated","label":"课程大纲","grade_year":"year_3","course_ids":["year_3_course_1","year_3_course_2"],"summary":"课程大纲已保存"}}
+{"event":"text_chunk","data":{"chunk":"本年级 2 门课程的章节大纲已生成。\n\n在生成大纲时，我主要运用了知识库中以下教材及内容：\n- 教材《教材1》（运用了「基本概念」）\n- 教材《教材2》（运用了「基本概念」）","type":"text_chunk"}}
+{"event":"message_completed","data":{"full_text":"本年级 2 门课程的章节大纲已生成。\n\n在生成大纲时，我主要运用了知识库中以下教材及内容：\n- 教材《教材1》（运用了「基本概念」）\n- 教材《教材2》（运用了「基本概念」）"}}
+{"event":"session_completed","data":{"session_id":"s-ob","has_profile":true,"has_paths":true,"has_outline":true}}

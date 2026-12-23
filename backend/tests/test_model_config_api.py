@@ -352,6 +352,24 @@ def _oauth_cred(refresh: str) -> dict:
     return {"access": "acc-" + refresh, "refresh": refresh, "expires": 1}
 
 
+def test_oauth_without_refresh_token_expires_with_access_token(ctx) -> None:
+    client, headers, _, _ = ctx
+    exp = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    assert (
+        client.put(
+            f"/internal/users/{DEMO_USER_UID}/providers/openai-codex/oauth-credential",
+            headers=INTERNAL,
+            json={
+                "credential": {"access": "acc-only", "expires": 1},
+                "expires_at": exp,
+            },
+        ).status_code
+        == 200
+    )
+    view = client.get("/api/model-config", headers=headers).json()["providers"][0]
+    assert view["oauth_status"] == "expired"
+
+
 def test_oauth_refresh_lock_is_compare_and_swap(ctx) -> None:
     client, headers, _, url = ctx
     exp = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
@@ -368,7 +386,8 @@ def test_oauth_refresh_lock_is_compare_and_swap(ctx) -> None:
         == 200
     )
     view = client.get("/api/model-config", headers=headers).json()["providers"][0]
-    assert view["oauth_status"] == "expired" and "acc-r0" not in str(view)
+    # 访问令牌过期但有刷新令牌：网关调用时会自动续上，不算过期
+    assert view["oauth_status"] == "authorized" and "acc-r0" not in str(view)
 
     lock = f"/internal/users/{DEMO_USER_UID}/providers/openai-codex/oauth-refresh-lock"
     current = client.post(lock, headers=INTERNAL, json={}).json()

@@ -1,0 +1,120 @@
+/*
+ * 招牌背景：暖色网格渐变（Paper Shaders · MeshGradient，文档 14 / 15）。
+ * 颜色只在这里定义一次（OKLCH），WarmField 读出来交给着色器；着色器挂不上时，下面的 CSS 渐变就是静态版本。
+ * 首页（hero）、登录页与收尾卡（quiet）、学生端外壳（app）共用。
+ */
+.lp-field {
+	/* 默认色：奶油、蜜桃、珊瑚、晨光、玫瑰（首页 .lp-root 上的同名变量优先） */
+	--lp-field-1: oklch(95.5% 0.035 82);
+	--lp-field-2: oklch(86% 0.1 60);
+	--lp-field-3: oklch(77% 0.13 38);
+	--lp-field-4: oklch(91% 0.1 92);
+	--lp-field-5: oklch(84% 0.08 14);
+	--lp-field-paper: oklch(97.5% 0.018 75);
+	--lp-field-paper-0: oklch(97.5% 0.018 75 / 0);
+	--lp-field-veil: oklch(98% 0.02 80 / 0.6);
+	--lp-field-veil-0: oklch(98% 0.02 80 / 0);
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	pointer-events: none;
+	/* 着色器挂上之前（或挂不上时）的静态版本 */
+	background:
+		radial-gradient(
+			60% 70% at 18% 12%,
+			var(--lp-field-2),
+			var(--lp-field-veil-0) 70%
+		),
+		radial-gradient(
+			55% 60% at 86% 22%,
+			var(--lp-field-5),
+			var(--lp-field-veil-0) 70%
+		),
+		radial-gradient(
+			70% 60% at 60% 92%,
+			var(--lp-field-3),
+			var(--lp-field-veil-0) 70%
+		),
+		radial-gradient(
+			50% 50% at 40% 50%,
+			var(--lp-field-4),
+			var(--lp-field-veil-0) 70%
+		),
+		var(--lp-field-1);
+}
+
+.lp-field--quiet {
+	--lp-field-3: oklch(84% 0.1 45);
+	--lp-field-2: oklch(90% 0.07 65);
+}
+
+.lp-field-canvas {
+	position: absolute;
+	inset: 0;
+}
+
+/* 文字背后提亮一圈，底部融进纸面 */
+.lp-field-veil {
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(
+			48% 38% at 50% 40%,
+			var(--lp-field-veil),
+			var(--lp-field-veil-0) 100%
+		),
+		linear-gradient(
+			to bottom,
+			var(--lp-field-paper-0) 72%,
+			var(--lp-field-paper)
+		);
+}
+
+.lp-field--quiet .lp-field-veil {
+	background: radial-gradient(
+		60% 60% at 50% 50%,
+		var(--lp-field-veil),
+		var(--lp-field-veil-0)
+	);
+}
+
+/* 学生端外壳：固定铺满视口，滚多长都不断；颜色更浅，压一层纸面让正文清楚 */
+.lp-field--app {
+	position: fixed;
+	z-index: 0;
+	--lp-field-2: oklch(91% 0.065 62);
+	--lp-field-3: oklch(87% 0.08 45);
+	--lp-field-5: oklch(90% 0.05 15);
+	/* 暖纸底：彩雾只留在视口上沿一带（页首、顶栏后面），往下压成一张安静的纸，
+	 * 正文、表格、表单都落在同一种底色上读，不再一段黄一段粉。 */
+	--lp-field-app-paper: oklch(96.5% 0.022 78);
+	--lp-field-app-veil-top: oklch(96.5% 0.022 78 / 0.28);
+	--lp-field-app-veil-mid: oklch(96.5% 0.022 78 / 0.86);
+	/* 与首页同一种材质：首页着色器的一帧（同一组暖色、同一层颗粒）预先烘焙成图，
+	 * 学生端不跑 WebGL、不多合成层，但纸面上的晨光和颗粒与首页一致。 */
+	background:
+		url("../assets/brand/app-field.webp") center top / cover no-repeat
+		var(--lp-field-app-paper);
+}
+
+.lp-field--app .lp-field-veil {
+	background: linear-gradient(
+		to bottom,
+		var(--lp-field-app-veil-top) 0,
+		var(--lp-field-app-veil-mid) 260px,
+		var(--lp-field-app-paper) 380px
+	);
+}
+
+/* 窄屏：彩雾在问候之后就淡回暖纸，课程区落在纸上 */
+@media (max-width: 640px) {
+	.lp-field--app .lp-field-veil {
+		background: linear-gradient(
+			to bottom,
+			var(--lp-field-app-veil-top) 0,
+			var(--lp-field-app-veil-mid) 200px,
+			var(--lp-field-app-paper) 300px
+		);
+	}
+}

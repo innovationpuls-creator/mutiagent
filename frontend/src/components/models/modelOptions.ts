@@ -4,6 +4,9 @@ import type {
 	ModelRef,
 	ProviderView,
 } from "../../api/modelConfig";
+import type { components } from "../../types/api";
+
+type SlotBinding = components["schemas"]["SlotBinding"];
 
 export interface ModelOption {
 	ref: ModelRef;
@@ -42,12 +45,9 @@ export function providerStatus(provider: ProviderView | undefined): {
 	if (provider.auth_type === "oauth") {
 		if (provider.oauth_status === "expired")
 			return { tone: "warn", label: "授权已过期" };
-		if (provider.oauth_status === "authorized") {
-			const until = provider.oauth_expires_at
-				? `，${new Date(provider.oauth_expires_at).toLocaleDateString("zh-CN")} 前有效`
-				: "";
-			return { tone: "ok", label: `OAuth 已授权${until}` };
-		}
+		// 不显示到期时间：那是几小时就换一次的访问令牌，调用时会自动续上。
+		if (provider.oauth_status === "authorized")
+			return { tone: "ok", label: "OAuth 已授权" };
 		return { tone: "none", label: "未授权" };
 	}
 	if (provider.has_secret) return { tone: "ok", label: "API Key 已启用" };
@@ -95,5 +95,47 @@ export function buildModelOptions(
 			}
 		}
 	}
+	keepSavedChoices(config, options);
 	return options;
+}
+
+/**
+ * The saved choices stay selectable even when the model catalogue is unavailable (gateway down,
+ * catalogue request failed): otherwise the page claims "no models" while the student is in fact
+ * using one, and saving the form would wipe the choice. Their capabilities are unknown, so only
+ * the saved vision model is offered as a vision option.
+ */
+function keepSavedChoices(config: ModelConfigView, options: ModelOption[]) {
+	const prefs = config.preferences;
+	if (!prefs) return;
+	const visionKey = refKey(prefs.default_vision_model_ref);
+	const bindingRefs = Object.values(prefs.slot_bindings ?? {}).flatMap(
+		(binding) => {
+			const value = binding as SlotBinding;
+			return [value.model_ref, ...(value.fallback_chain ?? [])];
+		},
+	);
+	const saved = [
+		prefs.default_model_ref,
+		prefs.default_vision_model_ref,
+		...bindingRefs,
+	];
+	for (const ref of saved) {
+		if (!ref) continue;
+		const key = refKey(ref);
+		if (options.some((option) => option.key === key)) continue;
+		const provider = config.providers.find(
+			(item) => item.provider_id === ref.provider_id,
+		);
+		if (!provider || !providerUsable(provider)) continue;
+		options.push({
+			ref,
+			key,
+			label: ref.model_id,
+			providerLabel: provider.display_name || provider.provider_id,
+			vision: key === visionKey,
+			tools: true,
+			reasoning: true,
+		});
+	}
 }

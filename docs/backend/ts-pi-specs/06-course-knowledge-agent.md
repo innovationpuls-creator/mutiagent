@@ -13,6 +13,8 @@
 
 ### 1.2 已锁定的业务决策
 - **单小节教材正文超 8000 字**：由大纲骨架构建器**自动按段落/篇幅拆分为多个学生端小节**，不再直接报错中断。
+- **无教材课程**（2026-12-22 起）：`source_mode=general` 的课没有骨架，由模型提交全部章和小节，Python 校验 3–10 章、每章 1–8 个小节、编号连续、父子对应，最多修正 2 次。
+- **单门来源错误**（2026-12-22 起）：`outline-source-context` 逐门检查来源，有问题的课列在 `failed_courses[{course_node_id, course_name, reason}]`，其余课程照常生成；全部有问题才返回 `422`。
 - **全年批量生成局部失败**：已成功生成的课程正常保存落库，仅提示失败课程并支持学生单独补生成，不整批回滚。
 
 ---
@@ -21,11 +23,12 @@
 
 1. **双触发模式**（`backend/app/orchestration/agents/course_knowledge.py`）
    - **单门课模式**：按指定 `course_id`（或课程名称匹配，留空则取当前学习课程）生成单门课大纲。
-   - **全年多课模式**：当入参 `course_id == "__all_current_grade__"` 时，为当前学年的全部课程（4–8 门）生成大纲。
+   - **全年多课模式**：当入参 `course_id == "__all_current_grade__"` 时，只为当前学年还没有大纲的课程生成；全部都有时直接告诉学生。
+   - **重写已有大纲**：学生点名课程（ID 或课程名）时才重写。会失去讲解、测验、作答、通过记录或已学完状态时，先列出影响并等学生确认（会话状态 `pending_outline_rebuild`，工具 `confirm_outline_rebuild`；只对紧接着的一条消息有效，确认后模型失败时保留供重试）；没有要失去的内容时直接重写。
 2. **教材学生可见性门禁**（`require_student_visible_textbooks`）
    - 生成前必须校验课程绑定的教材仍处于学生可见的已发布状态（非下架/归档/草稿），否则阻断生成。
 3. **严格的学生端可见文案约束**
-   - 学生端可见的 `title`、`description`、`key_knowledge_points` 与 `learning_sequence` 必须为自然中文教学表达，严禁直接照搬英文教材原标题，严禁泄露 `sec_1_1` 这类教材内部小节 ID。
+   - 学生端可见的 `title`、`description`、`key_knowledge_points` 与 `learning_sequence` 必须为自然中文教学表达，严禁直接照搬英文教材原标题，严禁泄露 `sec_1_1` 这类教材内部小节 ID。知识点允许外文术语（如 `ICU`、「现在完成时（Present Perfect）」），但每节至少有一个中文知识点。
    - 一级章节 ID 为 `"1"`、`"2"` 等正整数，二级小节 ID 为 `"1.1"`、`"1.2"`，顺序由 `order_index` 严格递增。
 4. **并发防脏写契约**（`_persist_generated_outlines`）
    - 落库前必须加学生级锁（`lock_student`），对比生成前读取到的学习路径与当前数据库中的学习路径，若生成期间路径已更新则拒绝覆盖，防止脏写。
@@ -66,8 +69,8 @@
 
 ## 4. Python 内部接口契约新增
 
-- `POST /internal/students/{user_uid}/outline-source-context`：校验教材学生可见性，返回指定课程（或当前年级全部课程）的绑定教材小节详情、路径版本指纹，以及对超 8000 字小节预计算好的安全段落切分点与字符范围。
-- `POST /internal/students/{user_uid}/course-outlines/batch`：加学生锁校验路径版本指纹一致后，原子保存传入的 1 门或多门课程大纲（路径已变返回 `409`）。
+- `POST /internal/students/{user_uid}/outline-source-context`：校验教材学生可见性，返回指定课程（或当前年级全部课程）的绑定教材小节详情、路径版本指纹，以及对超 8000 字小节预计算好的安全段落切分点与字符范围。点名的课已有大纲时，`rebuild_impact` 给出重写会失去的内容 `losses` 和 `fingerprint`。教材小节绑定不连续的旧数据返回 `422` 并提示修改课程草案。
+- `POST /internal/students/{user_uid}/course-outlines/batch`：加学生锁校验路径版本指纹一致后，原子保存传入的 1 门或多门课程大纲（路径已变返回 `409`）。默认只新建，已有大纲的课跳过，`saved_course_ids` 只含实际写入的课。单门课带 `course_ref`（课程 ID）和 `impact_fingerprint` 时可以重写：章节没变就保留讲解、测验和进度；变了则在同一事务内清掉，影响与确认过的不一致时返回 `409` 和 `detail.outline_impact`。
 
 ---
 

@@ -1,0 +1,122 @@
+/*
+ * 课程封面（借鉴 Risograph 双色叠印）：每个学科一种色相，纸色 --cover-1 + 印色 --cover-2 铺抖动网点，
+ * 学科图形用同色相的深墨 --cover-ink 描线；小圆盘只用平涂 --cover-flat + 深墨图标。
+ * --cover-3 / --cover-4 只给成森图谱的 SVG 渐变用。默认（coral）是珊瑚色相。
+ */
+.cover-art,
+.cover-grad,
+.cover-tone {
+	--cover-1: oklch(95% 0.03 40);
+	--cover-2: oklch(76% 0.1 40);
+	--cover-3: oklch(64% 0.11 40);
+	--cover-4: oklch(91% 0.05 40);
+	--cover-ink: oklch(40% 0.1 40);
+	--cover-flat: oklch(91% 0.05 40);
+}
+.cover-art {
+	position: relative;
+	overflow: hidden;
+	isolation: isolate;
+	color: var(--cover-ink);
+	background: var(--cover-1);
+}
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="sky"] {
+	--cover-1: oklch(95% 0.03 240);
+	--cover-2: oklch(76% 0.1 240);
+	--cover-3: oklch(64% 0.11 240);
+	--cover-4: oklch(91% 0.05 240);
+	--cover-ink: oklch(40% 0.1 240);
+	--cover-flat: oklch(91% 0.05 240);
+}
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="plum"] {
+	--cover-1: oklch(95% 0.03 305);
+	--cover-2: oklch(76% 0.1 305);
+	--cover-3: oklch(64% 0.11 305);
+	--cover-4: oklch(91% 0.05 305);
+	--cover-ink: oklch(40% 0.1 305);
+	--cover-flat: oklch(91% 0.05 305);
+}
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="sage"] {
+	--cover-1: oklch(95% 0.03 155);
+	--cover-2: oklch(76% 0.1 155);
+	--cover-3: oklch(64% 0.11 155);
+	--cover-4: oklch(91% 0.05 155);
+	--cover-ink: oklch(40% 0.1 155);
+	--cover-flat: oklch(91% 0.05 155);
+}
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="sand"] {
+	--cover-1: oklch(95% 0.03 70);
+	--cover-2: oklch(76% 0.1 70);
+	--cover-3: oklch(64% 0.11 70);
+	--cover-4: oklch(91% 0.05 70);
+	--cover-ink: oklch(40% 0.1 70);
+	--cover-flat: oklch(91% 0.05 70);
+}
+:is(.cover-art, .cover-grad, .cover-tone)[data-tone="mist"] {
+	--cover-1: oklch(95% 0.004 75);
+	--cover-2: oklch(86% 0.008 75);
+	--cover-3: oklch(78% 0.01 75);
+	--cover-4: oklch(92% 0.006 75);
+	--cover-ink: oklch(62% 0.012 75);
+	--cover-flat: oklch(91% 0.008 75);
+}
+.cover-art-shader {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+}
+.cover-art-mark {
+	position: relative;
+	display: grid;
+	place-items: center;
+	color: var(--cover-ink);
+}
+:where(.cover-art-mark) svg {
+	inline-size: var(--cover-mark-size, 6rem);
+	block-size: var(--cover-mark-size, 6rem);
+	stroke-width: 1.25;
+}
+.cover-art[data-size="mark"] {
+	background: var(--cover-flat);
+}
+/* 大封面：图形放大到出框，右下裁去一角，当版式元素用（不再是角落里一枚小图标） */
+.cover-art:is([data-size="hero"], [data-size="banner"]) .cover-art-mark {
+	position: absolute;
+	aspect-ratio: 1;
+	transform: none;
+}
+/* 只裁右缘一成左右，笔画大部分留在框里，缩小了也认得出 */
+.cover-art[data-size="hero"] .cover-art-mark {
+	inset-inline-end: 0;
+	inset-block-end: 4%;
+	block-size: 85%;
+	/* 按图形自身宽度裁，宽封面和窄封面裁掉的比例一样 */
+	transform: translateX(11%);
+}
+.cover-art[data-size="banner"] .cover-art-mark {
+	inset-inline-end: 8%;
+	inset-block: var(--space-12);
+	block-size: calc(100% - var(--space-24));
+}
+/* 图标外面包了一层（例如繁枝详情卡的入场动画）时，那一层也撑满 */
+.cover-art:is([data-size="hero"], [data-size="banner"]) .cover-art-mark > * {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+.cover-art:is([data-size="hero"], [data-size="banner"]) .cover-art-mark svg {
+	inline-size: 100%;
+	block-size: 100%;
+	stroke-width: 1;
+}
+
+/* SVG 里的同一套色调（成森图谱的节点）：<linearGradient class="cover-grad" data-tone> 的色点 */
+.cover-grad .cover-stop-1 {
+	stop-color: var(--cover-1);
+}
+.cover-grad .cover-stop-2 {
+	stop-color: var(--cover-2);
+}
+.cover-grad .cover-stop-3 {
+	stop-color: var(--cover-3);
+}

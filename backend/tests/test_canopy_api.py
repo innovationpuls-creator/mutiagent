@@ -301,7 +301,9 @@ def test_canopy_overview_returns_calculated_tree_data(tmp_path: Path) -> None:
     assert body["completed_count"] == 2
     assert body["active_rate"] == 40
     assert body["avg_score"] == 85
-    assert body["focused_hours"] == 8.0
+    assert body["quiz_attempts"] == 2
+    assert "focused_hours" not in body
+    assert "quality_scores" not in body
 
     assert [course["id"] for course in body["courses"]] == [
         "year_1_course_1",
@@ -340,4 +342,67 @@ def test_canopy_overview_returns_calculated_tree_data(tmp_path: Path) -> None:
         True,
     ]
     assert body["milestones"][0]["title"] == "萌芽期 - 画像建立完成"
-    assert body["milestones"][4]["desc"] == "成功通关首个章节测验，达成成森里程碑。"
+    assert body["milestones"][4]["desc"] == "第一次通过章节测验。"
+
+
+def test_canopy_focus_only_uses_returned_courses(tmp_path: Path) -> None:
+    database_url = postgresql_test_url(tmp_path, "canopy-focus")
+    client = TestClient(create_app(database_url=database_url))
+    token, user_uid = _register(client, "canopy-focus@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    engine = create_engine(database_url)
+    older = datetime(2026, 6, 5, tzinfo=timezone.utc)
+    newer = datetime(2026, 6, 6, tzinfo=timezone.utc)
+
+    with Session(engine) as session:
+        session.add(
+            ChapterProgress(
+                user_uid=user_uid,
+                course_node_id="removed_course",
+                chapter_id="1",
+                state="passed",
+                best_score=80,
+                passed_at=newer,
+                updated_at=newer,
+            )
+        )
+        session.commit()
+
+    body = client.get("/api/branch/canopy", headers=headers).json()
+    assert body["courses"] == []
+    assert body["focus_course_id"] is None
+
+    with Session(engine) as session:
+        session.add(
+            UserYearLearningPath(
+                user_uid=user_uid,
+                grade_year="year_2",
+                learning_topic="后端工程",
+                path_data=_path(),
+                created_at=older,
+                updated_at=older,
+            )
+        )
+        session.commit()
+
+    body = client.get("/api/branch/canopy", headers=headers).json()
+    assert body["courses"]
+    assert body["focus_course_id"] is None
+
+    with Session(engine) as session:
+        session.add(
+            ChapterProgress(
+                user_uid=user_uid,
+                course_node_id="year_2_course_1",
+                chapter_id="1",
+                state="passed",
+                best_score=80,
+                passed_at=older,
+                updated_at=older,
+            )
+        )
+        session.commit()
+
+    body = client.get("/api/branch/canopy", headers=headers).json()
+    assert body["focus_course_id"] == "year_2_course_1"
+    assert body["focus_course_id"] in {course["id"] for course in body["courses"]}

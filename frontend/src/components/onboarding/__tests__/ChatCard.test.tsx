@@ -108,7 +108,7 @@ describe("ChatCard", () => {
 	it("renders generated profile as structured readable sections", () => {
 		render(<ChatCard message={generatedProfile} />);
 
-		expect(screen.getByText("画像已整理成可继续更新的学习底稿")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "基础画像" })).toBeTruthy();
 		expect(screen.getByText("已确认 5 项")).toBeTruthy();
 		expect(screen.getByText("大三")).toBeTruthy();
 		expect(screen.getByText("软件工程")).toBeTruthy();
@@ -144,11 +144,11 @@ describe("ChatCard", () => {
 		expect(onSendReply).toHaveBeenCalledWith("我是转专业过来的");
 	});
 
-	it("renders the completed profile transition without its own path CTA", () => {
+	it("完成的画像卡只列信息：没有抒情文案，也不重复下一步按钮", () => {
 		render(<ChatCard message={generatedProfile} />);
 
-		expect(screen.getByText("基础画像分析完成")).toBeTruthy();
-		expect(screen.getByText("了解自己，是成长的第一步。")).toBeTruthy();
+		expect(screen.getByRole("heading", { name: "基础画像" })).toBeTruthy();
+		expect(screen.queryByText(/成长的第一步/)).toBeNull();
 		// 进入路径草案的按钮只在对话底部输入区出现，卡片内不重复
 		expect(
 			screen.queryByRole("button", { name: /进入学习路径草案智能体/ }),

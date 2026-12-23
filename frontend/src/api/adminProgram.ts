@@ -1,5 +1,10 @@
 import type { BranchCourseNode } from "../types/branch";
-import { API_BASE_URL, notifyAuthInvalidFromError, readApiError } from "./http";
+import {
+	API_BASE_URL,
+	authenticatedFetch,
+	notifyAuthInvalidFromError,
+	readApiError,
+} from "./http";
 
 export interface CultivationProgram {
 	program_id: string;
@@ -35,7 +40,7 @@ async function requestProgram<TResponse>(
 	path: string,
 	init: RequestInit = {},
 ): Promise<TResponse> {
-	const response = await fetch(`${API_BASE_URL}${path}`, {
+	const response = await authenticatedFetch(`${API_BASE_URL}${path}`, {
 		...init,
 		headers: {
 			...(init.body ? { "Content-Type": "application/json" } : {}),
@@ -46,7 +51,7 @@ async function requestProgram<TResponse>(
 
 	if (!response.ok) {
 		const error = await readApiError(response);
-		notifyAuthInvalidFromError(response.status, error);
+		notifyAuthInvalidFromError(response, error);
 		throw new Error(
 			(typeof error?.detail === "string" ? error.detail : null) ??
 				"人培方案操作失败",

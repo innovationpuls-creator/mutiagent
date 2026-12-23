@@ -13,7 +13,7 @@ test("builds ordered Agent nodes from timeline steps", () => {
 			title: "学习路径智能体",
 			summary: "正在拆解四年学习路径",
 			agent: "learning_path_agent",
-			dependsOn: ["learning_path_intake_agent"],
+			dependsOn: ["learning_path_intake"],
 			parallelGroup: "path",
 			startedAtMs: 1000,
 		},
@@ -23,7 +23,7 @@ test("builds ordered Agent nodes from timeline steps", () => {
 			status: "success",
 			title: "课程草案智能体",
 			summary: "课程草案已确认",
-			agent: "learning_path_intake_agent",
+			agent: "learning_path_intake",
 			dependsOn: ["profile_agent"],
 			parallelGroup: "path",
 			durationMs: 800,
@@ -43,13 +43,13 @@ test("builds ordered Agent nodes from timeline steps", () => {
 
 	expect(nodes.map((node) => node.agent)).toEqual([
 		"profile_agent",
-		"learning_path_intake_agent",
+		"learning_path_intake",
 		"learning_path_agent",
 	]);
 	expect(nodes[0].status).toBe("success");
 	expect(nodes[1].status).toBe("success");
 	expect(nodes[2].status).toBe("running");
-	expect(nodes[2].inputSummary).toBe("输入来自：learning_path_intake_agent");
+	expect(nodes[2].inputSummary).toBe("输入来自：learning_path_intake");
 	expect(nodes[2].parallelGroup).toBe("path");
 });
 

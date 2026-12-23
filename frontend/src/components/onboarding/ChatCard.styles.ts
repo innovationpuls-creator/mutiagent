@@ -155,8 +155,8 @@ export const CardWrapper = styled.article`
     font-size: var(--text-body-sm);
     cursor: pointer;
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      opacity var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      opacity var(--duration-fast) var(--ease-lazy);
   }
 
   .option-btn {
@@ -239,12 +239,6 @@ export const CardWrapper = styled.article`
   .profile-narrative p {
     color: var(--color-text-secondary);
     line-height: 1.9;
-  }
-
-  .profile-eyebrow {
-    color: var(--color-text-muted);
-    font-size: var(--text-caption);
-    line-height: 1.4;
   }
 
   .profile-meter {
@@ -343,23 +337,6 @@ export const CardWrapper = styled.article`
     }
   }
 
-  .profile-transition-banner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding-block: var(--space-8) var(--space-16);
-  }
-
-  .completed-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-pill-padding);
-    font-size: var(--text-caption);
-    color: var(--color-text-secondary);
-    margin-bottom: var(--space-16);
-  }
-
   .badge-dot {
     width: 6px;
     height: 6px;
@@ -367,37 +344,6 @@ export const CardWrapper = styled.article`
     border-radius: var(--radius-full);
     box-shadow: 0 0 6px var(--color-success);
     animation: status-pulse 1.6s ease-in-out infinite alternate;
-  }
-
-  .sprout-avatar-container {
-    display: flex;
-    justify-content: center;
-    margin-bottom: var(--space-12);
-  }
-
-  .sprout-orb {
-    width: 72px;
-    height: 72px;
-    background: radial-gradient(circle, oklch(92% 0.06 140) 0%, oklch(98% 0.02 140) 100%);
-    border-radius: var(--radius-full);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: var(--shadow-sm);
-  }
-
-  .profile-transition-banner h3 {
-    font-size: var(--text-h5);
-    color: var(--color-text-primary);
-    margin-bottom: var(--space-8);
-  }
-
-  .transition-explanation {
-    font-size: var(--text-body-sm);
-    color: var(--color-text-secondary);
-    line-height: 1.6;
-    margin-bottom: var(--space-16);
-    text-wrap: pretty;
   }
 
   @keyframes status-pulse {
@@ -483,10 +429,10 @@ export const CardWrapper = styled.article`
     padding: var(--space-8) var(--space-16);
     cursor: pointer;
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      background-color var(--duration-lazy-hover) var(--ease-lazy),
-      border-color var(--duration-lazy-hover) var(--ease-lazy),
-      color var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      background-color var(--duration-fast) var(--ease-lazy),
+      border-color var(--duration-fast) var(--ease-lazy),
+      color var(--duration-fast) var(--ease-lazy);
   }
 
   .form-chip:hover:not(:disabled) {
@@ -522,7 +468,7 @@ export const CardWrapper = styled.article`
     box-shadow: var(--shadow-inset);
     width: 100%;
     box-sizing: border-box;
-    transition: border-color var(--duration-lazy-hover) var(--ease-lazy);
+    transition: border-color var(--duration-fast) var(--ease-lazy);
   }
 
   .form-input-text:focus:not(:disabled) {
@@ -551,9 +497,9 @@ export const CardWrapper = styled.article`
     justify-content: center;
     box-shadow: var(--shadow-md);
     transition:
-      transform var(--duration-lazy-hover) var(--ease-lazy),
-      background-color var(--duration-lazy-hover) var(--ease-lazy),
-      opacity var(--duration-lazy-hover) var(--ease-lazy);
+      transform var(--duration-fast) var(--ease-lazy),
+      background-color var(--duration-fast) var(--ease-lazy),
+      opacity var(--duration-fast) var(--ease-lazy);
   }
 
   .form-submit-btn:hover:not(:disabled) {

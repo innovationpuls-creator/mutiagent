@@ -1,5 +1,5 @@
-import { motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, ChevronUp, SendHorizonal } from "lucide-react";
+import { motion } from "framer-motion";
+import { SendHorizonal } from "lucide-react";
 import {
 	type FormEvent,
 	type KeyboardEvent,
@@ -19,6 +19,7 @@ import type {
 } from "../../api/knowledgeBase";
 import { Button } from "../../components/ui/Button";
 import { StatusBadge } from "../../components/ui/StatusBadge";
+import { Fold, FoldArrow, useMotionTier } from "../../lib/motion";
 import { motionTokens } from "../../styles/motion-tokens";
 import { AdminTextbookInspector } from "./AdminTextbookInspector";
 
@@ -157,7 +158,7 @@ export function AdminKnowledgeBaseAgent({
 	onEditSelectedOutline,
 	selectedTextbookSections,
 }: AdminKnowledgeBaseAgentProps) {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const [draft, setDraft] = useState("");
 	const [isResourcesExpanded, setIsResourcesExpanded] = useState(false);
 	const threadRef = useRef<HTMLDivElement>(null);
@@ -372,14 +373,10 @@ export function AdminKnowledgeBaseAgent({
 								{sources.length} 来源 · {gaps.length} 待办
 							</span>
 							<span className="admin-kb-drawer-chevron">
-								{isResourcesExpanded ? (
-									<ChevronUp size={16} aria-hidden="true" />
-								) : (
-									<ChevronDown size={16} aria-hidden="true" />
-								)}
+								<FoldArrow open={isResourcesExpanded} size={16} />
 							</span>
 						</button>
-						{isResourcesExpanded && (
+						<Fold open={isResourcesExpanded}>
 							<div className="admin-kb-drawer-content">
 								<div className="admin-kb-drawer-grid">
 									<section className="admin-kb-drawer-section">
@@ -451,7 +448,7 @@ export function AdminKnowledgeBaseAgent({
 									</section>
 								</div>
 							</div>
-						)}
+						</Fold>
 					</div>
 				</section>
 

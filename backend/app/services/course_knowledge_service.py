@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 
 from app.models import UserCourseKnowledgeOutline
+from app.orchestration.source_mode import source_mode_of
 from app.services.student_lock import lock_student
 
 SECTION_GENERATED_ASSET_KEYS = (
@@ -30,6 +31,9 @@ SECTION_SOURCE_SIGNATURE_KEYS = (
     "source_section_ids",
     "source_section_titles",
     "source_content_chars",
+    "source_chunk_index",
+    "source_chunk_total",
+    "source_char_range",
 )
 
 
@@ -51,45 +55,6 @@ def list_user_course_outlines(
     return list(session.exec(stmt).all())
 
 
-def delete_user_course_outlines(
-    session: Session, user_uid: str, *, commit: bool = True
-) -> int:
-    lock_student(session, user_uid)
-    stmt = select(UserCourseKnowledgeOutline).where(
-        UserCourseKnowledgeOutline.user_uid == user_uid
-    )
-    rows = list(session.exec(stmt).all())
-    for row in rows:
-        session.delete(row)
-    if rows:
-        session.flush()
-        if commit:
-            session.commit()
-    return len(rows)
-
-
-def delete_user_course_outlines_by_grade_year(
-    session: Session,
-    user_uid: str,
-    grade_year: str,
-    *,
-    commit: bool = True,
-) -> int:
-    lock_student(session, user_uid)
-    stmt = select(UserCourseKnowledgeOutline).where(
-        UserCourseKnowledgeOutline.user_uid == user_uid,
-        UserCourseKnowledgeOutline.grade_year == grade_year,
-    )
-    rows = list(session.exec(stmt).all())
-    for row in rows:
-        session.delete(row)
-    if rows:
-        session.flush()
-        if commit:
-            session.commit()
-    return len(rows)
-
-
 def get_latest_user_course_knowledge_outline(
     session: Session, user_uid: str
 ) -> dict | None:
@@ -108,8 +73,15 @@ def _section_signature(section: object) -> dict:
     if not isinstance(section, dict):
         return {}
     return {
-        key: section.get(key)
-        for key in (*SECTION_STRUCTURE_SIGNATURE_KEYS, *SECTION_SOURCE_SIGNATURE_KEYS)
+        # 旧大纲没有这个字段，归一化后再比较，否则重新生成同样的大纲会清掉已有讲解。
+        "source_mode": source_mode_of(section),
+        **{
+            key: section.get(key)
+            for key in (
+                *SECTION_STRUCTURE_SIGNATURE_KEYS,
+                *SECTION_SOURCE_SIGNATURE_KEYS,
+            )
+        },
     }
 
 

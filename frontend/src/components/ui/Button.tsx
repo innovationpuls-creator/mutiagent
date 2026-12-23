@@ -1,6 +1,6 @@
-import { type HTMLMotionProps, motion, useReducedMotion } from "framer-motion";
+import { type HTMLMotionProps, motion } from "framer-motion";
 import { forwardRef, type ReactNode } from "react";
-import { motionTokens } from "../../styles/motion-tokens";
+import { useVerb } from "../../lib/motion";
 
 export type ButtonVariant =
 	| "primary"
@@ -44,7 +44,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 			.filter(Boolean)
 			.join(" ");
 
-		const reduceMotion = useReducedMotion();
+		const press = useVerb("press");
+		const reduceMotion = !press.allowTransform;
 
 		return (
 			<motion.button
@@ -56,7 +57,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 				whileTap={
 					disabled || loading || reduceMotion ? undefined : { scale: 0.98 }
 				}
-				transition={motionTokens.instant}
+				transition={press.enter}
 				{...buttonProps}
 			>
 				{icon ? (

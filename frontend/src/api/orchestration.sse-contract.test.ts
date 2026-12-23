@@ -3,12 +3,9 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseSseChunk } from "./orchestration";
 
-// Shared golden fixture owned by the ai-gateway SSE adapter tests.
+// Shared golden fixture (contracts/sse), also asserted byte-for-byte by ai-gateway/test/sse.test.ts.
 // vitest runs from frontend/ (npm test), so resolve relative to the cwd.
-const FIXTURE_PATH = resolve(
-	process.cwd(),
-	"../ai-gateway/test/fixtures/sse-contract.txt",
-);
+const FIXTURE_PATH = resolve(process.cwd(), "../contracts/sse/chat-frames.txt");
 
 const EXPECTED_EVENTS = [
 	"session_started",

@@ -1,65 +1,40 @@
 .student-workspace {
 	inline-size: 100%;
-	max-inline-size: var(--container-wide);
+	max-inline-size: calc(var(--container-wide) + 2 * var(--page-gutter));
 	margin-inline: auto;
 	/* 底部留出右下角 AI 浮球的安全区 */
-	padding: var(--space-120) var(--space-32) var(--ai-widget-safe-area);
+	padding: var(--space-120) var(--page-gutter) var(--ai-widget-safe-area);
 	color: var(--color-text-primary);
-}
-.student-workspace h1 {
-	font-size: var(--text-h1);
-	margin-block: 0 var(--space-16);
-}
-.student-workspace header {
-	margin-block-end: var(--space-40);
-}
-.student-workspace :where(header, .student-course-list, .student-chapters) p {
-	color: var(--color-text-secondary);
-	line-height: 1.7;
-}
-.student-course-layout {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	gap: var(--space-40);
-}
-.student-course-list,
-.student-chapters ol {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-.student-course-list li,
-.student-chapters li {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-24);
-	padding-block: var(--space-24);
-	border-bottom: 1px solid var(--color-border);
-}
-.student-course-list h2 {
-	font-size: var(--text-h3);
-	margin: 0;
 }
 .student-workspace .button {
 	flex-shrink: 0;
 }
-.student-workspace .button[aria-pressed="true"] {
-	background: var(--color-primary-soft);
-	border-color: var(--color-primary);
+/* 章节测验：左栏选课程，右栏看章节；右栏随页面滚动时停在视口内。 */
+.student-course-layout[data-mode="quiz"] {
+	display: grid;
+	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+	gap: var(--space-40);
+	align-items: start;
+}
+.student-course-layout[data-mode="quiz"] .student-chapters {
+	position: sticky;
+	inset-block-start: var(--space-96);
 }
 @media (max-width: 1023px) {
 	.student-workspace {
-		padding: var(--space-96) var(--space-16)
+		padding: var(--space-96) var(--page-gutter)
 			calc(var(--space-96) + env(safe-area-inset-bottom));
 	}
-	.student-course-layout {
+	.student-course-layout[data-mode="quiz"] {
 		grid-template-columns: minmax(0, 1fr);
 	}
-	.student-course-list li,
-	.student-chapters li {
-		align-items: flex-start;
-		flex-direction: column;
+	/* 单列时章节放在课程列表上方：进来就看到当前课程的章节，不用滚过整张课程表。 */
+	/* 不再吸顶；仍是定位容器 */
+	.student-course-layout[data-mode="quiz"] .student-chapters {
+		position: relative;
+		inset-block-start: auto;
+		order: -1;
+		scroll-margin-block-start: var(--space-16);
 	}
 }
 
@@ -91,7 +66,6 @@
 		min-block-size: 0;
 		overflow: hidden;
 		padding-block-end: var(--student-bottom-nav-height);
-		background: var(--color-surface);
 	}
 	.student-content-viewport {
 		min-block-size: 0;
@@ -102,8 +76,10 @@
 	.student-content-viewport .sprout-hero {
 		padding-block-start: var(--space-16);
 	}
+	/* 顶栏已经让出了自己的高度：各页正文一律从 32 开始，不再各留一份宽屏的上边距 */
 	.student-content-viewport .student-workspace,
-	.student-content-viewport .forest-quiz-page {
+	.student-content-viewport .forest-quiz-page,
+	.student-content-viewport .home-content {
 		padding-block-start: var(--space-32);
 	}
 	.student-ai-shell[data-widget-state="WIDGET"] {
@@ -112,13 +88,24 @@
 		inline-size: var(--space-48);
 		block-size: var(--space-48);
 	}
+	/* 769 起顶栏两侧留 40（与 Navbar 的断点一致），头像 44 宽：AI 角色让在头像左边 12 处，不再和头像挤在一起 */
+	@media (min-width: 769px) {
+		.student-ai-shell[data-widget-state="WIDGET"] {
+			inset-inline-end: calc(
+				var(--space-40) +
+				var(--space-44) +
+				var(--space-12)
+			) !important;
+		}
+	}
 	.student-ai-shell[data-widget-state="WIDGET"] .card {
 		inline-size: var(--space-48) !important;
 		block-size: var(--space-48) !important;
 		border-radius: var(--radius-md);
 	}
+	/* 两只眼 + 间距共 84px，缩到 0.42 才能完整落在 48px 的圆框里。 */
 	.student-ai-shell[data-widget-state="WIDGET"] .eyes {
-		transform: scale(0.6);
+		transform: scale(0.42);
 	}
 }
 
@@ -137,4 +124,39 @@
 			var(--space-32)
 		);
 	}
+}
+
+/*
+ * 宽屏下 AI 角色悬浮在右下角（80px，离边 40px）：内容区底部留出它的位置，
+ * 滚到底时最后一块（例如繁枝的全年轨道）停在角色上方，不被它盖住。
+ */
+@media (min-width: 1024px) {
+	.student-content-viewport {
+		padding-block-end: var(--space-120);
+	}
+}
+
+.student-program-missing {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-12);
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.student-program-missing button {
+	min-block-size: var(--space-44);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--color-text-primary);
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: var(--space-4);
+	cursor: pointer;
+}
+.student-program-missing button:focus-visible {
+	outline: 2px solid var(--color-focus-ring);
+	outline-offset: var(--space-4);
 }

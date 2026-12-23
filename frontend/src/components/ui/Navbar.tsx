@@ -1,21 +1,18 @@
-import {
-	AnimatePresence,
-	motion,
-	useReducedMotion,
-	type Variants,
-} from "framer-motion";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
 import { LogOut } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useModelConfig } from "../../contexts/ModelConfigContext";
+import { ExitGuard, INSTANT, useMotionTier } from "../../lib/motion";
 import {
 	DURATION_INSTANT,
 	DURATION_ROUTE_STUDENT,
 	motionTokens,
 } from "../../styles/motion-tokens";
 import styles from "./Navbar.module.css";
+import { NavTabIndicator } from "./NavTabIndicator";
 
 const NAVBAR_BLUR_SCROLL_Y = 100;
 
@@ -52,10 +49,16 @@ const navItemVariants: Variants = {
 	},
 };
 
+/**
+ * 菜单从头像处展开（transform-origin 在右上角，贴着头像）：由小到大、由透明到实，
+ * 收起时沿原路缩回头像，而不是当场消失。
+ */
 const dropdownContainerVariants: Variants = {
-	hidden: { opacity: 0 },
+	hidden: { opacity: 0, scale: 0.92, y: -6 },
 	visible: {
 		opacity: 1,
+		scale: 1,
+		y: 0,
 		transition: {
 			duration: DURATION_ROUTE_STUDENT,
 			ease: motionTokens.lazy.ease,
@@ -65,7 +68,9 @@ const dropdownContainerVariants: Variants = {
 	},
 	exit: {
 		opacity: 0,
-		transition: motionTokens.instant,
+		scale: 0.92,
+		y: -6,
+		transition: motionTokens.fast,
 	},
 };
 
@@ -74,7 +79,7 @@ const dropdownItemVariants: Variants = {
 	visible: {
 		opacity: 1,
 		y: 0,
-		transition: motionTokens.lazy,
+		transition: motionTokens.fast,
 	},
 	exit: {
 		opacity: 0,
@@ -87,9 +92,10 @@ export function Navbar() {
 	const navigate = useNavigate();
 	const auth = useAuth();
 	const { needsSetup } = useModelConfig();
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const dropdownId = useId();
 	const dropdownRef = useRef<HTMLDivElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
 	const [isScrolled, setIsScrolled] = useState(false);
 	const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 	const [hasEntered, setHasEntered] = useState(false);
@@ -157,6 +163,7 @@ export function Navbar() {
 	return (
 		<>
 			<header
+				data-travel-chrome="nav"
 				className={`${styles.navbarWrapper} ${isScrolled ? styles.scrolled : ""}`}
 			>
 				<motion.nav
@@ -181,35 +188,27 @@ export function Navbar() {
 
 					<motion.div
 						className={styles.tabBar}
+						data-travel-chrome="tabs"
 						role="navigation"
 						aria-label="学习阶段"
 						variants={reduceMotion ? undefined : navItemVariants}
 					>
+						<NavTabIndicator
+							className={styles.tabIndicator}
+							animated={!reduceMotion}
+						/>
 						{NAV_TABS.map((tab) => (
 							<NavLink
 								key={tab.path}
 								to={tab.path}
+								data-nav-tab=""
 								className={({ isActive }) =>
 									`${styles.tabItem} ${isActive ? styles.tabActive : ""}`
 								}
 								title={tab.hint}
 							>
-								{({ isActive }) => (
-									<>
-										{isActive &&
-											(reduceMotion ? (
-												<span className={styles.tabIndicator} />
-											) : (
-												<motion.span
-													className={styles.tabIndicator}
-													layoutId="navbar-tab-indicator"
-													transition={motionTokens.lazy}
-												/>
-											))}
-										<span className={styles.tabLabel}>{tab.label}</span>
-										<span className={styles.tabHint}>{tab.hint}</span>
-									</>
-								)}
+								<span className={styles.tabLabel}>{tab.label}</span>
+								<span className={styles.tabHint}>{tab.hint}</span>
 							</NavLink>
 						))}
 					</motion.div>
@@ -228,7 +227,18 @@ export function Navbar() {
 							aria-label="切换个人菜单"
 							aria-haspopup="menu"
 						>
-							<span aria-hidden="true">{avatarLabel}</span>
+							{isLoggedIn && (
+								<span
+									className={styles.avatarName}
+									aria-hidden="true"
+									title={auth.user?.username}
+								>
+									{auth.user?.username}
+								</span>
+							)}
+							<span className={styles.avatarMark} aria-hidden="true">
+								{avatarLabel}
+							</span>
 							{needsSetup && (
 								<span
 									className={styles.setupDot}
@@ -241,6 +251,7 @@ export function Navbar() {
 						<AnimatePresence>
 							{isDropdownOpen && (
 								<motion.div
+									ref={menuRef}
 									id={dropdownId}
 									className={styles.dropdownMenu}
 									role="menu"
@@ -255,6 +266,7 @@ export function Navbar() {
 										reduceMotion ? { duration: DURATION_INSTANT } : undefined
 									}
 								>
+									<ExitGuard within={menuRef} />
 									<div className={styles.dropdownHeader}>
 										<span className={styles.dropdownName}>
 											{isLoggedIn ? auth.user?.username : "个人空间"}
@@ -332,21 +344,21 @@ export function Navbar() {
 }
 
 function LogoutOverlay() {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const auth = useAuth();
 
 	return (
 		<motion.div
 			className={styles.logoutOverlay}
 			initial={reduceMotion ? false : { opacity: 0 }}
-			animate={reduceMotion ? undefined : { opacity: 1 }}
-			transition={reduceMotion ? undefined : motionTokens.routeStudent}
+			animate={{ opacity: 1 }}
+			transition={reduceMotion ? INSTANT : motionTokens.routeStudent}
 		>
 			<motion.div
 				className={styles.logoutCard}
 				initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
-				animate={reduceMotion ? undefined : { opacity: 1, scale: 1 }}
-				transition={reduceMotion ? undefined : motionTokens.routeStudent}
+				animate={{ opacity: 1, scale: 1 }}
+				transition={reduceMotion ? INSTANT : motionTokens.routeStudent}
 			>
 				<LogOut aria-hidden="true" className={styles.logoutIcon} />
 				<h2>期待再见</h2>

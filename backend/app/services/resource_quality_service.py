@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app.models import CourseResourceQuality
 
@@ -164,28 +164,3 @@ def score_course_resources(
         "overall": overall,
         "suggestions": all_suggestions,
     }
-
-
-def get_quality_scores_for_user(
-    session: Session,
-    user_uid: str,
-) -> dict[str, dict]:
-    """Return quality scores for all courses of a user, keyed by course_node_id."""
-    rows = list(
-        session.exec(
-            select(CourseResourceQuality).where(
-                CourseResourceQuality.user_uid == user_uid
-            )
-        ).all()
-    )
-    result: dict[str, dict] = {}
-    for row in rows:
-        result[row.course_node_id] = {
-            "accuracy": row.accuracy_score,
-            "difficulty_fit": row.difficulty_fit_score,
-            "completeness": row.completeness_score,
-            "overall": row.overall_score,
-            "suggestions": row.suggestions if isinstance(row.suggestions, list) else [],
-            "scored_at": row.scored_at.isoformat() if row.scored_at else None,
-        }
-    return result

@@ -81,6 +81,13 @@ export function getLeafSectionLabel(sectionId: string): string {
 		: `第${toChineseChapterNumber(sectionId)}章`;
 }
 
+/** 小节标题上方的位置提示：标题里已经带了“1.1”，这里写它在第几章第几节。 */
+export function getLeafSectionKicker(sectionId: string): string {
+	const [chapter, section] = sectionId.split(".");
+	const chapterLabel = `第${toChineseChapterNumber(chapter)}章`;
+	return section ? `${chapterLabel} · 第 ${section} 节` : chapterLabel;
+}
+
 export function getLeafSectionHeading(section: LeafSection): string {
 	const rawTitle = cleanText(section.title);
 	const title = section.section_id.includes(".")

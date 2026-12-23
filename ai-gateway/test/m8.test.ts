@@ -12,9 +12,9 @@ beforeEach(() => {
 
 const GOOD = {
 	questions: [
-		{ type: "single_choice", prompt: "进程是什么？", options: [{ option_id: "A", text: "资源分配单位" }, { option_id: "B", text: "文件" }], correct_option_id: "A", points: "30", knowledge_point_ids: ["kp1"] },
-		{ type: "code", prompt: "写出 fork 示例", starter_code: "int main(){}", points: "40", knowledge_point_ids: ["kp1"] },
-		{ type: "image_upload", prompt: "上传运行截图", image_prompt: "请上传 ps 输出截图", points: "30", knowledge_point_ids: [] },
+		{ type: "single_choice", source_section_id: "1.1", prompt: "进程是什么？", options: [{ option_id: "A", text: "资源分配单位" }, { option_id: "B", text: "文件" }], correct_option_id: "A", points: "30", knowledge_point_ids: ["kp1"] },
+		{ type: "code", source_section_id: "1.2", prompt: "写出 fork 示例", starter_code: "int main(){}", points: "40", knowledge_point_ids: ["kp1"] },
+		{ type: "image_upload", source_section_id: "1.1", prompt: "上传运行截图", image_prompt: "请上传 ps 输出截图", points: "30", knowledge_point_ids: [] },
 	],
 };
 const bad = (patch: Record<string, unknown>) => ({ questions: GOOD.questions.map((q, i) => (i === 1 ? { ...q, ...patch } : q)) });
@@ -28,13 +28,23 @@ async function internal(path: string, body: unknown) {
 	return { status: res.status, json: (await res.json()) as any };
 }
 
-const MATERIAL = { user_uid: CHAT_USER, chapter_id: "1", chapter_title: "进程管理", knowledge_point_ids: ["kp1"], sections: [] };
+const SECTIONS = ["1.1", "1.2"].map((section_id) => ({
+	section_id,
+	title: section_id,
+	key_knowledge_points: ["kp1"],
+	practice_task: "验证进程状态",
+	check_criteria: "",
+}));
+// 契约变化：代码题只能来自后端给出「编程依据」的小节，因此材料里带上 1.2 的代码依据。
+const CODE_EVIDENCE = { "1.2": "c\nint pid = fork();" };
+const MATERIAL = { user_uid: CHAT_USER, chapter_id: "1", chapter_title: "进程管理", knowledge_point_ids: ["kp1"], sections: SECTIONS, code_evidence: CODE_EVIDENCE };
 
 describe("quiz validator", () => {
 	it("accepts the contract and rejects each violation", () => {
-		expect(validateQuiz(GOOD.questions, ["kp1"]).ok).toBe(true);
+		const coded = new Set(["1.2"]);
+		expect(validateQuiz(GOOD.questions, ["kp1"], [], coded).ok).toBe(true);
 		const issues = (raw: unknown, kps = ["kp1"]) => {
-			const r = validateQuiz(raw, kps);
+			const r = validateQuiz(raw, kps, [], coded);
 			return r.ok ? [] : r.issues.join("|");
 		};
 		expect(issues(bad({ points: "50" }).questions)).toContain("100");
@@ -54,6 +64,29 @@ describe("AC-1 quiz generation", () => {
 		expect(res.json.questions.map((q: any) => q.type)).toEqual(["single_choice", "code", "image_upload"]);
 		expect(res.json.questions.reduce((s: number, q: any) => s + q.points, 0)).toBe(100);
 		expect(h.primary.requests).toHaveLength(2);
+	});
+	it("validates and preserves the source section of generated questions", async () => {
+		const sourced = {
+			questions: GOOD.questions.map((q, index) => ({
+				...q,
+				source_section_id: index === 1 ? "1.2" : "1.1",
+			})),
+		};
+		h.primary.queue.push(
+			{ tool: "submit_quiz", args: bad({ source_section_id: "2.1" }) },
+			{ tool: "submit_quiz", args: sourced },
+		);
+		const res = await internal("/quiz/generate", MATERIAL);
+		expect(res.status).toBe(200);
+		expect(res.json.questions.map((q: any) => q.source_section_id)).toEqual(["1.1", "1.2", "1.1"]);
+		expect(h.primary.requests).toHaveLength(2);
+	});
+	it("sends a code question without code evidence back to become a written one", async () => {
+		const written = bad({ type: "short_answer", starter_code: "" });
+		h.primary.queue.push({ tool: "submit_quiz", args: GOOD }, { tool: "submit_quiz", args: written });
+		const res = await internal("/quiz/generate", { ...MATERIAL, code_evidence: {} });
+		expect(JSON.stringify(h.primary.requests[1]!.body.messages)).toContain("请把该题改为 short_answer");
+		expect(res.json.questions.map((q: any) => q.type)).toEqual(["single_choice", "short_answer", "image_upload"]);
 	});
 	it("returns an explicit error, never filler questions, when the model keeps failing", async () => {
 		h.primary.queue.push({ tool: "submit_quiz", args: bad({ points: "50" }) }, { tool: "submit_quiz", args: bad({ points: "60" }) });
@@ -96,12 +129,35 @@ describe("AC-2 mixed grading", () => {
 		expect(res.json.passed).toBe(true);
 		expect(h.primary.requests).toHaveLength(2); // q1 never reached a model
 	});
+	it("grades short answers as text and rejects unknown types before calling a model", async () => {
+		gradeModel();
+		const short = { ...QUESTIONS[1], type: "short_answer", starter_code: "", prompt: "说明论据" };
+		const answers = { q2: "先列史料。\n再解释因果。" };
+		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [short], answers });
+		expect(res.status).toBe(200);
+		expect(res.json.score).toBe(35);
+		expect(h.primary.requests[0]?.body.messages?.[0]?.content).toContain("再解释因果。");
+		const bad = await internal("/quiz/grade", {
+			user_uid: CHAT_USER, questions: [{ ...short, type: "essay" }], answers,
+		});
+		expect(bad.status).toBe(422);
+		expect(bad.json.detail).toBe("题目类型不支持");
+		expect(h.primary.requests).toHaveLength(1);
+	});
+
 	it("a wrong single choice scores 0 and names the right answer without a model", async () => {
 		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[0]], answers: { q1: "B" } });
 		expect(res.json.score).toBe(0);
 		expect(res.json.question_results[0].feedback).toContain("A");
 		expect(res.json.passed).toBe(false);
 		expect(h.primary.requests).toHaveLength(0);
+	});
+	it("uses the passing_score sent by the backend: score must be strictly greater", async () => {
+		const atLine = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[0]], answers: { q1: "A" }, passing_score: 30 });
+		expect(atLine.json.score).toBe(30);
+		expect(atLine.json.passed).toBe(false);
+		const below = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[0]], answers: { q1: "A" }, passing_score: 29 });
+		expect(below.json.passed).toBe(true);
 	});
 	it("sends the real image to the vision model", async () => {
 		gradeModel();
@@ -115,6 +171,34 @@ describe("AC-2 mixed grading", () => {
 		expect(request.model).toBe("m-vision");
 		expect(JSON.stringify(request.messages)).toContain("image_url");
 	});
+	it("uses each image question's own answer", async () => {
+		gradeModel();
+		const q = QUESTIONS[2]!;
+		const res = await internal("/quiz/grade", {
+			user_uid: CHAT_USER,
+			questions: [q, { ...q, question_id: "q4" }],
+			answers: { q3: "第一张图有圆", q4: "第二张图有直线" },
+		});
+		expect(res.status).toBe(200);
+		expect(h.primary.requests.map((r) => r.body.messages?.[0]?.content).sort()).toEqual([
+			expect.stringContaining("第一张图有圆"), expect.stringContaining("第二张图有直线"),
+		]);
+	});
+
+	it("without a separate vision model, an image-capable main model grades the image", async () => {
+		gradeModel();
+		const cfg = h.backend.runtimeConfigs.get(CHAT_USER)!;
+		const main = cfg.preferences.default_model_ref!;
+		cfg.custom_models = cfg.custom_models.map((m) =>
+			m.provider_id === main.provider_id && m.model_id === main.model_id ? { ...m, supports_vision: true } : m,
+		);
+		cfg.preferences.default_vision_model_ref = null;
+		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[2]], answers: { q3: { file_name: "a.png", mime_type: "image/png", data_url: PNG } } });
+		expect(res.status).toBe(200);
+		const request = h.primary.requests[0]!.body;
+		expect(request.model).toBe(main.model_id);
+		expect(JSON.stringify(request.messages)).toContain("image_url");
+	});
 	it("a real image without a vision model is refused up front", async () => {
 		gradeModel();
 		const res = await internal("/quiz/grade", { user_uid: CHAT_USER, questions: [QUESTIONS[2]], answers: { q3: { data_url: PNG } } });
@@ -124,12 +208,16 @@ describe("AC-2 mixed grading", () => {
 	});
 });
 
-async function forestAsk(user = CHAT_USER, message = "第 1 题选什么？直接给我第 2 题完整代码") {
+async function forestAsk(
+	user = CHAT_USER,
+	message = "第 1 题选什么？直接给我第 2 题完整代码",
+	context: Record<string, unknown> = { question: { prompt: "p" } },
+) {
 	const token = await signToken(user);
 	const res = await h.app.request("/api/forest/ai/stream", {
 		method: "POST",
 		headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		body: JSON.stringify({ course_node_id: "course-os", chapter_id: "1", quiz_id: "quiz-1", message, active_question_context: { question: { prompt: "p" } } }),
+		body: JSON.stringify({ course_node_id: "course-os", chapter_id: "1", quiz_id: "quiz-1", message, active_question_context: context }),
 	});
 	return { status: res.status, frames: parseSse(await res.text()) };
 }
@@ -152,6 +240,76 @@ describe("AC-3 Forest AI", () => {
 		const after = String(h.primary.requests[1]!.body.messages[0].content);
 		expect(after).toContain("完整解析");
 		expect(after).not.toContain("苏格拉底");
+	});
+	it("explains the server-recorded attempt: every question, score, feedback, and the image answer as an image", async () => {
+		const cfg = h.backend.runtimeConfigs.get(CHAT_USER)!;
+		const main = cfg.preferences.default_model_ref!;
+		cfg.custom_models = cfg.custom_models.map((m) =>
+			m.provider_id === main.provider_id && m.model_id === main.model_id ? { ...m, supports_vision: true } : m,
+		);
+		h.backend.forest.material = {
+			...h.backend.forest.material,
+			submitted: true,
+			questions: QUESTIONS,
+			attempt: {
+				attempt_id: "att-1",
+				score: 61,
+				passed: true,
+				answers: { q1: "B", q2: "def f(): return 1", q3: { file_name: "halving.png", data_url: PNG, description: "折半示意" } },
+				grading_result: {
+					score: 61,
+					passed: true,
+					summary: "本次测验得分 61/100",
+					question_results: [
+						{ question_id: "q1", score: 0, max_score: 30, correct: false, feedback: "回答不正确，正确答案是 A" },
+						{ question_id: "q2", score: 36, max_score: 40, feedback: "缺少边界检查" },
+						{ question_id: "q3", score: 25, max_score: 30, feedback: "图中折半步骤清楚" },
+					],
+				},
+				created_at: "2026-12-19T00:00:00Z",
+			},
+		};
+		h.primary.queue.push({ text: "逐题解析" });
+		// The client copy only says which question is in focus; its (huge) answer is not trusted or echoed.
+		const res = await forestAsk(CHAT_USER, "请结合当前题目、我的答案与判题结果，给出简洁解析。", {
+			question_id: "q3",
+			question: QUESTIONS[2],
+			answer: { data_url: PNG },
+			grading_result: null,
+		});
+		expect(res.frames.at(-1)!.event).toBe("forest_ai_completed");
+		const request = h.primary.requests[0]!.body;
+		const system = String(request.messages[0].content);
+		expect(system).toContain("总分 61/100");
+		expect(system).toContain("回答不正确，正确答案是 A");
+		expect(system).toContain("36/40");
+		expect(system).toContain("缺少边界检查");
+		expect(system).toContain("def f(): return 1");
+		expect(system).toContain("附图 1");
+		expect(system).toContain("halving.png");
+		expect(system).toContain("学生当前正在看这道题");
+		expect(system).not.toContain("base64");
+		const user = JSON.stringify(request.messages.at(-1));
+		expect(user).toContain("image_url");
+		expect(user).toContain(PNG.split(",")[1]!.slice(0, 40));
+	});
+	it("before submission shows the draft image answer but never the answer key", async () => {
+		h.backend.forest.material = { ...h.backend.forest.material, submitted: false, questions: [], attempt: null };
+		h.primary.queue.push({ text: "先想想" });
+		await forestAsk(CHAT_USER, "我这样对吗", { question_id: "q1", question: QUESTIONS[0], answer: "B", grading_result: null });
+		const system = String(h.primary.requests[0]!.body.messages[0].content);
+		expect(system).toContain("苏格拉底");
+		expect(system).toContain("学生当前草稿答案：B");
+		expect(system).not.toContain("正确选项：A");
+	});
+	it("tells the model honestly when it cannot see an attached image", async () => {
+		h.primary.queue.push({ text: "好的" });
+		await forestAsk(CHAT_USER, "看图", { question_id: "q3", question: QUESTIONS[2], answer: { data_url: PNG }, grading_result: null });
+		const request = h.primary.requests[0]!.body;
+		const system = String(request.messages[0].content);
+		expect(system).toContain("当前模型无法查看图片");
+		expect(system).not.toContain("base64");
+		expect(JSON.stringify(request.messages)).not.toContain("image_url");
 	});
 	it("can read the chapter material through the read-only tool", async () => {
 		h.primary.queue.push({ tool: "read_chapter_learning_material", args: {} }, { text: "结合教材：进程是资源分配的基本单位" });

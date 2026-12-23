@@ -268,7 +268,7 @@
 	cursor: pointer;
 	background: transparent;
 	text-align: left;
-	transition: background-color var(--duration-lazy-hover) var(--ease-lazy);
+	transition: background-color var(--duration-fast) var(--ease-lazy);
 }
 
 .course-row:last-child {
@@ -477,8 +477,8 @@
 	stroke: var(--color-primary);
 	stroke-width: 1;
 	transition:
-		fill var(--duration-lazy-hover) var(--ease-lazy),
-		transform var(--duration-lazy-hover) var(--ease-lazy);
+		fill var(--duration-fast) var(--ease-lazy),
+		transform var(--duration-fast) var(--ease-lazy);
 }
 
 .chart-bar:hover {

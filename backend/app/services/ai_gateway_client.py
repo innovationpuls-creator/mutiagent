@@ -18,11 +18,32 @@ class AiGatewayUnavailableError(RuntimeError):
 
 
 class AiGatewayHttpError(RuntimeError):
-    def __init__(self, status: int, detail: str, error_code: str | None):
+    def __init__(
+        self,
+        status: int,
+        detail: str,
+        error_code: str | None = None,
+        *,
+        provider: str | None = None,
+        action: str | None = None,
+    ):
         super().__init__(detail)
         self.status = status
         self.detail = detail
         self.error_code = error_code
+        self.provider = provider
+        self.action = action
+
+    def metadata(self) -> dict[str, str]:
+        return {
+            key: value
+            for key, value in (
+                ("error_code", self.error_code),
+                ("provider", self.provider),
+                ("action", self.action),
+            )
+            if isinstance(value, str) and value
+        }
 
 
 class AiGatewayClient(Protocol):
@@ -59,14 +80,18 @@ class HttpAiGatewayClient:
             with urllib.request.urlopen(request, timeout=self._timeout) as response:  # noqa: S310
                 return json.loads(response.read().decode("utf-8") or "{}")
         except urllib.error.HTTPError as exc:
-            detail, code = "AI 服务暂时不可用", None
+            detail, code, provider, action = "AI 服务暂时不可用", None, None, None
             try:
                 data = json.loads(exc.read().decode("utf-8") or "{}")
                 detail = str(data.get("detail") or detail)
                 code = data.get("error_code")
+                provider = data.get("provider")
+                action = data.get("action")
             except (ValueError, OSError):
                 pass
-            raise AiGatewayHttpError(exc.code, detail, code) from exc
+            raise AiGatewayHttpError(
+                exc.code, detail, code, provider=provider, action=action
+            ) from exc
         except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
             raise AiGatewayUnavailableError(type(exc).__name__) from exc
 
@@ -90,14 +115,8 @@ class HttpAiGatewayClient:
         return capabilities if isinstance(capabilities, dict) else {}
 
 
-class AiGatewayError(RuntimeError):
+class AiGatewayError(AiGatewayHttpError):
     """The gateway answered an AI call with an HTTP error."""
-
-    def __init__(self, status: int, detail: str, error_code: str | None = None):
-        super().__init__(detail)
-        self.status = status
-        self.detail = detail
-        self.error_code = error_code
 
 
 def call_gateway_ai(path: str, body: dict, timeout: float = 240) -> dict:
@@ -112,7 +131,13 @@ def call_gateway_ai(path: str, body: dict, timeout: float = 240) -> dict:
     try:
         return client._post(path, body)
     except AiGatewayHttpError as exc:
-        raise AiGatewayError(exc.status, exc.detail, exc.error_code) from exc
+        raise AiGatewayError(
+            exc.status,
+            exc.detail,
+            exc.error_code,
+            provider=exc.provider,
+            action=exc.action,
+        ) from exc
 
 
 async def acall_gateway_ai(path: str, body: dict, timeout: float = 240) -> dict:

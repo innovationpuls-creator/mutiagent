@@ -18,8 +18,33 @@ vi.mock("../../api/profile", () => ({
 		fetchProfileDashboardMock(...args),
 }));
 
+// 舞台会拉当前课程的叶茂进度；默认让请求失败，舞台退回课程入口（开始学这门课）。
+const fetchLeafCourseMock = vi.fn(() =>
+	Promise.reject(new Error("not under test")),
+);
+vi.mock("../../api/leaf", () => ({
+	fetchLeafCourse: () => fetchLeafCourseMock(),
+}));
+// 学完一学年会查草案和年级：不拦的话会打到本机真实后端，被 401 登出。
+vi.mock("../../api/studentState", () => ({
+	fetchPendingDraft: () => Promise.resolve(null),
+	fetchStudentGrade: () => Promise.reject(new Error("not under test")),
+	updateStudentGrade: () => Promise.reject(new Error("not under test")),
+}));
+// 底边旁注的成森概览与测验题量：失败时只是不显示，不影响舞台。
+vi.mock("../../api/branch", () => ({
+	fetchCanopyOverview: () => Promise.reject(new Error("not under test")),
+}));
+vi.mock("../../api/forest", () => ({
+	fetchForestQuizSession: () => Promise.reject(new Error("not under test")),
+}));
+
 afterEach(() => {
 	cleanup();
+	fetchLeafCourseMock.mockReset();
+	fetchLeafCourseMock.mockImplementation(() =>
+		Promise.reject(new Error("not under test")),
+	);
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
@@ -74,6 +99,7 @@ function renderSproutHero() {
 							}
 						/>
 						<Route path="/leaf/:courseNodeId" element={<LocationProbe />} />
+						<Route path="/forest/:courseNodeId" element={<LocationProbe />} />
 					</Routes>
 				</MemoryRouter>
 			</AiWidgetProvider>
@@ -82,8 +108,9 @@ function renderSproutHero() {
 }
 
 describe("SproutHero", () => {
-	it("navigates directly to the current course when start learning is available", async () => {
+	it("没有课程进度时舞台退回课程入口，主按钮进课程", async () => {
 		fetchProfileDashboardMock.mockResolvedValue({
+			hasCompleteProfile: true,
 			profile: {
 				currentGrade: "大四",
 				major: "软件工程",
@@ -146,24 +173,27 @@ describe("SproutHero", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		renderSproutHero();
 
 		await waitFor(() => {
-			expect(screen.getByText("最新路径课程")).toBeTruthy();
+			expect(
+				screen.getByRole("heading", { level: 1, name: "开始学这门课。" }),
+			).toBeTruthy();
 		});
+		expect(screen.getByText("最新路径课程", { selector: "em" })).toBeTruthy();
 
-		fireEvent.click(screen.getByRole("button", { name: "继续学习" }));
+		fireEvent.click(screen.getByRole("button", { name: "开始学习" }));
 
 		expect(screen.getByTestId("current-path").textContent).toBe(
 			"/leaf/year_4_course_1",
 		);
 	});
 
-	it("does not expose a start-learning button when the current course is already completed", async () => {
+	it("本学年课程学完时不给开始学习，改为查看成长记录", async () => {
 		fetchProfileDashboardMock.mockResolvedValue({
+			hasCompleteProfile: true,
 			profile: {
 				currentGrade: "大三",
 				major: "软件工程",
@@ -226,18 +256,109 @@ describe("SproutHero", () => {
 				gradeCourses: [],
 				followingCourses: [],
 			},
-			recommendations: [],
 		});
 
 		renderSproutHero();
 
 		await waitFor(() => {
-			expect(screen.getByText("AI Agent 项目实战")).toBeTruthy();
+			expect(
+				screen.getByRole("heading", { level: 1, name: "本学年课程已完成。" }),
+			).toBeTruthy();
 		});
+		expect(screen.queryByRole("button", { name: "开始学习" })).toBeNull();
+		expect(screen.getByRole("button", { name: "查看成长记录" })).toBeTruthy();
+	});
+	it("章节内容都生成后，舞台说做测验，主按钮进成林", async () => {
+		const course = {
+			grade_id: "year_1",
+			course_node_id: "c1",
+			course_or_chapter_theme: "数学基础",
+			course_goal: "",
+			time_arrangement: { semester_scope: "", duration: "", pace_reason: "" },
+			current_focus: "",
+			progress_state: "in_progress",
+			next_action: "",
+		};
+		fetchProfileDashboardMock.mockResolvedValue({
+			hasCompleteProfile: true,
+			profile: {
+				currentGrade: "大一",
+				major: "软件工程",
+				learningStage: "",
+				hasClearGoal: "",
+				learningMethodPreference: "",
+				learningPacePreference: "",
+				contentPreference: [],
+				needGuidance: "",
+				knowledgeFoundation: "",
+				strengths: "",
+				weaknesses: "",
+				experience: "",
+				shortTermGoal: "",
+				longTermGoal: "",
+				weeklyAvailableTime: "",
+				constraints: "",
+			},
+			profileCompleteness: 100,
+			profileSummaryText: "",
+			todayLearning: {
+				title: "",
+				description: "",
+				source: "",
+				currentLearningCourse: course,
+				currentCourseDetail: null,
+				currentCourseOutline: null,
+				gradeCourses: [],
+				followingCourses: [],
+			},
+		});
+		const section = (id: string, title: string) => ({
+			section_id: id,
+			parent_section_id: id.includes(".") ? id.split(".")[0] : null,
+			depth: id.includes(".") ? 2 : 1,
+			title,
+			order_index: 0,
+			description: "",
+			key_knowledge_points: [],
+		});
+		fetchLeafCourseMock.mockImplementation(() =>
+			Promise.resolve({
+				chapter_progress: [
+					{
+						chapter_id: "1",
+						state: "available",
+						best_score: 0,
+						latest_attempt_id: null,
+						latest_score: null,
+						latest_passed: null,
+						passing_score: 70,
+						weak_section_ids: [],
+					},
+				],
+				access_state: "available",
+				course: {},
+				outline: {
+					sections: [section("1", "第一章：指数"), section("1.1", "指数运算")],
+				},
+				sections: [],
+				section_composed_markdowns: {},
+				section_resource_errors: {},
+				section_progress: { "1.1": { compose: "completed" } },
+				generation_status: null,
+				can_generate: true,
+				first_generatable_chapter_id: null,
+				locked_reason: null,
+			} as never),
+		);
 
-		expect(screen.queryByRole("button", { name: "继续学习" })).toBeNull();
-		expect(
-			screen.getByRole("button", { name: "打开今日学习详情" }),
-		).toBeTruthy();
+		renderSproutHero();
+
+		await waitFor(() => {
+			expect(
+				screen.getByRole("heading", { level: 1, name: "做第一章测验。" }),
+			).toBeTruthy();
+		});
+		fireEvent.click(screen.getByRole("button", { name: "开始测验" }));
+		expect(screen.getByTestId("current-path").textContent).toBe("/forest/c1");
 	});
 });

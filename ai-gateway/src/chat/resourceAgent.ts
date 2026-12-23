@@ -1,10 +1,11 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { arr, obj, str } from "@earendil-works/pi-schema";
+import { arr, num, obj, opt, str } from "@earendil-works/pi-schema";
 import type { BackendClient, ResourcePhase, ResourceSectionInfo } from "../backendClient.js";
 import { BackendBusinessError, GatewayError } from "../errors.js";
 import type { AgentStreamHandle } from "../models/runtime.js";
 import { runAgent } from "./agentRunner.js";
 import { runVideoAgent } from "./videoAgent.js";
+import { keepChapterLease, LEASE_LOST_TEXT } from "./chapterLease.js";
 import type { WebConfig } from "../tools/web.js";
 import { mapWithConcurrency } from "./outlineAgent.js";
 import type { Emit } from "./types.js";
@@ -16,7 +17,43 @@ export const MAX_ANIMATION_CORRECTIONS = 1;
 export const NEEDS_FOCUS_TEXT = "重新生成本章前，请告诉我下一版需要侧重哪里。";
 export const CHAPTER_DONE_TEXT = "本章教学内容已生成。";
 
-const MARKDOWN_SCHEMA = obj({ markdown: str() });
+/**
+ * The document plus the model's own plan for the section's video and animation. Without the
+ * plan the backend falls back to briefs stitched from the section titles, and every animation
+ * and video search turns generic.
+ */
+const VIDEO_BRIEF = obj({
+	video_id: str(),
+	title: str(),
+	target_markdown_heading: str(),
+	target_paragraph_summary: str(),
+	purpose: str(),
+	search_terms: arr(str()),
+});
+const ANIMATION_BRIEF = obj({
+	animation_id: str(),
+	title: str(),
+	concept: str(),
+	target_markdown_heading: str(),
+	target_paragraph_summary: str(),
+	simulation_type: str(),
+	visual_elements: opt(arr(str())),
+	visual_model: obj({
+		entities: arr(obj({ id: str(), kind: str(), label: str() })),
+		relations: arr(obj({ from: str(), to: str(), kind: str() })),
+	}),
+	timeline: arr(obj({ step: num(), action: str(), target: str(), caption: opt(str()) })),
+	layout: str(),
+	motion: opt(str()),
+	interaction: str(),
+	success_check: arr(str()),
+	placement_hint: opt(str()),
+});
+const MARKDOWN_SCHEMA = obj({
+	markdown: str(),
+	video_briefs: arr(VIDEO_BRIEF),
+	animation_briefs: arr(ANIMATION_BRIEF),
+});
 const ANIMATION_SCHEMA = obj({
 	animations: arr(obj({ animation_id: str(), title: str(), html: str() })),
 });
@@ -91,6 +128,8 @@ export interface ResourceAgentInput {
 	signal?: AbortSignal;
 	emit: Emit;
 	now?: () => number;
+	/** Lease renewal period; tests shorten it. */
+	leaseRenewMs?: number;
 }
 
 function text(value: string, extra: Partial<AgentToolResult<unknown>> = {}): AgentToolResult<unknown> {
@@ -123,6 +162,14 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	}
 
 	const chapterId = prepared.chapter_section_id;
+	// Losing the lease means another run now owns the chapter: stop writing to it.
+	const leaseLost = new AbortController();
+	const signal = input.signal ? AbortSignal.any([input.signal, leaseLost.signal]) : leaseLost.signal;
+	const lease = keepChapterLease({
+		renew: () => backend.renewResourceGeneration(userUid, courseId, chapterId, prepared.lease_id),
+		onLost: () => leaseLost.abort(new GatewayError(409, undefined, LEASE_LOST_TEXT)),
+		...(input.leaseRenewMs ? { intervalMs: input.leaseRenewMs } : {}),
+	});
 	const succeeded: string[] = [];
 	const failed: FailedSection[] = [];
 	const reuse = input.mode !== "regenerate";
@@ -160,6 +207,9 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 	};
 
 	// ── per-phase work; each returns without throwing for "degrade" outcomes ──
+	/** The student left (connection closed): stop before the next model call or save, keep finished checkpoints. */
+	const halt = () => signal.throwIfAborted();
+
 	async function markdownStage(section: ResourceSectionInfo): Promise<void> {
 		const prompt = await backend.getMarkdownPrompt(userUid, courseId, section.section_id, input.regenerationFocus);
 		let value: Record<string, unknown> | undefined;
@@ -168,10 +218,15 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 		const submit: AgentTool<any> = {
 			name: "submit_section_markdown",
 			label: "提交小节教学文档",
-			description: "提交本小节完整的 Markdown 教学文档；系统会做质量校验并给出需要修正的问题。",
+			description:
+				"提交本小节完整的 Markdown 教学文档，以及本节的视频规划 video_briefs 与动画规划 animation_briefs；系统会做质量校验并给出需要修正的问题。",
 			parameters: MARKDOWN_SCHEMA,
 			async execute(_id, params: any) {
-				const result = await backend.validateMarkdown(userUid, courseId, section.section_id, String(params?.markdown ?? ""));
+				const result = await backend.validateMarkdown(userUid, courseId, section.section_id, {
+					markdown: String(params?.markdown ?? ""),
+					videoBriefs: Array.isArray(params?.video_briefs) ? params.video_briefs : [],
+					animationBriefs: Array.isArray(params?.animation_briefs) ? params.animation_briefs : [],
+				});
 				if (result.ok) {
 					value = result.value;
 					return text("文档已通过校验。", { terminate: true });
@@ -184,15 +239,16 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 		};
 		await runAgent({
 			handle: input.handle,
-			systemPrompt: `${prompt.system_prompt}\n\n写完后必须调用 submit_section_markdown 提交完整 Markdown 文档；工具返回问题时修正后重新提交。`,
+			systemPrompt: `${prompt.system_prompt}\n\n写完后必须调用 submit_section_markdown，一并提交完整 Markdown 文档、video_briefs 与 animation_briefs；工具返回问题时修正后重新提交。`,
 			tools: [submit],
 			history: [],
 			userText: prompt.query,
-			signal: input.signal,
+			signal,
 			shouldStop: () => value !== undefined || failures > MAX_MARKDOWN_CORRECTIONS,
 			maxTurns: MAX_MARKDOWN_CORRECTIONS + 3,
 		});
 		if (!value) throw new SectionStageError("markdown", lastIssue || "模型未提交文档");
+		halt();
 		await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "markdown", value });
 	}
 
@@ -204,8 +260,9 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			userUid,
 			courseId,
 			sectionId: section.section_id,
-			signal: input.signal,
+			signal,
 		});
+		halt();
 		await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "video", value: result.value });
 		return { unavailable: result.status === "unavailable" };
 	}
@@ -245,13 +302,13 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 					tools: [submit],
 					history: [],
 					userText: prompt.query,
-					signal: input.signal,
+					signal,
 					shouldStop: () => animationValue !== undefined || failures > MAX_ANIMATION_CORRECTIONS,
 					maxTurns: MAX_ANIMATION_CORRECTIONS + 3,
 				});
 			} catch (error) {
 				if (error instanceof GatewayError && error.errorCode === "MODEL_OAUTH_EXPIRED") throw error;
-				if (input.signal?.aborted) throw error;
+				if (signal.aborted) throw error;
 				// A flaky model call must not cost the student the animation: fall through to the template.
 			}
 		}
@@ -261,6 +318,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			animationValue = fallback.value;
 			usedFallback = prompt.needed;
 		}
+		halt();
 		await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "animation", value: animationValue });
 		return { fallback: usedFallback };
 	}
@@ -269,6 +327,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 		const done = (phase: ResourcePhase) =>
 			completedThisRun.has(`${section.section_id}:${phase}`) || (reuse && section.checkpoints[phase] === "completed");
 		try {
+			halt();
 			if (done("markdown")) {
 				phaseEvent(section, "markdown", "completed", "文案已有检查点，直接复用");
 			} else {
@@ -294,7 +353,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 					);
 				} catch (error) {
 					if (error instanceof GatewayError && error.errorCode === "MODEL_OAUTH_EXPIRED") throw error;
-					if (input.signal?.aborted) throw error;
+					if (signal.aborted) throw error;
 					// The video source is an external service: never let it block text and animation.
 					phaseEvent(section, "video", "completed", "视频检索暂不可用，已平稳跳过", { video_unavailable: true });
 				}
@@ -312,12 +371,13 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 			const rejected = branches.find((b): b is PromiseRejectedResult => b.status === "rejected");
 			if (rejected) throw rejected.reason;
 
+			halt();
 			await backend.saveSectionResource(userUid, courseId, section.section_id, { phase: "compose" });
 			phaseEvent(section, "compose", "completed", "正文、视频与动画资源已按占位符拼装完成，本小节可阅读");
 			succeeded.push(section.section_id);
 		} catch (error) {
 			if (error instanceof GatewayError && error.errorCode === "MODEL_OAUTH_EXPIRED") throw error;
-			if (input.signal?.aborted) throw error;
+			if (signal.aborted) throw error;
 			const phase = error instanceof SectionStageError ? error.phase : "markdown";
 			const reason = error instanceof Error ? error.message : String(error);
 			const message = `小节 ${section.section_id} 的${PHASE_AGENT[phase].label}生成失败：${reason}`.slice(0, 300);
@@ -349,7 +409,7 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 
 		// Model hiccups are common (e.g. the document tool never called): give every failed section one more automatic try.
 		const firstFailures = failed.splice(0);
-		if (firstFailures.length > 0 && !input.signal?.aborted) {
+		if (firstFailures.length > 0 && !signal.aborted) {
 			const retryIds = new Set(firstFailures.map((f) => f.sectionId));
 			emit("agent_progress", {
 				agent: "section_markdown_agent",
@@ -369,16 +429,23 @@ export async function runResourceAgent(input: ResourceAgentInput): Promise<Resou
 				runSection,
 			);
 		}
+	} catch (error) {
+		// Stopped because the lease was lost (not because the client left): say so.
+		if (leaseLost.signal.aborted && !input.signal?.aborted) throw leaseLost.signal.reason;
+		throw error;
 	} finally {
+		lease.stop();
 		// Whatever happened above, the chapter must never stay locked.
 		try {
-			await backend.finishResourceGeneration(userUid, courseId, chapterId, succeeded);
+			await backend.finishResourceGeneration(userUid, courseId, chapterId, succeeded, prepared.lease_id);
 		} catch {
-			// The lock also expires on its own; do not mask the original outcome.
+			// The lease also lapses on its own once renewals stop; do not mask the outcome.
 		}
 	}
 
 	const order = new Map(prepared.sections.map((s, i) => [s.section_id, i]));
+	// 小节并行生成，完成先后不定；对外一律按章节里的顺序给出。
+	succeeded.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	failed.sort((a, b) => (order.get(a.sectionId) ?? 0) - (order.get(b.sectionId) ?? 0));
 	if (succeeded.length === 0) {
 		return {

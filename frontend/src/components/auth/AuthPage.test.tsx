@@ -8,6 +8,10 @@ import {
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../../contexts/AuthContext";
+import {
+	beginTravelForTest,
+	resetViewTravelForTest,
+} from "../../lib/motion/viewTravel";
 import type { AuthResponse } from "../../types/auth";
 import { AuthPage } from "./AuthPage";
 
@@ -41,7 +45,32 @@ describe("AuthPage", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("shows login, register, QQ, and xuexitong access in one auth surface", () => {
+	it("换页过渡进行中打开登录页（退出登录后被带到这里），登录面板仍然可见", async () => {
+		const end = beginTravelForTest();
+		try {
+			const { container } = render(
+				<MemoryRouter
+					future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+				>
+					<AuthProvider>
+						<AuthPage authApi={{ login: vi.fn(), register: vi.fn() }} />
+					</AuthProvider>
+				</MemoryRouter>,
+			);
+			const wrapper = container.querySelector<HTMLElement>(
+				".auth-panel-wrapper",
+			);
+			end();
+			// 过渡结束后也不会停在透明：没有一个“永远到不了”的目标。
+			await waitFor(() => expect(wrapper?.style.opacity ?? "").not.toBe("0"));
+			await new Promise((resolve) => setTimeout(resolve, 600));
+			expect(wrapper?.style.opacity ?? "").not.toBe("0");
+		} finally {
+			resetViewTravelForTest();
+		}
+	});
+
+	it("登录页只放真实可用的登录方式：账号密码登录和注册，没有假的第三方登录", () => {
 		render(
 			<MemoryRouter
 				future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
@@ -51,7 +80,6 @@ describe("AuthPage", () => {
 						authApi={{
 							login: vi.fn(),
 							register: vi.fn(),
-							oauth: vi.fn(),
 						}}
 					/>
 				</AuthProvider>
@@ -63,10 +91,14 @@ describe("AuthPage", () => {
 		expect(screen.getByRole("tab", { name: "学生" })).toBeTruthy();
 		expect(screen.getByRole("tab", { name: "管理员" })).toBeTruthy();
 		expect(screen.queryByRole("tab", { name: "教师" })).toBeNull();
-		expect(screen.getByRole("button", { name: /QQ 登录/ })).toBeTruthy();
-		expect(screen.getByRole("button", { name: /学习通登录/ })).toBeTruthy();
-		expect(screen.getByText("规划智能体读懂你的学习目标")).toBeTruthy();
-		expect(screen.getByText("多智能体协同学习系统")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: /QQ 登录/ })).toBeNull();
+		expect(screen.queryByRole("button", { name: /学习通登录/ })).toBeNull();
+		expect(
+			screen.getByRole("link", { name: /返回首页/ }).getAttribute("href"),
+		).toBe("/");
+		expect(
+			screen.getByRole("heading", { level: 1, name: "one-tree 登录" }),
+		).toBeTruthy();
 	});
 
 	it("routes admin login to the program management page", async () => {
@@ -97,7 +129,6 @@ describe("AuthPage", () => {
 										authApi={{
 											login,
 											register: vi.fn(),
-											oauth: vi.fn(),
 										}}
 									/>
 									<LocationText />
@@ -123,7 +154,7 @@ describe("AuthPage", () => {
 			password: "learn-agent-123",
 		});
 
-		expect(await screen.findByText("思绪已对齐")).toBeTruthy();
+		expect(await screen.findByText("登录成功")).toBeTruthy();
 
 		await waitFor(
 			() => {
@@ -147,7 +178,6 @@ describe("AuthPage", () => {
 						authApi={{
 							login,
 							register: vi.fn(),
-							oauth: vi.fn(),
 						}}
 					/>
 				</AuthProvider>
@@ -168,38 +198,7 @@ describe("AuthPage", () => {
 				password: "learn-agent-123",
 			});
 		});
-		expect(await screen.findByText("思绪已对齐")).toBeTruthy();
-	});
-
-	it("shows scan QR code without calling OAuth login", async () => {
-		const oauth = vi.fn().mockResolvedValue(makeAuthResponse("oauth"));
-
-		render(
-			<MemoryRouter
-				future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-			>
-				<AuthProvider>
-					<AuthPage
-						authApi={{
-							login: vi.fn(),
-							register: vi.fn(),
-							oauth,
-						}}
-					/>
-				</AuthProvider>
-			</MemoryRouter>,
-		);
-
-		fireEvent.click(screen.getByRole("button", { name: /学习通登录/ }));
-
-		expect(
-			screen.getByRole("dialog", { name: "使用学习通扫码登录" }),
-		).toBeTruthy();
-		expect(screen.getByText("使用学习通扫码登录")).toBeTruthy();
-		expect(screen.getByLabelText("学习通 登录二维码")).toBeTruthy();
-		expect(await screen.findByAltText("学习通 登录二维码")).toBeTruthy();
-		expect(oauth).not.toHaveBeenCalled();
-		expect(screen.queryByText("思绪已对齐")).toBeNull();
+		expect(await screen.findByText("登录成功")).toBeTruthy();
 	});
 });
 

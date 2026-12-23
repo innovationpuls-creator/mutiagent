@@ -24,7 +24,7 @@ flowchart LR
 
 | 目录 | 责任 | 主要入口 |
 |---|---|---|
-| `frontend/src/App.tsx` | 路由、角色门禁、页面宿主 | `/login`、学生端和管理端路由 |
+| `frontend/src/App.tsx` | 路由、角色门禁、页面宿主 | `/`（产品首页）、`/login`、学生端和管理端路由 |
 | `frontend/src/api/` | 前端 API 客户端 | 认证、路径、课程、测验、知识库等模块 |
 | `backend/app/main.py` | FastAPI 应用装配 | 路由、CORS、请求 ID、数据库初始化 |
 | `backend/app/api/` | HTTP 路由与 `/internal/*` 内部接口 | 按认证、路径、课程、Forest、管理端、模型配置拆分；`internal.py` 供网关调用 |

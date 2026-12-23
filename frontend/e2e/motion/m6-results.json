@@ -1,0 +1,177 @@
+{
+	"measuredAt": "2026-12-14T12:47:46.482Z",
+	"pages": ["/sprout", "/canopy"],
+	"cpuThrottle": 6,
+	"metrics": {
+		"MQ-4 chat rise first frame px from AI": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ chat rise settle ms": {
+			"median": 483.3,
+			"max": 483.3,
+			"runs": [483.3]
+		},
+		"MQ chat rise overshoot %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ chat rise reversals": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-1 chat rise layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-2 chat rise max jump px": {
+			"median": 32.75,
+			"max": 32.75,
+			"runs": [32.75]
+		},
+		"MQ-2 chat rise max scale jump": {
+			"median": 0.02,
+			"max": 0.02,
+			"runs": [0.02]
+		},
+		"MQ-7 running animations while chat open": {
+			"median": 6,
+			"max": 6,
+			"runs": [6]
+		},
+		"MQ-8 reduced chat rise movement px": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-8 reduced chat rise fade ms": {
+			"median": 100,
+			"max": 100,
+			"runs": [100]
+		},
+		"MQ profile grow settle ms": {
+			"median": 350.1,
+			"max": 350.1,
+			"runs": [350.1]
+		},
+		"MQ profile grow scale overshoot %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-1 profile grow layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-2 profile grow max jump px": {
+			"median": 0.31,
+			"max": 0.31,
+			"runs": [0.31]
+		},
+		"MQ profile card drift px": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ path grow settle ms": {
+			"median": 350.1,
+			"max": 350.1,
+			"runs": [350.1]
+		},
+		"MQ path grow scale overshoot %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-1 path grow layout changes": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-2 path grow max jump px": {
+			"median": 0.15,
+			"max": 0.15,
+			"runs": [0.15]
+		},
+		"MQ path card drift px": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-10 report page scroll px while generating": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-10 report trigger shift px while generating": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ report grow settle ms": {
+			"median": 366.5,
+			"max": 366.5,
+			"runs": [366.5]
+		},
+		"MQ report grow scale overshoot %": {
+			"median": 0,
+			"max": 0,
+			"runs": [0]
+		},
+		"MQ-2 report grow max jump px": {
+			"median": 1.24,
+			"max": 1.24,
+			"runs": [1.24]
+		},
+		"PF-2 open chat click event ms (6x)": {
+			"median": 104,
+			"max": 112,
+			"runs": [112, 96, 104, 96, 112]
+		},
+		"PF-3 long frames >50ms during chat rise (6x)": {
+			"median": 1,
+			"max": 2,
+			"runs": [1, 2, 1, 1, 1]
+		},
+		"PF-3 frame interval p95 ms during chat rise (6x)": {
+			"median": 18.5,
+			"max": 18.6,
+			"runs": [18.5, 18.5, 18.5, 18.6, 18.5]
+		},
+		"PF-5 extra layers during chat rise": {
+			"median": 2,
+			"max": 2,
+			"runs": [2, 2, 2, 2, 2]
+		},
+		"PF-5 layers not reclaimed after chat close": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-4 idle rAF calls in 5s (sprout)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		},
+		"PF-3 long frames >50ms during report (6x)": {
+			"median": 0,
+			"max": 1,
+			"runs": [0, 1, 0, 0, 1]
+		},
+		"PF-3 frame interval p95 ms during report (6x)": {
+			"median": 18.6,
+			"max": 18.7,
+			"runs": [18.5, 18.5, 18.7, 18.6, 18.7]
+		},
+		"PF-4 idle rAF calls in 5s (canopy)": {
+			"median": 0,
+			"max": 0,
+			"runs": [0, 0, 0, 0, 0]
+		}
+	}
+}

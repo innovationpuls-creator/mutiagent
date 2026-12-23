@@ -1,6 +1,7 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef } from "react";
+import { ExitGuard, useMotionTier } from "../../lib/motion";
 import { motionPresets, motionTokens } from "../../styles/motion-tokens";
 import { useDialogAccessibility } from "./useDialogAccessibility";
 
@@ -29,8 +30,9 @@ export function Drawer({
 	className,
 	children,
 }: DrawerProps) {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useMotionTier() === "minimal";
 	const titleId = useId();
+	const backdropRef = useRef<HTMLDivElement>(null);
 	const defaultTitleRef = useRef<HTMLHeadingElement>(null);
 	useDialogAccessibility({
 		isOpen,
@@ -42,6 +44,7 @@ export function Drawer({
 		<AnimatePresence>
 			{isOpen ? (
 				<motion.div
+					ref={backdropRef}
 					className="ui-drawer-backdrop"
 					variants={reduceMotion ? undefined : motionPresets.fadeBackdrop}
 					initial={reduceMotion ? { opacity: 0 } : "initial"}
@@ -49,6 +52,7 @@ export function Drawer({
 					exit={reduceMotion ? { opacity: 0 } : "exit"}
 					transition={reduceMotion ? motionTokens.instant : undefined}
 				>
+					<ExitGuard within={backdropRef} />
 					<button
 						type="button"
 						tabIndex={-1}

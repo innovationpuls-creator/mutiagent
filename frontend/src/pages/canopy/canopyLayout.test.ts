@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import type { CanopyCourseNode } from "../../types/canopy";
+import {
+	depthColumns,
+	parallelPairs,
+	prerequisiteDepths,
+	prerequisiteText,
+	statusLabel,
+} from "./canopyLayout";
+
+function course(id: string, grade: string): CanopyCourseNode {
+	return {
+		id,
+		title: `课程 ${id}`,
+		grade,
+		status: "locked",
+		description: "",
+		prerequisite_ids: [],
+	};
+}
+
+describe("先修关系", () => {
+	const node = (
+		id: string,
+		deps: string[] = [],
+		grade = "year_1",
+		status: CanopyCourseNode["status"] = "locked",
+	) => ({ ...course(id, grade), prerequisite_ids: deps, status });
+	it("单门及无先修课程同列，忽略不存在的先修", () => {
+		const a = node("a", ["missing"]),
+			b = node("b");
+		expect(prerequisiteDepths([a])).toEqual(new Map([["a", 0]]));
+		expect(depthColumns([a, b])).toEqual([[a, b]]);
+	});
+	it("链式、菱形和跨年级按深度排列", () => {
+		const a = node("a", [], "year_4"),
+			b = node("b", ["a"], "year_1"),
+			c = node("c", ["a"]),
+			d = node("d", ["b", "c"]);
+		expect(depthColumns([d, b, a, c])).toEqual([[a], [b, c], [d]]);
+	});
+	it("有环按年级退回，未知年级排最后", () => {
+		const a = node("a", ["b"], "year_2"),
+			b = node("b", ["a"], "year_1"),
+			c = node("c", [], "other");
+		expect(prerequisiteDepths([a, b])).toBeNull();
+		expect(depthColumns([a, c, b])).toEqual([[b], [a], [c]]);
+	});
+	it("并行课程排除传递依赖，三门两两配对", () => {
+		const a = node("a", [], "year_1", "in_progress"),
+			b = node("b", ["x"], "year_1", "in_progress"),
+			x = node("x", ["a"]),
+			c = node("c", [], "year_1", "in_progress");
+		expect(parallelPairs([a, b, x, c])).toEqual([
+			["a", "c"],
+			["b", "c"],
+		]);
+		expect(
+			parallelPairs([a, node("b", [], "year_1", "in_progress"), c]),
+		).toEqual([
+			["a", "b"],
+			["a", "c"],
+			["b", "c"],
+		]);
+	});
+	it("展示零、一至两门及更多先修", () => {
+		const a = node("a"),
+			b = node("b"),
+			c = node("c");
+		expect(prerequisiteText(node("x"), [a, b, c])).toBeNull();
+		expect(prerequisiteText(node("x", ["a", "b"]), [a, b, c])).toBe(
+			"先修：课程 a、课程 b",
+		);
+		expect(prerequisiteText(node("x", ["a", "b", "c"]), [a, b, c])).toBe(
+			"先修：课程 a 等 3 门",
+		);
+		expect(prerequisiteText(node("x", ["a", "a", "b"]), [a, b, c])).toBe(
+			"先修：课程 a、课程 b",
+		);
+	});
+	it("显示课程状态文案", () => {
+		expect([
+			statusLabel("completed"),
+			statusLabel("in_progress"),
+			statusLabel("locked"),
+		]).toEqual(["已学完", "在学", "未解锁"]);
+	});
+});

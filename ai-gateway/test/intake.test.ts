@@ -1,14 +1,22 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { catalogOf, detectRisks, validateDraftCourses } from "../src/chat/intakeContract.js";
+import {
+	type IntakeCourse,
+	catalogOf,
+	draftBeforeRevision,
+	riskPendingDraft,
+	risksAcknowledged,
+	validateDraftCourses,
+} from "../src/chat/intakeContract.js";
 import { toolNamesForStatus } from "../src/chat/intakeAgent.js";
 import { validatePlan } from "../src/chat/pathAgent.js";
 import type { PublishedTextbook, TextbookOutline } from "../src/backendClient.js";
 import { CHAT_USER, baseContext, completeProfile, setupChatHarness } from "./chatHarness.js";
+import { impactOf } from "./helpers.js";
+import { TITLES, delegate, intake, plan } from "./pathScript.js";
 
 const h = setupChatHarness();
 beforeEach(() => h.reset());
 
-const TITLES = ["数据结构入门", "线性结构实践", "树与递归", "查找排序与哈希"];
 const CATALOG: PublishedTextbook[] = [
 	{ textbook_id: "tb-ds", title: "数据结构教材", tags: ["数据结构"], section_count: 8 },
 ];
@@ -34,26 +42,6 @@ const course = (index: number, sections = [`tb-ds-s${index + 1}`]) => ({
 });
 const toolCourses = () => TITLES.map((_, i) => course(i));
 
-function intake(status: "draft" | "risk_pending" | "confirmed", titles = TITLES) {
-	return {
-		type: "learning_path_intake",
-		status,
-		grade_year: "year_3",
-		grade_name: "大三",
-		learning_topic: "数据结构",
-		courses: titles.map((title, i) => ({
-			title,
-			purpose: `覆盖 ${title} 的学习边界`,
-			source_textbook_id: "tb-ds",
-			source_textbook_title: "数据结构教材",
-			source_outline_section_ids: [`tb-ds-s${i + 1}`],
-		})),
-		recommendation_reasons: ["目标是学习数据结构"],
-		user_modification_summary: "",
-		risk_warnings: status === "risk_pending" ? ["替换/删除已开始学习的课程《操作系统》"] : [],
-		requires_second_confirmation: status === "risk_pending",
-	};
-}
 
 function ctx(sessionId: string, state: Record<string, unknown> = {}) {
 	h.backend.contexts.set(
@@ -62,31 +50,7 @@ function ctx(sessionId: string, state: Record<string, unknown> = {}) {
 	);
 }
 
-const delegate = { tool: "delegate_learning_path_intake", args: { reason: "课程草案" } } as const;
 
-function spec(theme: string) {
-	return {
-		theme,
-		semester_scope: "上学期",
-		duration: "6 周",
-		pace_reason: "按周推进",
-		goal: `完成 ${theme}`,
-		stage_titles: ["入门", "实践", "复盘"],
-		key_points: ["要点一", "要点二", "要点三"],
-		difficult_points: ["难点"],
-		acceptance_criteria: ["能独立完成练习"],
-		difficulty_level: "基础",
-	};
-}
-const plan = (themes = TITLES) => ({
-	goal_type: "项目实践",
-	grade_goal: "完成数据结构主线",
-	desired_outcome: "完成综合项目",
-	four_year_outcome: "形成作品集",
-	current_focus: "先打牢基础",
-	next_action: "先完成第一门课的需求拆解",
-	course_specs: themes.map(spec),
-});
 
 const patchOf = (index = 0) => h.backend.turns[index]?.turn.session_state_patch;
 const savedIntake = (index = 0): any => (patchOf(index) as Record<string, unknown> | null | undefined)?.learning_path_intake;
@@ -175,16 +139,16 @@ describe("AC-2 source binding validation and in-turn self-correction", () => {
 	});
 
 	it("validator unit: count, unknown textbook, unchanged existing binding is trusted", () => {
-		const catalog = catalogOf([DS_OUTLINE]);
-		expect(validateDraftCourses(toolCourses().slice(0, 3), catalog, []).errors.join()).toContain("4-8");
+		const checks = (existing: IntakeCourse[] = []) => ({ catalog: catalogOf([DS_OUTLINE]), existing, textbooksListed: true });
+		expect(validateDraftCourses(toolCourses().slice(0, 3), checks()).errors.join()).toContain("4-8");
 		const alien = toolCourses();
 		alien[0] = { ...course(0), source_textbook_id: "tb-ghost" };
-		expect(validateDraftCourses(alien, catalog, []).errors.join()).toContain("tb-ghost");
+		expect(validateDraftCourses(alien, checks()).errors.join()).toContain("tb-ghost");
 		const old = intake("draft").courses;
 		const kept = toolCourses();
 		kept[0] = { ...course(0), source_textbook_id: "tb-old", source_outline_section_ids: ["old-1"] };
 		const trusted = [{ ...old[0]!, source_textbook_id: "tb-old", source_textbook_title: "旧教材", source_outline_section_ids: ["old-1"] }];
-		expect(validateDraftCourses(kept, catalog, trusted).errors).toEqual([]);
+		expect(validateDraftCourses(kept, checks(trusted)).errors).toEqual([]);
 	});
 });
 
@@ -238,7 +202,7 @@ describe("AC-3 knowledge gap keeps the existing draft", () => {
 		expect(res.frames.find((f) => f.data.update_type === "knowledge_gap_recorded")?.data.gap_id).toBe("gap-1");
 	});
 
-	it("first-time planning with no textbook guides to another direction", async () => {
+	it("first-time planning with no textbook offers to continue without one", async () => {
 		ctx("s3b");
 		h.primary.queue.push(
 			delegate,
@@ -246,7 +210,7 @@ describe("AC-3 knowledge gap keeps the existing draft", () => {
 			{ tool: "report_missing_textbook", args: { topic: "量子力学" } },
 		);
 		const res = await h.send("s3b", "我想学量子力学");
-		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("换一个学习方向");
+		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("先不用教材为你规划课程");
 		expect(patchOf()).toBeNull();
 	});
 
@@ -267,13 +231,19 @@ describe("AC-3 knowledge gap keeps the existing draft", () => {
 });
 
 describe("AC-4 risk second confirmation and rollback", () => {
-	const protectedOs = [{ title: "操作系统", reason: "已开始学习" }];
+	const osLoss = "《操作系统》：课程大纲、2 个小节的讲解";
+	const lossUnless = (kept: string) => (_grade: string, courses: Array<{ title: string }>) =>
+		courses.some((item) => item.title === kept) ? [] : [osLoss];
+	const text = (res: Awaited<ReturnType<typeof h.send>>) =>
+		String(res.frames.find((f) => f.event === "message_completed")?.data.full_text);
 
 	it("a draft that drops a started course becomes risk_pending; cancel rolls back; confirm proceeds", async () => {
-		h.backend.protectedCourses = protectedOs;
+		h.backend.impactWarnings = lossUnless("操作系统");
 		stockLibrary();
 		// Turn 1: modification that does not include 操作系统.
-		ctx("s4", { learning_path_intake: intake("draft") });
+		const original = { ...intake("draft"), learning_topic: "操作系统方向" };
+		original.courses[0] = { ...original.courses[0]!, title: "操作系统" };
+		ctx("s4", { learning_path_intake: original });
 		h.primary.queue.push(
 			delegate,
 			...browse,
@@ -283,13 +253,15 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		const risky = patchOf(0)?.learning_path_intake as any;
 		expect(risky.status).toBe("risk_pending");
 		expect(risky.requires_second_confirmation).toBe(true);
-		expect(risky.risk_warnings).toEqual(["替换/删除已开始学习的课程《操作系统》"]);
-		expect(t1.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("风险提示");
+		expect(risky.risk_warnings).toEqual([osLoss]);
+		expect(t1.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("会删除以下已有内容");
 
-		// Turn 2: change of heart -> back to a plain draft, no path written.
+		expect(text(t1)).toContain(osLoss);
+
+		// Turn 2: change of heart -> the draft from before the revision comes back, no path written.
 		ctx("s4", { learning_path_intake: risky });
 		h.primary.queue.push(delegate, { tool: "cancel_risk_revision", args: {} });
-		await h.send("s4", "算了先不改");
+		const t2 = await h.send("s4", "算了先不改");
 		expect(h.toolNames(h.primary, 5)).toEqual([
 			"cancel_risk_revision",
 			"confirm_draft",
@@ -302,6 +274,8 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		expect(rolled.status).toBe("draft");
 		expect(rolled.risk_warnings).toEqual([]);
 		expect(rolled.requires_second_confirmation).toBe(false);
+		expect(rolled).toEqual(original);
+		expect(text(t2)).toContain("《操作系统》");
 		expect(h.backend.savedPaths).toHaveLength(0);
 
 		// Turn 3: the user insists -> confirm overrides and the path is generated in the same turn.
@@ -312,12 +286,129 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		expect(t3.frames.find((f) => f.event === "message_completed")?.data.full_text).toMatch(/^学习路径已生成/);
 	});
 
-	it("risk detection unit: only dropped protected courses are reported", () => {
-		const courses = intake("draft").courses;
-		expect(detectRisks(courses, [{ title: "线性结构实践", reason: "已有课程大纲" }])).toEqual([]);
-		expect(detectRisks(courses, [{ title: "编译原理", reason: "已有课程大纲" }])).toEqual([
-			"替换/删除已有课程大纲的课程《编译原理》",
-		]);
+	it("confirming recomputes the risk: content created after the draft is never dropped silently", async () => {
+		h.backend.impactWarnings = () => [osLoss];
+		ctx("s4b", { learning_path_intake: intake("draft") });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} });
+		const first = await h.send("s4b", "确认");
+		expect(h.backend.savedPaths).toHaveLength(0);
+		expect(text(first)).toContain(osLoss);
+		expect(savedIntake(0).status).toBe("risk_pending");
+
+		// 看过提示后又多出新的损失：再提示一次；内容相同才继续。
+		h.backend.impactWarnings = () => [osLoss, "《编译原理》：课程大纲"];
+		ctx("s4b", { learning_path_intake: savedIntake(0) });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} });
+		expect(text(await h.send("s4b", "确认"))).toContain("《编译原理》：课程大纲");
+		expect(h.backend.savedPaths).toHaveLength(0);
+
+		ctx("s4b", { learning_path_intake: savedIntake(1) });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} }, { tool: "submit_learning_path_plan", args: plan() });
+		await h.send("s4b", "确认");
+		expect(h.backend.savedPaths).toHaveLength(1);
+	});
+
+	it("cancelling, then confirming the restored draft warns again", async () => {
+		h.backend.impactWarnings = () => [osLoss];
+		const risky = riskPendingDraft(intake("draft"), impactOf([osLoss]));
+		ctx("s4c", { learning_path_intake: risky });
+		h.primary.queue.push(delegate, { tool: "cancel_risk_revision", args: {} });
+		await h.send("s4c", "先不改");
+		ctx("s4c", { learning_path_intake: savedIntake(0) });
+		h.primary.queue.push(delegate, { tool: "confirm_draft", args: {} });
+		expect(text(await h.send("s4c", "确认"))).toContain("会删除以下已有内容");
+		expect(h.backend.savedPaths).toHaveLength(0);
+	});
+
+	it("cancelling a first-time draft clears it instead of leaving it confirmable", async () => {
+		h.backend.impactWarnings = () => [osLoss];
+		stockLibrary();
+		ctx("s4d");
+		h.primary.queue.push(
+			delegate,
+			...browse,
+			{ tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } },
+		);
+		await h.send("s4d", "重新规划");
+		expect(savedIntake(0).previous_draft).toBeNull();
+		ctx("s4d", { learning_path_intake: savedIntake(0) });
+		h.primary.queue.push(delegate, { tool: "cancel_risk_revision", args: {} });
+		const res = await h.send("s4d", "先不改");
+		expect(patchOf(1)).toEqual({ learning_path_intake: null });
+		expect(text(res)).toContain("已清除");
+	});
+
+	it("several risky revisions in a row still roll back to the original draft", () => {
+		const original = intake("draft");
+		const first = riskPendingDraft(original, impactOf(["a"]));
+		const second = riskPendingDraft({ ...first, learning_topic: "再改一次" }, impactOf(["a", "b"]));
+		expect(draftBeforeRevision(second)).toEqual(original);
+		expect(risksAcknowledged(second, impactOf(["a", "b"]))).toBe(true);
+		// 提示文字相同但内容已变（指纹不同），也要重新确认。
+		expect(risksAcknowledged(second, { ...impactOf(["a", "b"]), fingerprint: "changed" })).toBe(false);
+		expect(risksAcknowledged(second, impactOf(["c"]))).toBe(false);
+	});
+
+	it("the impact is asked for the student's own grade and with the exact draft", async () => {
+		stockLibrary();
+		ctx("s4e");
+		h.primary.queue.push(
+			delegate,
+			...browse,
+			{ tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } },
+		);
+		await h.send("s4e", "规划数据结构");
+		expect(h.backend.impactCalls).toEqual([{ gradeYear: "year_3", titles: TITLES }]);
+	});
+});
+
+describe("content changed between the confirmation and the save", () => {
+	const loss = "《操作系统》：课程大纲";
+	const text = (res: Awaited<ReturnType<typeof h.send>>) => res.frames.find((f) => f.event === "message_completed")?.data.full_text as string;
+	const confirmAndPlan = [
+		delegate,
+		{ tool: "confirm_draft", args: {} },
+		{ tool: "submit_learning_path_plan", args: plan() },
+	] as const;
+
+	it("saves with the confirmed fingerprint, and asks only once when nothing is lost", async () => {
+		ctx("c1", { learning_path_intake: intake("draft") });
+		h.primary.queue.push(...confirmAndPlan);
+		const res = await h.send("c1", "可以");
+		expect(h.backend.savedPaths.map((saved) => saved.impactFingerprint)).toEqual([impactOf([]).fingerprint]);
+		expect(text(res)).toMatch(/^学习路径已生成/);
+	});
+
+	it("puts the draft back to risk_pending with the new losses, then saves after the second yes", async () => {
+		ctx("c2", { learning_path_intake: intake("draft") });
+		h.backend.pathConflicts = [impactOf([loss])];
+		h.primary.queue.push(...confirmAndPlan);
+		const res = await h.send("c2", "可以");
+		expect(h.backend.savedPaths).toHaveLength(0);
+		expect(text(res)).toContain(loss);
+		expect(res.frames.some((f) => f.event === "error")).toBe(false);
+		expect(res.frames.some((f) => f.data.update_type === "learning_path_generated")).toBe(false);
+		const pending = savedIntake(0);
+		expect(pending).toMatchObject({ status: "risk_pending", risk_warnings: [loss], impact_fingerprint: impactOf([loss]).fingerprint });
+		// 反悔时恢复成确认前的草案，而不是把它清掉。
+		expect(draftBeforeRevision(pending)).toMatchObject({ status: "draft", learning_topic: "数据结构" });
+
+		h.backend.impactWarnings = () => [loss];
+		ctx("c2", { learning_path_intake: pending });
+		h.primary.queue.push(...confirmAndPlan);
+		await h.send("c2", "确认删除");
+		expect(h.backend.savedPaths.map((saved) => saved.impactFingerprint)).toEqual([impactOf([loss]).fingerprint]);
+	});
+
+	it("another plan was saved first: nothing to delete, but the draft waits for a new yes", async () => {
+		ctx("c3", { learning_path_intake: intake("draft") });
+		h.backend.pathConflicts = [{ ...impactOf([]), fingerprint: "other-path" }];
+		h.primary.queue.push(...confirmAndPlan);
+		const res = await h.send("c3", "可以");
+		expect(h.backend.savedPaths).toHaveLength(0);
+		expect(savedIntake(0)).toMatchObject({ status: "draft", risk_warnings: [], impact_fingerprint: "other-path" });
+		expect(text(res)).toContain("学习路径已在别处更新");
+		expect(text(res)).not.toContain("会删除以下已有内容");
 	});
 });
 

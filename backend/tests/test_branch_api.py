@@ -340,6 +340,35 @@ def test_branch_overview_returns_clickable_tabs_and_course_statuses(
     assert year_1["courses"] == []
 
 
+def test_general_course_is_marked_in_branch_and_leaf(tmp_path: Path) -> None:
+    database_url = postgresql_test_url(tmp_path, "branch-source-mode")
+    client = TestClient(create_app(database_url=database_url))
+    token, user_uid = _register(client, "branch-source-mode@example.com")
+    path_data = _year_path()
+    path_data["grade_plans"]["year_2"]["course_nodes"][1]["source_mode"] = "general"
+    with Session(create_engine(database_url)) as session:
+        session.add(
+            UserYearLearningPath(
+                user_uid=user_uid,
+                grade_year="year_2",
+                learning_topic="中国古代史",
+                path_data=path_data,
+            )
+        )
+        session.commit()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    overview = client.get("/api/branch/overview", headers=headers).json()
+    # 旧课程没有这个字段，一律按教材课处理。
+    assert [c["source_mode"] for c in overview["years"]["year_2"]["courses"]] == [
+        "textbook",
+        "general",
+        "textbook",
+    ]
+    leaf = client.get("/api/leaf/courses/year_2_course_2", headers=headers).json()
+    assert leaf["course"]["source_mode"] == "general"
+
+
 def test_branch_overview_keeps_year_clickable_without_outline_content(
     tmp_path: Path,
 ) -> None:

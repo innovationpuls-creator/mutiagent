@@ -1,3 +1,4 @@
+import type { CourseSourceMode } from "../lib/sourceMode";
 import type { BranchCourseStatus } from "./branch";
 
 export type LeafAccessState = "available" | "locked";
@@ -9,6 +10,7 @@ export interface LeafCourse {
 	course_goal: string;
 	status: BranchCourseStatus;
 	has_outline: boolean;
+	source_mode?: CourseSourceMode;
 }
 
 export interface LeafSection {
@@ -84,11 +86,28 @@ export interface LeafSectionResourceError {
 	updated_at: string;
 }
 
+export type LeafPhaseStatus = "completed" | "failed" | null;
+
+/** 各小节四个阶段的检查点状态（文案、视频、动画、拼装）。 */
+export interface LeafSectionProgress {
+	markdown: LeafPhaseStatus;
+	video: LeafPhaseStatus;
+	animation: LeafPhaseStatus;
+	compose: LeafPhaseStatus;
+}
+
 export interface LeafChapterProgress {
 	chapter_id: string;
 	state: "locked" | "available" | "passed";
 	best_score: number;
 	latest_attempt_id: string | null;
+	/** 最近一次作答；没有作答为 null。 */
+	latest_score: number | null;
+	latest_passed: boolean | null;
+	/** 通过判定为 score > passing_score。 */
+	passing_score: number;
+	/** 最近一次作答未通过时，失分知识点所在的本章小节 id。 */
+	weak_section_ids: string[];
 }
 
 export interface LeafCourseResponse {
@@ -99,8 +118,11 @@ export interface LeafCourseResponse {
 	sections: LeafSection[];
 	section_composed_markdowns: Record<string, LeafComposedSection>;
 	section_resource_errors: Record<string, LeafSectionResourceError>;
+	section_progress: Record<string, LeafSectionProgress>;
 	generation_status: LeafGenerationStatus | null;
 	can_generate: boolean;
 	first_generatable_chapter_id: string | null;
 	locked_reason: string | null;
+	/** 课程能打开但还不能生成大纲的原因，例如只在班级培养方案里。 */
+	generation_blocked_reason?: string | null;
 }

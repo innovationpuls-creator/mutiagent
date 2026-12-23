@@ -90,6 +90,62 @@ describe("leaf api", () => {
 		});
 	});
 
+	test("normalizes mixed knowledge point entries at the API boundary", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue({
+				ok: true,
+				json: async () => ({
+					access_state: "available",
+					course: {
+						course_node_id: "c",
+						grade_id: "g",
+						course_or_chapter_theme: "t",
+						course_goal: "g",
+						status: "current",
+						has_outline: true,
+					},
+					sections: [
+						{
+							section_id: "1",
+							parent_section_id: null,
+							depth: 1,
+							title: "t",
+							order_index: 1,
+							description: "d",
+							key_knowledge_points: [
+								" plain ",
+								{ name: " Name ", title: "Title", id: "id" },
+								{ name: " ", title: "Title", id: "id" },
+								{ id: "id" },
+								{ knowledge_point_id: "kp" },
+								{ name: 3, id: "fallback" },
+								" ",
+								{},
+								null,
+								42,
+							],
+							source_textbook_id: "t",
+							source_textbook_title: "t",
+							source_section_ids: [],
+							source_section_titles: [],
+							source_content_chars: 0,
+						},
+					],
+				}),
+			}),
+		);
+		const result = await fetchLeafCourse("token", "c");
+		expect(result.sections[0].key_knowledge_points).toEqual([
+			"plain",
+			"Name",
+			"Title",
+			"id",
+			"kp",
+			"fallback",
+		]);
+	});
+
 	test("rejects malformed video items without a string url", async () => {
 		vi.stubGlobal(
 			"fetch",

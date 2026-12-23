@@ -3,7 +3,6 @@ import type {
 	AuthResponse,
 	AuthUser,
 	LoginPayload,
-	OAuthPayload,
 	RegisterPayload,
 } from "../types/auth";
 import { API_BASE_URL } from "./http";
@@ -126,12 +125,6 @@ export const authApi: AuthApi = {
 			school: payload.school,
 			major: payload.major,
 			class_name: payload.className,
-		});
-	},
-	oauth(payload: OAuthPayload) {
-		return requestAuth("/api/auth/oauth/mock", {
-			provider: payload.provider,
-			authorization_code: payload.authorizationCode,
 		});
 	},
 };

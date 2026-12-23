@@ -3,7 +3,7 @@ import type { SessionAgentEvent } from "../../../api/orchestration";
 import {
 	getSessionEventStartTime,
 	rememberSessionEventStartTime,
-} from "../AiGreetingInput";
+} from "../sessionTimeline";
 
 test("matches section progress and result timing by structured event fields when step ids differ", () => {
 	const starts: Record<string, number> = {};

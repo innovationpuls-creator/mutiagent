@@ -209,7 +209,8 @@ export function isLearningPathResult(
 			gradeId === "year_1" ||
 			gradeId === "year_2" ||
 			gradeId === "year_3" ||
-			gradeId === "year_4",
+			gradeId === "year_4" ||
+			gradeId === "year_5",
 	);
 
 	const hasValidGradePlanIds = Object.entries(gradePlans).every(
@@ -323,7 +324,7 @@ export function isCourseKnowledgeResult(
 	);
 }
 
-export type GradeId = "year_1" | "year_2" | "year_3" | "year_4";
+export type GradeId = "year_1" | "year_2" | "year_3" | "year_4" | "year_5";
 export type SemesterScope =
 	| "上学期"
 	| "下学期"
@@ -537,6 +538,7 @@ export interface AgentRunStep {
 }
 
 export interface ChatMessage {
+	turnId?: string;
 	id: string;
 	role: MessageRole;
 	content: string;
@@ -550,6 +552,8 @@ export interface ChatMessage {
 	runTrace?: AgentRunStep[];
 	activeStepId?: string | null;
 	error?: string;
+	/** 学生中途停止了这条回复。 */
+	stopped?: boolean;
 	retryAction?: "retry_learning_path" | null;
 	partialData?: PartialStructuredData | null;
 }

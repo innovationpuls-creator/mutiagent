@@ -5,23 +5,25 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from app.models import ChapterQuiz, ChapterQuizAttempt
+from app.core.quiz_policy import PASSING_SCORE
+from app.models import ChapterProgress, ChapterQuiz, ChapterQuizAttempt
 from app.schemas import ForestQuizAttemptCreateRequest
+from app.services.course_knowledge_service import get_user_course_knowledge_outline
+from app.services.forest_progress_service import (
+    chapter_summary,
+    graded_weak_points,
+    next_steps_for_progress,
+    quiz_version,
+    top_level_sections,
+)
 from app.services.forest_service import (
     _attempt_to_read,
-    _chapter_ids_for_course,
     _chapter_is_available,
-    _next_chapter_id,
-    _top_level_sections,
-    quiz_version,
     submit_quiz_attempt,
+    weakness_reads,
 )
 from app.services.leaf_service import read_leaf_course
-from app.services.learning_path_service import (
-    get_all_year_learning_paths,
-    get_canopy_overview,
-    get_current_learning_course,
-)
+from app.services.learning_path_service import get_canopy_overview
 from app.services.student_lock import lock_student
 
 
@@ -44,6 +46,7 @@ def read_submission(
         raise HTTPException(status_code=404, detail="尚未确认本次提交结果")
     snapshot = dict(attempt.recovery_snapshot)
     created_at = snapshot.pop("_attempt_created_at", None)
+    snapshot.pop("_weak_points", None)
     data = _attempt_to_read(attempt).model_dump(mode="json")
     if created_at:
         data["created_at"] = created_at
@@ -75,7 +78,7 @@ def existing_submission(
 
 def validate_quiz_context(session: Session, uid: str, quiz: ChapterQuiz) -> None:
     leaf = read_leaf_course(session, uid, quiz.course_node_id)
-    chapters = _top_level_sections(leaf.outline or {})
+    chapters = top_level_sections(leaf.outline or {})
     if leaf.access_state == "locked" or not any(
         c.get("section_id") == quiz.chapter_id for c in chapters
     ):
@@ -141,36 +144,33 @@ def persist_submission(
         version=version,
         commit=False,
     )
-    _year, chapter_ids = _chapter_ids_for_course(session, uid, quiz.course_node_id)
-    next_chapter = (
-        _next_chapter_id(chapter_ids, quiz.chapter_id) if attempt.passed else None
-    )
-    next_course = None
-    if attempt.passed and next_chapter is None:
-        from app.services.forest_service import _find_course
-
-        found = _find_course(
-            get_all_year_learning_paths(session, uid), quiz.course_node_id
-        )
-        current = get_current_learning_course(found[1]) if found else None
-        if current and current.get("course_node_id") != quiz.course_node_id:
-            next_course = current.get("course_node_id")
+    progress = session.get(ChapterProgress, (uid, quiz.course_node_id, quiz.chapter_id))
+    assert progress is not None  # submit_quiz_attempt 已写入并 flush 章节进度。
+    next_chapter, next_course = next_steps_for_progress(session, progress)
+    outline = get_user_course_knowledge_outline(session, uid, quiz.course_node_id)
+    names = {w.knowledge_point_id: w.knowledge_point_name for w in weaknesses}
+    weak_points = graded_weak_points(questions, grading)
+    for point in weak_points:
+        point["knowledge_point_name"] = names[point["knowledge_point_id"]]
     snapshot = {
-        "weaknesses": [
-            {
-                "knowledge_point_id": w.knowledge_point_id,
-                "knowledge_point_name": w.knowledge_point_name,
-                "severity": w.severity,
-            }
-            for w in weaknesses
-        ],
+        "weaknesses": weakness_reads(
+            session,
+            uid,
+            quiz.course_node_id,
+            quiz.chapter_id,
+            weak_points,
+            outline=outline,
+        ),
         "canopy_overview": get_canopy_overview(session, uid),
+        "passing_score": PASSING_SCORE,
         "next_unlocked_chapter_id": next_chapter,
         "next_course_id": next_course,
+        "next_chapter": chapter_summary(outline, next_chapter),
     }
     stored = session.get(ChapterQuizAttempt, attempt.attempt_id)
     stored.recovery_snapshot = {
         **snapshot,
+        "_weak_points": weak_points,
         "_attempt_created_at": attempt.model_dump(mode="json")["created_at"],
     }
     session.add(stored)

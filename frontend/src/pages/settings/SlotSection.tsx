@@ -200,7 +200,7 @@ export function SlotSection() {
 				<div>
 					<h2 id="mc-slots-title">选择要用的模型</h2>
 					<p className="mc-hint">
-						选好主力模型就能开始学习；需要看图的场景再选一个视觉模型。「高级」可按场景单独指定模型和备用模型。
+						选好主力模型就能开始学习；主力模型能看图时，批改图片题也直接用它，不能看图再选一个视觉模型。「高级」可按场景单独指定模型和备用模型。
 					</p>
 				</div>
 				<Tabs
@@ -237,13 +237,6 @@ export function SlotSection() {
 					emptyLabel="不设置"
 				/>
 				<LevelControl value={level} onChange={setLevel} label="默认思考深度" />
-				{mainRef && (
-					<ProbeButton
-						providerId={mainRef.provider_id}
-						modelId={mainRef.model_id}
-						label="测试主力模型"
-					/>
-				)}
 			</div>
 
 			{mode === "advanced" && (
@@ -413,7 +406,8 @@ export function SlotSection() {
 					已保存，下一轮对话立即按新配置生效。
 				</p>
 			)}
-			<div className="mc-row">
+			{/* 保存是主操作；测试主力模型是旁边的文字按钮，同一行 */}
+			<div className="mc-row mc-actions">
 				<Button
 					variant="primary"
 					size="sm"
@@ -422,6 +416,14 @@ export function SlotSection() {
 				>
 					{busy ? "保存中…" : "保存配置"}
 				</Button>
+				{mainRef && (
+					<ProbeButton
+						providerId={mainRef.provider_id}
+						modelId={mainRef.model_id}
+						label="测试主力模型"
+						variant="ghost"
+					/>
+				)}
 			</div>
 		</section>
 	);

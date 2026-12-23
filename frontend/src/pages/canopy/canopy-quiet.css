@@ -1,0 +1,234 @@
+/*
+ * 成森折下的安静层：课程先修关系、测验扣分题 / 各章成绩、成长阶段与里程、AI 成长报告。
+ * 全部落在纸面上，不画描边卡片；区块之间用留白和一道细线分开。字号只用舞台五档。
+ */
+.cn-quiet {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-96);
+	max-inline-size: 90rem;
+	margin-inline: auto;
+	padding: var(--space-64) var(--space-120) var(--ai-widget-safe-area);
+}
+
+.cn-quiet:empty {
+	display: none;
+}
+
+/* ── 扣分题 / 各章成绩 ───────────────────── */
+.cn-review {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-24);
+	padding-block-start: var(--space-48);
+	border-block-start: 1px solid var(--cn-rule);
+	scroll-margin-block-start: var(--space-96);
+}
+
+.cn-review .stage-eyebrow {
+	margin: 0;
+}
+
+.cn-review-list {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-32) var(--space-64);
+	inline-size: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.cn-review--scores .cn-review-list {
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	column-gap: var(--space-32);
+}
+
+.cn-review-list li {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: baseline;
+	column-gap: var(--space-24);
+	row-gap: var(--space-8);
+}
+
+.cn-review--scores .cn-review-list li {
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--space-16);
+}
+
+.cn-review--scores .cn-review-list .cn-link {
+	grid-column: 2;
+	justify-self: start;
+}
+
+.cn-review-key {
+	font-size: var(--text-stage-head);
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	color: var(--cn-say-object);
+}
+
+.cn-review-list b {
+	font-size: var(--text-stage-lead);
+	font-weight: var(--font-weight-medium);
+	color: var(--cn-ink);
+}
+
+.cn-review--scores .cn-review-list b {
+	font-size: var(--text-stage-body);
+}
+
+.cn-review-list .stage-note {
+	margin: var(--space-4) 0 0;
+}
+
+/* 批改原文是模型写的长段落：只露两行 */
+.cn-review-feedback {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+@media (max-width: 1279px) {
+	.cn-quiet {
+		padding-inline: var(--page-gutter);
+	}
+}
+
+@media (max-width: 767px) {
+	.cn-quiet {
+		gap: var(--space-64);
+		padding: var(--space-32) var(--page-gutter) var(--space-48);
+	}
+
+	.cn-review-list {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.cn-review-list li {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.cn-review-list .cn-link {
+		grid-column: 2;
+		justify-self: start;
+	}
+}
+
+.cn-map-section {
+	padding-block-start: var(--space-40);
+	border-block-start: 1px solid var(--cn-rule);
+}
+
+.cn-map-section header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-16);
+}
+
+.cn-map-section h2 {
+	margin: 0;
+	font-size: var(--text-stage-head);
+	font-weight: var(--font-weight-medium);
+}
+
+.cn-map-graph {
+	display: block;
+	inline-size: min(100%, 60rem);
+	margin-inline: auto;
+	overflow: visible;
+}
+
+.cn-map-graph marker path {
+	fill: var(--cn-link-line);
+}
+
+.cn-map-edges path {
+	fill: none;
+	stroke: var(--cn-link-line);
+	stroke-width: 1.5;
+}
+
+.cn-map-edges [data-kind="par"] {
+	stroke-dasharray: 4 5;
+}
+
+.cn-map-node circle {
+	fill: var(--cn-pith);
+	stroke: var(--cn-future-line);
+	stroke-width: 2;
+}
+
+.cn-map-node[data-state="in_progress"] circle {
+	stroke: var(--cn-now-arc);
+}
+
+.cn-map-node[data-focus="true"] circle {
+	fill: var(--cn-now-arc);
+}
+
+.cn-map-node[data-state="completed"] circle {
+	fill: var(--color-success);
+	stroke: var(--color-success);
+}
+
+.cn-map-node text {
+	fill: var(--cn-ink);
+	paint-order: stroke;
+	stroke: var(--cn-text-halo);
+	stroke-width: 4;
+	font-size: var(--text-stage-note);
+}
+
+.cn-map-node .node-meta {
+	fill: var(--stage-ink-quiet);
+}
+
+a.cn-map-node:is(:focus-visible, :hover) text {
+	text-decoration: underline;
+}
+
+.cn-map-list {
+	display: grid;
+	padding: 0;
+	margin: var(--space-16) 0 0;
+	list-style: none;
+}
+
+.cn-map-list[data-compact="true"] {
+	display: none;
+}
+
+.cn-map-list li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	column-gap: var(--space-12);
+	row-gap: var(--space-4);
+	padding-block: var(--space-12);
+	border-block-end: 1px solid var(--cn-rule);
+}
+
+.cn-map-list li small,
+.cn-map-list li .cn-map-status {
+	color: var(--stage-ink-quiet);
+	font-size: var(--text-stage-note);
+}
+
+.cn-map-list li small {
+	grid-column: 1 / -1;
+}
+
+@media (max-width: 767px) {
+	.cn-map-graph,
+	.cn-map-legend {
+		display: none;
+	}
+
+	.cn-map-list[data-compact="true"] {
+		display: grid;
+	}
+}

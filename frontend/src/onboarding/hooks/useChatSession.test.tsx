@@ -62,7 +62,63 @@ function stubLocalStorage(initial: Record<string, string> = {}) {
 	});
 }
 
+/**
+ * 会话确实不存在。原来的用例没拦请求，实际测的是“连不上服务”；
+ * 现在连不上会保留地址、给出重试，只有服务端说不存在才清掉地址。
+ */
+function stubMissingSession() {
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(
+			async () =>
+				new Response(JSON.stringify({ detail: "会话不存在" }), { status: 404 }),
+		),
+	);
+}
+
 describe("useChatSession", () => {
+	it("恢复请求还在路上时页面重渲染，不会取消它再发一遍", async () => {
+		stubLocalStorage();
+		let resolveFetch: (value: Response) => void = () => {};
+		const fetchMock = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					resolveFetch = resolve;
+				}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+		const onRecovered = vi.fn();
+		window.history.replaceState({}, "", "/sprout?session_id=session-slow");
+		const props = {
+			storeSessionId: null,
+			token: "token-1",
+			userUid: "user-1",
+			onRecovered,
+		};
+		const { rerender } = render(<Harness {...props} tick={0} />);
+		await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		// Harness 每次渲染都传一个新的行内回调，和 AiGreetingInput 一样。
+		rerender(<Harness {...props} tick={1} />);
+		rerender(<Harness {...props} tick={2} />);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+
+		resolveFetch({
+			ok: true,
+			json: async () => ({
+				session_id: "session-slow",
+				user_uid: "user-1",
+				messages: [{ type: "ai", data: { content: "慢慢回来的对话" } }],
+				profile: null,
+				year_learning_paths: null,
+				course_knowledge: null,
+				updated_at: "2026-12-15T10:00:00Z",
+			}),
+		} as unknown as Response);
+		await waitFor(() => expect(onRecovered).toHaveBeenCalledTimes(1));
+		expect(onRecovered.mock.calls[0][1]).toBe("session-slow");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
 	it("recovers a different session_id after the URL changes to another cached session", async () => {
 		stubLocalStorage({
 			"session-session-1": JSON.stringify({
@@ -204,6 +260,7 @@ describe("useChatSession", () => {
 
 	it("clears stale session_id from the URL when no cached session exists", async () => {
 		stubLocalStorage();
+		stubMissingSession();
 		const onRecovered = vi.fn();
 		window.history.replaceState({}, "", "/sprout?session_id=missing-session");
 
@@ -225,6 +282,7 @@ describe("useChatSession", () => {
 		stubLocalStorage({
 			"session-bad-session": JSON.stringify({ savedAt: 1000 }),
 		});
+		stubMissingSession();
 		const onRecovered = vi.fn();
 		window.history.replaceState({}, "", "/sprout?session_id=bad-session");
 

@@ -1,0 +1,406 @@
+/*
+ * 首页各区块（docs/ui-design/14）：第一屏（角色 + 短标题 + 按钮 + 五张界面的弧）、逐步讲解的大窗口、收尾。
+ * 颜色变量见 landing.css 顶部；间距用 --space-*，阴影用 --shadow-*；动画只动 transform 与 opacity。
+ */
+
+/* ── 第一屏 ───────────────────────────────────────── */
+
+.lp-hero {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-block-size: max(100svh, 50rem);
+	padding: var(--space-120) var(--space-24) 0;
+	overflow: clip;
+	text-align: center;
+}
+
+.lp-hero-mascot {
+	margin-block-end: var(--space-32);
+}
+
+.lp-title {
+	margin: 0;
+	font-size: clamp(2.3rem, 6.2vw, 6.25rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.06;
+	letter-spacing: -0.035em;
+	color: var(--lp-ink);
+}
+
+.lp-title-line {
+	display: block;
+	overflow: hidden;
+	padding-block-end: var(--space-4);
+}
+
+.lp-title-line > * {
+	display: inline-block;
+}
+
+.lp-lead {
+	margin: var(--space-24) 0 0;
+	max-inline-size: 34em;
+	font-size: clamp(1.05rem, 1.3vw, 1.2rem);
+	line-height: 1.7;
+	color: var(--lp-ink-soft);
+	/* 中文只在标点处换行，不把“教材”拆开 */
+	word-break: keep-all;
+	text-wrap: balance;
+}
+
+.lp-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-28);
+	margin-block-start: var(--space-40);
+}
+
+/* 五张界面沿一道弧排开：每张绕远处同一个圆心转开，整道弧缓慢来回摆 */
+.lp-arc {
+	--card-w: clamp(16rem, 24vw, 23rem);
+	--step: 10deg;
+	position: relative;
+	flex: 1 0 auto;
+	inline-size: 100%;
+	min-block-size: clamp(15rem, 24vw, 22rem);
+	margin: var(--space-64) 0 0;
+	padding: 0;
+	list-style: none;
+	transform-origin: 50% 340%;
+	animation: lp-sway 18s var(--ease-breathe) infinite alternate;
+}
+
+.lp-arc-slot {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	inline-size: var(--card-w);
+	margin-inline-start: calc(var(--card-w) / -2);
+	transform: rotate(calc(var(--k) * var(--step)));
+	transform-origin: 50% 440%;
+}
+
+.lp-arc-card {
+	position: relative;
+	margin: 0;
+	overflow: hidden;
+	border: 1px solid var(--lp-mascot-rim);
+	border-radius: 1.1rem;
+	background: var(--lp-frame);
+	box-shadow: var(--shadow-xl);
+	transition: transform 520ms var(--ease-editorial);
+}
+
+/* 进场：五张卡从弧心往外依次升起（backwards：播完把 transform 交还给悬停） */
+.lp-arc-card {
+	animation: lp-arc-in 1.1s var(--ease-editorial) backwards;
+	animation-delay: calc(0.55s + (var(--k) * var(--k)) * 0.07s);
+}
+
+@keyframes lp-arc-in {
+	from {
+		opacity: 0;
+		transform: translateY(45%) scale(0.94);
+	}
+}
+
+.lp-arc-slot:hover .lp-arc-card {
+	transform: translateY(-1.25rem) scale(1.03);
+}
+
+.lp-arc-card img {
+	display: block;
+	inline-size: 100%;
+	aspect-ratio: 16 / 10;
+	object-fit: cover;
+	object-position: top center;
+}
+
+.lp-arc-card figcaption {
+	position: absolute;
+	top: 0.75rem;
+	left: 0.75rem;
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-8);
+	padding: var(--space-4) var(--space-12);
+	border-radius: var(--radius-full);
+	background: var(--lp-glass-strong);
+	backdrop-filter: blur(10px);
+	box-shadow: var(--shadow-sm);
+	font-size: var(--text-body-sm);
+}
+
+.lp-arc-card figcaption strong {
+	font-weight: var(--font-weight-bold);
+}
+
+.lp-arc-card figcaption span {
+	color: var(--lp-muted);
+}
+
+@keyframes lp-sway {
+	from {
+		transform: rotate(-3deg);
+	}
+	to {
+		transform: rotate(3deg);
+	}
+}
+
+/* ── 逐步讲解的大窗口 ─────────────────────────────── */
+
+.lp-lesson {
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	justify-items: center;
+	gap: var(--space-80);
+	padding: var(--space-120) var(--space-24);
+	text-align: center;
+}
+
+.lp-lesson::before {
+	content: "";
+	position: absolute;
+	inset: 30% 10% 0;
+	z-index: -1;
+	border-radius: var(--radius-full);
+	background: radial-gradient(
+		closest-side,
+		var(--lp-field-2),
+		var(--lp-veil-0)
+	);
+	opacity: 0.55;
+	filter: blur(60px);
+}
+
+.lp-section-title {
+	margin: 0;
+	font-size: clamp(2rem, 4.6vw, 4.25rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.12;
+	letter-spacing: -0.03em;
+}
+
+.lp-lesson-window {
+	position: relative;
+	inline-size: min(100%, 52rem);
+	margin: 0;
+	border: 1px solid var(--lp-mascot-rim);
+	border-radius: 1.4rem;
+	background: var(--lp-frame);
+	box-shadow: var(--shadow-xl);
+}
+
+.lp-window-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+	padding: var(--space-12) var(--space-20);
+	border-block-end: 1px solid var(--lp-line);
+	font-size: var(--text-body-sm);
+	color: var(--lp-muted);
+}
+
+.lp-window-bar i {
+	inline-size: 0.7rem;
+	block-size: 0.7rem;
+	border-radius: var(--radius-full);
+	background: var(--lp-line-strong);
+}
+
+.lp-window-bar span {
+	margin-inline-start: var(--space-12);
+}
+
+/* 五步截图叠在一起，当前一步淡入 */
+.lp-lesson-frames {
+	display: grid;
+	overflow: hidden;
+	border-radius: 0 0 1.4rem 1.4rem;
+}
+
+.lp-lesson-frames img {
+	grid-area: 1 / 1;
+	display: block;
+	inline-size: 100%;
+	opacity: 0;
+	transition: opacity 700ms var(--ease-editorial);
+}
+
+.lp-lesson-frames img[data-active] {
+	opacity: 1;
+}
+
+/* 下面五个刻度：走过的填满，正在播的一步按时长填满 */
+.lp-lesson-ticks {
+	display: flex;
+	gap: var(--space-8);
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	margin-block-start: calc(var(--space-48) * -1);
+}
+
+.lp-lesson-ticks button {
+	display: grid;
+	place-items: center;
+	inline-size: 3rem;
+	block-size: 2rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.lp-lesson-ticks span {
+	display: block;
+	inline-size: 100%;
+	block-size: 4px;
+	border-radius: var(--radius-full);
+	position: relative;
+	overflow: hidden;
+	background: var(--lp-line-strong);
+}
+
+.lp-lesson-ticks span::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--lp-coral);
+	transform: scaleX(0);
+	transform-origin: left;
+}
+
+.lp-lesson-ticks [data-done] span::after,
+.lp-lesson-ticks [aria-pressed="true"] span::after {
+	transform: scaleX(1);
+}
+
+.lp-lesson-ticks [data-playing] span::after {
+	animation: lp-tick var(--lesson-ms) linear both;
+}
+
+.lp-lesson-ticks button:focus-visible {
+	outline: 2px solid var(--lp-coral);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+@keyframes lp-tick {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+/* 角色趴在窗口右上角往里看 */
+.lp-lesson-mascot {
+	position: absolute;
+	top: 0;
+	right: 7%;
+	z-index: 2;
+	transform: translateY(-64%);
+}
+
+/* ── 收尾 ─────────────────────────────────────────── */
+
+.lp-cta {
+	padding: var(--space-48) var(--space-24) var(--space-96);
+}
+
+.lp-cta-card {
+	position: relative;
+	isolation: isolate;
+	display: grid;
+	justify-items: center;
+	gap: var(--space-32);
+	max-inline-size: var(--lp-max);
+	margin-inline: auto;
+	padding: var(--space-96) var(--space-24);
+	overflow: hidden;
+	border-radius: 2.4rem;
+	box-shadow: var(--shadow-lg);
+	text-align: center;
+}
+
+.lp-cta-card h2 {
+	margin: 0;
+	line-height: 1.15;
+	font-size: clamp(2.1rem, 5vw, 4.75rem);
+	font-weight: var(--font-weight-medium);
+	letter-spacing: -0.03em;
+}
+
+.lp-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-16);
+	inline-size: min(100% - 2 * var(--space-24), var(--lp-max));
+	margin-inline: auto;
+	padding-block: var(--space-40);
+	border-block-start: 1px solid var(--lp-line);
+	font-size: var(--text-body-sm);
+	color: var(--lp-muted);
+}
+
+/* ── 窄屏 ─────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+	.lp-hero {
+		min-block-size: max(100svh, 44rem);
+		padding-block-start: var(--space-96);
+	}
+	.lp-hero-mascot {
+		--m: 6rem;
+		margin-block-end: var(--space-24);
+	}
+	.lp-title {
+		font-size: clamp(2rem, 9.2vw, 3rem);
+	}
+	.lp-arc {
+		--card-w: 14rem;
+		--step: 7deg;
+		margin-block-start: var(--space-48);
+	}
+	.lp-arc-slot[data-edge] {
+		display: none;
+	}
+	.lp-lesson {
+		gap: var(--space-64);
+		padding-block: var(--space-96);
+	}
+	.lp-lesson-mascot {
+		--m: 4.25rem;
+	}
+}
+
+/* ── 动效收敛 ─────────────────────────────────────── */
+
+html:not([data-motion-tier="full"]) .lp-arc,
+html:not([data-motion-tier="full"]) .lp-mascot-glow,
+html:not([data-motion-tier="full"]) .lp-mascot-body,
+html:not([data-motion-tier="full"]) .lp-mascot-eye i,
+html:not([data-motion-tier="full"]) .lp-btn--primary::after {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	/* 叠一次类名提高优先级，压过各处的动画声明 */
+	.lp-root.lp-root *,
+	.lp-root.lp-root *::before,
+	.lp-root.lp-root *::after {
+		animation: none;
+		transition: none;
+	}
+}
