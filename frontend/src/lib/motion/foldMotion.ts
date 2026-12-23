@@ -39,9 +39,25 @@ const running = new WeakMap<HTMLElement, () => void>();
 /** 每个元素正在进行的让位：连着点不同的折叠块时接着走。 */
 const sliding = new WeakMap<Element, Animation>();
 
-const canFold = () =>
+/** 旧浏览器不认识 ::details-content：占位标记不起作用，播动画还会抛错，直接开合。 */
+const canFold = ({ pseudoElement }: FoldTarget) =>
 	typeof Element.prototype.animate === "function" &&
-	getMotionTier() !== "minimal";
+	getMotionTier() !== "minimal" &&
+	(!pseudoElement ||
+		(typeof CSS !== "undefined" && CSS.supports(`selector(${pseudoElement})`)));
+
+/** 播一段动画；浏览器不接受时返回 null，由调用方直接到位，开合不能停在半路。 */
+function play(
+	el: Element,
+	frames: Keyframe[],
+	timing: KeyframeAnimationOptions,
+): Animation | null {
+	try {
+		return el.animate(frames, timing);
+	} catch {
+		return null;
+	}
+}
 
 /** 折叠块外面、同一页里可能被挤开的元素。 */
 function neighboursOf(anchor: HTMLElement): HTMLElement[] {
@@ -80,14 +96,15 @@ function yieldSpace(
 		)
 		.slice(0, MAX_NEIGHBOURS);
 	for (const { el, was, now } of moved) {
-		const slide = el.animate(
+		const slide = play(
+			el,
 			[
 				{ translate: `${was.x - now.x}px ${was.y - now.y}px` },
 				{ translate: "0 0" },
 			],
 			{ duration: ms(timing), easing: easing(timing) },
 		);
-		sliding.set(el, slide);
+		if (slide) sliding.set(el, slide);
 	}
 	return moved.length;
 }
@@ -96,7 +113,7 @@ const opacityOf = ({ box, pseudoElement }: FoldTarget) =>
 	Number(getComputedStyle(box, pseudoElement).opacity) || 0;
 
 function vanish(target: FoldTarget) {
-	return target.box.animate([{ opacity: opacityOf(target) }, { opacity: 0 }], {
+	return play(target.box, [{ opacity: opacityOf(target) }, { opacity: 0 }], {
 		duration: FADE_OUT_MS,
 		fill: "forwards",
 		pseudoElement: target.pseudoElement,
@@ -106,7 +123,8 @@ function vanish(target: FoldTarget) {
 /** 淡入，同时从上方落下一点：内容是从按钮底下出来的。 */
 function appear(target: FoldTarget, from: number, wait: number): Animation[] {
 	const timing = { duration: ms(OPEN), easing: easing(OPEN) };
-	const shown = target.box.animate(
+	const shown = play(
+		target.box,
 		[
 			{ opacity: from, offset: 0 },
 			{ opacity: from, offset: wait },
@@ -119,19 +137,20 @@ function appear(target: FoldTarget, from: number, wait: number): Animation[] {
 		.filter((el) => el.tagName !== "SUMMARY")
 		.slice(0, MAX_NEIGHBOURS)
 		.map((el) =>
-			el.animate(
+			play(
+				el,
 				[{ translate: `0 ${-DROP_PX}px` }, { translate: "0 0" }],
 				timing,
 			),
 		);
-	return [shown, ...drops];
+	return [shown, ...drops].filter((a) => a !== null);
 }
 
 /** 内容刚挂上（或刚取消收起）：让出空间并淡入。 */
 export function unfold(target: FoldTarget, show: () => void = () => undefined) {
 	const { box, anchor } = target;
 	const from = box.dataset.folding === undefined ? 0 : opacityOf(target);
-	if (!canFold()) {
+	if (!canFold(target)) {
 		running.get(box)?.();
 		delete box.dataset.folding;
 		show();
@@ -156,7 +175,7 @@ export function unfold(target: FoldTarget, show: () => void = () => undefined) {
  */
 export function foldAway(target: FoldTarget, hide: () => void) {
 	const { box, anchor } = target;
-	if (!canFold()) {
+	if (!canFold(target)) {
 		running.get(box)?.();
 		hide();
 		return;
@@ -166,17 +185,20 @@ export function foldAway(target: FoldTarget, hide: () => void) {
 	});
 	const leaving = vanish(target);
 	running.get(box)?.();
+	if (!leaving) {
+		hide();
+		return;
+	}
 	let stopped = false;
 	running.set(box, () => {
 		stopped = true;
 		leaving.cancel();
 	});
-	void leaving.finished.then(
-		() => {
-			if (!stopped) hide();
-		},
-		() => undefined,
-	);
+	// 被别处取消也要收完，否则内容一直停用着。
+	const finish = () => {
+		if (!stopped) hide();
+	};
+	void leaving.finished.then(finish, finish);
 }
 
 const detailsTarget = (details: HTMLDetailsElement): FoldTarget => ({

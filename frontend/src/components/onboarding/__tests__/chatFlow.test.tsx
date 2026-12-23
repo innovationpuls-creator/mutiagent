@@ -17,6 +17,7 @@ import {
 } from "../../../contexts/AiWidgetContext";
 import { AuthProvider, useAuth } from "../../../contexts/AuthContext";
 import {
+	hasUnsentContent,
 	readUnsentMessage,
 	saveUnsentMessage,
 } from "../../../lib/unsentMessage";
@@ -114,7 +115,8 @@ function OpenChat({ onPage = true }: { onPage?: boolean }) {
 	widget = currentWidget;
 	const { user } = currentAuth;
 	const { setWidgetState } = currentWidget;
-	useEffect(() => setWidgetState("EXPANDED"), [setWidgetState]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 换账号后对话框会收起，这里重新展开
+	useEffect(() => setWidgetState("EXPANDED"), [setWidgetState, user?.uid]);
 	return user && onPage ? <AiGreetingInput key={user.uid} /> : null;
 }
 
@@ -274,6 +276,42 @@ describe("还没配置模型", () => {
 		fireEvent.click(screen.getByLabelText("发送消息"));
 		await screen.findByText("收到");
 		expect(readUnsentMessage("uid-student")).toBeNull();
+	});
+});
+
+describe("没发出的内容", () => {
+	const collapse = () =>
+		fireEvent.click(screen.getByRole("button", { name: "收起 AI 对话" }));
+
+	it("写了文字后收起对话，仍算有未发内容；清空后不算", async () => {
+		stubChat([]);
+		renderChat();
+		await screen.findByLabelText("发送给 AI 的消息");
+		expect(hasUnsentContent()).toBe(false);
+		fireEvent.change(input(), { target: { value: "写到一半" } });
+		collapse();
+		expect(screen.queryByLabelText("发送给 AI 的消息")).toBeNull();
+		expect(hasUnsentContent()).toBe(true);
+
+		act(() => widget.setWidgetState("EXPANDED"));
+		fireEvent.change(input(), { target: { value: "" } });
+		expect(hasUnsentContent()).toBe(false);
+	});
+
+	it("只有图片也算；对话框卸载后不再算", async () => {
+		saveUnsentMessage("uid-student", {
+			text: "",
+			image: "data:image/png;base64,AA==",
+			returnTo: "/sprout",
+		});
+		stubChat([]);
+		const view = renderChat();
+		await screen.findByAltText("Preview");
+		expect(hasUnsentContent()).toBe(true);
+		collapse();
+		expect(hasUnsentContent()).toBe(true);
+		view.unmount();
+		expect(hasUnsentContent()).toBe(false);
 	});
 });
 

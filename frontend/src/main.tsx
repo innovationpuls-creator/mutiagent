@@ -1,6 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
+import { PageError } from "./components/ui/PageError";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ModelConfigProvider } from "./contexts/ModelConfigContext";
 import { actionStore } from "./lib/ai-action";
@@ -17,10 +19,12 @@ connectPresenceToActions(actionStore, presenceStore);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
 	<React.StrictMode>
-		<AuthProvider>
-			<ModelConfigProvider>
-				<App />
-			</ModelConfigProvider>
-		</AuthProvider>
+		<ErrorBoundary fallback={(error) => <PageError error={error} standalone />}>
+			<AuthProvider>
+				<ModelConfigProvider>
+					<App />
+				</ModelConfigProvider>
+			</AuthProvider>
+		</ErrorBoundary>
 	</React.StrictMode>,
 );

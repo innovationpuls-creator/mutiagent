@@ -58,7 +58,7 @@ import {
 	type ComposerDraft,
 	useSessionTurn,
 } from "./useSessionTurn";
-import { useUnsentMessage } from "./useUnsentMessage";
+import { useHoldUnsentContent, useUnsentMessage } from "./useUnsentMessage";
 
 const CHAT_PRESENCE_MOOD: Record<
 	"error" | "thinking" | "happy" | "idle",
@@ -236,7 +236,7 @@ export function AiGreetingInput() {
 		retryRecovery,
 		abandonRecovery,
 		persistSession,
-		clearSessionFromUrl,
+		leaveSession,
 		clearPersistedSession,
 		requestSession,
 	} = useChatSession(
@@ -266,9 +266,9 @@ export function AiGreetingInput() {
 			hasCompleteProfileRef.current = false;
 			resetConversationOnNextSendRef.current = true;
 			dispatch({ type: "SET_SESSION_ID", sessionId: null });
-			clearSessionFromUrl();
+			leaveSession();
 		},
-		[clearPersistedSession, clearSessionFromUrl],
+		[clearPersistedSession, leaveSession],
 	);
 
 	const previousWidgetState = useRef(widgetState);
@@ -446,6 +446,9 @@ export function AiGreetingInput() {
 		guidance?.errorCode === "MODEL_NOT_CONFIGURED" && !isPending,
 		composer,
 		store.currentSessionId,
+	);
+	useHoldUnsentContent(
+		showCanvas || Boolean(composer.text.trim() || composer.image),
 	);
 	// 画像已完成、还没有路径时，在输入框上方给出下一步；输入框本身一直都在。
 	const hasProfile =

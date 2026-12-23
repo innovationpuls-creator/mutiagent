@@ -10,6 +10,11 @@ import { fetchSessionRecoveryData } from "../../api/orchestration";
 import { captureAuthGeneration } from "../../lib/authGeneration";
 import { hasCompleteBasicProfileSessionMessage } from "../../lib/profileContract";
 import type { ChatMessage } from "../../types/chat";
+import {
+	forgetSession,
+	rememberedSession,
+	rememberSession,
+} from "../currentSession";
 import { runningTurn } from "../runningTurns";
 
 const SESSION_PARAM = "session_id";
@@ -42,16 +47,23 @@ function inferRecoveredHasCompleteProfile(
 	return null;
 }
 
-/** 地址里的会话读回来没有。没读完之前不能发消息，否则会发进一段新会话。 */
+/** 要恢复的会话：以地址为准；地址里没有时，接着这个账号在本标签页里的那段对话。 */
+function sessionToRecover(userUid: string | null): string | null {
+	return (
+		new URLSearchParams(window.location.search).get(SESSION_PARAM) ||
+		rememberedSession(userUid)
+	);
+}
+
+/** 要恢复的会话读回来没有。没读完之前不能发消息，否则会发进一段新会话。 */
 export type RecoveryStatus = "idle" | "loading" | "waiting" | "error";
 
 function recoveryStatusOf(
-	storeSessionId: string | null,
+	target: string | null,
 	recovered: string | null,
 	{ failed, waiting }: { failed: string | null; waiting: string | null },
 ): RecoveryStatus {
-	const target = new URLSearchParams(window.location.search).get(SESSION_PARAM);
-	if (storeSessionId || !target || target === recovered) return "idle";
+	if (!target || target === recovered) return "idle";
 	if (target === waiting) return "waiting";
 	return target === failed ? "error" : "loading";
 }
@@ -78,7 +90,7 @@ export function useChatSession(
 	/** 离开页面前发起的那一轮还没结束，正在等它。 */
 	const [waitingSession, setWaitingSession] = useState<string | null>(null);
 	const recoveryStatus = recoveryStatusOf(
-		storeSessionId,
+		storeSessionId ? null : sessionToRecover(userUid),
 		recoveredSessionIdRef.current,
 		{ failed: failedSession, waiting: waitingSession },
 	);
@@ -105,7 +117,9 @@ export function useChatSession(
 		window.history.replaceState({}, "", url.toString());
 	}, []);
 
-	const clearSessionFromUrl = useCallback(() => {
+	/** 离开当前会话，之后从空白对话开始：地址和本标签页的记录一起清掉。 */
+	const leaveSession = useCallback(() => {
+		forgetSession();
 		const url = new URL(window.location.href);
 		url.searchParams.delete(SESSION_PARAM);
 		window.history.replaceState({}, "", url.toString());
@@ -118,8 +132,7 @@ export function useChatSession(
 			pendingSessionIdRef.current = null;
 			return;
 		}
-		const params = new URLSearchParams(window.location.search);
-		const sessionId = params.get(SESSION_PARAM);
+		const sessionId = sessionToRecover(userUid);
 		if (!sessionId) {
 			recoveredSessionIdRef.current = null;
 			pendingSessionIdRef.current = null;
@@ -255,8 +268,8 @@ export function useChatSession(
 			if (stale()) return;
 			finish();
 			recoveredSessionIdRef.current = null;
-			// 只是没读到（断网、服务出错）时留着地址里的会话，可以重试。
-			if (gone) clearSessionFromUrl();
+			// 只是没读到（断网、服务出错）时留着这段会话，可以重试。
+			if (gone) leaveSession();
 			setFailedSession(recoveredSessionId);
 		}
 
@@ -267,7 +280,8 @@ export function useChatSession(
 		if (!storeSessionId) return;
 		recoveredSessionIdRef.current = storeSessionId;
 		writeSessionToUrl(storeSessionId);
-	}, [storeSessionId, writeSessionToUrl]);
+		if (userUid) rememberSession(userUid, storeSessionId);
+	}, [storeSessionId, userUid, writeSessionToUrl]);
 
 	const persistSession = useCallback(
 		(
@@ -313,16 +327,16 @@ export function useChatSession(
 	);
 	/** 不等这段对话了，从空白对话开始。 */
 	const abandonRecovery = useCallback(() => {
-		clearSessionFromUrl();
+		leaveSession();
 		setFailedSession(null);
-	}, [clearSessionFromUrl]);
+	}, [leaveSession]);
 
 	return {
 		recoveryStatus,
 		retryRecovery,
 		abandonRecovery,
 		requestSession,
-		clearSessionFromUrl,
+		leaveSession,
 		persistSession,
 		clearPersistedSession,
 	};

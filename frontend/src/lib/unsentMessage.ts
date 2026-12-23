@@ -75,3 +75,19 @@ export function currentReturnPath(sessionId?: string | null): string {
 	if (sessionId) url.searchParams.set("session_id", sessionId);
 	return url.pathname + url.search;
 }
+
+/** 对话框里还有没发出的文字、图片或手写内容；收起后页面上看不到，所以单独登记。 */
+const unsentHolders = new Set<symbol>();
+
+/** 登记有未发内容，返回取消登记。 */
+export function holdUnsentContent(): () => void {
+	const holder = Symbol("unsent");
+	unsentHolders.add(holder);
+	return () => {
+		unsentHolders.delete(holder);
+	};
+}
+
+export function hasUnsentContent(): boolean {
+	return unsentHolders.size > 0;
+}

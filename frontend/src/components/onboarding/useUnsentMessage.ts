@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import {
 	clearUnsentMessage,
 	currentReturnPath,
+	holdUnsentContent,
 	readUnsentMessage,
 	saveUnsentMessage,
 } from "../../lib/unsentMessage";
@@ -29,4 +30,9 @@ export function useUnsentMessage(
 			returnTo: currentReturnPath(sessionId),
 		});
 	}, [uid, blocked, draft, sessionId]);
+}
+
+/** 有没发出的内容时登记，不论对话框是否展开：页面自动刷新前会查。 */
+export function useHoldUnsentContent(hasContent: boolean) {
+	useEffect(() => (hasContent ? holdUnsentContent() : undefined), [hasContent]);
 }

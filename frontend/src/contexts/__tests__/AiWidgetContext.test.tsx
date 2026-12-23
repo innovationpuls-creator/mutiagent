@@ -1,6 +1,26 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
-import { AiWidgetProvider, useAiWidget } from "../AiWidgetContext";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { seedAuth } from "../../test/modelConfigHarness";
+import {
+	AiWidgetProvider as BareAiWidgetProvider,
+	useAiWidget,
+} from "../AiWidgetContext";
+import { AuthProvider, useAuth } from "../AuthContext";
+
+function AiWidgetProvider({ children }: { children: ReactNode }) {
+	return (
+		<AuthProvider>
+			<BareAiWidgetProvider>{children}</BareAiWidgetProvider>
+		</AuthProvider>
+	);
+}
+
+beforeEach(() => {
+	seedAuth("student");
+	window.sessionStorage.clear();
+});
+afterEach(() => vi.unstubAllGlobals());
 
 function TestComponent() {
 	const {
@@ -109,4 +129,42 @@ test("收起动画播到一半组件卸载：状态照样生效，之后还能�
 		finishAnimation();
 	});
 	expect(widget.widgetState).toBe("EXPANDED");
+});
+
+test("登出时由 Provider 自己清掉排队内容和展开状态，不靠对话框组件", () => {
+	let widget = {} as ReturnType<typeof useAiWidget>;
+	let auth = {} as ReturnType<typeof useAuth>;
+	function Grab() {
+		widget = useAiWidget();
+		auth = useAuth();
+		return null;
+	}
+	window.sessionStorage.setItem("mutiagent-ai-widget-state", "WIDGET");
+	render(
+		<AiWidgetProvider>
+			<Grab />
+		</AiWidgetProvider>,
+	);
+	// 刷新页面时读到已登录的账号，不算换账号：收起状态要留着。
+	expect(auth.user?.uid).toBe("uid-student");
+	expect(widget.widgetState).toBe("WIDGET");
+
+	act(() => widget.openWithMessage("生成学习路径"));
+	act(() => widget.openSession("s-draft"));
+	let finishCollapse: () => boolean | undefined = () => undefined;
+	act(() => {
+		widget.registerCollapse((commit) => {
+			finishCollapse = commit as () => boolean;
+		});
+		widget.setWidgetState("WIDGET");
+	});
+	act(() => auth.logout());
+	expect(widget.pendingMessage).toBeNull();
+	expect(widget.pendingSession).toBeNull();
+	expect(widget.widgetState).toBe("HIDDEN");
+	expect(window.sessionStorage.getItem("mutiagent-ai-widget-state")).toBeNull();
+	act(() => {
+		finishCollapse();
+	});
+	expect(widget.widgetState).toBe("HIDDEN");
 });

@@ -11,6 +11,8 @@ import {
 	useLocation,
 } from "react-router-dom";
 import { IcpFilingLink } from "./components/layout/IcpFilingLink";
+import { ErrorBoundary } from "./components/ui/ErrorBoundary";
+import { PageError, WidgetError } from "./components/ui/PageError";
 import { AiWidgetProvider } from "./contexts/AiWidgetContext";
 import { useAuth } from "./contexts/AuthContext";
 import { lazyPage, type Preloadable } from "./lib/lazyPage";
@@ -20,6 +22,7 @@ import {
 	PageStage,
 	targetPathname,
 } from "./lib/motion";
+import { watchFailedFiles } from "./lib/pageRecovery";
 import type { AuthRole } from "./types/auth";
 
 const LandingPage = lazyPage(() =>
@@ -174,6 +177,19 @@ function RoleRoute({ allowedRoles }: { allowedRoles: AuthRole[] }) {
 	return <Outlet />;
 }
 
+/** 某一页打不开或出错：只换掉这一页，导航还在；再跳转一次就重新打开。 */
+function PageBoundary() {
+	const { key } = useLocation();
+	return (
+		<ErrorBoundary
+			resetKey={key}
+			fallback={(error) => <PageError error={error} />}
+		>
+			<Outlet />
+		</ErrorBoundary>
+	);
+}
+
 /** 不存在的地址：登录了回到自己的首页，没登录回产品首页。 */
 function FallbackRedirect() {
 	const { user, isAuthReady } = useAuth();
@@ -212,36 +228,49 @@ function AnimatedRoutes() {
 					<Route element={<ProtectedRoute />}>
 						<Route element={<RoleRoute allowedRoles={["admin"]} />}>
 							<Route element={<AdminLayout />}>
-								<Route path="/admin/programs" element={<AdminProgramsPage />} />
-								<Route path="/admin/accounts" element={<AdminAccountsPage />} />
-								<Route path="/admin/data" element={<AdminDataPage />} />
-								<Route
-									path="/admin/knowledge-base"
-									element={<AdminKnowledgeBasePage />}
-								/>
-								<Route path="/admin/models" element={<ModelConfigPage />} />
+								<Route element={<PageBoundary />}>
+									<Route
+										path="/admin/programs"
+										element={<AdminProgramsPage />}
+									/>
+									<Route
+										path="/admin/accounts"
+										element={<AdminAccountsPage />}
+									/>
+									<Route path="/admin/data" element={<AdminDataPage />} />
+									<Route
+										path="/admin/knowledge-base"
+										element={<AdminKnowledgeBasePage />}
+									/>
+									<Route path="/admin/models" element={<ModelConfigPage />} />
+								</Route>
 							</Route>
 						</Route>
 
 						<Route element={<RoleRoute allowedRoles={["student"]} />}>
 							<Route element={<MainLayout />}>
-								<Route path="/sprout" element={<SproutPage />} />
-								<Route path="/branch" element={<BranchPage />} />
-								<Route
-									path="/leaf"
-									element={<StudentCoursesPage mode="learn" />}
-								/>
-								<Route path="/leaf/:courseNodeId" element={<LeafPage />} />
-								<Route
-									path="/forest"
-									element={<StudentCoursesPage mode="quiz" />}
-								/>
-								<Route
-									path="/forest/:courseNodeId"
-									element={<ForestQuizPage />}
-								/>
-								<Route path="/canopy" element={<CanopyPage />} />
-								<Route path="/settings/models" element={<ModelConfigPage />} />
+								<Route element={<PageBoundary />}>
+									<Route path="/sprout" element={<SproutPage />} />
+									<Route path="/branch" element={<BranchPage />} />
+									<Route
+										path="/leaf"
+										element={<StudentCoursesPage mode="learn" />}
+									/>
+									<Route path="/leaf/:courseNodeId" element={<LeafPage />} />
+									<Route
+										path="/forest"
+										element={<StudentCoursesPage mode="quiz" />}
+									/>
+									<Route
+										path="/forest/:courseNodeId"
+										element={<ForestQuizPage />}
+									/>
+									<Route path="/canopy" element={<CanopyPage />} />
+									<Route
+										path="/settings/models"
+										element={<ModelConfigPage />}
+									/>
+								</Route>
 							</Route>
 						</Route>
 					</Route>
@@ -266,9 +295,14 @@ function AppGlobalAiWidget() {
 		return null;
 	}
 	return (
-		<Suspense fallback={null}>
-			<GlobalAiWidget />
-		</Suspense>
+		<ErrorBoundary
+			resetKey={location.pathname}
+			fallback={() => <WidgetError />}
+		>
+			<Suspense fallback={null}>
+				<GlobalAiWidget />
+			</Suspense>
+		</ErrorBoundary>
 	);
 }
 
@@ -280,15 +314,22 @@ function AppFilingLink() {
 }
 
 function AppContent() {
+	const { key } = useLocation();
 	return (
 		<MotionConfig reducedMotion="user">
-			<AiWidgetProvider>
-				{/* 新导航回到页面顶部，后退时恢复原位置；否则从长页面跳转会带着旧滚动位置进入新页面 */}
-				<ScrollRestoration />
-				<AnimatedRoutes />
-				<AppGlobalAiWidget />
-				<AppFilingLink />
-			</AiWidgetProvider>
+			{/* 外框、登录页、首页自己打不开时由这里接住 */}
+			<ErrorBoundary
+				resetKey={key}
+				fallback={(error) => <PageError error={error} standalone />}
+			>
+				<AiWidgetProvider>
+					{/* 新导航回到页面顶部，后退时恢复原位置；否则从长页面跳转会带着旧滚动位置进入新页面 */}
+					<ScrollRestoration />
+					<AnimatedRoutes />
+					<AppGlobalAiWidget />
+					<AppFilingLink />
+				</AiWidgetProvider>
+			</ErrorBoundary>
 		</MotionConfig>
 	);
 }
@@ -299,6 +340,7 @@ export function createAppRouter() {
 	// 换页编排：新页面从按下的控件长出、原路缩回；标签之间沿方向进入；全程可点。
 	installViewTravel(router, travelRoutes);
 	installFold();
+	watchFailedFiles();
 	return router;
 }
 let browserRouter: ReturnType<typeof createAppRouter> | null = null;

@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Fold, FoldArrow, installFold } from ".";
+import { Fold, FoldArrow, installFold, toggleDetails } from ".";
 import { resetMotionEnvironmentForTest } from "./environment";
 
 interface Played {
@@ -22,6 +22,8 @@ let played: Played[] = [];
 beforeEach(() => {
 	resetMotionEnvironmentForTest();
 	played = [];
+	// jsdom 没有 CSS.supports：当作认识 ::details-content 的浏览器。
+	vi.stubGlobal("CSS", { supports: () => true });
 	Element.prototype.animate = function (this: Element, frames: unknown) {
 		let finish = () => undefined as void;
 		const finished = new Promise<void>((resolve) => {
@@ -45,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	delete (Element.prototype as { animate?: unknown }).animate;
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
@@ -207,5 +210,62 @@ describe("FoldArrow", () => {
 		rerender(<FoldArrow open />);
 		expect(container.querySelector("svg")).toBe(icon);
 		expect(icon?.getAttribute("data-open")).toBe("true");
+	});
+});
+
+describe("动画用不了时照样能开合", () => {
+	const open = () => {
+		render(
+			<details open>
+				<summary>更多</summary>
+				<div>
+					<button type="button">里面的按钮</button>
+				</div>
+			</details>,
+		);
+		return document.querySelector("details") as HTMLDetailsElement;
+	};
+	const expectToggles = (details: HTMLDetailsElement) => {
+		toggleDetails(details);
+		expect(details.open).toBe(false);
+		expect(details.querySelector("[inert]")).toBeNull();
+		expect(details.dataset.folding).toBeUndefined();
+		toggleDetails(details);
+		expect(details.open).toBe(true);
+		expect(details.querySelector("[inert]")).toBeNull();
+		expect(details.dataset.folding).toBeUndefined();
+	};
+
+	it("浏览器不认识 ::details-content：直接开合，不播动画", () => {
+		vi.stubGlobal("CSS", { supports: () => false });
+		expectToggles(open());
+		expect(played).toHaveLength(0);
+	});
+
+	it("播动画抛错：<details> 和 Fold 都直接到位", () => {
+		Element.prototype.animate = () => {
+			throw new SyntaxError("invalid pseudo-element");
+		};
+		expectToggles(open());
+		trackBelow(() => true);
+		const { rerender } = render(<Case open />);
+		rerender(<Case open={false} />);
+		expect(screen.queryByText("章节内容")).toBeNull();
+		rerender(<Case open />);
+		expect(screen.getByText("章节内容").closest("[inert]")).toBeNull();
+	});
+
+	it("淡出被别处取消：照样收完，不留 inert", async () => {
+		const animate = Element.prototype.animate;
+		Element.prototype.animate = function (this: Element, ...args) {
+			const animation = animate.apply(this, args);
+			return Object.assign(animation, {
+				finished: Promise.reject(new DOMException("", "AbortError")),
+			});
+		};
+		const details = open();
+		await act(async () => toggleDetails(details));
+		expect(details.open).toBe(false);
+		expect(details.querySelector("[inert]")).toBeNull();
 	});
 });

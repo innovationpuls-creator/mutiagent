@@ -26,8 +26,16 @@
  * 展开收起（lib/motion/foldMotion.ts）：收起的那一刻内容就不占高度，邻居马上开始让位；
  * 内容浮在原处淡掉，之后才真正隐藏。高度是一次改到位的，不做补间。
  */
-details[data-folding]::details-content,
 [data-fold][data-folding] {
+	block-size: 0;
+	min-block-size: 0;
+	margin-block: 0;
+	padding-block: 0;
+	overflow: visible;
+	pointer-events: none;
+}
+/* 单独写：和上面合成一组的话，不认识这个伪元素的浏览器会把整组一起丢掉。 */
+details[data-folding]::details-content {
 	block-size: 0;
 	min-block-size: 0;
 	margin-block: 0;

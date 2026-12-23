@@ -4,6 +4,7 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 import { AUTH_INVALID_EVENT } from "../api/http";
@@ -44,11 +45,16 @@ function normalizeUser(user: AuthUser): AuthUser {
 	return { ...normalized, role };
 }
 
-function loadAuth(): { user: AuthUser; token: string } | null {
+interface StoredAuth {
+	user: AuthUser;
+	token: string;
+}
+
+function loadAuth(): StoredAuth | null {
 	try {
 		const stored = localStorage.getItem(STORAGE_KEY);
 		if (stored) {
-			const parsed = JSON.parse(stored) as { user: AuthUser; token: string };
+			const parsed = JSON.parse(stored) as StoredAuth;
 			if (parsed.user?.uid && parsed.token) {
 				return { user: normalizeUser(parsed.user), token: parsed.token };
 			}
@@ -59,28 +65,27 @@ function loadAuth(): { user: AuthUser; token: string } | null {
 	return null;
 }
 
-function saveAuth(user: AuthUser | null, token: string | null) {
-	if (user && token) {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify({ user, token }));
-	} else {
-		localStorage.removeItem(STORAGE_KEY);
-	}
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
 	const [user, setUser] = useState<AuthUser | null>(null);
 	const [token, setToken] = useState<string | null>(null);
 	const [isAuthReady, setIsAuthReady] = useState(false);
 
+	/** 本标签页正在用的登录；存储由所有标签页共用，可能已经是另一份。 */
+	const own = useRef<StoredAuth | null>(null);
+
+	/** 用户和凭证一起换，界面和请求始终属于同一个人。 */
+	const adopt = useCallback((next: StoredAuth | null) => {
+		own.current = next;
+		advanceAuthGeneration(next?.token ?? null);
+		setUser(next?.user ?? null);
+		setToken(next?.token ?? null);
+	}, []);
+
 	useEffect(() => {
 		const stored = loadAuth();
-		if (stored) {
-			advanceAuthGeneration(stored.token);
-			setUser(stored.user);
-			setToken(stored.token);
-		}
+		if (stored) adopt(stored);
 		setIsAuthReady(true);
-	}, []);
+	}, [adopt]);
 
 	useEffect(() => {
 		if (typeof window === "undefined") {
@@ -93,35 +98,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 				(event as CustomEvent<AbortSignal>).detail !== captureAuthGeneration()
 			)
 				return;
-			advanceAuthGeneration(null);
+			const stored = loadAuth();
+			const replaced = stored && stored.token !== own.current?.token;
+			// 别的标签页重新登录过，不能删它的。同一个人就接着用；换了人则只退出本标签页。
+			if (!replaced) localStorage.removeItem(STORAGE_KEY);
+			const samePerson = stored?.user.uid === own.current?.user.uid;
+			adopt(replaced && samePerson ? stored : null);
 			endSession();
-			setUser(null);
-			setToken(null);
-			saveAuth(null, null);
 		};
 
 		window.addEventListener(AUTH_INVALID_EVENT, handleAuthInvalid);
 		return () =>
 			window.removeEventListener(AUTH_INVALID_EVENT, handleAuthInvalid);
-	}, []);
+	}, [adopt]);
 
-	const login = useCallback((authResponse: AuthResponse) => {
-		// 没有登出就换账号时，上一个人的运行状态也要清掉。
-		advanceAuthGeneration(authResponse.access_token);
-		endSession();
-		const user = normalizeUser(authResponse.user);
-		setUser(user);
-		setToken(authResponse.access_token);
-		saveAuth(user, authResponse.access_token);
-	}, []);
+	const login = useCallback(
+		(authResponse: AuthResponse) => {
+			const next = {
+				user: normalizeUser(authResponse.user),
+				token: authResponse.access_token,
+			};
+			// 没有登出就换账号时，上一个人的运行状态也要清掉。
+			adopt(next);
+			endSession();
+			localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+		},
+		[adopt],
+	);
 
 	const logout = useCallback(() => {
-		advanceAuthGeneration(null);
+		const stored = loadAuth();
+		// 主动登出连同这个人在别的标签页的登录一起删；别人的登录不动。
+		if (!stored || stored.user.uid === own.current?.user.uid)
+			localStorage.removeItem(STORAGE_KEY);
+		adopt(null);
 		endSession();
-		setUser(null);
-		setToken(null);
-		saveAuth(null, null);
-	}, []);
+	}, [adopt]);
 
 	return (
 		<AuthContext.Provider value={{ user, token, isAuthReady, login, logout }}>

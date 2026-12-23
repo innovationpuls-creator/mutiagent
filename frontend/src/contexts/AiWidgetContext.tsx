@@ -3,10 +3,13 @@ import {
 	type ReactNode,
 	useCallback,
 	useContext,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
 import type { CollapseAnimator } from "../lib/motion/useMorphRise";
+import { forgetSession } from "../onboarding/currentSession";
+import { useAuth } from "./AuthContext";
 
 export type WidgetState =
 	| "HIDDEN"
@@ -88,6 +91,27 @@ interface CollapseOperation {
 	commit: () => boolean;
 }
 
+/**
+ * 登出或换账号时调用 reset（刷新后读到已登录的账号不算）。渲染时就复位，
+ * 新账号的组件不会先看到上一个人的内容；存储在提交后、其他副作用之前清掉。
+ */
+function useResetOnAccountChange(reset: () => void) {
+	const uid = useAuth().user?.uid ?? null;
+	const [owner, setOwner] = useState(uid);
+	if (owner !== uid) {
+		setOwner(uid);
+		if (owner !== null) reset();
+	}
+	const storageOwner = useRef(uid);
+	useLayoutEffect(() => {
+		const previous = storageOwner.current;
+		storageOwner.current = uid;
+		if (previous === null || previous === uid) return;
+		persistWidgetState("HIDDEN");
+		forgetSession();
+	}, [uid]);
+}
+
 export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	const [widgetState, setWidgetStateValue] = useState<WidgetState>(
 		loadInitialWidgetState,
@@ -102,6 +126,14 @@ export function AiWidgetProvider({ children }: { children: ReactNode }) {
 	const collapseRef = useRef<CollapseAnimator | null>(null);
 	/** 正在收起时又要切到别的状态：以最后一次为准，动画播完一起生效。 */
 	const collapse = useRef<CollapseOperation | null>(null);
+
+	useResetOnAccountChange(() => {
+		// 收起动画还没播完也作废，它迟到的完成回调不再改状态。
+		collapse.current = null;
+		setWidgetStateValue("HIDDEN");
+		setPendingMessage(null);
+		setPendingSession(null);
+	});
 
 	const applyState = useCallback((state: WidgetState) => {
 		persistWidgetState(state);

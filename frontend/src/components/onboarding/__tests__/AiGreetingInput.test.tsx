@@ -103,6 +103,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	window.history.replaceState({}, "", "/");
+	window.sessionStorage.clear();
 });
 
 function stubLocalStorage(initial: Record<string, string> = {}) {

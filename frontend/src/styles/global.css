@@ -930,6 +930,36 @@ fieldset.ui-tabs {
 	font-size: var(--text-body-sm);
 }
 
+/* 错误页（components/ui/PageError） */
+.page-error {
+	display: grid;
+	place-items: center;
+	min-block-size: 60vh;
+	padding: var(--space-24);
+}
+
+.widget-error {
+	position: fixed;
+	inset-block-end: var(--space-24);
+	inset-inline-end: var(--space-24);
+	z-index: 40;
+	display: grid;
+	justify-items: start;
+	gap: var(--space-12);
+	max-inline-size: calc(100vw - var(--space-48));
+	padding: var(--space-16);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-md);
+	color: var(--color-text-secondary);
+	font-size: var(--text-body-sm);
+}
+
+.widget-error p {
+	margin: 0;
+}
+
 /* 只给读屏软件的文字（视觉上隐藏，仍在无障碍树里） */
 .sr-only {
 	position: absolute;
