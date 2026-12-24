@@ -59,7 +59,10 @@ export function PageError({ error, standalone = false }: PageErrorProps) {
 								重新加载
 							</Button>
 							{standalone && (
-								<a className="button button-secondary" href="/">
+								<a
+									className="button button-secondary"
+									href={import.meta.env.BASE_URL}
+								>
 									回到首页
 								</a>
 							)}

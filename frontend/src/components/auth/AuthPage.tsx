@@ -69,7 +69,7 @@ export function AuthPage({ authApi = defaultAuthApi }: AuthPageProps) {
 			<WarmField variant="quiet" />
 			<header className="auth-top">
 				<Link className="lp-brand-mark" to="/" aria-label="one-tree 首页">
-					<img src="/logo.png" alt="" />
+					<img src={`${import.meta.env.BASE_URL}logo.png`} alt="" />
 					one-tree
 				</Link>
 				<Link className="auth-back" to="/">

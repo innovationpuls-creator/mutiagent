@@ -5,6 +5,7 @@ const aiGatewayTarget =
 	process.env.VITE_AI_GATEWAY_PROXY_TARGET ?? "http://127.0.0.1:8100";
 
 export default defineConfig({
+	base: process.env.VITE_BASE_PATH || "/",
 	plugins: [react()],
 	server: {
 		port: 5173,

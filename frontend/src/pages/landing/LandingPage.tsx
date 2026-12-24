@@ -99,7 +99,7 @@ export function LandingPage() {
 			</main>
 			<footer className="lp-footer">
 				<span className="lp-brand-mark">
-					<img src="/logo.png" alt="" />
+					<img src={`${import.meta.env.BASE_URL}logo.png`} alt="" />
 					one-tree
 				</span>
 				<span>多智能体协同学习系统</span>
@@ -120,7 +120,7 @@ function LandingNav({ entry }: { entry: EntryLink }) {
 		<header className="lp-nav" data-scrolled={scrolled || undefined}>
 			<div className="lp-nav-inner">
 				<Link className="lp-brand-mark" to="/" aria-label="one-tree 首页">
-					<img src="/logo.png" alt="" />
+					<img src={`${import.meta.env.BASE_URL}logo.png`} alt="" />
 					one-tree
 				</Link>
 				<Link className="lp-btn lp-btn--small" to={entry.to}>

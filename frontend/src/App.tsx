@@ -37,11 +37,22 @@ const StudentCoursesPage = lazyPage(() =>
 const AdminLayout = lazyPage(() =>
 	import("./components/layout/AdminLayout").then((m) => m.AdminLayout),
 );
+const APP_BASE = import.meta.env.BASE_URL.replace(/\/+$/, "");
+
+function stripBase(path: string): string {
+	if (APP_BASE && path.startsWith(APP_BASE)) {
+		return path.slice(APP_BASE.length) || "/";
+	}
+	return path;
+}
+
 /** 首屏：外框和当前页的代码一起到，再一次显示，不分两段闪。 */
 const MainLayout = lazyPage(async () => {
 	const [layout] = await Promise.all([
 		import("./components/layout/MainLayout"),
-		travelRoutes.preload(window.location.pathname).catch(() => undefined),
+		travelRoutes
+			.preload(stripBase(window.location.pathname))
+			.catch(() => undefined),
 	]);
 	return layout.MainLayout;
 });
@@ -97,9 +108,9 @@ const studentPage = (path: string) =>
 	STUDENT_PAGES.find(([pattern]) => pattern.test(path))?.[1] ?? null;
 
 const travelRoutes = {
-	covers: (path: string) => studentPage(path) !== null,
-	loaded: (path: string) => studentPage(path)?.loaded() ?? true,
-	preload: async (path: string) => studentPage(path)?.preload(),
+	covers: (path: string) => studentPage(stripBase(path)) !== null,
+	loaded: (path: string) => studentPage(stripBase(path))?.loaded() ?? true,
+	preload: async (path: string) => studentPage(stripBase(path))?.preload(),
 };
 
 /** 先取代码：进来以后空闲时取各主页面，指到或按下链接时取它指向的那一页。 */
@@ -114,7 +125,7 @@ function useStudentPreload(enabled: boolean) {
 					? event.target.closest("a[href]")
 					: null;
 			const path = targetPathname(link?.getAttribute("href") ?? null);
-			if (path) quiet(studentPage(path));
+			if (path) quiet(studentPage(stripBase(path)));
 		};
 		const idle = window.setTimeout(() => {
 			for (const [, page] of STUDENT_PAGES) quiet(page);
@@ -335,6 +346,7 @@ function AppContent() {
 }
 export function createAppRouter() {
 	const router = createBrowserRouter([{ path: "*", element: <AppContent /> }], {
+		basename: APP_BASE || undefined,
 		future: { v7_relativeSplatPath: true },
 	});
 	// 换页编排：新页面从按下的控件长出、原路缩回；标签之间沿方向进入；全程可点。

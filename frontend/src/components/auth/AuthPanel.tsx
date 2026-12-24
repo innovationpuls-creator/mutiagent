@@ -35,9 +35,11 @@ interface AuthPanelProps {
 	onRegister(payload: RegisterPayload): Promise<void>;
 }
 
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+
 const initialFields = {
-	account: "",
-	password: "",
+	account: IS_DEMO_MODE ? "demo@onetree.local" : "",
+	password: IS_DEMO_MODE ? "demo123456" : "",
 	username: "",
 	identifier: "",
 	confirmPassword: "",

@@ -17,14 +17,25 @@ import "./styles/auth.css";
 // AI 角色只听运行时的（docs/ui-design/12 §6）。
 connectPresenceToActions(actionStore, presenceStore);
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-	<React.StrictMode>
-		<ErrorBoundary fallback={(error) => <PageError error={error} standalone />}>
-			<AuthProvider>
-				<ModelConfigProvider>
-					<App />
-				</ModelConfigProvider>
-			</AuthProvider>
-		</ErrorBoundary>
-	</React.StrictMode>,
-);
+async function mountApp() {
+	if (import.meta.env.VITE_DEMO_MODE === "true") {
+		const { installDemoFetch } = await import("./demo/installDemoFetch");
+		installDemoFetch();
+	}
+
+	ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+		<React.StrictMode>
+			<ErrorBoundary
+				fallback={(error) => <PageError error={error} standalone />}
+			>
+				<AuthProvider>
+					<ModelConfigProvider>
+						<App />
+					</ModelConfigProvider>
+				</AuthProvider>
+			</ErrorBoundary>
+		</React.StrictMode>,
+	);
+}
+
+void mountApp();

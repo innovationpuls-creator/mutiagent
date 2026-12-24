@@ -31,7 +31,11 @@ export function AdminLayout() {
 					aria-label="回到后台首页"
 				>
 					<span className="admin-logo-pebble" aria-hidden="true">
-						<img src="/logo.png" alt="" className="admin-logo-img" />
+						<img
+							src={`${import.meta.env.BASE_URL}logo.png`}
+							alt=""
+							className="admin-logo-img"
+						/>
 					</span>
 					<span className="admin-logo-brand">one-tree</span>
 				</NavLink>

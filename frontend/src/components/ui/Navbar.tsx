@@ -180,7 +180,11 @@ export function Navbar() {
 							aria-label="回到主页"
 						>
 							<span className={styles.logoPebble} aria-hidden="true">
-								<img src="/logo.png" alt="" className={styles.logoImg} />
+								<img
+									src={`${import.meta.env.BASE_URL}logo.png`}
+									alt=""
+									className={styles.logoImg}
+								/>
 							</span>
 							<span className={styles.logoBrand}>one-tree</span>
 						</Link>
