@@ -212,7 +212,7 @@ def _validate_numbers(report: ReportNarrative, facts: str) -> None:
 
 现在各端的测试读仓库里的同一批文件，改了一侧的字段，另一侧的测试会失败。[`contracts/sse/`](contracts/sse/README.md) 有 20 份 SSE 样例，18 份录自网关或后端的真实输出，2 份手写。[`contracts/internal/`](contracts/internal/README.md) 有 4 份内部接口 JSON。比对时忽略说明文字这类自由文本，只看帧的顺序和结构化字段。
 
-前端类型由后端的 OpenAPI 生成，CI 重新生成后比对差异。CI 目前只跑后端和前端的测试，网关测试要在本地运行。
+前端类型由后端的 OpenAPI 生成，CI 重新生成后比对差异。后端、前端和网关的测试都在 CI 里运行。
 
 ## 工程成绩单
 
@@ -272,7 +272,7 @@ def _validate_numbers(report: ReportNarrative, facts: str) -> None:
 
 <sub>2026-12-23 统计。前三组在本机运行通过，其中 2 项后端测试要求数据库时区为 UTC；Playwright 只统计了数量，这次没有重跑。</sub>
 
-[CI](.github/workflows/production.yml) 运行后端与前端检查，验证 Alembic 从空库、当前库和旧库升级，用 ShellCheck 检查脚本，再启动整套容器做冒烟测试。[`deploy/bin/`](deploy/bin/) 有 12 个生产脚本，覆盖初始化、部署、备份、恢复、回滚、证书和数据迁移。
+[CI](.github/workflows/production.yml) 运行后端、前端和网关的检查，验证 Alembic 从空库、当前库和旧库升级，用 ShellCheck 检查脚本，再启动整套容器做冒烟测试。[`deploy/bin/`](deploy/bin/) 有 12 个生产脚本，覆盖初始化、部署、备份、恢复、回滚、证书和数据迁移。
 
 ## 快速开始
 
