@@ -121,10 +121,11 @@
 	object-position: top center;
 }
 
+/* 新界面的页面标题都在左上：标签贴着顶栏那一条放，不压到标题 */
 .lp-arc-card figcaption {
 	position: absolute;
-	top: 0.75rem;
-	left: 0.75rem;
+	top: 0.5rem;
+	left: 0.5rem;
 	display: flex;
 	align-items: baseline;
 	gap: var(--space-8);
@@ -375,6 +376,12 @@
 	}
 	.lp-arc-slot[data-edge] {
 		display: none;
+	}
+	.lp-arc-card figcaption {
+		top: 0.25rem;
+		left: 0.25rem;
+		padding-block: 0;
+		font-size: var(--text-caption);
 	}
 	.lp-lesson {
 		gap: var(--space-64);
