@@ -15,7 +15,7 @@ ONETREE_DOCKER_DAEMON_FILE="${ONETREE_DOCKER_DAEMON_FILE:-/etc/docker/daemon.jso
 ONETREE_JOURNALD_DROPIN_FILE="${ONETREE_JOURNALD_DROPIN_FILE:-/etc/systemd/journald.conf.d/onetree.conf}"
 ONETREE_SYSTEMD_UNIT_DIR="${ONETREE_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
 
-REPOSITORY_URL="https://github.com/innovationpuls-creator/mutiagent.git"
+REPOSITORY_URL="https://github.com/innovationpuls-creator/onetree.git"
 REPOSITORY_BRANCH="main"
 VITE_ICP_BEIAN_NUMBER="粤ICP备2026100568号-1"
 DOCKER_OFFICIAL_REPOSITORY="https://download.docker.com/linux/ubuntu"

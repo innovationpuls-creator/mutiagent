@@ -13,7 +13,7 @@ fail() {
 [[ -f "$RUNBOOK" ]] || fail "missing Docker production runbook"
 
 grep -Fq \
-  'https://raw.githubusercontent.com/innovationpuls-creator/mutiagent/main/deploy/bin/bootstrap' \
+  'https://raw.githubusercontent.com/innovationpuls-creator/onetree/main/deploy/bin/bootstrap' \
   "$RUNBOOK" || fail "bootstrap URL is missing"
 grep -Fq '/opt/onetree/bin/deploy' "$RUNBOOK" \
   || fail "deploy command is missing"

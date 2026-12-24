@@ -53,7 +53,7 @@ web
 - `docs/project-overview.md`：项目闭环与模块地图，结合当前实现核对。
 - `frontend/src/App.tsx`：学生端、管理端路由与权限边界。
 - `frontend/src/pages/`：课程路径、阅读、测验、成长和管理端的现有实现。
-- `docs/screenshots/`、`docs/readme/`：界面截图和演示图；成长报告演示使用合成测试数据。
+- `docs/readme/`：界面截图和演示图；成长报告演示使用合成测试数据。
 - `frontend/public/logo.png`、`frontend/public/favicon.svg`：既有品牌资产。
 - `docs/ui-design/`：现有界面规范，后续界面任务按作用范围读取。
 - `docs/api-specs/`、`frontend/openapi.json`：接口资料，字段和行为以当前代码及生成结果为准。

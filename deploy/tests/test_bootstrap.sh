@@ -384,7 +384,7 @@ printf '\n' >> "$COMMAND_LOG"
 
 if [[ "${1:-}" == "-C" && "${3:-}" == "remote" && \
   "${4:-}" == "get-url" && "${5:-}" == "origin" ]]; then
-  printf '%s\n' 'https://github.com/innovationpuls-creator/mutiagent.git'
+  printf '%s\n' 'https://github.com/innovationpuls-creator/onetree.git'
   exit 0
 fi
 if [[ "${1:-}" == "clone" ]]; then
@@ -779,7 +779,7 @@ assert git_clone == [
     "--branch",
     "main",
     "--single-branch",
-    "https://github.com/innovationpuls-creator/mutiagent.git",
+    "https://github.com/innovationpuls-creator/onetree.git",
     str(env_path.parent),
 ], git_clone
 

@@ -56,7 +56,7 @@ ls -lh /root/onetree-migration.tar.gz
 在服务器 root 终端完整执行这一行：
 
 ```bash
-curl -fL --retry 5 --connect-timeout 10 https://raw.githubusercontent.com/innovationpuls-creator/mutiagent/main/deploy/bin/bootstrap -o /root/onetree-bootstrap && chmod 700 /root/onetree-bootstrap && /root/onetree-bootstrap
+curl -fL --retry 5 --connect-timeout 10 https://raw.githubusercontent.com/innovationpuls-creator/onetree/main/deploy/bin/bootstrap -o /root/onetree-bootstrap && chmod 700 /root/onetree-bootstrap && /root/onetree-bootstrap
 ```
 
 脚本依次询问四项内容：

@@ -3,7 +3,7 @@
   <img src="docs/readme/cover.svg" alt="OneTree · 一棵树，让学习像树一样，自然生长。AI 个性化学习系统，包含 TypeScript 网关、FastAPI 内核和五层动效框架" width="100%" />
 </picture></p>
 
-<p align="center"><a href="https://onetree.chat">在线体验</a> · <a href="#动态交互演示">动态交互演示</a> · <a href="#前端交互工程">前端交互工程</a> · <a href="#后端与-ai-架构">后端与 AI 架构</a> · <a href="#工程成绩单">工程成绩单</a> · <a href="#快速开始">快速开始</a></p>
+<p align="center"><a href="https://innovationpuls-creator.github.io/onetree/">在线体验（演示数据）</a> · <a href="#动态交互演示">动态交互演示</a> · <a href="#前端交互工程">前端交互工程</a> · <a href="#后端与-ai-架构">后端与 AI 架构</a> · <a href="#工程成绩单">工程成绩单</a> · <a href="#快速开始">快速开始</a></p>
 
 OneTree 是一个 AI 个性化学习系统。学生说明目标后，可以按生成的课程路径学习、做测验，并查看成长报告；管理员负责维护培养方案、账号和教材。
 
@@ -215,7 +215,7 @@ cd frontend && npm ci && npm run dev
 
 ```bash
 brew install uv postgresql@18 && brew services start postgresql@18
-git clone https://github.com/innovationpuls-creator/mutiagent.git && cd mutiagent
+git clone https://github.com/innovationpuls-creator/onetree.git && cd onetree
 psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DATABASE mutiagent OWNER mutiagent"
 ```
 
