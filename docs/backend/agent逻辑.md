@@ -14,7 +14,7 @@ flowchart LR
   NG -->|/api/ai/* /api/chat/message /api/forest/ai/stream /api/branch/canopy/report/stream| GW[ai-gateway :8100]
   NG -->|其余 /api/*| BE[Python backend :8000]
   GW -->|/internal/* + X-Internal-Token| BE
-  BE -->|/internal/ai/* 出题 批改 KB 翻译 搜书| GW
+  BE -->|/internal/ai/* 出题 批改 KB 翻译| GW
   GW -->|用户自带模型| LLM[(模型提供商)]
   BE --- DB[(PostgreSQL)]
 ```
@@ -121,7 +121,7 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
   - 图片：图片题作答（服务端记录或草稿）和学生提问附带的图片都以图片内容随用户消息发送，提示词里用「附图 N」对应编号，base64 不进提示词文本。有图片时用 `quiz_vision` 场景取模型；若该模型不支持图片，提示词会说明没看到图片，以判题评语里的描述为准。
   - 旧实现把整个前端上下文 `JSON.stringify` 后截到 6000 字：图片题答案的 base64 会把后面的 `grading_result` 截掉，模型因此说看不到判题结果、也读不了图片。
 - **成森累计成长报告**（`POST /api/branch/canopy/report/stream`，[ai/growthReport.ts](../../ai-gateway/src/ai/growthReport.ts)）：证据工具 `read_quiz`、`read_chapter`、`read_textbook`（每次报告最多 6 次读取），提交工具 `submit_growth_report` 由 Python `report-validate` 做数字/引用溯源校验，最多自纠 2 次，保证不出现无法溯源的结论。
-- **知识库 AI**：管理员的教材搜书与外文教材入库翻译使用**管理员本人**的模型配置（`KnowledgeBaseIngestionJob.triggered_by_uid` 记录触发者），经 `/internal/ai/kb/search-textbook-sources` 与 `/internal/ai/kb/translate-chunk` 调用网关（[ai/kb.ts](../../ai-gateway/src/ai/kb.ts)）。
+- **知识库 AI**：搜书和外文教材翻译都使用**管理员本人**的模型配置。搜书由网关的知识库 Agent 完成（[ai/kbAgent.ts](../../ai-gateway/src/ai/kbAgent.ts)，前端直接请求 `/api/admin/knowledge-base/agent/stream`），候选来源交给 Python 的 `/internal/knowledge-base/verify-source` 校验。翻译由后端经 `/internal/ai/kb/translate-chunk` 调用网关（[ai/kb.ts](../../ai-gateway/src/ai/kb.ts)），`KnowledgeBaseIngestionJob.triggered_by_uid` 记录用谁的模型。
 - **教材知识库后台整理**（[knowledge_base_worker.py](../../backend/app/workers/knowledge_base_worker.py)）：仍由独立进程 `python -m app.workers` 运行，通过 PostgreSQL 行锁（`FOR UPDATE SKIP LOCKED`）、租约与心跳机制消费 `KnowledgeBaseIngestionJob`。
 
 ## 7. Python 侧遗留的确定性模块

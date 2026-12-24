@@ -43,7 +43,7 @@ AI 编排由 `ai-gateway/` 承担，Python 后端是数据核心（详见 [Agent
 
 模型由**用户个人配置**（`/api/model-config`），按场景绑定，未配置时对话与 AI 功能被拦截并引导配置；用量写入 `user_model_usage_log` 并在看板展示。
 
-知识库整理不在上述对话图内。它由 `python -m app.workers` 消费 `KnowledgeBaseIngestionJob`，使用租约、心跳和重试处理长任务；其中的 AI 搜书与外文翻译使用触发整理的管理员的个人模型。
+知识库整理不在上述对话图内。它由 `python -m app.workers` 消费 `KnowledgeBaseIngestionJob`，使用租约、心跳和重试处理长任务；其中的外文翻译使用触发整理的管理员的个人模型。搜书不经过这个 worker，由网关的知识库 Agent 完成，同样使用管理员本人的模型。
 
 ## 页面与接口入口
 

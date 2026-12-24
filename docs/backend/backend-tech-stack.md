@@ -26,7 +26,7 @@ npm install && npm run dev   # 默认 127.0.0.1:8100
 | JSON 存储 | PostgreSQL JSONB | 画像、路径、课程大纲、会话消息 |
 | 认证 | python-jose + bcrypt | Bearer token 认证（网关复用同一 `JWT_SECRET` 验签） |
 | 模型接入 | 用户自带模型（OpenAI 兼容 / OAuth 订阅等），按场景绑定 | 凭据用 `MODEL_SECRET_ENCRYPTION_KEY` 加密保存 |
-| 视频检索 | 阿里云 DashScope（Bilibili 搜索） | 唯一保留的 Python 侧模型调用，平台密钥可选，缺失则视频降级 |
+| 视频检索 | 网关视频 Agent + `WEB_SEARCH_*` 联网搜索 | 模型在网关搜索并挑选 Bilibili 视频，Python 只校验链接和拼装内容；未配置搜索服务或找不到时，本小节不带视频 |
 
 ## 架构总览
 
@@ -38,7 +38,7 @@ npm install && npm run dev   # 默认 127.0.0.1:8100
   /internal/*                                                                              -> 404（仅容器网络内可达）
 
 ai-gateway --X-Internal-Token--> backend /internal/*   （上下文、校验、保存、锁）
-backend    --X-Internal-Token--> ai-gateway /internal/ai/*   （出题、批改、KB 翻译/搜书）
+backend    --X-Internal-Token--> ai-gateway /internal/ai/*   （出题、批改、KB 翻译）
 ```
 
 一轮对话：网关校验 JWT → 从 `/internal/chat/sessions/{id}/context` 读取会话/画像/路径/大纲 → `StateGraph` 单次执行（`entry → supervisor → 各 Agent → finalize`）→ SSE 输出 → `/internal/chat/sessions/{id}/turn` 落库 → 输出 `message_completed` / `session_completed`。
@@ -67,7 +67,8 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 | 小节多模态资源 | `resourceAgent` | `courses/.../chapters/*/generation-prepare|finish`、`sections/*/markdown|video|animation`、`resources`（章节锁与检查点） |
 | 测验出题 / 批改 | `ai/quiz.ts` | `students/{uid}/quiz-material`；forest 路由经 `acall_gateway_ai` 调用网关 |
 | Forest AI / 成长报告 | `ai/forestAi.ts`、`ai/growthReport.ts` | `forest/chapters/.../material`、`canopy/{uid}/report-context|report-evidence|report-validate` |
-| 知识库搜书 / 外文翻译 | `ai/kb.ts` | 由 `knowledge_base_service` 调用网关，使用管理员本人模型 |
+| 知识库搜书 | `ai/kbAgent.ts`（`/api/admin/knowledge-base/agent/stream`） | `knowledge-base/overview`、`knowledge-base/verify-source`；使用管理员本人模型 |
+| 外文教材翻译 | `ai/kb.ts` | 由 `knowledge_base_service` 调用网关，使用触发整理的管理员的模型 |
 
 `backend/app/orchestration/` 现仅保留不含模型调用的纯契约/校验工具（见 [Agent 逻辑 §7](agent逻辑.md)）。
 
