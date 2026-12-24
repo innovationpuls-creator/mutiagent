@@ -168,7 +168,8 @@
 
 .leaf-grow-step {
 	display: grid;
-	grid-template-columns: var(--space-32) var(--space-40) 1fr var(--space-24);
+	/* 标签列随字号缩放：最长三个字，放大字号也不折行。 */
+	grid-template-columns: var(--space-32) 2.75rem 1fr var(--space-24);
 	align-items: center;
 	gap: var(--space-8);
 	min-block-size: var(--space-44);
