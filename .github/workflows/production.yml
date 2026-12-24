@@ -192,6 +192,28 @@ jobs:
           npm run gen:api
           git -C .. diff --exit-code -- frontend/openapi.json frontend/src/types/api.ts
 
+  ai-gateway:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "^22.19.0"
+          cache: npm
+          cache-dependency-path: ai-gateway/package-lock.json
+      - name: Install AI gateway dependencies
+        working-directory: ai-gateway
+        run: npm ci
+      - name: Typecheck AI gateway
+        working-directory: ai-gateway
+        run: npm run typecheck
+      - name: Lint AI gateway
+        working-directory: ai-gateway
+        run: npm run lint
+      - name: Test AI gateway
+        working-directory: ai-gateway
+        run: npm test
+
   containers:
     runs-on: ubuntu-24.04
     services:
