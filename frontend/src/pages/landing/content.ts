@@ -1,5 +1,5 @@
 /**
- * 首页素材（docs/ui-design/14）。截图是真实产品界面（测试账号、真实生成的内容）。
+ * 首页素材（docs/ui-design/14）。截图拍自生产构建的真实界面，数据是 e2e/support 的离线夹具，不是模型输出。
  * 画面讲产品，文字只留一句：每屏一个短标题，每张卡只标阶段名。不编数字、不编评价。
  */
 import branchShot from "./shots/branch.webp";
@@ -36,7 +36,7 @@ export const STAGES: readonly Stage[] = [
 	{ id: "canopy", name: "成森", role: "学习成长" },
 ];
 
-/** 叶茂里真实生成的一段逐步动画（n! 与 2^n），五步各截一张。 */
+/** 叶茂里的一段逐步动画（n! 与 2^n），五步各截一张。 */
 export const LESSON_STEPS: readonly string[] = [
 	lesson1,
 	lesson2,

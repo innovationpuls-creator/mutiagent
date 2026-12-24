@@ -36,7 +36,7 @@ function useAutoStep(enabled: boolean) {
 }
 
 /**
- * 第二屏：一扇大窗口里播放叶茂真实生成的逐步动画（n! 与 2^n 的五步截图依次淡入），
+ * 第二屏：一扇大窗口里播放叶茂的逐步动画（n! 与 2^n 的五步截图依次淡入），
  * AI 角色趴在窗口右上角看着。下面五个刻度跟着走，也可以点。
  */
 export function LessonShowcase() {
@@ -74,7 +74,7 @@ export function LessonShowcase() {
 							src={src}
 							alt={
 								index === auto.step
-									? `叶茂里真实生成的逐步动画：n! 与 2^n 的增长对比，第 ${index + 1} 步`
+									? `叶茂里的逐步动画：n! 与 2^n 的增长对比，第 ${index + 1} 步`
 									: ""
 							}
 							aria-hidden={index === auto.step ? undefined : true}
