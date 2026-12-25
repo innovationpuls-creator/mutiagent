@@ -78,7 +78,7 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 
 ## 数据库模型
 
-项目包含以下核心 SQLModel 数据库表（当前共 24 张表，字段与迁移以 `backend/app/models.py` 及 `backend/migrations/versions/` 为准；详见 [数据库表结构文档](../database/数据库表结构.md)）：
+项目包含以下核心 SQLModel 数据库表（当前共 26 张表，字段与迁移以 `backend/app/models.py` 及 `backend/migrations/versions/` 为准；详见 [数据库表结构文档](../database/数据库表结构.md)）：
 
 1. **User** (`user`)：用户账户及基本属性（角色：`student` / `admin`）。
 2. **CultivationProgram** (`cultivationprogram`)：通用培养方案大纲模板。
@@ -104,8 +104,10 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 22. **UserCustomModel** (`user_custom_model`)：用户自定义模型及其能力声明。
 23. **UserModelPreferences** (`user_model_preferences`)：用户的简单/高级模型绑定与快速切换。
 24. **UserModelUsageLog** (`user_model_usage_log`)：个人模型用量记录（用量看板数据源）。
+25. **TextbookSectionIndex** (`textbooksectionindex`)：已发布教材的小节分段、全文索引和向量，可重建。
+26. **TextbookIndexState** (`textbookindexstate`)：每本教材的索引版本、向量模型和最近尝试时间。
 
-生产环境通过 Alembic 迁移（`0001_production_baseline` ~ `0009_kb_job_triggered_by`）管理结构演进；开发与测试初始化时 `init_db` 会创建当前模型并由 `schema_upgrades.py` 兼容历史结构（如将旧 `teacher` 角色规范为 `admin`、将 `cultivationprogram.teacher_uid` 迁移为 `admin_uid`、清理已废弃的 `textbook.embedding` 列、删除旧 `useragentconversation`/`userlearningpath`、升级 JSON 为 JSONB 等）。
+生产环境通过 Alembic 迁移（`0001_production_baseline` ~ `0010_textbook_section_index`）管理结构演进；开发与测试初始化时 `init_db` 会创建当前模型并由 `schema_upgrades.py` 兼容历史结构（如将旧 `teacher` 角色规范为 `admin`、将 `cultivationprogram.teacher_uid` 迁移为 `admin_uid`、清理已废弃的 `textbook.embedding` 列、删除旧 `useragentconversation`/`userlearningpath`、升级 JSON 为 JSONB 等）。
 
 ## API 分组
 

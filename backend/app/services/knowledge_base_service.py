@@ -41,6 +41,7 @@ from app.services.document_parser_service import (
     DocumentParseError,
     parse_textbook_source_to_sections,
 )
+from app.services.section_index_service import invalidate_section_index
 
 logger = logging.getLogger(__name__)
 _AgentResult = TypeVar("_AgentResult")
@@ -171,12 +172,12 @@ def upsert_structured_textbook(
     _reject_duplicate_section_ids(supplied_section_ids)
 
     incoming_outline_section_ids = {
-        row["section_id"] for row in _outline_summary(textbook.outline)
+        row["section_id"] for row in outline_summary(textbook.outline)
     }
     if stored_textbook is not None:
         _reject_published_structured_overwrite(stored_textbook)
         stored_outline_section_ids = {
-            row["section_id"] for row in _outline_summary(stored_textbook.outline)
+            row["section_id"] for row in outline_summary(stored_textbook.outline)
         }
         if any(
             section_id not in stored_outline_section_ids
@@ -541,7 +542,7 @@ def run_textbook_source_ingestion(
             source_url,
             source_language,
         )
-        outline_sections = _outline_summary(outline)
+        outline_sections = outline_summary(outline)
         if not outline_sections:
             raise ValueError("教材解析失败：未提取到可校对大纲。")
         missing_section_ids = [
@@ -707,6 +708,7 @@ def _replace_textbook_ingestion_content(
 ) -> None:
     textbook.outline = outline
     session.add(textbook)
+    invalidate_section_index(session, textbook.textbook_id)
     existing_sections = session.exec(
         select(TextbookSectionContent).where(
             TextbookSectionContent.textbook_id == textbook.textbook_id
@@ -872,6 +874,7 @@ def publish_textbook(session: Session, textbook_id: str) -> Textbook:
         textbook.student_availability_status = "published"
         textbook.published_at = datetime.now(timezone.utc)
         session.add(textbook)
+        invalidate_section_index(session, textbook_id)
         create_gap_resolved_notices_for_textbook(session, textbook_id, commit=False)
         session.commit()
     except Exception:
@@ -901,7 +904,7 @@ def list_published_textbooks(
             "title": textbook.title,
             "tags": [tag for tag in textbook.tags if isinstance(tag, str)],
             "description": textbook.description,
-            "section_count": len(_outline_summary(textbook.outline)),
+            "section_count": len(outline_summary(textbook.outline)),
         }
         for textbook in textbooks
     ]
@@ -927,7 +930,7 @@ def published_textbook_outline(
     textbook = session.get(Textbook, textbook_id)
     if textbook is None or textbook.student_availability_status != "published":
         raise ValueError("教材不存在或未发布。")
-    sections = _outline_summary(textbook.outline)
+    sections = outline_summary(textbook.outline)
     start = max(0, offset)
     return {
         "textbook_id": textbook.textbook_id,
@@ -1310,7 +1313,7 @@ def textbook_payload_covers_topic(
         title,
         description,
         *tags,
-        *[row["title"] for row in _outline_summary(outline)],
+        *[row["title"] for row in outline_summary(outline)],
     ]
     return any(normalized_topic in item for item in searchable_text)
 
@@ -1334,12 +1337,12 @@ def _textbook_covers_topic(textbook: Textbook, topic: str) -> bool:
         textbook.title,
         textbook.description,
         *[tag for tag in textbook.tags if isinstance(tag, str)],
-        *[row["title"] for row in _outline_summary(textbook.outline)],
+        *[row["title"] for row in outline_summary(textbook.outline)],
     ]
     return any(normalized_topic in item for item in searchable_text)
 
 
-def _outline_summary(outline: object) -> list[dict[str, str]]:
+def outline_summary(outline: object) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
 
     def collect(value: object) -> None:
@@ -1394,7 +1397,7 @@ def _outline_leaf_summary(outline: object) -> list[dict[str, str]]:
 def _outline_has_named_section(outline: object) -> bool:
     return any(
         row["section_id"].strip() and row["title"].strip()
-        for row in _outline_summary(outline)
+        for row in outline_summary(outline)
     )
 
 
@@ -1453,7 +1456,7 @@ def search_admin_textbooks(
             textbook.title,
             textbook.description,
             *[tag for tag in textbook.tags if isinstance(tag, str)],
-            *[row["title"] for row in _outline_summary(textbook.outline)],
+            *[row["title"] for row in outline_summary(textbook.outline)],
         ]
         score = sum(10 for item in searchable_text if normalized_query in item.lower())
         if textbook.student_availability_status == "published":
@@ -1572,7 +1575,7 @@ def _ensure_source_result_parseable(
         )
     except DocumentParseError as exc:
         raise ValueError(f"教材来源解析失败：{exc}") from exc
-    outline_sections = _outline_summary(outline)
+    outline_sections = outline_summary(outline)
     if not outline_sections:
         raise ValueError("教材来源无法解析出可校对大纲。")
     has_missing_content = any(

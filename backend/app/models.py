@@ -2,8 +2,17 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, Column, Index, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import (
+    REAL,
+    CheckConstraint,
+    Column,
+    Computed,
+    Index,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlmodel import Field, SQLModel
 
 _jsonb = JSONB(none_as_null=False)
@@ -364,6 +373,49 @@ class TextbookSectionContent(SQLModel, table=True):
     content_original: str = Field(default="")
     content_zh: str = Field(default="")
     content_char_count: int = Field(default=0)
+
+
+class TextbookSectionIndex(SQLModel, table=True):
+    """Search index: chunks of published sections. Derived data, safe to rebuild."""
+
+    __table_args__ = (
+        Index(
+            "ix_textbooksectionindex_search_vector",
+            "search_vector",
+            postgresql_using="gin",
+        ),
+    )
+
+    textbook_id: str = Field(primary_key=True, max_length=64)
+    section_id: str = Field(primary_key=True, max_length=128)
+    chunk_index: int = Field(primary_key=True)
+    back_matter: bool = Field(default=False)
+    content: str = Field(sa_column=Column(Text, nullable=False))
+    # Plain REAL[], cast to pgvector's type inside the query, so that the schema
+    # does not depend on the extension being installed.
+    embedding: list[float] | None = Field(
+        default=None, sa_column=Column(ARRAY(REAL), nullable=True)
+    )
+    search_vector: str | None = Field(
+        default=None,
+        sa_column=Column(
+            TSVECTOR,
+            Computed("to_tsvector('english'::regconfig, content)", persisted=True),
+            nullable=True,
+        ),
+    )
+
+
+class TextbookIndexState(SQLModel, table=True):
+    """What a textbook's index was built with, and when it was last tried.
+
+    No row means that the index is missing or outdated.
+    """
+
+    textbook_id: str = Field(primary_key=True, max_length=64)
+    index_version: int
+    embedding_model: str = Field(default="", max_length=128)
+    attempted_at: datetime
 
 
 class TextbookExtensionResource(SQLModel, table=True):

@@ -42,7 +42,7 @@ def test_empty_schema_upgrades_to_alembic_head(tmp_path: Path) -> None:
     assert table_names == set(SQLModel.metadata.tables) | {"alembic_version"}
     with engine.connect() as connection:
         revision = connection.execute(text("SELECT version_num FROM alembic_version"))
-        assert revision.scalar_one() == "0009_kb_job_triggered_by"
+        assert revision.scalar_one() == "0010_textbook_section_index"
         column = connection.execute(
             text(
                 "SELECT is_nullable, column_default "
@@ -75,7 +75,7 @@ def test_alembic_prefers_database_url_environment(
     engine = create_engine(database_url)
     with engine.connect() as connection:
         revision = connection.execute(text("SELECT version_num FROM alembic_version"))
-        assert revision.scalar_one() == "0009_kb_job_triggered_by"
+        assert revision.scalar_one() == "0010_textbook_section_index"
 
 
 def test_programmatic_alembic_config_precedes_database_url_environment(
@@ -97,7 +97,7 @@ def test_programmatic_alembic_config_precedes_database_url_environment(
     engine = create_engine(database_url)
     with engine.connect() as connection:
         revision = connection.execute(text("SELECT version_num FROM alembic_version"))
-        assert revision.scalar_one() == "0009_kb_job_triggered_by"
+        assert revision.scalar_one() == "0010_textbook_section_index"
 
 
 def test_ingestion_job_lease_migration_preserves_existing_job(
@@ -446,3 +446,81 @@ def test_admin_program_drop_embed_migration_upgrades_legacy_columns(
         ).scalar_one()
     assert role == "admin"
     assert owner_uid == "legacy-teacher"
+
+
+def test_section_index_migration_goes_down_and_replaces_leftover_tables(
+    tmp_path: Path,
+) -> None:
+    from alembic import command
+
+    from app.migration_state import _alembic_config, assert_schema_at_head
+
+    engine = create_engine(postgresql_test_url(tmp_path, "alembic-section-index"))
+    config = _alembic_config(engine)
+    command.upgrade(config, "head")
+    assert inspect(engine).has_table("textbooksectionindex")
+    command.downgrade(config, "0009_kb_job_triggered_by")
+    assert not inspect(engine).has_table("textbooksectionindex")
+    assert not inspect(engine).has_table("textbookindexstate")
+
+    # A restored older backup leaves newer tables in place.
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE textbooksectionindex (stale int)"))
+        connection.execute(text("CREATE TABLE textbookindexstate (stale int)"))
+    command.upgrade(config, "head")
+    assert_schema_at_head(engine)
+    columns = {c["name"] for c in inspect(engine).get_columns("textbooksectionindex")}
+    assert "embedding" in columns and "stale" not in columns
+
+
+def test_section_index_migration_keeps_textbook_rows(tmp_path: Path) -> None:
+    from alembic import command
+
+    from app.migration_state import _alembic_config
+    from app.models import Textbook, TextbookSectionContent
+
+    engine = create_engine(postgresql_test_url(tmp_path, "alembic-section-rows"))
+    config = _alembic_config(engine)
+    command.upgrade(config, "0009_kb_job_triggered_by")
+    # The baseline revision creates every current model; a real database at 0009
+    # does not have these two.
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE textbooksectionindex, textbookindexstate"))
+    with Session(engine) as session:
+        session.add(
+            Textbook(
+                textbook_id="kept",
+                source_id="source",
+                title="教材",
+                tags=["标签"],
+                outline={"sections": [{"section_id": "1.1", "title": "小节"}]},
+                student_availability_status="published",
+            )
+        )
+        session.add(
+            TextbookSectionContent(
+                section_content_id="kept-1",
+                textbook_id="kept",
+                section_id="1.1",
+                order_index=1,
+                title="小节",
+                content_original="Original text.",
+                content_zh="中文正文。",
+            )
+        )
+        session.commit()
+
+    def rows() -> list:
+        with engine.connect() as connection:
+            return [
+                connection.execute(text(f"SELECT * FROM {table}")).all()
+                for table in ("textbook", "textbooksectioncontent")
+            ]
+
+    before = rows()
+    assert [len(table) for table in before] == [1, 1]
+    command.upgrade(config, "0010_textbook_section_index")
+    assert inspect(engine).has_table("textbooksectionindex")
+    assert rows() == before
+    command.downgrade(config, "0009_kb_job_triggered_by")
+    assert rows() == before
