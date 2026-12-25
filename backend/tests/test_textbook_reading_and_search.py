@@ -41,6 +41,7 @@ from app.services.embedding_client import (
 from app.services.knowledge_base_service import (
     create_knowledge_base_ingestion_job,
     publish_textbook,
+    queue_textbook_source_ingestion_for_textbook,
     upsert_structured_textbook,
 )
 from app.services.section_index_text import (
@@ -547,13 +548,11 @@ def test_ingesting_a_published_textbook_again_invalidates_its_index(
     engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _publish_and_index(engine, with_job=True)
-    # New section ids: replacing a section by one with the same id fails on the
-    # unique constraint, because the new row is inserted before the old is gone.
-    outline = {"sections": [{"section_id": "2.1", "title": "2.1 Other"}]}
+    outline = {"sections": [{"section_id": "1.1", "title": "1.1 Only"}]}
     monkeypatch.setattr(
         kb_service,
         "parse_textbook_source_to_sections",
-        lambda *_: (outline, {"2.1": "zeppelin"}),
+        lambda *_: (outline, {"1.1": "zeppelin"}),
     )
     with Session(engine) as session:
         later = datetime.now(timezone.utc) + timedelta(minutes=1)
@@ -562,6 +561,78 @@ def test_ingesting_a_published_textbook_again_invalidates_its_index(
     assert "tb-life" not in _models(engine)
     _index(engine, None)
     assert _found(engine, "zeppelin") == ["tb-life"]
+
+
+def _organize(
+    engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+    rows: list[tuple[str, str, str]],
+) -> KnowledgeBaseIngestionJob:
+    """Queue a job and let the worker run it on a source that parses into ``rows``."""
+    outline = {"sections": [{"section_id": s, "title": t} for s, t, _ in rows]}
+    contents = {section_id: content for section_id, _, content in rows}
+    monkeypatch.setattr(
+        kb_service,
+        "parse_textbook_source_to_sections",
+        lambda *_: (outline, contents),
+    )
+    with Session(engine) as session:
+        queue_textbook_source_ingestion_for_textbook(session, "tb-again")
+        later = datetime.now(timezone.utc) + timedelta(minutes=1)
+        job = worker.claim_next_ingestion_job(session, "worker-1", later)
+        return worker.process_claimed_ingestion_job(session, job)
+
+
+def _organized_draft(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    with Session(engine) as session:
+        session.add(enabled_source())
+        session.add(textbook(textbook_id="tb-again", title="Again"))
+        session.commit()
+    rows = [("sec_1_1", "Arrays", "aardvark"), ("sec_1_2", "Lists", "badger")]
+    assert _organize(engine, monkeypatch, rows).status == "completed"
+    with Session(engine) as session:  # left over from when it was published
+        session.add(
+            TextbookIndexState(
+                textbook_id="tb-again",
+                index_version=index_service.INDEX_VERSION,
+                attempted_at=datetime.now(timezone.utc),
+            )
+        )
+        session.commit()
+
+
+def _stored_sections(engine: Engine) -> list[tuple[str, str]]:
+    with Session(engine) as session:
+        rows = session.exec(
+            select(TextbookSectionContent)
+            .where(TextbookSectionContent.textbook_id == "tb-again")
+            .order_by(TextbookSectionContent.order_index)
+        ).all()
+        return [(row.section_id, row.content_zh) for row in rows]
+
+
+def test_organizing_a_draft_again_replaces_sections_with_the_same_ids(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _organized_draft(engine, monkeypatch)
+    rows = [("sec_1_1", "Arrays", "zeppelin"), ("sec_1_2", "Lists", "yak")]
+    job = _organize(engine, monkeypatch, rows)
+    assert job.status == "completed", job.error_message
+    assert _stored_sections(engine) == [("sec_1_1", "zeppelin"), ("sec_1_2", "yak")]
+    assert "tb-again" not in _models(engine)
+
+
+def test_organizing_again_and_failing_keeps_the_old_sections(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _organized_draft(engine, monkeypatch)
+    # The second title does not fit its column: the insert fails, which is after
+    # the old rows were deleted.
+    rows = [("sec_1_1", "Arrays", "zeppelin"), ("sec_1_2", "x" * 257, "yak")]
+    job = _organize(engine, monkeypatch, rows)
+    assert job.status == "failed" and "value too long" in job.error_message
+    assert _stored_sections(engine) == [("sec_1_1", "aardvark"), ("sec_1_2", "badger")]
+    assert "tb-again" in _models(engine)
 
 
 def test_deleting_a_draft_removes_its_index(engine: Engine) -> None:

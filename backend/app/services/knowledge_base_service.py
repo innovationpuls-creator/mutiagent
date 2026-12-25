@@ -716,6 +716,7 @@ def _replace_textbook_ingestion_content(
     ).all()
     for section in existing_sections:
         session.delete(section)
+    session.flush()
     for section in prepared_sections:
         session.add(
             TextbookSectionContent(
