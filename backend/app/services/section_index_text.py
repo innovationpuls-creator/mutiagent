@@ -23,8 +23,11 @@ _LATEX_COMMAND = re.compile(
 _LATEX_MARKS = re.compile(r"[${}\\]+")
 _HEADING = re.compile(r"^#+\s*", re.MULTILINE)
 _NUMBERED = re.compile(r"(\d+)\.(\d+(?:\.\d+)*)\.?\s")
+# ``Chapter 2`` and ``第2章`` say they are chapters; ``2 Name`` may be a list item.
 _CHAPTER_TITLE = re.compile(
-    r"(?:(chapter\s+)?(\d+)\.?\s+|第\s*(\d+)\s*章\s*)(\D.*)", re.IGNORECASE
+    r"(?:chapter\s+(\d+)(?:\s*[:：]|\.?\s)|第\s*(\d+)\s*章\s*[:：]?|(\d+)\.?\s)"
+    r"\s*(\D.*)",
+    re.IGNORECASE,
 )
 _BACK_MATTER = re.compile(
     r"(?:[\d.]+\s+)?(footnotes?|exercises?|review|references(?: and further reading)?"
@@ -73,71 +76,60 @@ def _chapter_title(title: object) -> tuple[int, str, bool] | None:
     if (match := _CHAPTER_TITLE.fullmatch(str(title or "").strip())) and re.match(
         r"[A-Z\u4e00-\u9fff][^.;)。；]*$", match[4]
     ):
-        explicit = bool(match[1] or match[3])
-        return int(match[2] or match[3]), match[4].strip(), explicit
+        number = int(match[1] or match[2] or match[3])
+        return number, match[4].strip(), match[3] is None
     return None
 
 
-def _titled_groups(outline: object) -> list[tuple[int, str, dict]]:
-    """Outline groups whose title names a chapter, as ``(number, name, group)``.
+def _titled_groups(outline: object) -> list[tuple[int, str, bool, int | None, str]]:
+    """Outline groups whose title names a chapter, the most trustworthy first.
 
-    Where some say ``Chapter 2`` or ``第2章``, a title that is only a number and
-    words is taken for a list item and left out.
+    Each is ``(number, name, explicit, named, first_section_id)``, where
+    ``named`` is the chapter of the group's first numbered section.
     """
     chapters = outline.get("chapters") if isinstance(outline, dict) else None
-    titled = [
-        (found, group)
-        for group in chapters or []
-        if isinstance(group, dict) and (found := _chapter_title(group.get("title")))
-    ]
-    some_explicit = any(explicit for (_, _, explicit), _ in titled)
-    return [
-        (number, name, group)
-        for (number, name, explicit), group in titled
-        if explicit or not some_explicit
-    ]
-
-
-def _group_starts(outline: object) -> dict[str, tuple[int, int | None]]:
-    """Outline groups with a chapter title, keyed by their first section.
-
-    Each gives the number in the title and the chapter that the group's first
-    numbered section names.
-    """
-    starts: dict[str, tuple[int, int | None]] = {}
-    for chapter, _, group in _titled_groups(outline):
-        sections = [s for s in group.get("sections") or [] if isinstance(s, dict)]
-        if sections:
+    titled = []
+    for group in chapters or []:
+        if isinstance(group, dict) and (found := _chapter_title(group.get("title"))):
+            sections = [s for s in group.get("sections") or [] if isinstance(s, dict)]
             numbers = (_number(str(s.get("title"))) for s in sections)
             named = next((number[0] for number in numbers if number), None)
-            starts[str(sections[0].get("section_id"))] = (chapter, named)
-    return starts
+            first = str(sections[0].get("section_id")) if sections else ""
+            titled.append((*found, named, first))
+    # Numbering that agrees with the title counts most, then the explicit form.
+    return sorted(titled, key=lambda group: (group[3] != group[0], not group[2]))
 
 
 def chapter_numbers(sections: Sequence[dict], outline: object) -> list[int | None]:
     """The chapter each section belongs to, read off numbers like ``3.2``.
 
-    Parsing sometimes mistakes prose ("8.5 seconds, and…") for a heading or a
-    chapter, so a later chapter needs evidence: it is the next one and starts at
+    Parsing sometimes mistakes prose ("8.5 seconds, and…") or a list item for a
+    heading, so a later chapter needs evidence: it is the next one and starts at
     ``.1``, the next numbered title goes on in it, or an outline group titled
-    with its number starts there. Such a group must number its sections in that
-    chapter; one without numbers must be the next chapter, with no lower chapter
-    numbered after it. The first numbered section may open any chapter. Sections
-    before it have none.
+    with its number starts there. That group's own numbering must agree. A group
+    without numbered sections counts only as ``Chapter N`` or ``第N章`` for the
+    next chapter, with no lower chapter numbered after it. The first numbered
+    section may open any chapter. Sections before it have none.
     """
-    starts = _group_starts(outline)
+    # Outline groups that may open a chapter: whether their numbering says so.
+    starts = {
+        first: (number, named == number)
+        for number, _, explicit, named, first in _titled_groups(outline)
+        if first and (named == number or (explicit and named is None))
+    }
     parsed = [_number(section["title"]) for section in sections]
     current: int | None = None
     numbers = []
     for index, section in enumerate(sections):
         if start := starts.get(section["section_id"]):
-            chapter, named = start
+            chapter, numbered = start
             reached = current or 0
-            if named is None and chapter == reached + 1:
-                following = next(filter(None, parsed[index:]), None)
-                if following is None or following[0] >= chapter:
-                    current = chapter
-            elif chapter > reached and named == chapter:
+            # With no numbers of its own, a lower one later shows a stray line.
+            later = next(filter(None, parsed[index:]), None)
+            unrefuted = not later or later[0] >= chapter
+            if chapter > reached and (
+                numbered or (chapter == reached + 1 and unrefuted)
+            ):
                 current = chapter
         if found := parsed[index]:
             chapter, number = found
@@ -155,7 +147,7 @@ def chapter_numbers(sections: Sequence[dict], outline: object) -> list[int | Non
 
 def _chapter_titles(outline: object) -> dict[int, str]:
     titles: dict[int, str] = {}
-    for number, name, _ in _titled_groups(outline):
+    for number, name, *_ in _titled_groups(outline):
         titles.setdefault(number, name)
     return titles
 

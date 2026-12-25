@@ -331,7 +331,7 @@ def _book_of(markdown: str) -> list[tuple[int, list[str]]]:
     return [(number, titles) for number, _, titles in _chapters_of(markdown)]
 
 
-def test_a_list_item_is_not_a_chapter_when_lower_numbers_follow() -> None:
+def test_a_bare_number_opens_no_chapter_without_numbered_sections() -> None:
     markdown = """
 ## 1.1 Arrays
 2 Copy the node
@@ -342,16 +342,82 @@ def test_a_list_item_is_not_a_chapter_when_lower_numbers_follow() -> None:
 """
     titles = ["1.1 Arrays", "Aside", "1.2 Links", "1.3 Skips"]
     assert _book_of(markdown) == [(1, titles)]
-    # A real chapter without numbered sections has only higher numbers after it.
+    # Nor when the numbered section under it belongs to another chapter.
+    other = "## 1.1 Arrays\n2 Copy the node\n## Aside\n## 1.2 Links\n"
+    assert _book_of(other) == [(1, ["1.1 Arrays", "Aside", "1.2 Links"])]
+    higher = "## 1.1 Arrays\n2 Copy the node\n## Aside\n## 3.2 Heaps\n## 3.3 Tries\n"
+    assert [number for number, _ in _book_of(higher)] == [1, 3]
+    # Nor after the last numbered section of the book.
+    last = "## 1.1 Arrays\n2 Copy the node\n## Aside\n"
+    assert _book_of(last) == [(1, ["1.1 Arrays", "Aside"])]
+    # A real chapter without numbered sections says that it is one.
     real = """
 # 1 Lists
 ## 1.1 Arrays
-# 2 History
+# Chapter 2 History
 ## Early machines
 # 3 Trees
 ## 3.1 Heaps
 """
     assert [number for number, _ in _book_of(real)] == [1, 2, 3]
+
+
+def test_an_explicit_line_is_no_chapter_when_lower_numbers_follow() -> None:
+    # A wrapped cross-reference, parted from 1.2 by another line like a heading.
+    markdown = """
+## 1.1 Arrays
+Chapter 2 AVL trees are discussed later
+## Aside
+3 Free the node
+## 1.2 Links
+## 1.3 Skips
+"""
+    titles = ["1.1 Arrays", "Aside", "1.2 Links", "1.3 Skips"]
+    assert _book_of(markdown) == [(1, titles)]
+
+
+def test_a_bare_number_counts_when_its_own_sections_agree() -> None:
+    # Nothing but the heading says that the single section 3.2 opens chapter 3.
+    markdown = """
+# 1 Lists
+## 1.1 Arrays
+# 3 Trees
+## 3.2 Heaps
+"""
+    assert _chapters_of(markdown) == [
+        (1, "Lists", ["1.1 Arrays"]),
+        (3, "Trees", ["3.2 Heaps"]),
+    ]
+    # A later line in the explicit form does not rename that chapter.
+    renamed = markdown + "Chapter 3 Shows Results\n## Aside\n"
+    assert _chapters_of(renamed)[1][1] == "Trees"
+
+
+@pytest.mark.parametrize(
+    ("headings", "names"),
+    [
+        (("Chapter 1: Lists", "Chapter 2: Trees"), ("Lists", "Trees")),
+        (("第1章：链表", "第2章：树"), ("链表", "树")),
+    ],
+    ids=["english", "chinese"],
+)
+def test_chapter_headings_may_use_a_colon(
+    headings: tuple[str, str], names: tuple[str, str]
+) -> None:
+    markdown = f"""
+# {headings[0]}
+## Arrays
+1 Allocate the node
+## Allocation
+2 Link the node
+## Linking
+# {headings[1]}
+## Heaps
+"""
+    assert _chapters_of(markdown) == [
+        (1, names[0], ["Arrays", "Allocation", "Linking"]),
+        (2, names[1], ["Heaps"]),
+    ]
 
 
 def test_a_list_item_is_not_a_chapter_in_a_book_that_names_its_chapters() -> None:
