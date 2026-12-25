@@ -23,7 +23,9 @@ _LATEX_COMMAND = re.compile(
 _LATEX_MARKS = re.compile(r"[${}\\]+")
 _HEADING = re.compile(r"^#+\s*", re.MULTILINE)
 _NUMBERED = re.compile(r"(\d+)\.(\d+(?:\.\d+)*)\.?\s")
-_CHAPTER_TITLE = re.compile(r"(?:chapter\s+)?(\d+)\.?\s+(\D.*)", re.IGNORECASE)
+_CHAPTER_TITLE = re.compile(
+    r"(?:(chapter\s+)?(\d+)\.?\s+|第\s*(\d+)\s*章\s*)(\D.*)", re.IGNORECASE
+)
 _BACK_MATTER = re.compile(
     r"(?:[\d.]+\s+)?(footnotes?|exercises?|review|references(?: and further reading)?"
     r"|further reading|bibliography|discussion and exercises|index)\W*$",
@@ -65,18 +67,35 @@ def _number(title: str) -> tuple[int, tuple[int, ...]] | None:
     return None
 
 
-def _outline_groups(outline: object) -> list[dict]:
-    chapters = outline.get("chapters") if isinstance(outline, dict) else None
-    return [chapter for chapter in chapters or [] if isinstance(chapter, dict)]
-
-
-def _chapter_title(title: object) -> tuple[int, str] | None:
+def _chapter_title(title: object) -> tuple[int, str, bool] | None:
+    """Number, name, and whether it says outright that it is a chapter."""
     # Prose fragments start lower-case or end like a sentence.
     if (match := _CHAPTER_TITLE.fullmatch(str(title or "").strip())) and re.match(
-        r"[A-Z\u4e00-\u9fff][^.;)]*$", match[2]
+        r"[A-Z\u4e00-\u9fff][^.;)。；]*$", match[4]
     ):
-        return int(match[1]), match[2].strip()
+        explicit = bool(match[1] or match[3])
+        return int(match[2] or match[3]), match[4].strip(), explicit
     return None
+
+
+def _titled_groups(outline: object) -> list[tuple[int, str, dict]]:
+    """Outline groups whose title names a chapter, as ``(number, name, group)``.
+
+    Where some say ``Chapter 2`` or ``第2章``, a title that is only a number and
+    words is taken for a list item and left out.
+    """
+    chapters = outline.get("chapters") if isinstance(outline, dict) else None
+    titled = [
+        (found, group)
+        for group in chapters or []
+        if isinstance(group, dict) and (found := _chapter_title(group.get("title")))
+    ]
+    some_explicit = any(explicit for (_, _, explicit), _ in titled)
+    return [
+        (number, name, group)
+        for (number, name, explicit), group in titled
+        if explicit or not some_explicit
+    ]
 
 
 def _group_starts(outline: object) -> dict[str, tuple[int, int | None]]:
@@ -86,13 +105,12 @@ def _group_starts(outline: object) -> dict[str, tuple[int, int | None]]:
     numbered section names.
     """
     starts: dict[str, tuple[int, int | None]] = {}
-    for group in _outline_groups(outline):
-        found = _chapter_title(group.get("title"))
+    for chapter, _, group in _titled_groups(outline):
         sections = [s for s in group.get("sections") or [] if isinstance(s, dict)]
-        if found and sections:
+        if sections:
             numbers = (_number(str(s.get("title"))) for s in sections)
             named = next((number[0] for number in numbers if number), None)
-            starts[str(sections[0].get("section_id"))] = (found[0], named)
+            starts[str(sections[0].get("section_id"))] = (chapter, named)
     return starts
 
 
@@ -102,8 +120,10 @@ def chapter_numbers(sections: Sequence[dict], outline: object) -> list[int | Non
     Parsing sometimes mistakes prose ("8.5 seconds, and…") for a heading or a
     chapter, so a later chapter needs evidence: it is the next one and starts at
     ``.1``, the next numbered title goes on in it, or an outline group titled
-    with its number starts there and its numbering does not say otherwise. The
-    first numbered section may open any chapter. Sections before it have none.
+    with its number starts there. Such a group must number its sections in that
+    chapter; one without numbers must be the next chapter, with no lower chapter
+    numbered after it. The first numbered section may open any chapter. Sections
+    before it have none.
     """
     starts = _group_starts(outline)
     parsed = [_number(section["title"]) for section in sections]
@@ -113,9 +133,11 @@ def chapter_numbers(sections: Sequence[dict], outline: object) -> list[int | Non
         if start := starts.get(section["section_id"]):
             chapter, named = start
             reached = current or 0
-            if chapter > reached and (
-                named == chapter or (named is None and chapter == reached + 1)
-            ):
+            if named is None and chapter == reached + 1:
+                following = next(filter(None, parsed[index:]), None)
+                if following is None or following[0] >= chapter:
+                    current = chapter
+            elif chapter > reached and named == chapter:
                 current = chapter
         if found := parsed[index]:
             chapter, number = found
@@ -133,9 +155,8 @@ def chapter_numbers(sections: Sequence[dict], outline: object) -> list[int | Non
 
 def _chapter_titles(outline: object) -> dict[int, str]:
     titles: dict[int, str] = {}
-    for group in _outline_groups(outline):
-        if found := _chapter_title(group.get("title")):
-            titles.setdefault(*found)
+    for number, name, _ in _titled_groups(outline):
+        titles.setdefault(number, name)
     return titles
 
 

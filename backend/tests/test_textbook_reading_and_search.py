@@ -327,6 +327,70 @@ def test_prose_posing_as_a_chapter_or_section_opens_nothing() -> None:
     ]
 
 
+def _book_of(markdown: str) -> list[tuple[int, list[str]]]:
+    return [(number, titles) for number, _, titles in _chapters_of(markdown)]
+
+
+def test_a_list_item_is_not_a_chapter_when_lower_numbers_follow() -> None:
+    markdown = """
+## 1.1 Arrays
+2 Copy the node
+## Aside
+3 Free the node
+## 1.2 Links
+## 1.3 Skips
+"""
+    titles = ["1.1 Arrays", "Aside", "1.2 Links", "1.3 Skips"]
+    assert _book_of(markdown) == [(1, titles)]
+    # A real chapter without numbered sections has only higher numbers after it.
+    real = """
+# 1 Lists
+## 1.1 Arrays
+# 2 History
+## Early machines
+# 3 Trees
+## 3.1 Heaps
+"""
+    assert [number for number, _ in _book_of(real)] == [1, 2, 3]
+
+
+def test_a_list_item_is_not_a_chapter_in_a_book_that_names_its_chapters() -> None:
+    markdown = """
+# Chapter 1 Lists
+## Arrays
+1 Allocate the node
+## Allocation
+2 Link the node
+## Linking
+# Chapter 2 Trees
+## Heaps
+"""
+    assert _chapters_of(markdown) == [
+        (1, "Lists", ["Arrays", "Allocation", "Linking"]),
+        (2, "Trees", ["Heaps"]),
+    ]
+
+
+def test_arabic_chinese_chapter_headings_name_their_chapters() -> None:
+    markdown = """
+# 第1章 链表
+## 数组
+1 分配节点
+## 说明
+2 复制节点
+## 连接
+# 第 2 章 树
+## 堆
+3 第三步 复制节点
+第3章 将介绍图。
+## 遍历
+"""
+    assert _chapters_of(markdown) == [
+        (1, "链表", ["数组", "说明", "连接"]),
+        (2, "树", ["堆", "遍历"]),
+    ]
+
+
 def test_reading_goes_from_textbook_to_chapter_to_section(engine: Engine) -> None:
     app = FastAPI()
     app.include_router(create_internal_router(engine, "token"))
