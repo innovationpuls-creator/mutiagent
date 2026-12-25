@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -71,10 +72,15 @@ class FakeEmbeddings:
     def __init__(self) -> None:
         self.down = False
         self.refused = ""
+        self.spoiled = ""
+        """Texts containing this get ``spoiled_vector``."""
+        self.spoiled_vector: object = None
+        self.on_request: Callable[[], None] = lambda: None
         self.inputs: list[str] = []
 
     def client(self, model_id: str = "fake@1") -> EmbeddingClient:
         def answer(request: httpx.Request) -> httpx.Response:
+            self.on_request()
             if self.down:
                 raise httpx.ConnectError("down")
             texts = json.loads(request.content)["input"]
@@ -82,13 +88,18 @@ class FakeEmbeddings:
                 return httpx.Response(500)
             self.inputs += texts
             rows = [
-                {"index": n, "embedding": [t.lower().count(w) + 0.01 for w in WORDS]}
-                for n, t in enumerate(texts)
+                {"index": n, "embedding": self._vector(t)} for n, t in enumerate(texts)
             ]
-            return httpx.Response(200, json={"data": rows[::-1]})
+            # Not ``json=``, which refuses the NaN a broken server can send.
+            return httpx.Response(200, content=json.dumps({"data": rows[::-1]}))
 
         settings = EmbeddingSettings("http://model", model_id, 4, "Q: ", "")
         return EmbeddingClient(settings, httpx.MockTransport(answer))
+
+    def _vector(self, text: str) -> object:
+        if self.spoiled and self.spoiled in text:
+            return self.spoiled_vector
+        return [text.lower().count(word) + 0.01 for word in WORDS]
 
 
 @pytest.fixture
@@ -702,3 +713,245 @@ def test_new_routes_need_the_token_and_answer_with_these_keys(engine: Engine) ->
         "snippet",
         "score",
     }
+
+
+UNUSABLE = [
+    None,
+    [None, 1, 1, 1],
+    [math.nan, 1, 1, 1],
+    [0, 0, 0, 0],
+]
+UNUSABLE_IDS = ["no_vector", "null_value", "nan", "all_zero"]
+
+
+@pytest.mark.parametrize(
+    "embedding",
+    [
+        *UNUSABLE,
+        5,
+        "abcd",
+        ["1", 1, 1, 1],
+        [True, 1, 1, 1],
+        [math.inf, 1, 1, 1],
+        [10**400, 1, 1, 1],
+    ],
+    ids=[
+        *UNUSABLE_IDS,
+        "number",
+        "text",
+        "string_value",
+        "boolean",
+        "infinite",
+        "too_large",
+    ],
+)
+def test_unusable_vectors_are_refused(embedding: object) -> None:
+    body = json.dumps({"data": [{"index": 0, "embedding": embedding}]})
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, content=body))
+    settings = EmbeddingSettings("http://model", "fake@1", 4, "", "")
+    with pytest.raises(EmbeddingUnavailable):
+        EmbeddingClient(settings, transport).embed_query("q")
+
+
+@pytest.mark.parametrize("embedding", UNUSABLE, ids=UNUSABLE_IDS)
+def test_one_textbook_with_unusable_vectors_does_not_spoil_the_search(
+    engine: Engine, pgvector: None, embedding: object
+) -> None:
+    _more_textbooks(engine)
+    fake = FakeEmbeddings()
+    fake.spoiled, fake.spoiled_vector = "poison", embedding
+    client = fake.client()
+    _refresh(engine, client, 6)
+    assert _models(engine) == {"tb": "", "tb-2": "fake@1", "tb-3": "fake@1"}
+    found = _search(engine, client, "stack")
+    assert found["mode"] == "vector" and found["searchable_total"] == 2
+    assert {row["textbook_id"] for row in found["results"]} == {"tb-2", "tb-3"}
+    assert all(math.isfinite(row["score"]) for row in found["results"])
+    fake.spoiled = ""
+    assert _refresh(engine, client, 2) == ["indexed", "idle"]
+    assert _models(engine)["tb"] == "fake@1"
+    assert _search(engine, client, "stack")["searchable_total"] == 3
+
+
+@pytest.mark.parametrize("embedding", UNUSABLE, ids=UNUSABLE_IDS)
+def test_an_unusable_query_vector_falls_back_to_words(
+    engine: Engine, pgvector: None, embedding: object
+) -> None:
+    fake = FakeEmbeddings()
+    client = fake.client()
+    _index(engine, client)
+    fake.spoiled, fake.spoiled_vector = "stack", embedding
+    found = _search(engine, client, "stack")
+    assert found["mode"] == "full_text" and found["results"]
+
+
+def test_no_connection_is_held_while_the_query_is_embedded(
+    engine: Engine, pgvector: None
+) -> None:
+    fake = FakeEmbeddings()
+    client = fake.client()
+    _index(engine, client)
+    held: list[int] = []
+    fake.on_request = lambda: held.append(engine.pool.checkedout())
+    assert _search(engine, client, "stack")["mode"] == "vector"
+    assert held == [0]
+
+
+def test_the_worker_holds_no_transaction_during_any_batch(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.services.embedding_client.BATCH_SIZE", 2)
+    fake = FakeEmbeddings()
+    held: list[int] = []
+    fake.on_request = lambda: held.append(engine.pool.checkedout())
+    indexer = _SectionIndexer(fake.client(), "worker-1")
+    with Session(engine) as session:
+        assert indexer.run_once(session)  # the text
+        assert indexer.run_once(session)  # the vectors, several batches
+        assert session.exec(select(WorkerHeartbeat)).one().worker_id == "worker-1"
+    assert len(held) > 2 and set(held) == {0}
+
+
+CHINESE = [
+    ("c1", "栈", "栈按照后进先出的顺序处理元素。"),
+    ("c2", "队列", "队列按照先进先出的顺序处理元素。"),
+    ("c3", "树", "树从一个根节点开始。"),
+]
+
+
+def _add_chinese_textbook(engine: Engine) -> None:
+    rows = [{"section_id": sid, "title": title} for sid, title, _ in CHINESE]
+    with Session(engine) as session:
+        session.add(
+            textbook(
+                textbook_id="tb-zh",
+                title="数据结构",
+                language="zh",
+                outline={"sections": rows},
+                student_availability_status="published",
+            )
+        )
+        for order, (section_id, title, content) in enumerate(CHINESE):
+            session.add(
+                TextbookSectionContent(
+                    section_content_id=f"tb-zh-{section_id}",
+                    textbook_id="tb-zh",
+                    section_id=section_id,
+                    order_index=order,
+                    title=title,
+                    content_original=content,
+                    content_zh=content,
+                )
+            )
+        session.commit()
+
+
+def test_outage_leaves_a_chinese_textbook_searchable(engine: Engine) -> None:
+    _add_chinese_textbook(engine)
+    fake = FakeEmbeddings()
+    fake.down = True
+    client = fake.client()
+    _index(engine, client)
+
+    def found(query: str) -> list[str]:
+        answer = _search(engine, client, query)
+        assert answer["mode"] == "full_text"
+        return [row["section_id"] for row in answer["results"]]
+
+    assert found("先进先出") == ["c2", "c1"]  # the one matching more pieces first
+    assert found("根") == ["c3"]
+    assert found("哈希表") == []
+    assert found("queue") == ["s1"]
+    assert {"c3", "s2"} <= set(found("stack 根节点"))
+
+
+def test_a_nul_character_in_the_query_is_dropped(engine: Engine) -> None:
+    _index(engine, None)
+    app = FastAPI()
+    app.include_router(create_internal_router(engine, "token"))
+    http = TestClient(app, headers={"X-Internal-Token": "token"})
+    path = "/internal/knowledge-base/section-search"
+    answer = http.get(path, params={"query": "sta\x00ck"})
+    assert answer.status_code == 200 and answer.json()["results"]
+    assert answer.json() == http.get(path, params={"query": "stack"}).json()
+
+
+def test_empty_dimensions_count_as_unset() -> None:
+    for value in ("", "  "):
+        settings = load_embedding_settings(
+            {
+                "EMBEDDING_BASE_URL": "http://model",
+                "EMBEDDING_MODEL_ID": "m",
+                "EMBEDDING_DIMENSIONS": value,
+            }
+        )
+        assert settings.dimensions == 1024
+
+
+def _textbooks_found(engine: Engine, client: EmbeddingClient | None) -> set[str]:
+    answer = _search(engine, client, "stack")
+    assert answer["mode"] == ("vector" if client else "full_text")
+    return {row["textbook_id"] for row in answer["results"]}
+
+
+def test_an_unpublished_textbook_never_appears(engine: Engine, pgvector: None) -> None:
+    _more_textbooks(engine)
+    _add_chinese_textbook(engine)
+    client = FakeEmbeddings().client()
+    _index(engine, client)
+    with Session(engine) as session:
+        for textbook_id in ("tb", "tb-zh"):
+            session.get(
+                Textbook, textbook_id
+            ).student_availability_status = "unpublished"
+        session.commit()
+    for route in (client, None):
+        assert _textbooks_found(engine, route) == {"tb-2", "tb-3"}
+        answer = _search(engine, route, "stack")
+        assert answer["published_total"] == answer["searchable_total"] == 2
+    assert _search(engine, None, "先进先出")["results"] == []
+
+
+def test_an_index_of_another_version_is_not_searched(
+    engine: Engine, pgvector: None
+) -> None:
+    _more_textbooks(engine)
+    _add_chinese_textbook(engine)
+    client = FakeEmbeddings().client()
+    _index(engine, client)
+    # What a failed rebuild after a version change leaves: old chunks, old state.
+    with Session(engine) as session:
+        for textbook_id in ("tb", "tb-zh"):
+            state = session.get(TextbookIndexState, textbook_id)
+            state.index_version = index_service.FAILED
+        session.commit()
+    for route in (client, None):
+        assert _textbooks_found(engine, route) == {"tb-2", "tb-3"}
+        assert _search(engine, route, "stack")["searchable_total"] == 2
+    assert _search(engine, None, "先进先出")["results"] == []
+
+
+def test_a_half_finished_model_change_searches_only_the_new_vectors(
+    engine: Engine, pgvector: None
+) -> None:
+    _more_textbooks(engine)
+    fake = FakeEmbeddings()
+    _index(engine, fake.client("fake@1"))
+    newer = fake.client("fake@2")
+    assert _refresh(engine, newer, 1) == ["indexed"]
+    assert sorted(_models(engine).values()) == ["fake@1", "fake@1", "fake@2"]
+    assert _textbooks_found(engine, newer) == {"tb"}
+    assert _search(engine, newer, "stack")["searchable_total"] == 1
+
+
+def test_a_database_error_in_the_vector_query_falls_back_to_words(
+    engine: Engine, pgvector: None
+) -> None:
+    client = FakeEmbeddings().client()
+    _index(engine, client)
+    with Session(engine) as session:  # vectors of a dimension the query cannot use
+        session.execute(text("UPDATE textbooksectionindex SET embedding = '{1}'"))
+        session.commit()
+    answer = _search(engine, client, "stack")
+    assert answer["mode"] == "full_text"
+    assert {row["textbook_id"] for row in answer["results"]} == {"tb"}

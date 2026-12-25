@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -45,7 +46,7 @@ def load_embedding_settings(
     return EmbeddingSettings(
         base_url=base_url,
         model_id=model_id,
-        dimensions=int(values.get("EMBEDDING_DIMENSIONS", "1024")),
+        dimensions=int(values.get("EMBEDDING_DIMENSIONS", "").strip() or "1024"),
         # A prefix may end in a line break, written as \n in an env file.
         query_prefix=values.get("EMBEDDING_QUERY_PREFIX", "").replace("\\n", "\n"),
         passage_prefix=values.get("EMBEDDING_PASSAGE_PREFIX", ""),
@@ -89,9 +90,25 @@ class EmbeddingClient:
             response.raise_for_status()
             rows = sorted(response.json()["data"], key=lambda row: row["index"])
             vectors = [row["embedding"] for row in rows]
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+            usable = all(_is_usable(v, self.settings.dimensions) for v in vectors)
+        except (
+            httpx.HTTPError,
+            ValueError,
+            KeyError,
+            TypeError,
+            OverflowError,  # an integer too large for a float
+        ) as error:
             raise EmbeddingUnavailable(type(error).__name__) from error
-        expected = self.settings.dimensions
-        if len(vectors) != len(texts) or any(len(v) != expected for v in vectors):
-            raise EmbeddingUnavailable("向量数量或维度与配置不一致")
+        if len(vectors) != len(texts) or not usable:
+            raise EmbeddingUnavailable("向量数量、维度或数值不可用")
         return vectors
+
+
+def _is_usable(vector: list, dimensions: int) -> bool:
+    """Stored under the model id, one bad vector breaks every later search, and an
+    all-zero one has no cosine distance. Raises on what is not a list at all."""
+    return (
+        len(vector) == dimensions
+        and all(type(x) in (int, float) and math.isfinite(x) for x in vector)
+        and any(vector)
+    )

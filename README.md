@@ -230,7 +230,7 @@ psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DA
 | `MODEL_SECRET_ENCRYPTION_KEY` | 加密用户的模型凭据；开发环境有默认值，生产环境必填 |
 | `EMBEDDING_BASE_URL` | 可选。提供 OpenAI 兼容 `/v1/embeddings` 的向量服务地址（不含 `/v1`）；不配置时教材小节检索只用全文检索 |
 | `EMBEDDING_MODEL_ID` | 配置了 `EMBEDDING_BASE_URL` 时必填；更换模型时改用新的值，索引会重新生成向量 |
-| `EMBEDDING_DIMENSIONS` | 可选，向量维度，默认 `1024` |
+| `EMBEDDING_DIMENSIONS` | 可选，向量维度，默认 `1024`。改维度时必须同时换一个新的 `EMBEDDING_MODEL_ID`，否则已有向量不会重新生成，向量检索一直用不上 |
 | `EMBEDDING_QUERY_PREFIX` / `EMBEDDING_PASSAGE_PREFIX` | 可选，模型要求的查询前缀和正文前缀；查询前缀中的 `\n` 表示换行 |
 
 向量检索还需要数据库启用 pgvector 扩展（见 [数据库表结构](docs/database/数据库表结构.md)）。后端和 worker 使用同一组 `EMBEDDING_*`。

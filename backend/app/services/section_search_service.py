@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -20,6 +21,7 @@ BACK_MATTER_WEIGHT = 0.8
 SNIPPET_CHARS = 200
 MAX_QUERY_CHARS = 500
 _EXTENSION = "vector"
+_CHINESE_RUN = re.compile(r"[\u3400-\u9fff]+")
 
 _CANDIDATES = """
     FROM textbooksectionindex i
@@ -54,7 +56,8 @@ def search_sections(
     session: Session, client: EmbeddingClient | None, query: str, limit: int = 10
 ) -> dict:
     """Best sections first. ``mode`` tells which route really answered."""
-    query = query.strip()[:MAX_QUERY_CHARS]
+    # PostgreSQL cannot take a NUL character.
+    query = query.replace("\x00", "").strip()[:MAX_QUERY_CHARS]
     rows = _by_vector(session, client, query, limit) if client else None
     mode = "vector" if rows is not None else "full_text"
     if rows is None:
@@ -87,6 +90,7 @@ def _by_vector(
     if _coverage(session, model)[1] == 0:
         logger.warning("section_search_degraded reason=no_vectors")
         return None
+    session.rollback()  # no pooled connection is held while the model works
     try:
         vector = client.embed_query(query)
     except EmbeddingUnavailable as error:
@@ -120,16 +124,38 @@ def _by_words(session: Session, query: str, limit: int) -> list:
     any_word = (
         "replace(plainto_tsquery('english', :query)::text, ' & ', ' | ')::tsquery"
     )
-    statement = _best_sections(
-        f"ts_rank(i.search_vector, {any_word})", f"i.search_vector @@ {any_word}"
-    )
+    score = f"ts_rank(i.search_vector, {any_word})"
+    matches = f"i.search_vector @@ {any_word}"
     parameters = {
         "query": query,
         "version": INDEX_VERSION,
         "weight": BACK_MATTER_WEIGHT,
         "limit": limit,
     }
+    if pieces := _chinese_pieces(query):
+        found = (
+            "(SELECT count(*) FROM unnest(CAST(:pieces AS text[])) AS piece"
+            " WHERE strpos(i.content, piece) > 0)"
+        )
+        score = f"{found} + {score}"
+        matches = f"({matches} OR {found} > 0)"
+        parameters["pieces"] = pieces
+    statement = _best_sections(score, matches)
     return list(session.execute(text(statement), parameters))
+
+
+def _chinese_pieces(query: str) -> list[str]:
+    """Overlapping pairs of characters, or the character when it stands alone.
+
+    The ``english`` configuration reads a run of Chinese as one word, which only
+    matches a body with the very same run.
+    """
+    pieces = (
+        run[start : start + 2]
+        for run in _CHINESE_RUN.findall(query)
+        for start in range(max(1, len(run) - 1))
+    )
+    return list(dict.fromkeys(pieces))
 
 
 def _coverage(session: Session, model: str | None) -> tuple[int, int]:

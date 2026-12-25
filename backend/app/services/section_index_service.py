@@ -106,7 +106,12 @@ def _build(
     chunks = _chunks(source)
     if client:
         texts = [chunk.content for chunk in chunks]
-        vectors = client.embed_passages(texts, on_batch)
+
+        def after_batch() -> None:
+            on_batch()
+            session.rollback()  # ``on_batch`` may have opened a transaction again
+
+        vectors = client.embed_passages(texts, after_batch)
         for chunk, vector in zip(chunks, vectors, strict=True):
             chunk.embedding = vector
 
