@@ -58,6 +58,12 @@ from app.workers.knowledge_base_worker import _SectionIndexer
 from tests.fixtures.knowledge_base import enabled_source, textbook
 from tests.postgres import postgresql_test_url
 
+CONTRACT = json.loads(
+    (
+        Path(__file__).resolve().parents[2] / "contracts/internal/textbook-tools.json"
+    ).read_text("utf8")
+)
+
 SECTIONS = [
     ("s0", "Preface", "Welcome to the book."),
     ("s1", "1.1 Queues", "A queue serves the first element first."),
@@ -906,6 +912,16 @@ def test_new_routes_need_the_token_and_answer_with_these_keys(engine: Engine) ->
         "snippet",
         "score",
     }
+    # The gateway reads the same file.
+    answers = dict(chapters=chapters, chapter=chapter, section=section, search=search)
+    assert _keys(CONTRACT) == _keys(answers)
+
+
+def _keys(value: object) -> object:
+    """The field names of an answer; a list stands for its first entry."""
+    if isinstance(value, dict):
+        return {key: _keys(item) for key, item in value.items()}
+    return [_keys(item) for item in value[:1]] if isinstance(value, list) else None
 
 
 UNUSABLE = [

@@ -89,6 +89,8 @@ curl -I https://1.12.69.26
 
 ## 6. 后续一条命令更新
 
+向量服务（embedding server）配置好之前不要部署当前版本：没有它时教材搜索只剩全文匹配。
+
 ```bash
 /opt/onetree/bin/deploy
 ```

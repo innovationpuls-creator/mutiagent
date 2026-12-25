@@ -131,9 +131,9 @@ function checkTextbookCourse(name: string, raw: DraftToolCourse, course: IntakeC
 	} else if (sameBinding(course, existing)) {
 		course.source_textbook_title = existing.find((old) => old.source_textbook_id === textbookId)?.source_textbook_title ?? "";
 	} else if (catalog.size === 0) {
-		errors.push(`${name}：还没有查看任何教材目录。请先用 list_textbooks / get_textbook_outline 选出教材与小节，再提交草案。`);
+		errors.push(`${name}：还没有查看任何教材目录。请先用 search_sections / open_chapter 选出教材与小节，再提交草案。`);
 	} else {
-		errors.push(`${name}引用了不存在的教材 ID「${textbookId}」，只能使用你已用 get_textbook_outline 查看过的已发布教材。`);
+		errors.push(`${name}引用了不存在的教材 ID「${textbookId}」，只能使用你已用 search_sections / open_chapter 查看过的已发布教材。`);
 	}
 	return errors;
 }
@@ -341,9 +341,4 @@ export function draftForPrompt(intake: IntakeDraft): Record<string, unknown> {
 export function gapOnlyText(topics: string[], hasDraft: boolean): string {
 	const kept = hasDraft ? "你原有的课程草稿已为你保留。" : "";
 	return `知识库暂无覆盖${topics.map((topic) => `「${topic}」`).join("、")}的已发布教材，已加入管理员待办。${kept}需要的话，我可以先不用教材为你规划课程，直接告诉我“继续规划”即可。`;
-}
-
-export function outlineText(outline: TextbookOutline): string {
-	const sections = outline.sections.map((section) => `- ${section.section_id}｜${section.title}`).join("\n");
-	return `教材 ${outline.textbook_id}｜${outline.title}\n${sections}`;
 }

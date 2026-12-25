@@ -192,13 +192,58 @@ export interface PublishedTextbookPage {
 	offset: number;
 }
 
+/** The sections of one textbook that may be cited. */
 export interface TextbookOutline {
 	textbook_id: string;
 	title: string;
 	sections: Array<{ section_id: string; title: string }>;
-	/** Sections in the whole textbook; `sections` may be one page of them. */
-	total?: number;
-	offset?: number;
+}
+
+export interface TextbookChapters {
+	textbook_id: string;
+	title: string;
+	/** False when the book has no chapter numbers: these are plain runs of sections. */
+	numbered: boolean;
+	chapters: Array<{ chapter: number; label: string; has_title: boolean; first_section_title: string; section_count: number }>;
+}
+
+export interface TextbookChapterPage {
+	textbook_id: string;
+	title: string;
+	chapter: number;
+	label: string;
+	sections: Array<{ section_id: string; title: string; back_matter: boolean }>;
+	total: number;
+	offset: number;
+}
+
+export interface SectionExcerpt {
+	textbook_id: string;
+	section_id: string;
+	title: string;
+	chapter: number | null;
+	/** `total_chars` and `offset` count code points, as Python does. */
+	text: string;
+	total_chars: number;
+	offset: number;
+}
+
+export interface SectionSearchResult {
+	/** The route that really answered; "full_text" is the degraded one. */
+	mode: "vector" | "full_text";
+	results: Array<{
+		textbook_id: string;
+		textbook_title: string;
+		chapter: number | null;
+		chapter_label: string;
+		section_id: string;
+		section_title: string;
+		snippet: string;
+		score: number;
+	}>;
+	published_total: number;
+	/** Published textbooks this search could look into. */
+	searchable_total: number;
 }
 
 /** 按草案保存某个年级的路径，后端算出的将被删除的内容；`warnings` 可直接给学生看。 */
@@ -277,8 +322,11 @@ export interface BackendClient {
 	/** Published textbook outlines for a topic; registers a KnowledgeGap when none match. */
 	/** Every published textbook, compact; the intake agent chooses from it itself. */
 	listPublishedTextbooks(page?: { query?: string; offset?: number; limit?: number }): Promise<PublishedTextbookPage>;
-	/** Section ids of one published textbook (404 BackendBusinessError when unknown or unpublished). */
-	getTextbookOutline(textbookId: string, page?: { offset?: number; limit?: number }): Promise<TextbookOutline>;
+	/** The next three return 404 (BackendBusinessError) for unknown or unpublished ids. */
+	openTextbook(textbookId: string): Promise<TextbookChapters>;
+	openChapter(textbookId: string, chapter: number, offset?: number): Promise<TextbookChapterPage>;
+	readSection(textbookId: string, sectionId: string, offset?: number): Promise<SectionExcerpt>;
+	searchSections(query: string): Promise<SectionSearchResult>;
 	/** Record a topic the library cannot serve; returns the gap id. */
 	registerKnowledgeGap(topic: string, studentGoalSummary: string): Promise<string>;
 	getPathImpact(userUid: string, gradeYear: string, intakeCourses: unknown[]): Promise<PathImpact>;
@@ -530,13 +578,18 @@ export function createBackendClient(options: BackendClientOptions): BackendClien
 					limit: String(page.limit ?? 50),
 				})}`,
 			),
-		getTextbookOutline: (textbookId, page = {}) =>
-			request<TextbookOutline>(
-				`/internal/knowledge-base/published-textbooks/${encodeURIComponent(textbookId)}/outline?${new URLSearchParams({
-					offset: String(page.offset ?? 0),
-					limit: String(page.limit ?? 120),
-				})}`,
+		openTextbook: (textbookId) =>
+			request<TextbookChapters>(`/internal/knowledge-base/published-textbooks/${encodeURIComponent(textbookId)}/chapters`),
+		openChapter: (textbookId, chapter, offset = 0) =>
+			request<TextbookChapterPage>(
+				`/internal/knowledge-base/published-textbooks/${encodeURIComponent(textbookId)}/chapters/${chapter}?offset=${offset}`,
 			),
+		readSection: (textbookId, sectionId, offset = 0) =>
+			request<SectionExcerpt>(
+				`/internal/knowledge-base/published-textbooks/${encodeURIComponent(textbookId)}/sections/${encodeURIComponent(sectionId)}?offset=${offset}`,
+			),
+		searchSections: (query) =>
+			request<SectionSearchResult>(`/internal/knowledge-base/section-search?${new URLSearchParams({ query })}`),
 		registerKnowledgeGap: async (topic, studentGoalSummary) =>
 			(
 				await request<{ gap_id: string }>("/internal/knowledge-base/gaps", {

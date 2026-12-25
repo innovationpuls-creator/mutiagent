@@ -53,7 +53,7 @@ Agent 的同步数据库 helper 整段在线程中执行。聊天只在推进 SS
 
 教材上传继续异步分块读取并执行 100 MiB 限额检查；字节拼接在线程池完成，文件落盘、教材与整理任务持久化及响应 DTO 构造在工作线程自己的 Session 中完成。请求 Session 和 UploadFile 不跨线程，教材与任务仍按现有顺序分次提交。
 
-教材检索通过 `search_published_textbooks` 按标题、标签和关键词匹配已发布教材；教材切片使用标题偏移索引，MarkItDown 在转换时导入。历史性能边界见 [性能报告](backend-performance-profile.md)。
+课程草案智能体通过内部接口找教材：`list_published_textbooks` 分页列出已发布教材（可按一段文字过滤标题、简介和标签），`textbook_reading_service` 分级阅读，`section_search_service` 搜索小节；教材切片使用标题偏移索引，MarkItDown 在转换时导入。历史性能边界见 [性能报告](backend-performance-profile.md)。
 
 ## AI 能力划分
 

@@ -394,12 +394,54 @@ export function fakeBackend(): FakeBackend {
 			const offset = page.offset ?? 0;
 			return structuredClone({ textbooks: rows.slice(offset, offset + (page.limit ?? 50)), total: rows.length, offset });
 		},
-		async getTextbookOutline(textbookId, page = {}) {
-			backend.textbookLookups.push(page.offset ? `outline:${textbookId}@${page.offset}` : `outline:${textbookId}`);
+		async openTextbook(textbookId) {
+			backend.textbookLookups.push(`open:${textbookId}`);
 			const outline = backend.textbookOutlines.get(textbookId);
 			if (!outline) throw new BackendBusinessError(404, "教材不存在或未发布。");
-			const offset = page.offset ?? 0;
-			return structuredClone({ ...outline, sections: outline.sections.slice(offset, offset + (page.limit ?? 120)), total: outline.sections.length, offset });
+			return {
+				textbook_id: textbookId,
+				title: outline.title,
+				numbered: true,
+				chapters: [
+					{ chapter: 1, label: "第 1 章", has_title: false, first_section_title: outline.sections[0]!.title, section_count: outline.sections.length },
+				],
+			};
+		},
+		async openChapter(textbookId, chapter, offset = 0) {
+			backend.textbookLookups.push(`chapter:${textbookId}/${chapter}${offset ? `@${offset}` : ""}`);
+			const outline = backend.textbookOutlines.get(textbookId);
+			if (!outline || chapter !== 1) throw new BackendBusinessError(404, "章不存在。");
+			return {
+				textbook_id: textbookId,
+				title: outline.title,
+				chapter,
+				label: "第 1 章",
+				sections: outline.sections.slice(offset, offset + 60).map((section) => ({ ...section, back_matter: false })),
+				total: outline.sections.length,
+				offset,
+			};
+		},
+		async readSection(textbookId, sectionId, offset = 0) {
+			backend.textbookLookups.push(`read:${textbookId}/${sectionId}`);
+			const section = backend.textbookOutlines.get(textbookId)?.sections.find((row) => row.section_id === sectionId);
+			if (!section) throw new BackendBusinessError(404, "教材小节不存在。");
+			return { textbook_id: textbookId, section_id: sectionId, title: section.title, chapter: 1, text: "正文", total_chars: offset + 2, offset };
+		},
+		async searchSections(query) {
+			backend.textbookLookups.push(`search:${query}`);
+			const results = [...backend.textbookOutlines.values()].flatMap((outline) =>
+				outline.sections.slice(0, 1).map((section) => ({
+					textbook_id: outline.textbook_id,
+					textbook_title: outline.title,
+					chapter: 1,
+					chapter_label: "第 1 章",
+					section_id: section.section_id,
+					section_title: section.title,
+					snippet: "片段",
+					score: 0.5,
+				})),
+			);
+			return { mode: "vector", results, published_total: backend.textbooks.length, searchable_total: backend.textbooks.length };
 		},
 		async registerKnowledgeGap(topic, summary) {
 			const gapId = `gap-${backend.gaps.length + 1}`;
