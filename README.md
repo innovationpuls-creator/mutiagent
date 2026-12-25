@@ -228,6 +228,12 @@ psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DA
 | `INTERNAL_API_TOKEN` | 必须与网关一致 |
 | `AI_GATEWAY_URL` | 默认 `http://127.0.0.1:8100` |
 | `MODEL_SECRET_ENCRYPTION_KEY` | 加密用户的模型凭据；开发环境有默认值，生产环境必填 |
+| `EMBEDDING_BASE_URL` | 可选。提供 OpenAI 兼容 `/v1/embeddings` 的向量服务地址（不含 `/v1`）；不配置时教材小节检索只用全文检索 |
+| `EMBEDDING_MODEL_ID` | 配置了 `EMBEDDING_BASE_URL` 时必填；更换模型时改用新的值，索引会重新生成向量 |
+| `EMBEDDING_DIMENSIONS` | 可选，向量维度，默认 `1024` |
+| `EMBEDDING_QUERY_PREFIX` / `EMBEDDING_PASSAGE_PREFIX` | 可选，模型要求的查询前缀和正文前缀；查询前缀中的 `\n` 表示换行 |
+
+向量检索还需要数据库启用 pgvector 扩展（见 [数据库表结构](docs/database/数据库表结构.md)）。后端和 worker 使用同一组 `EMBEDDING_*`。
 
 网关变量见 [`ai-gateway/.env.example`](ai-gateway/.env.example)，其中 `WEB_SEARCH_*` 可选，用于知识库搜书和视频检索。
 

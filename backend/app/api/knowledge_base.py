@@ -67,6 +67,7 @@ from app.services.knowledge_base_service import (
     textbook_payload_covers_topic,
     upsert_structured_textbook,
 )
+from app.services.section_index_service import delete_section_index
 
 SessionDependency = Callable[[], Generator[Session, None, None]]
 MAX_TEXTBOOK_UPLOAD_BYTES = 100 * 1024 * 1024
@@ -789,5 +790,6 @@ def _delete_draft_textbook(session: Session, textbook: Textbook) -> None:
         session.delete(resource)
     for section in sections:
         session.delete(section)
+    delete_section_index(session, textbook.textbook_id)
     session.delete(textbook)
     session.commit()

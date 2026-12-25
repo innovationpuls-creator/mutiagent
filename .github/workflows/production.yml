@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:18-bookworm
+        image: pgvector/pgvector:1.0.0-pg18-bookworm
         env:
           POSTGRES_USER: mutiagent
           POSTGRES_PASSWORD: mutiagent
@@ -43,9 +43,12 @@ jobs:
       - name: Check backend formatting
         working-directory: backend
         run: uv run ruff format --check app tests
+      - name: Migrate the database, which creates the pgvector extension
+        working-directory: backend
+        run: uv run --no-env-file alembic upgrade head
       - name: Test backend
         working-directory: backend
-        run: uv run pytest -q
+        run: uv run pytest -q -rs
 
   migration:
     runs-on: ubuntu-24.04

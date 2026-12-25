@@ -42,6 +42,7 @@ from app.database import (
 )
 from app.migration_state import assert_schema_at_head
 from app.services.ai_gateway_client import AiGatewayError, HttpAiGatewayClient
+from app.services.embedding_client import embedding_client_from_env
 from app.services.model_config_service import ModelConfigError
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,9 @@ def create_app(
             engine, check_schema_revision=resolved_settings.is_production
         )
     )
-    app.include_router(create_internal_router(engine, internal_token))
+    app.include_router(
+        create_internal_router(engine, internal_token, embedding_client_from_env())
+    )
     app.include_router(create_model_config_router(create_session_dependency(engine)))
     app.include_router(create_admin_router(create_session_dependency(engine)))
     app.include_router(create_admin_data_router(create_session_dependency(engine)))

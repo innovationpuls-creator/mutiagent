@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hmac
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -27,6 +29,9 @@ from app.services import (
 from app.services import knowledge_base_service as kb_service
 from app.services import learning_path_runtime_service as path_service
 from app.services import model_config_service as model_service
+from app.services import section_search_service as search_service
+from app.services import textbook_reading_service as reading_service
+from app.services.embedding_client import EmbeddingClient
 
 INTERNAL_TOKEN_HEADER = "X-Internal-Token"
 
@@ -160,7 +165,19 @@ class RenewPayload(BaseModel):
     lease_id: str
 
 
-def create_internal_router(engine: Engine, internal_token: str | None) -> APIRouter:  # noqa: C901
+@contextmanager
+def _not_found() -> Iterator[None]:
+    try:
+        yield
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+
+
+def create_internal_router(  # noqa: C901
+    engine: Engine,
+    internal_token: str | None,
+    embedding_client: EmbeddingClient | None = None,
+) -> APIRouter:
     def verify_internal_token(
         provided: str | None = Header(default=None, alias=INTERNAL_TOKEN_HEADER),
     ) -> None:
@@ -343,6 +360,39 @@ def create_internal_router(engine: Engine, internal_token: str | None) -> APIRou
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from None
+
+    @router.get("/knowledge-base/published-textbooks/{textbook_id}/chapters")
+    def published_textbook_chapters(textbook_id: str) -> dict:
+        with Session(engine) as session, _not_found():
+            return reading_service.open_textbook(session, textbook_id)
+
+    @router.get("/knowledge-base/published-textbooks/{textbook_id}/chapters/{number}")
+    def published_textbook_chapter(
+        textbook_id: str, number: int, offset: int = 0
+    ) -> dict:
+        with Session(engine) as session, _not_found():
+            return reading_service.open_chapter(session, textbook_id, number, offset)
+
+    @router.get(
+        "/knowledge-base/published-textbooks/{textbook_id}/sections/{section_id}"
+    )
+    def published_textbook_section(
+        textbook_id: str, section_id: str, offset: int = 0
+    ) -> dict:
+        with Session(engine) as session, _not_found():
+            return reading_service.read_section(
+                session, textbook_id, section_id, offset
+            )
+
+    @router.get("/knowledge-base/section-search")
+    def search_textbook_sections(
+        query: str = Query(min_length=1),
+        limit: int = Query(10, ge=1, le=20),
+    ) -> dict:
+        with Session(engine) as session:
+            return search_service.search_sections(
+                session, embedding_client, query, limit
+            )
 
     @router.post("/knowledge-base/gaps")
     def register_knowledge_gap(payload: KnowledgeGapPayload) -> dict:

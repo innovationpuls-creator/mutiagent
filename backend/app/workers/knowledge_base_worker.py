@@ -4,6 +4,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import and_, or_
@@ -12,15 +13,18 @@ from sqlmodel import Session, select
 
 from app.database import get_engine
 from app.models import KnowledgeBaseIngestionJob, Textbook
+from app.services.embedding_client import EmbeddingClient, embedding_client_from_env
 from app.services.knowledge_base_service import (
     IngestionJobOwnershipLost,
     run_claimed_textbook_source_ingestion,
 )
+from app.services.section_index_service import refresh_next_textbook
 from app.services.worker_health_service import (
     record_worker_heartbeat,
 )
 
 LEASE_DURATION = timedelta(minutes=10)
+INDEX_RETRY_SECONDS = 60.0
 logger = logging.getLogger("app.worker.knowledge_base")
 
 
@@ -77,6 +81,7 @@ def claim_next_ingestion_job(
 
 def run_worker(poll_seconds: float) -> None:
     worker_id = f"worker-{uuid.uuid4().hex}"
+    indexer = _SectionIndexer(embedding_client_from_env(), worker_id)
     while True:
         with Session(get_engine()) as session:
             _record_worker_heartbeat_safely(session, worker_id)
@@ -96,7 +101,44 @@ def run_worker(poll_seconds: float) -> None:
                         extra={"job_id": job.job_id, "request_id": job.request_id},
                     )
                 continue
+            if indexer.run_once(session):
+                continue
         time.sleep(poll_seconds)
+
+
+class _SectionIndexer:
+    """Builds missing section indexes between ingestion jobs, one textbook a time."""
+
+    def __init__(
+        self,
+        client: EmbeddingClient | None,
+        worker_id: str,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._client = client
+        self._worker_id = worker_id
+        self._clock = clock
+        self._not_before = float("-inf")
+
+    def run_once(self, session: Session) -> bool:
+        """Whether a textbook was completed and another may be waiting."""
+        if self._clock() < self._not_before:
+            return False
+        try:
+            outcome = refresh_next_textbook(
+                session, self._client, lambda: self._beat(session)
+            )
+        except Exception:
+            session.rollback()
+            logger.exception("section_index_refresh_failed")
+            outcome = "retry"
+        if outcome == "retry":
+            self._not_before = self._clock() + INDEX_RETRY_SECONDS
+        return outcome == "indexed"
+
+    def _beat(self, session: Session) -> None:
+        """A long textbook must not make the worker look dead."""
+        _record_worker_heartbeat_safely(session, self._worker_id)
 
 
 def process_claimed_ingestion_job(
