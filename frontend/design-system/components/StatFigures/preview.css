@@ -1,0 +1,4 @@
+.stat-row {
+	justify-content: space-between;
+	gap: var(--space-24);
+}

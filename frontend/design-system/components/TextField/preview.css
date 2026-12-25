@@ -1,0 +1,8 @@
+.field-grid {
+	align-items: start;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	max-inline-size: var(--container-default);
+}
+.field-wide {
+	grid-column: 1 / -1;
+}

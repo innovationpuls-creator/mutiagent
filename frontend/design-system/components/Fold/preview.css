@@ -1,0 +1,25 @@
+.fold-list {
+	gap: 0;
+	max-inline-size: var(--container-narrow);
+}
+.fold-item {
+	border-block-end: 1px solid var(--color-border-subtle);
+}
+.fold-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	inline-size: 100%;
+	min-block-size: var(--space-48);
+	text-align: start;
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+}
+.fold-head:focus-visible {
+	outline: 2px solid var(--color-primary-text);
+}
+.fold-body {
+	padding-block-end: var(--space-12);
+	padding-inline-start: var(--space-24);
+	color: var(--color-text-secondary);
+}

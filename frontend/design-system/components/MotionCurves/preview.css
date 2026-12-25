@@ -1,0 +1,41 @@
+.curve-grid {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+	gap: var(--space-32) var(--space-40);
+}
+.curve {
+	display: grid;
+	gap: var(--space-8);
+	justify-items: start;
+}
+.curve svg {
+	inline-size: 100%;
+	overflow: visible;
+}
+.curve path {
+	fill: none;
+	vector-effect: non-scaling-stroke;
+}
+.curve-axis {
+	stroke: var(--color-border);
+	stroke-width: 1;
+}
+.curve-line {
+	stroke: var(--color-primary-text);
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+.curve figcaption {
+	display: grid;
+}
+.curve-track {
+	inline-size: 100%;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-inset);
+}
+.curve-dot {
+	display: block;
+	inline-size: var(--space-16);
+	block-size: var(--space-16);
+	border-radius: var(--radius-full);
+	background: var(--color-primary);
+}

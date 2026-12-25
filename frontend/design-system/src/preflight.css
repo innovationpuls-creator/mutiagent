@@ -1,0 +1,56 @@
+/* 产品里由 Tailwind 的基础样式负责的那几条，独立页面在这里补上；全部零优先级，自己写的样式都能盖过。 */
+:where(*, *::before, *::after) {
+	box-sizing: border-box;
+	border: 0 solid;
+}
+:where(
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6,
+	p,
+	dl,
+	dd,
+	figure,
+	blockquote,
+	ol,
+	ul,
+	fieldset,
+	legend,
+	hr,
+	pre
+) {
+	margin: 0;
+	padding: 0;
+}
+:where(h1, h2, h3, h4, h5, h6) {
+	font-size: inherit;
+}
+:where(ol, ul) {
+	list-style: none;
+}
+:where(a) {
+	color: inherit;
+	text-decoration: inherit;
+}
+:where(button) {
+	padding: 0;
+	background: transparent;
+	color: inherit;
+}
+:where(button:not(:disabled), [role="button"]) {
+	cursor: pointer;
+}
+:where(img, svg, video, canvas) {
+	display: block;
+	vertical-align: middle;
+}
+:where(img, video) {
+	max-inline-size: 100%;
+	block-size: auto;
+}
+:where(table) {
+	border-collapse: collapse;
+}

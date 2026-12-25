@@ -1,0 +1,20 @@
+.ring-row {
+	gap: var(--space-32);
+}
+.ring-lg {
+	--ring-size: 7rem;
+	font-size: var(--text-h3);
+}
+.ring-sm {
+	--ring-size: 4rem;
+	font-size: var(--text-h5);
+}
+.ring-three [data-ring="learn"] {
+	--ring-fill: var(--color-primary-graphic);
+}
+.ring-three [data-ring="quiz"] {
+	--ring-fill: var(--color-success);
+}
+.ring-three [data-ring="review"] {
+	--ring-fill: oklch(52% 0.09 292);
+}
