@@ -83,14 +83,14 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 
 工具调用统一经 [agentRunner.ts](../../ai-gateway/src/chat/agentRunner.ts) 运行 Pi `Agent`，工具失败会把可读原因回喂模型自纠，超过上限后以“可重试”错误收口。
 
-课程草案智能体找教材的工具和使用规则在 [textbookNavigation.ts](../../ai-gateway/src/chat/textbookNavigation.ts)：默认先用 `search_sections` 搜索；换一种说法后结果仍不合适、要看命中小节的前后内容、有教材没建好索引或没找到小节、搜索失败或语义搜索不可用时，才用 `open_chapter`、`open_textbook`、`list_textbooks` 浏览，`read_section` 读节选。草案只能引用工具返回过的小节（当前草案里没改动的绑定除外）。这个节点每次最多 16 轮模型调用（`runAgent` 默认是 8 轮）。
+课程草案智能体找教材的工具和使用规则在 [textbookNavigation.ts](../../ai-gateway/src/chat/textbookNavigation.ts)：默认先用 `search_sections` 搜索；换一种说法后结果仍不合适、要看命中小节的前后内容、有教材没建好索引或没找到小节、搜索失败或语义搜索不可用时，才用 `open_chapter`、`open_textbook`、`list_textbooks` 浏览，`read_section` 读节选。草案只能引用工具返回过的小节（当前草案里没改动的绑定除外）。彼此无关的几次搜索或展开章节可以在同一轮里一起调用。这个节点每次最多 16 轮模型调用（`runAgent` 默认是 8 轮）。
 
 ### 课程来源模式 `source_mode`
 
 课程节点、草案课程、大纲和小节都带 `source_mode`，规则只在 [source_mode.py](../../backend/app/orchestration/source_mode.py) 定义，网关用 `sourceModeOf` 读取：
 
 - `textbook`（缺省值）：必须绑定完整的教材与小节，缺任何一项都报错。
-- `general`：教材字段必须全空。只有本轮调用过 `list_textbooks`，或 `search_sections` 用语义搜索覆盖了全部已发布教材，才能提交，并写明 `no_textbook_reason`；新出现的无教材课要登记知识缺口，模型没登记时由程序补登；补登失败只记日志，不影响草案。
+- `general`：教材字段必须全空。只有本轮调用过 `list_textbooks`，或 `search_sections` 用语义搜索覆盖了全部已发布教材（还没有任何已发布教材时的搜索也算），才能提交，并写明 `no_textbook_reason`；新出现的无教材课要登记知识缺口，模型没登记时由程序补登；补登失败只记日志，不影响草案。
 - 一份草案可以混排。取大纲来源时逐门检查，有问题的课进 `failed_courses` 并带原因，其余照常生成；全部有问题才返回 `422`。
 - 教材课绑定教材目录中一段连续的小节（1-7 个，可以跨教材章），草案和装配时由后端统一校验。通用课按课名认身份：忽略大小写、全半角、空白和括号引号，保留 `+`、`#` 等符号。
 - 无教材课的大纲由 [general_outline.py](../../backend/app/services/general_outline.py) 校验：3-10 章、每章 1-8 个小节、编号连续、父子对应、文案完整、不得引用教材（包括 `personalization_summary`）。不合规时把全部问题退回模型，最多修正 2 次。

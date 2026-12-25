@@ -109,6 +109,7 @@ def read_section(
     )
     return {
         "textbook_id": textbook_id,
+        "textbook_title": textbook.title,
         "section_id": section_id,
         "title": section.title,
         "chapter": chapter.number if chapter else None,

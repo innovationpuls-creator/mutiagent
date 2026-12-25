@@ -163,6 +163,16 @@ describe("planning without a textbook", () => {
 		expect(savedDraft()?.status).toBe(status);
 	});
 
+	it("a search of an empty library needs no second look", async () => {
+		ctx("g7");
+		// With nothing published the backend has no vectors, so it answers by words.
+		h.backend.searchSections = async () => ({ mode: "full_text", results: [], published_total: 0, searchable_total: 0 });
+		h.primary.queue.push(delegateIntake, { tool: "search_sections", args: { query: "nursing" } }, generalDraft, { text: "好的。" });
+		await h.send("g7", "我想学基础护理");
+		expect(JSON.stringify(h.primary.requests)).not.toContain("请先调用 list_textbooks");
+		expect(savedDraft()?.status).toBe("draft");
+	});
+
 	it("refuses general courses until the catalog was looked at", async () => {
 		ctx("g3");
 		h.primary.queue.push(delegateIntake, generalDraft, list, generalDraft);

@@ -49,7 +49,7 @@ function setup(found: Partial<SectionSearchResult> = {}) {
 				return { textbook_id: "tb", title: "Trees", chapter, label: "第 1 章 Lists", sections, total: 70, offset };
 			},
 			async readSection(_id, section_id, offset = 0) {
-				return { textbook_id: "tb", section_id, title: "1.1 T", chapter: 1, text: "Body", total_chars: 10, offset };
+				return { textbook_id: "tb", textbook_title: "Trees", section_id, title: "1.1 T", chapter: 1, text: "Body", total_chars: 10, offset };
 			},
 			async searchSections() {
 				return { mode: "vector", results: [HIT], published_total: 3, searchable_total: 3, ...found };
@@ -116,6 +116,10 @@ describe("textbook navigation tools", () => {
 		}
 	});
 
+	it("asks for independent calls in one turn", () => {
+		expect(NAVIGATION_RULE).toContain("放在同一轮里一起调用");
+	});
+
 	it("searches first, and opens chapters before listing textbooks", () => {
 		const order = ["search_sections", "open_chapter", "open_textbook", "list_textbooks"].map((name) => NAVIGATION_RULE.indexOf(name));
 		expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -131,7 +135,7 @@ describe("textbook navigation tools", () => {
 				async readSection(_id: string, section_id: string, offset = 0) {
 					asked.push(offset);
 					const text = points.slice(offset, offset + 2000).join("");
-					return { textbook_id: "tb", section_id, title: "T", chapter: 1, text, total_chars: points.length, offset };
+					return { textbook_id: "tb", textbook_title: "Trees", section_id, title: "T", chapter: 1, text, total_chars: points.length, offset };
 				},
 			} as never,
 			outlines: new Map(),
@@ -215,6 +219,7 @@ const CHAPTER: Fields<TextbookChapterPage> = {
 const SECTION_ROW: Fields<TextbookChapterPage["sections"][number]> = { section_id: true, title: true, back_matter: true };
 const SECTION: Fields<SectionExcerpt> = {
 	textbook_id: true,
+	textbook_title: true,
 	section_id: true,
 	title: true,
 	chapter: true,
@@ -273,4 +278,8 @@ it("reads the answers of the four backend routes (shared contract)", async () =>
 	];
 	for (const text of shown) expect(text).not.toContain("undefined");
 	expect([...outlines.get("tb")!.sections]).toEqual([{ section_id: "sec_1_1", title: "1.1 Queues" }]);
+	// A section that was only read still names its textbook.
+	const read = overHttp(async () => new Response(JSON.stringify(CONTRACT.section)));
+	await read.tools.readSection.execute("id", { textbook_id: "tb", section_id: "sec_1_1" } as never);
+	expect(read.outlines.get("tb")!.title).toBe("Open Data Structures");
 });

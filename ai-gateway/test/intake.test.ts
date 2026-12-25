@@ -193,6 +193,24 @@ describe("searching the library", () => {
 		expect(savedIntake()).toBeUndefined();
 	});
 
+	it("an existing draft keeps its textbook names when a section was only read", async () => {
+		ctx("s2i", { learning_path_intake: intake("draft") });
+		stockLibrary();
+		h.primary.queue.push(
+			delegate,
+			{ tool: "read_section", args: { textbook_id: "tb-ds", section_id: "tb-ds-s8" } },
+			{
+				tool: "propose_or_revise_draft",
+				args: { learning_topic: "数据结构", courses: [course(0), course(1), course(2), course(3, ["tb-ds-s8"])] },
+			},
+			{ text: "好的。" },
+		);
+		await h.send("s2i", "把第 4 门换成最后一节");
+		expect(savedIntake()?.status).toBe("draft");
+		expect(savedIntake().courses.map((c: any) => c.source_textbook_title)).toEqual(Array(4).fill("数据结构教材"));
+		expect(savedIntake().courses[3].source_outline_section_ids).toEqual(["tb-ds-s8"]);
+	});
+
 	it("search throws, browsing still produces a draft", async () => {
 		ctx("s2g");
 		stockLibrary();
@@ -216,6 +234,31 @@ describe("searching the library", () => {
 		h.primary.queue.push(delegate, search, ...browse, proposeOn("tb-ds-s2"));
 		await h.send("s2h", "规划数据结构");
 		expect(JSON.stringify(h.primary.requests[2]!.body.messages)).toContain(told);
+		expect(savedIntake()?.status).toBe("draft");
+	});
+});
+
+describe("finding textbooks takes many turns", () => {
+	const searchFor = (query: string) => ({ tool: "search_sections", args: { query } });
+	const propose = { tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } };
+
+	it("a model that makes one call per turn may take more than 8 turns", async () => {
+		ctx("s2j");
+		stockLibrary();
+		h.primary.queue.push(delegate, ...TITLES.flatMap((title) => [searchFor(title), searchFor(`${title} 2`)]), ...browse, propose);
+		await h.send("s2j", "规划数据结构");
+		expect(h.backend.textbookLookups).toHaveLength(10);
+		expect(savedIntake()?.status).toBe("draft");
+	});
+
+	it("every call made in one turn is run before the next turn", async () => {
+		ctx("s2k");
+		stockLibrary();
+		h.primary.queue.push(delegate, { tools: [searchFor("array"), searchFor("tree"), ...browse] }, propose);
+		await h.send("s2k", "规划数据结构");
+		expect(h.backend.textbookLookups).toEqual(["search:array", "search:tree", "list", "chapter:tb-ds/1"]);
+		// The supervisor's turn, then one turn for the four calls and one for the proposal.
+		expect(h.primary.requests).toHaveLength(3);
 		expect(savedIntake()?.status).toBe("draft");
 	});
 });

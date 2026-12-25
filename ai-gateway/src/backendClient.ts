@@ -219,6 +219,7 @@ export interface TextbookChapterPage {
 
 export interface SectionExcerpt {
 	textbook_id: string;
+	textbook_title: string;
 	section_id: string;
 	title: string;
 	chapter: number | null;

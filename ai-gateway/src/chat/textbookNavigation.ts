@@ -8,6 +8,7 @@ import { BackendBusinessError } from "../errors.js";
 /** 什么时候用哪个工具；不随教材数量变化。 */
 export const NAVIGATION_RULE = [
 	"不论教材多少，都先用 search_sections 搜索小节，按标题和片段判断是否相关；问题涉及几个方面时分别搜索。",
+	"几次搜索或展开章节彼此无关时，放在同一轮里一起调用，不要一轮只调一个。",
 	"只在这些情况展开章节或浏览：结果不合适，换一种说法再搜一次仍不合适；需要看命中小节的前后内容，才能选出连续的小节；工具返回提示有教材还没有建好索引，或没有找到相关小节；搜索失败，或提示语义搜索暂不可用。",
 	"展开时，先用 open_chapter 打开命中的教材和章；还不够，再用 open_textbook 看这本教材的其他章；仍没有合适的，或没有命中可以展开时，用 list_textbooks 看有哪些教材。只看标题和片段拿不准时，用 read_section 读节选",
 ].join("");
@@ -68,7 +69,7 @@ export function navigationTools(deps: {
 	emitProgress: (message: string) => void;
 	/** 查看过已发布教材列表。 */
 	onListed?: () => void;
-	/** 语义搜索覆盖了全部已发布教材；这时可以据此判断没有合适的教材。 */
+	/** 语义搜索覆盖了全部已发布教材，或还没有任何已发布教材；这时可以据此判断没有合适的教材。 */
 	onSearchedAll?: () => void;
 }): NavigationTools {
 	const { backend, outlines } = deps;
@@ -148,7 +149,7 @@ export function navigationTools(deps: {
 			execute: (_id, params: any) =>
 				orNotFound("请用 open_chapter 查看这一章的小节。", async () => {
 					const part = await backend.readSection(id(params.textbook_id), id(params.section_id), position(params.offset));
-					remember(part.textbook_id, "", [{ section_id: part.section_id, title: part.title }]);
+					remember(part.textbook_id, part.textbook_title, [{ section_id: part.section_id, title: part.title }]);
 					// 后端按码点计数；`text.length` 是 UTF-16 单元数，用它续读会跳过正文。
 					const end = part.offset + [...part.text].length;
 					const more = end < part.total_chars ? `已读到 ${end}，共 ${part.total_chars} 字符；用 offset=${end} 继续` : "已到结尾";
@@ -172,7 +173,9 @@ export function navigationTools(deps: {
 					return toolText("搜索暂时不可用。请改用 list_textbooks、open_textbook、open_chapter 浏览教材目录。", { isError: true });
 				}
 				for (const hit of found.results) remember(hit.textbook_id, hit.textbook_title, [{ section_id: hit.section_id, title: hit.section_title }]);
-				if (found.mode === "vector" && found.searchable_total === found.published_total) deps.onSearchedAll?.();
+				const sawAll = found.mode === "vector" && found.searchable_total === found.published_total;
+				// An empty library has no vectors to search, and nothing to miss.
+				if (sawAll || found.published_total === 0) deps.onSearchedAll?.();
 				return toolText(searchText(found));
 			},
 		},

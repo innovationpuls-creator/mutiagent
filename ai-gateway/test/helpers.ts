@@ -425,7 +425,8 @@ export function fakeBackend(): FakeBackend {
 			backend.textbookLookups.push(`read:${textbookId}/${sectionId}`);
 			const section = backend.textbookOutlines.get(textbookId)?.sections.find((row) => row.section_id === sectionId);
 			if (!section) throw new BackendBusinessError(404, "教材小节不存在。");
-			return { textbook_id: textbookId, section_id: sectionId, title: section.title, chapter: 1, text: "正文", total_chars: offset + 2, offset };
+			const textbook_title = backend.textbookOutlines.get(textbookId)!.title;
+			return { textbook_id: textbookId, textbook_title, section_id: sectionId, title: section.title, chapter: 1, text: "正文", total_chars: offset + 2, offset };
 		},
 		async searchSections(query) {
 			backend.textbookLookups.push(`search:${query}`);
@@ -449,7 +450,10 @@ export function fakeBackend(): FakeBackend {
 			return gapId;
 		},
 		async getPathImpact(_userUid, gradeYear, intakeCourses) {
-			const courses = intakeCourses as Array<{ title: string }>;
+			const courses = intakeCourses as Array<{ title: string; source_mode?: string; source_textbook_title?: string }>;
+			// 与后端一致：教材课缺教材名，绑定没变也会被拒绝。
+			const unnamed = courses.find((course) => course.source_mode !== "general" && !course.source_textbook_title);
+			if (unnamed) throw new BackendBusinessError(422, `课程《${unnamed.title}》没有绑定教材小节（缺少教材名）。`);
 			backend.impactCalls.push({ gradeYear, titles: courses.map((course) => course.title) });
 			return impactOf(backend.impactWarnings(gradeYear, courses));
 		},

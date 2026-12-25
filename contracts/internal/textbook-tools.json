@@ -18,6 +18,7 @@
 	},
 	"section": {
 		"textbook_id": "tb",
+		"textbook_title": "Open Data Structures",
 		"section_id": "sec_1_1",
 		"title": "1.1 Queues",
 		"chapter": 1,

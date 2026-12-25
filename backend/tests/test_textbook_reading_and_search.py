@@ -344,6 +344,7 @@ def test_reading_goes_from_textbook_to_chapter_to_section(engine: Engine) -> Non
     assert chapter["total"] == 4 and chapter["sections"][1]["back_matter"]
     excerpt = http.get(f"{base}/tb/sections/s5", params={"offset": 2000}).json()
     assert excerpt["chapter"] == 2 and len(excerpt["text"]) == 1799
+    assert excerpt["textbook_title"] == "Structures"
     for path in ("tb-draft/chapters", "tb/chapters/9", "tb/sections/none"):
         assert http.get(f"{base}/{path}").status_code == 404
     found = http.get("/internal/knowledge-base/section-search", params={"query": "x"})
@@ -894,6 +895,7 @@ def test_new_routes_need_the_token_and_answer_with_these_keys(engine: Engine) ->
     assert set(chapter["sections"][0]) == {"section_id", "title", "back_matter"}
     assert set(section) == {
         "textbook_id",
+        "textbook_title",
         "section_id",
         "title",
         "chapter",
