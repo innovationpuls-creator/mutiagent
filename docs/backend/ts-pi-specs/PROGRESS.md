@@ -516,5 +516,4 @@
 ### 课程草案智能体：分级阅读与搜索工具（代码完成，2026-12-25）
 - **工具**：`get_textbook_outline` 换成 `open_textbook`、`open_chapter`、`read_section`、`search_sections`，与 `list_textbooks` 同在 `chat/textbookNavigation.ts`；默认先搜索。
 - **引用**：只能引用工具返回过的小节；只有覆盖全部已发布教材的语义搜索或查看教材列表，才能据此使用 `general`。
-- **分章**：缺一个小节标题不再让后续各章并入上一章。
 - **未验证**：没有调用真实模型；检索评测和一次真实选课通过前不合并。
