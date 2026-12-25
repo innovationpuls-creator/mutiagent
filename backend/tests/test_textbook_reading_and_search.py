@@ -32,6 +32,7 @@ from app.models import (
 )
 from app.services import knowledge_base_service as kb_service
 from app.services import section_index_service as index_service
+from app.services.document_parser_service import extract_outline_from_markdown
 from app.services.embedding_client import (
     EmbeddingClient,
     EmbeddingSettings,
@@ -40,6 +41,7 @@ from app.services.embedding_client import (
 )
 from app.services.knowledge_base_service import (
     create_knowledge_base_ingestion_job,
+    outline_summary,
     publish_textbook,
     queue_textbook_source_ingestion_for_textbook,
     upsert_structured_textbook,
@@ -197,6 +199,126 @@ def test_chapters_ignore_prose_and_unnumbered_books_fall_back_to_runs() -> None:
     runs = build_chapters(plain, {})
     assert [len(c.section_ids) for c in runs] == [30, 30, 10]
     assert not any(c.numbered for c in runs)
+
+
+def _chapters_of(markdown: str) -> list[tuple[int, str, list[str]]]:
+    """Grouping of a book parsed the way ingestion parses it."""
+    outline = extract_outline_from_markdown(markdown)
+    rows = outline_summary(outline)
+    titles = {row["section_id"]: row["title"] for row in rows}
+    return [
+        (c.number, c.title, [titles[section_id] for section_id in c.section_ids])
+        for c in build_chapters(rows, outline)
+    ]
+
+
+def test_a_missing_first_section_does_not_merge_the_following_chapters() -> None:
+    markdown = """
+# Chapter 1 Lists
+## 1.1 Arrays
+# Chapter 2 Queues
+## 2.1 Ring
+## 2.2 Deque
+# Chapter 3 Trees
+## 3.2 Heaps
+## 3.3 Tries
+# Chapter 4 Graphs
+## 4.1 Walks
+"""
+    expected = [
+        (1, "Lists", ["1.1 Arrays"]),
+        (2, "Queues", ["2.1 Ring", "2.2 Deque"]),
+        (3, "Trees", ["3.2 Heaps", "3.3 Tries"]),
+        (4, "Graphs", ["4.1 Walks"]),
+    ]
+    assert _chapters_of(markdown) == expected
+    # The next numbered title is enough when no chapter heading was found.
+    unheaded = "\n".join(x for x in markdown.splitlines() if "Chapter 3" not in x)
+    assert _chapters_of(unheaded) == [
+        *expected[:2],
+        (3, "", ["3.2 Heaps", "3.3 Tries"]),
+        expected[3],
+    ]
+    # Subsections of one section confirm each other too.
+    nested = unheaded.replace("## 3.3 Tries", "## 3.2.1 Sifting")
+    assert _chapters_of(nested)[2] == (3, "", ["3.2 Heaps", "3.2.1 Sifting"])
+
+
+def test_a_chapter_without_numbered_sections_starts_at_its_heading() -> None:
+    markdown = """
+# Chapter 1 Lists
+## 1.1 Arrays
+# Chapter 2 History
+## Early machines
+## Later machines
+# Chapter 3 Trees
+## 3.1 Heaps
+"""
+    assert _chapters_of(markdown) == [
+        (1, "Lists", ["1.1 Arrays"]),
+        (2, "History", ["Early machines", "Later machines"]),
+        (3, "Trees", ["3.1 Heaps"]),
+    ]
+
+
+def test_section_numbers_may_end_with_a_dot() -> None:
+    markdown = """
+# Lists
+## 1.1. Arrays
+## 1.2. Links
+## 2.1. Heaps
+"""
+    assert _chapters_of(markdown) == [
+        (1, "", ["1.1. Arrays", "1.2. Links"]),
+        (2, "", ["2.1. Heaps"]),
+    ]
+
+
+def test_unnumbered_titles_are_grouped_by_their_chapter_headings() -> None:
+    markdown = """
+# Chapter 1 Lists
+## Arrays
+## Links
+# Chapter 2 Trees
+## Heaps
+"""
+    assert _chapters_of(markdown) == [
+        (1, "Lists", ["Arrays", "Links"]),
+        (2, "Trees", ["Heaps"]),
+    ]
+
+
+def test_prose_posing_as_a_chapter_or_section_opens_nothing() -> None:
+    markdown = """
+# Chapter 1 Lists
+## 1.1 Arrays
+7 Bytes are read
+## Aside
+## 1.2 Links
+5 Copy the node
+## 1.3 Skips
+## 8.5 seconds, and they are slow
+2 is larger than one.
+## Remarks
+## 1.4 Sorting
+# Chapter 2 Trees
+## 2.1 Heaps
+"""
+    assert [(number, titles) for number, _, titles in _chapters_of(markdown)] == [
+        (
+            1,
+            [
+                "1.1 Arrays",
+                "Aside",
+                "1.2 Links",
+                "1.3 Skips",
+                "8.5 seconds, and they are slow",
+                "Remarks",
+                "1.4 Sorting",
+            ],
+        ),
+        (2, ["2.1 Heaps"]),
+    ]
 
 
 def test_reading_goes_from_textbook_to_chapter_to_section(engine: Engine) -> None:
