@@ -1045,6 +1045,33 @@ def get_textbook_section_binding_context(
     ]
 
 
+def _binding_gap_message(session: Session, textbook_id: str, orders: list[int]) -> str:
+    """写明缺了哪些小节：只说“必须连续”时，模型会反复提交同样的选择。"""
+    skipped = session.exec(
+        select(TextbookSectionContent.section_id, TextbookSectionContent.title)
+        .where(
+            TextbookSectionContent.textbook_id == textbook_id,
+            TextbookSectionContent.order_index > orders[0],
+            TextbookSectionContent.order_index < orders[-1],
+            TextbookSectionContent.order_index.not_in(orders),
+        )
+        .order_by(TextbookSectionContent.order_index)
+    ).all()
+    rule = "课程绑定的教材小节必须在目录中连续，可以跨教材章。"
+    if not skipped:
+        return f"{rule}这本教材的目录顺序有误，请改选其他小节。"
+    names = "、".join(
+        f"{section_id}（{title}）"
+        for section_id, title in skipped[:_EVIDENCE_SECTION_LIMIT]
+    )
+    more = f"等 {len(skipped)} 个" if len(skipped) > _EVIDENCE_SECTION_LIMIT else ""
+    return (
+        f"{rule}中间缺少 {names}{more}。"
+        f"补齐后超过 {_EVIDENCE_SECTION_LIMIT} 个小节时，"
+        f"改选一段不超过 {_EVIDENCE_SECTION_LIMIT} 个的连续小节，或拆成两门课。"
+    )
+
+
 def validate_course_textbook_binding(
     session: Session, textbook_id: str, section_ids: list[str]
 ) -> list[dict[str, object]]:
@@ -1059,7 +1086,7 @@ def validate_course_textbook_binding(
     rows = get_textbook_section_binding_context(session, textbook_id, section_ids)
     orders = [int(str(row["order_index"])) for row in rows]
     if orders != list(range(orders[0], orders[0] + len(orders))):
-        raise ValueError("课程绑定的教材小节必须在目录中连续，可以跨教材章。")
+        raise ValueError(_binding_gap_message(session, textbook_id, orders))
     return rows
 
 

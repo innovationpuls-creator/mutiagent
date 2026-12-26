@@ -11,6 +11,7 @@ import { toolNamesForStatus } from "../src/chat/intakeAgent.js";
 import { validatePlan } from "../src/chat/pathAgent.js";
 import type { PublishedTextbook, TextbookOutline } from "../src/backendClient.js";
 import { CHAT_USER, baseContext, completeProfile, setupChatHarness } from "./chatHarness.js";
+import { BackendBusinessError, internalServiceUnavailable } from "../src/errors.js";
 import { impactOf } from "./helpers.js";
 import { TITLES, delegate, intake, plan } from "./pathScript.js";
 
@@ -31,7 +32,7 @@ const stockLibrary = () => {
 };
 const browse = [
 	{ tool: "list_textbooks", args: {} },
-	{ tool: "get_textbook_outline", args: { textbook_id: "tb-ds" } },
+	{ tool: "open_chapter", args: { textbook_id: "tb-ds", chapter: 1 } },
 ] as const;
 
 const course = (index: number, sections = [`tb-ds-s${index + 1}`]) => ({
@@ -68,10 +69,13 @@ describe("AC-1 draft Q&A does not trigger anything", () => {
 		// Tools by state: draft offers the catalog tools, propose and confirm (no cancel).
 		expect(h.toolNames(h.primary, 1)).toEqual([
 			"confirm_draft",
-			"get_textbook_outline",
 			"list_textbooks",
+			"open_chapter",
+			"open_textbook",
 			"propose_or_revise_draft",
+			"read_section",
 			"report_missing_textbook",
+			"search_sections",
 		]);
 		// The supervisor knows a draft exists and must route to the draft agent.
 		const supervisorPrompt = h.primary.requests[0]!.body.messages[0].content as string;
@@ -79,7 +83,15 @@ describe("AC-1 draft Q&A does not trigger anything", () => {
 	});
 
 	it("tool availability follows the state machine (pure)", () => {
-		const lookup = ["list_textbooks", "get_textbook_outline", "report_missing_textbook", "propose_or_revise_draft"];
+		const lookup = [
+			"list_textbooks",
+			"open_textbook",
+			"open_chapter",
+			"read_section",
+			"search_sections",
+			"report_missing_textbook",
+			"propose_or_revise_draft",
+		];
 		expect(toolNamesForStatus("none")).toEqual(lookup);
 		expect(toolNamesForStatus("draft")).toEqual([...lookup, "confirm_draft"]);
 		expect(toolNamesForStatus("risk_pending")).toEqual([...lookup, "confirm_draft", "cancel_risk_revision"]);
@@ -108,7 +120,7 @@ describe("AC-2 source binding validation and in-turn self-correction", () => {
 		expect(saved.status).toBe("draft");
 		expect(saved.courses[1].source_outline_section_ids).toEqual(["tb-ds-s2"]);
 		expect(saved.courses.every((c: any) => c.source_textbook_title === "数据结构教材")).toBe(true);
-		expect(h.backend.textbookLookups).toEqual(["list", "outline:tb-ds"]);
+		expect(h.backend.textbookLookups).toEqual(["list", "chapter:tb-ds/1"]);
 		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("课程草稿：");
 	});
 
@@ -122,6 +134,24 @@ describe("AC-2 source binding validation and in-turn self-correction", () => {
 		const res = await h.send("s2b", "规划数据结构");
 		expect(patchOf()).toBeNull();
 		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("课程草案生成失败");
+	});
+
+	it("a refusal by the backend tells the model how to rebind; the student never sees that hint", async () => {
+		ctx("s-gap");
+		stockLibrary();
+		h.backend.impactWarnings = () => {
+			throw new BackendBusinessError(422, "课程《复杂度》：中间缺少 tb-ds-s3（小节 3）。");
+		};
+		const attempt = { tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } };
+		h.primary.queue.push(delegate, ...browse, attempt, attempt, attempt);
+		const res = await h.send("s-gap", "帮我规划数据结构");
+		const seen = JSON.stringify(h.primary.requests.at(-1)!.body.messages);
+		expect(seen).toContain("中间缺少 tb-ds-s3");
+		expect(seen).toContain("先用 open_chapter 打开它所在的章再引用");
+		const reply = String(res.frames.find((f) => f.event === "message_completed")?.data.full_text);
+		expect(reply).toContain("中间缺少 tb-ds-s3");
+		expect(reply).not.toContain("open_chapter");
+		expect(savedIntake()).toBeUndefined();
 	});
 
 	it("refuses a draft proposed without having looked at any textbook outline", async () => {
@@ -152,6 +182,105 @@ describe("AC-2 source binding validation and in-turn self-correction", () => {
 	});
 });
 
+describe("searching the library", () => {
+	const proposeOn = (section: string) => ({
+		tool: "propose_or_revise_draft",
+		args: { learning_topic: "数据结构", courses: TITLES.map((_, i) => course(i, [section])) },
+	});
+	const search = { tool: "search_sections", args: { query: "array" } } as const;
+	const lastToolResult = () => {
+		const messages = h.primary.requests.at(-1)!.body.messages as Array<{ role: string; content: unknown }>;
+		return JSON.stringify(messages.filter((message) => message.role === "tool").at(-1)!.content);
+	};
+
+	it("a section found by search is citable", async () => {
+		ctx("s2e");
+		stockLibrary();
+		h.primary.queue.push(delegate, search, proposeOn("tb-ds-s1"));
+		await h.send("s2e", "规划数据结构");
+		expect(h.backend.textbookLookups).toEqual(["search:array"]);
+		expect(savedIntake()?.status).toBe("draft");
+	});
+
+	it("a section no tool returned is rejected", async () => {
+		ctx("s2f");
+		stockLibrary();
+		h.primary.queue.push(delegate, search, proposeOn("tb-ds-s2"), { text: "好的。" });
+		await h.send("s2f", "规划数据结构");
+		expect(lastToolResult()).toContain("不存在的小节 ID：tb-ds-s2");
+		expect(savedIntake()).toBeUndefined();
+	});
+
+	it("an existing draft keeps its textbook names when a section was only read", async () => {
+		ctx("s2i", { learning_path_intake: intake("draft") });
+		stockLibrary();
+		h.primary.queue.push(
+			delegate,
+			{ tool: "read_section", args: { textbook_id: "tb-ds", section_id: "tb-ds-s8" } },
+			{
+				tool: "propose_or_revise_draft",
+				args: { learning_topic: "数据结构", courses: [course(0), course(1), course(2), course(3, ["tb-ds-s8"])] },
+			},
+			{ text: "好的。" },
+		);
+		await h.send("s2i", "把第 4 门换成最后一节");
+		expect(savedIntake()?.status).toBe("draft");
+		expect(savedIntake().courses.map((c: any) => c.source_textbook_title)).toEqual(Array(4).fill("数据结构教材"));
+		expect(savedIntake().courses[3].source_outline_section_ids).toEqual(["tb-ds-s8"]);
+	});
+
+	it("search throws, browsing still produces a draft", async () => {
+		ctx("s2g");
+		stockLibrary();
+		h.backend.searchSections = async () => {
+			throw internalServiceUnavailable();
+		};
+		h.primary.queue.push(delegate, search, ...browse, proposeOn("tb-ds-s2"));
+		await h.send("s2g", "规划数据结构");
+		expect(JSON.stringify(h.primary.requests[2]!.body.messages)).toContain("搜索暂时不可用");
+		expect(h.backend.textbookLookups).toEqual(["list", "chapter:tb-ds/1"]);
+		expect(savedIntake()?.status).toBe("draft");
+	});
+
+	it.each([
+		["finds nothing", "vector", "没有找到相关小节"],
+		["only matched words", "full_text", "语义搜索暂不可用"],
+	] as const)("search %s, browsing still produces a draft", async (_name, mode, told) => {
+		ctx("s2h");
+		stockLibrary();
+		h.backend.searchSections = async () => ({ mode, results: [], published_total: 1, searchable_total: 1 });
+		h.primary.queue.push(delegate, search, ...browse, proposeOn("tb-ds-s2"));
+		await h.send("s2h", "规划数据结构");
+		expect(JSON.stringify(h.primary.requests[2]!.body.messages)).toContain(told);
+		expect(savedIntake()?.status).toBe("draft");
+	});
+});
+
+describe("finding textbooks takes many turns", () => {
+	const searchFor = (query: string) => ({ tool: "search_sections", args: { query } });
+	const propose = { tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } };
+
+	it("a model that makes one call per turn may take more than 8 turns", async () => {
+		ctx("s2j");
+		stockLibrary();
+		h.primary.queue.push(delegate, ...TITLES.flatMap((title) => [searchFor(title), searchFor(`${title} 2`)]), ...browse, propose);
+		await h.send("s2j", "规划数据结构");
+		expect(h.backend.textbookLookups).toHaveLength(10);
+		expect(savedIntake()?.status).toBe("draft");
+	});
+
+	it("every call made in one turn is run before the next turn", async () => {
+		ctx("s2k");
+		stockLibrary();
+		h.primary.queue.push(delegate, { tools: [searchFor("array"), searchFor("tree"), ...browse] }, propose);
+		await h.send("s2k", "规划数据结构");
+		expect(h.backend.textbookLookups).toEqual(["search:array", "search:tree", "list", "chapter:tb-ds/1"]);
+		// The supervisor's turn, then one turn for the four calls and one for the proposal.
+		expect(h.primary.requests).toHaveLength(3);
+		expect(savedIntake()?.status).toBe("draft");
+	});
+});
+
 describe("large libraries are browsed in pages, never dumped", () => {
 	it("pages the catalog and a big outline; a section seen on page 2 is citable", async () => {
 		ctx("s2d");
@@ -170,16 +299,16 @@ describe("large libraries are browsed in pages, never dumped", () => {
 			delegate,
 			{ tool: "list_textbooks", args: {} },
 			{ tool: "list_textbooks", args: { offset: 50 } },
-			{ tool: "get_textbook_outline", args: { textbook_id: "tb-big" } },
-			{ tool: "get_textbook_outline", args: { textbook_id: "tb-big", offset: 120 } },
+			{ tool: "open_chapter", args: { textbook_id: "tb-big", chapter: 1 } },
+			{ tool: "open_chapter", args: { textbook_id: "tb-big", chapter: 1, offset: 120 } },
 			{ tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses } },
 		);
 		await h.send("s2d", "规划数据结构");
 		const seen = JSON.stringify(h.primary.requests.map((r) => r.body.messages));
 		expect(seen).toContain("用 offset=50 继续翻页");
 		expect(seen).toContain("已全部显示");
-		expect(seen).toContain("用 offset=120 继续");
-		expect(h.backend.textbookLookups).toEqual(["list", "list@50", "outline:tb-big", "outline:tb-big@120"]);
+		expect(seen).toContain("用 offset=60 继续");
+		expect(h.backend.textbookLookups).toEqual(["list", "list@50", "chapter:tb-big/1", "chapter:tb-big/1@120"]);
 		expect(savedIntake()?.courses.map((c: any) => c.source_outline_section_ids[0])).toEqual(["big-1", "big-2", "big-125", "big-126"]);
 	});
 });
@@ -219,7 +348,7 @@ describe("AC-3 knowledge gap keeps the existing draft", () => {
 		stockLibrary();
 		h.primary.queue.push(
 			delegate,
-			{ tool: "get_textbook_outline", args: { textbook_id: "tb-ghost" } },
+			{ tool: "open_textbook", args: { textbook_id: "tb-ghost" } },
 			...browse,
 			{ tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } },
 		);
@@ -265,10 +394,13 @@ describe("AC-4 risk second confirmation and rollback", () => {
 		expect(h.toolNames(h.primary, 5)).toEqual([
 			"cancel_risk_revision",
 			"confirm_draft",
-			"get_textbook_outline",
 			"list_textbooks",
+			"open_chapter",
+			"open_textbook",
 			"propose_or_revise_draft",
+			"read_section",
 			"report_missing_textbook",
+			"search_sections",
 		]);
 		const rolled = patchOf(1)?.learning_path_intake as any;
 		expect(rolled.status).toBe("draft");

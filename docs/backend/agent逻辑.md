@@ -76,19 +76,21 @@ START -> entry -> supervisor ─┬─> profile_agent ────────�
 | `entry` | `chat/graph.ts` | 入口：发出 `session_started` 与上下文装载事件；大纲按钮（`[COURSE_OUTLINE_GENERATION]` + `course_node_id`，[outlineRequest.ts](../../ai-gateway/src/chat/outlineRequest.ts)）直达 `outline_agent`，资源生成按钮协议直达 `resource_agent`（不靠关键词猜测）；模型未配置时在此拦截，不写任何数据 | — |
 | `supervisor` | `chat/supervisor.ts` | 三阶段工具门禁（画像未完善只能走画像；无路径不能生成大纲等），防止越阶段调用 | `delegate_course_knowledge`、`delegate_course_resources`；等学生确认重写大纲时另有 `confirm_outline_rebuild`；等学生回答重新生成的侧重点时另有 `answer_regeneration_focus`（读不出侧重点就请学生说明，不生成），问的是没完成的重新生成时再加 `resume_regeneration`。这两类问题都只对紧接着的一条消息有效 |
 | `profile_agent` | `chat/profileAgent.ts` + `profileContract.ts` | 对话采集画像、问题卡片、自纠、保存；学生授权按默认补全后（`profileDefaults.ts`），只追问年级、专业和近期目标，其余补默认值并在回复里说明 | `ask_profile_question`、`save_student_profile` |
-| `intake_agent` | `chat/intakeAgent.ts` + `intakeContract.ts` | 课程草案：问答、风险确认；没有合适教材的课程登记缺口后以 `general` 继续规划 | `list_textbooks`、`get_textbook_outline`、`report_missing_textbook`、`propose_or_revise_draft`、`confirm_draft`、`cancel_risk_revision` |
+| `intake_agent` | `chat/intakeAgent.ts` + `intakeContract.ts` | 课程草案：问答、风险确认；没有合适教材的课程登记缺口后以 `general` 继续规划 | `list_textbooks`、`open_textbook`、`open_chapter`、`read_section`、`search_sections`、`report_missing_textbook`、`propose_or_revise_draft`、`confirm_draft`、`cancel_risk_revision` |
 | `learning_path_agent` | `chat/pathAgent.ts` | 基于已确认草案生成按年路径，装配由 Python 完成；保存时影响已变（`409`）则草案退回等确认，不写路径 | `submit_learning_path_plan` |
 | `outline_agent` | `chat/outlineAgent.ts` + `generalOutline.ts` | 教材课只命名（骨架/拆节由 Python 完成）；无教材课由模型提交全部章和小节。合规校验与带指纹原子保存由 Python 完成，支持全年并发。批量只补缺少的大纲；重写已有大纲先确认影响 | `submit_outline_naming` |
 | `resource_agent` | `chat/resourceAgent.ts` | 小节多模态资源：markdown → 视频/动画并行 → compose；检查点续跑、视频逐小节降级、重新生成需侧重点、章节锁 | `submit_section_markdown`、`submit_section_animations` |
 
 工具调用统一经 [agentRunner.ts](../../ai-gateway/src/chat/agentRunner.ts) 运行 Pi `Agent`，工具失败会把可读原因回喂模型自纠，超过上限后以“可重试”错误收口。
 
+课程草案智能体找教材的工具和使用规则在 [textbookNavigation.ts](../../ai-gateway/src/chat/textbookNavigation.ts)：默认先用 `search_sections` 搜索；换一种说法后结果仍不合适、要看命中小节的前后内容、有教材没建好索引或没找到小节、搜索失败或语义搜索不可用时，才用 `open_chapter`、`open_textbook`、`list_textbooks` 浏览，`read_section` 读节选。草案只能引用工具返回过的小节（当前草案里没改动的绑定除外）。彼此无关的几次搜索或展开章节可以在同一轮里一起调用。这个节点每次最多 16 轮模型调用（`runAgent` 默认是 8 轮）。
+
 ### 课程来源模式 `source_mode`
 
 课程节点、草案课程、大纲和小节都带 `source_mode`，规则只在 [source_mode.py](../../backend/app/orchestration/source_mode.py) 定义，网关用 `sourceModeOf` 读取：
 
 - `textbook`（缺省值）：必须绑定完整的教材与小节，缺任何一项都报错。
-- `general`：教材字段必须全空。只有本轮调用过 `list_textbooks` 才能提交，并写明 `no_textbook_reason`；新出现的无教材课要登记知识缺口，模型没登记时由程序补登；补登失败只记日志，不影响草案。
+- `general`：教材字段必须全空。只有本轮调用过 `list_textbooks`，或 `search_sections` 用语义搜索覆盖了全部已发布教材（还没有任何已发布教材时的搜索也算），才能提交，并写明 `no_textbook_reason`；新出现的无教材课要登记知识缺口，模型没登记时由程序补登；补登失败只记日志，不影响草案。
 - 一份草案可以混排。取大纲来源时逐门检查，有问题的课进 `failed_courses` 并带原因，其余照常生成；全部有问题才返回 `422`。
 - 教材课绑定教材目录中一段连续的小节（1-7 个，可以跨教材章），草案和装配时由后端统一校验。通用课按课名认身份：忽略大小写、全半角、空白和括号引号，保留 `+`、`#` 等符号。
 - 无教材课的大纲由 [general_outline.py](../../backend/app/services/general_outline.py) 校验：3-10 章、每章 1-8 个小节、编号连续、父子对应、文案完整、不得引用教材（包括 `personalization_summary`）。不合规时把全部问题退回模型，最多修正 2 次。

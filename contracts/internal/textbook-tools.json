@@ -1,0 +1,46 @@
+{
+	"chapters": {
+		"textbook_id": "tb",
+		"title": "Open Data Structures",
+		"numbered": true,
+		"chapters": [
+			{ "chapter": 1, "label": "第 1 章 Lists", "has_title": true, "first_section_title": "1.1 Queues", "section_count": 2 }
+		]
+	},
+	"chapter": {
+		"textbook_id": "tb",
+		"title": "Open Data Structures",
+		"chapter": 1,
+		"label": "第 1 章 Lists",
+		"sections": [{ "section_id": "sec_1_1", "title": "1.1 Queues", "back_matter": false }],
+		"total": 2,
+		"offset": 0
+	},
+	"section": {
+		"textbook_id": "tb",
+		"textbook_title": "Open Data Structures",
+		"section_id": "sec_1_1",
+		"title": "1.1 Queues",
+		"chapter": 1,
+		"text": "A queue serves the first element first.",
+		"total_chars": 39,
+		"offset": 0
+	},
+	"search": {
+		"mode": "vector",
+		"results": [
+			{
+				"textbook_id": "tb",
+				"textbook_title": "Open Data Structures",
+				"chapter": 1,
+				"chapter_label": "第 1 章 Lists",
+				"section_id": "sec_1_1",
+				"section_title": "1.1 Queues",
+				"snippet": "A queue serves the first element first.",
+				"score": 0.62
+			}
+		],
+		"published_total": 1,
+		"searchable_total": 1
+	}
+}

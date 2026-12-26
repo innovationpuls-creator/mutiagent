@@ -151,6 +151,28 @@ describe("planning without a textbook", () => {
 		expect(res.frames.filter((f) => f.data.update_type === "knowledge_gap_recorded")).toHaveLength(0);
 	});
 
+	it.each([
+		["a search of the whole library is enough", "vector", 1, "draft"],
+		["a search that missed some textbooks is not", "vector", 0, undefined],
+		["a search that only matched words is not", "full_text", 1, undefined],
+	] as const)("%s to say that no textbook fits", async (_name, mode, searchable, status) => {
+		ctx("g6");
+		h.backend.searchSections = async () => ({ mode, results: [], published_total: 1, searchable_total: searchable });
+		h.primary.queue.push(delegateIntake, { tool: "search_sections", args: { query: "nursing" } }, generalDraft, { text: "好的。" });
+		await h.send("g6", "我想学基础护理");
+		expect(savedDraft()?.status).toBe(status);
+	});
+
+	it("a search of an empty library needs no second look", async () => {
+		ctx("g7");
+		// With nothing published the backend has no vectors, so it answers by words.
+		h.backend.searchSections = async () => ({ mode: "full_text", results: [], published_total: 0, searchable_total: 0 });
+		h.primary.queue.push(delegateIntake, { tool: "search_sections", args: { query: "nursing" } }, generalDraft, { text: "好的。" });
+		await h.send("g7", "我想学基础护理");
+		expect(JSON.stringify(h.primary.requests)).not.toContain("请先调用 list_textbooks");
+		expect(savedDraft()?.status).toBe("draft");
+	});
+
 	it("refuses general courses until the catalog was looked at", async () => {
 		ctx("g3");
 		h.primary.queue.push(delegateIntake, generalDraft, list, generalDraft);
