@@ -26,6 +26,7 @@ jobs:
     env:
       APP_ENV: development
       DATABASE_URL: postgresql://mutiagent:mutiagent@localhost:5432/mutiagent
+      TEST_DATABASE_URL: postgresql://mutiagent:mutiagent@localhost:5432/mutiagent
       JWT_SECRET: configured-secret
       LLM_BASE_URL: https://example.test/source
       LLM_API_KEY: test-llm-api-key
@@ -68,6 +69,7 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgresql://mutiagent:mutiagent@localhost:5432/mutiagent
+      TEST_DATABASE_URL: postgresql://mutiagent:mutiagent@localhost:5432/mutiagent
       CURRENT_DATABASE_URL: postgresql://mutiagent:mutiagent@localhost:5432/alembic-current
     steps:
       - uses: actions/checkout@v4
