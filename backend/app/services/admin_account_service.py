@@ -155,6 +155,7 @@ def batch_accounts(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="不能删除当前登录管理员",
                 )
+        _ensure_no_owned_programs(session, [user.uid for user in users])
         for user in users:
             delete_user_learning_data(session, user.uid)
         session.flush()
@@ -292,7 +293,35 @@ def export_accounts(session: Session) -> str:
 
 
 def _delete_user_owned_rows(session: Session, uid: str) -> None:
+    _ensure_no_owned_programs(session, [uid])
     delete_user_learning_data(session, uid)
+
+
+def _ensure_no_owned_programs(session: Session, uids: list[str]) -> None:
+    if not uids:
+        return
+    programs = session.exec(
+        select(CultivationProgram)
+        .where(CultivationProgram.admin_uid.in_(uids))
+        .order_by(
+            CultivationProgram.school,
+            CultivationProgram.major,
+            CultivationProgram.class_name,
+        )
+    ).all()
+    if not programs:
+        return
+    cohorts = "、".join(
+        f"{program.school} / {program.major} / {program.class_name}"
+        for program in programs
+    )
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=(
+            f"账号仍关联班级培养方案（{cohorts}），"
+            "请先转移或删除这些班级培养方案后再删除账号"
+        ),
+    )
 
 
 def delete_user_learning_data(session: Session, uid: str) -> None:
@@ -316,12 +345,6 @@ def delete_user_learning_data(session: Session, uid: str) -> None:
         rows = session.exec(select(model).where(model.user_uid == uid)).all()
         for row in rows:
             session.delete(row)
-
-    programs = session.exec(
-        select(CultivationProgram).where(CultivationProgram.admin_uid == uid)
-    ).all()
-    for program in programs:
-        session.delete(program)
 
 
 def _ensure_not_self_lockout(

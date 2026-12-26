@@ -486,6 +486,9 @@ function LearningDataPanel({
 					</article>
 				</div>
 			)}
+			<p className="admin-data-hint">
+				仅清理该账号的个人学习记录，会保留已发布的班级培养方案。
+			</p>
 			<Button
 				variant="danger"
 				icon={<Trash2 aria-hidden="true" />}

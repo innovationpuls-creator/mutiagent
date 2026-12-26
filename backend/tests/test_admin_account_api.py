@@ -9,6 +9,7 @@ from app.models import (
     ChapterQuiz,
     ChapterQuizAttempt,
     CourseResourceQuality,
+    CultivationProgram,
     User,
     UserCourseKnowledgeOutline,
     UserYearLearningPath,
@@ -497,3 +498,205 @@ def test_admin_cannot_lock_out_self(tmp_path: Path, monkeypatch) -> None:
     )
     assert delete_response.status_code == 400
     assert delete_response.json()["detail"] == "不能删除当前登录管理员"
+
+
+def test_delete_account_blocks_owner_of_cultivation_program(
+    tmp_path: Path, monkeypatch
+) -> None:
+    client = make_client(tmp_path, monkeypatch)
+    token = login_token(client, "13297540721", "123456")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    owner = client.post(
+        "/api/admin/accounts",
+        headers=headers,
+        json={
+            "username": "方案管理员",
+            "identifier": "program-owner-delete@example.com",
+            "password": "owner-password-123",
+            "role": "admin",
+            "is_active": True,
+            "school": "南山大学",
+            "major": "软件工程",
+            "class_name": "一班",
+        },
+    ).json()
+    non_owner = client.post(
+        "/api/admin/accounts",
+        headers=headers,
+        json={
+            "username": "普通学生",
+            "identifier": "non-owner-delete@example.com",
+            "password": "student-password-123",
+            "role": "student",
+            "is_active": True,
+            "school": "南山大学",
+            "major": "软件工程",
+            "class_name": "二班",
+        },
+    ).json()
+
+    owner_token = login_token(
+        client, "program-owner-delete@example.com", "owner-password-123"
+    )
+    publish_response = client.post(
+        "/api/admin/program/publish",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json={
+            "courses": [
+                {
+                    "course_node_id": "program_course_1",
+                    "course_or_chapter_theme": "数据结构",
+                    "course_goal": "掌握基础数据结构",
+                }
+            ]
+        },
+    )
+    assert publish_response.status_code == 200
+    program_id = publish_response.json()["program_id"]
+
+    engine = create_engine(postgresql_test_url(tmp_path, "admin-test"))
+    with Session(engine) as session:
+        session.add(
+            UserYearLearningPath(
+                user_uid=owner["uid"],
+                grade_year="year_1",
+                learning_topic="算法",
+                path_data={"grade_year": "year_1"},
+            )
+        )
+        session.commit()
+
+    delete_owner_response = client.delete(
+        f"/api/admin/accounts/{owner['uid']}", headers=headers
+    )
+    assert delete_owner_response.status_code == 409
+    detail = delete_owner_response.json()["detail"]
+    assert "南山大学 / 软件工程 / 一班" in detail
+    assert "转移或删除" in detail
+
+    with Session(engine) as session:
+        assert session.get(User, owner["uid"]) is not None
+        assert session.get(CultivationProgram, program_id) is not None
+        assert (
+            session.exec(
+                select(UserYearLearningPath).where(
+                    UserYearLearningPath.user_uid == owner["uid"]
+                )
+            ).all()
+            != []
+        )
+
+    delete_non_owner_response = client.delete(
+        f"/api/admin/accounts/{non_owner['uid']}", headers=headers
+    )
+    assert delete_non_owner_response.status_code == 204
+    with Session(engine) as session:
+        assert session.get(User, non_owner["uid"]) is None
+
+
+def test_batch_delete_is_atomic_when_any_account_owns_cultivation_program(
+    tmp_path: Path, monkeypatch
+) -> None:
+    client = make_client(tmp_path, monkeypatch)
+    token = login_token(client, "13297540721", "123456")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    non_owner = client.post(
+        "/api/admin/accounts",
+        headers=headers,
+        json={
+            "username": "待删普通学生",
+            "identifier": "batch-non-owner@example.com",
+            "password": "student-password-123",
+            "role": "student",
+            "is_active": True,
+            "school": "南山大学",
+            "major": "软件工程",
+            "class_name": "二班",
+        },
+    ).json()
+    owner = client.post(
+        "/api/admin/accounts",
+        headers=headers,
+        json={
+            "username": "批量方案管理员",
+            "identifier": "batch-program-owner@example.com",
+            "password": "owner-password-123",
+            "role": "admin",
+            "is_active": True,
+            "school": "南山大学",
+            "major": "软件工程",
+            "class_name": "一班",
+        },
+    ).json()
+
+    owner_token = login_token(
+        client, "batch-program-owner@example.com", "owner-password-123"
+    )
+    publish_response = client.post(
+        "/api/admin/program/publish",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json={
+            "courses": [
+                {
+                    "course_node_id": "program_course_batch_1",
+                    "course_or_chapter_theme": "操作系统",
+                    "course_goal": "理解进程与内存管理",
+                }
+            ]
+        },
+    )
+    assert publish_response.status_code == 200
+    program_id = publish_response.json()["program_id"]
+
+    engine = create_engine(postgresql_test_url(tmp_path, "admin-test"))
+    with Session(engine) as session:
+        session.add(
+            UserYearLearningPath(
+                user_uid=non_owner["uid"],
+                grade_year="year_1",
+                learning_topic="编程基础",
+                path_data={"grade_year": "year_1"},
+            )
+        )
+        session.add(
+            UserYearLearningPath(
+                user_uid=owner["uid"],
+                grade_year="year_1",
+                learning_topic="操作系统",
+                path_data={"grade_year": "year_1"},
+            )
+        )
+        session.commit()
+
+    batch_response = client.post(
+        "/api/admin/accounts/batch",
+        headers=headers,
+        json={"action": "delete", "uids": [non_owner["uid"], owner["uid"]]},
+    )
+    assert batch_response.status_code == 409
+    detail = batch_response.json()["detail"]
+    assert "南山大学 / 软件工程 / 一班" in detail
+    assert "转移或删除" in detail
+
+    with Session(engine) as session:
+        assert session.get(User, non_owner["uid"]) is not None
+        assert session.get(User, owner["uid"]) is not None
+        assert session.get(CultivationProgram, program_id) is not None
+        assert (
+            session.exec(
+                select(UserYearLearningPath).where(
+                    UserYearLearningPath.user_uid == non_owner["uid"]
+                )
+            ).all()
+            != []
+        )
+        assert (
+            session.exec(
+                select(UserYearLearningPath).where(
+                    UserYearLearningPath.user_uid == owner["uid"]
+                )
+            ).all()
+            != []
+        )
