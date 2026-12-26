@@ -227,11 +227,7 @@ def _ensure_section_original_content(section: TextbookSectionContent) -> None:
         section.content_original = section.content_zh
 
 
-def create_knowledge_base_ingestion_job(
-    session: Session,
-    textbook_id: str,
-    triggered_by_uid: str | None = None,
-) -> KnowledgeBaseIngestionJob:
+def _lock_ingestible_textbook(session: Session, textbook_id: str) -> Textbook:
     textbook = lock_textbook_for_update(session, textbook_id)
     if textbook is None:
         session.rollback()
@@ -240,6 +236,15 @@ def create_knowledge_base_ingestion_job(
     if block_reason is not None:
         session.rollback()
         raise TextbookIngestionBlockedError(block_reason)
+    return textbook
+
+
+def create_knowledge_base_ingestion_job(
+    session: Session,
+    textbook_id: str,
+    triggered_by_uid: str | None = None,
+) -> KnowledgeBaseIngestionJob:
+    textbook = _lock_ingestible_textbook(session, textbook_id)
     return _create_ingestion_job_for_locked_textbook(
         session, textbook.textbook_id, triggered_by_uid
     )
@@ -812,6 +817,7 @@ def _lock_owned_ingestion_job(
         .execution_options(populate_existing=True)
     ).first()
     if job is None:
+        session.rollback()
         raise IngestionJobOwnershipLost("ingestion worker ownership lost")
     return job
 
@@ -1012,14 +1018,7 @@ def run_textbook_source_ingestion_for_textbook(
     session: Session,
     textbook_id: str,
 ) -> KnowledgeBaseIngestionJob:
-    textbook = lock_textbook_for_update(session, textbook_id)
-    if textbook is None:
-        session.rollback()
-        raise ValueError("教材不存在。")
-    block_reason = textbook_ingestion_block_reason(textbook)
-    if block_reason is not None:
-        session.rollback()
-        raise TextbookIngestionBlockedError(block_reason)
+    _lock_ingestible_textbook(session, textbook_id)
     running_job = session.exec(
         select(KnowledgeBaseIngestionJob)
         .where(
@@ -1056,14 +1055,7 @@ def queue_textbook_source_ingestion_for_textbook(
     textbook_id: str,
     triggered_by_uid: str | None = None,
 ) -> KnowledgeBaseIngestionJob:
-    textbook = lock_textbook_for_update(session, textbook_id)
-    if textbook is None:
-        session.rollback()
-        raise ValueError("教材不存在。")
-    block_reason = textbook_ingestion_block_reason(textbook)
-    if block_reason is not None:
-        session.rollback()
-        raise TextbookIngestionBlockedError(block_reason)
+    _lock_ingestible_textbook(session, textbook_id)
     active_job = session.exec(
         select(KnowledgeBaseIngestionJob)
         .where(
@@ -1072,6 +1064,7 @@ def queue_textbook_source_ingestion_for_textbook(
             KnowledgeBaseIngestionJob.status.in_(ACTIVE_INGESTION_JOB_STATUSES),
         )
         .order_by(KnowledgeBaseIngestionJob.created_at.desc())
+        .execution_options(populate_existing=True)
     ).first()
     if active_job is not None and active_job.status == "running":
         session.rollback()
@@ -1539,16 +1532,6 @@ def _get_ingestion_job(session: Session, job_id: str) -> KnowledgeBaseIngestionJ
     if job is None:
         raise ValueError("整理任务不存在。")
     return job
-
-
-def _get_ingestion_job_textbook(
-    session: Session,
-    job: KnowledgeBaseIngestionJob,
-) -> Textbook:
-    textbook = session.get(Textbook, job.textbook_id)
-    if textbook is None:
-        raise ValueError("教材不存在。")
-    return textbook
 
 
 def _textbook_has_non_empty_content(rows: list[TextbookSectionContent]) -> bool:

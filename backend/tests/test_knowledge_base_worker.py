@@ -10,13 +10,16 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session, SQLModel, create_engine, select
 
+from app.api import knowledge_base as knowledge_base_api
 from app.models import KnowledgeBaseIngestionJob, Textbook, TextbookSectionContent
 from app.services import knowledge_base_service as kb_service
 from app.services.knowledge_base_service import (
+    IngestionJobOwnershipLost,
     TextbookIngestionConflictError,
     complete_knowledge_base_ingestion_job,
     create_knowledge_base_ingestion_job,
     publish_textbook,
+    queue_textbook_source_ingestion_for_textbook,
     run_claimed_textbook_source_ingestion,
     run_textbook_source_ingestion,
 )
@@ -1047,3 +1050,118 @@ def test_concurrent_publish_catches_job_created_while_waiting_on_textbook_lock(
         assert stored is not None
         assert stored.student_availability_status == "draft"
         assert stored.outline_review_status == "unreviewed"
+
+
+def test_ownership_loss_rolls_back_session_transaction(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    now = datetime.now(timezone.utc) + timedelta(minutes=1)
+    with Session(engine) as session:
+        job = _seed_job(session)
+        with pytest.raises(IngestionJobOwnershipLost):
+            kb_service._lock_owned_ingestion_job(session, job.job_id, ("wrong", 1), now)
+        assert not session.in_transaction()
+
+
+def test_queue_ingestion_refreshes_cached_queued_job_status(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    now = datetime.now(timezone.utc) + timedelta(minutes=1)
+    with Session(engine) as session:
+        job = _seed_job(session)
+        assert job.status == "queued"
+        with Session(engine) as side_session:
+            claimed = claim_next_ingestion_job(side_session, "worker-1", now)
+            assert claimed is not None
+            assert claimed.status == "running"
+        with pytest.raises(ValueError, match="教材整理任务正在运行。"):
+            queue_textbook_source_ingestion_for_textbook(session, "textbook-worker")
+
+
+def test_concurrent_delete_create_and_claim_have_no_deadlock(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = _engine(tmp_path)
+    with Session(engine) as session:
+        session.add(enabled_source())
+        session.add(textbook(textbook_id="textbook-dcw", title="DCW 教材"))
+        session.commit()
+
+    real_api_lock_jobs = knowledge_base_api.lock_ingestion_jobs_for_textbook
+    real_api_lock_textbook = knowledge_base_api.lock_textbook_for_update
+    real_service_lock_textbook = kb_service.lock_textbook_for_update
+
+    delete_saw_no_jobs = threading.Event()
+    creator_committed = threading.Event()
+    delete_locked_textbook = threading.Event()
+    worker_locked_job = threading.Event()
+    release_delete_after_worker_blocks = threading.Event()
+
+    delete_lock_calls = 0
+
+    def paused_delete_lock_jobs(session: Session, textbook_id: str, **kwargs):
+        nonlocal delete_lock_calls
+        delete_lock_calls += 1
+        jobs = real_api_lock_jobs(session, textbook_id, **kwargs)
+        if delete_lock_calls == 1:
+            assert jobs == []
+            delete_saw_no_jobs.set()
+            assert creator_committed.wait(timeout=5)
+        return jobs
+
+    def paused_delete_lock_textbook(session: Session, textbook_id: str):
+        locked = real_api_lock_textbook(session, textbook_id)
+        if delete_lock_calls == 1:
+            delete_locked_textbook.set()
+            assert release_delete_after_worker_blocks.wait(timeout=5)
+        return locked
+
+    def tracked_worker_lock_textbook(session: Session, textbook_id: str):
+        if delete_locked_textbook.is_set() and not worker_locked_job.is_set():
+            worker_locked_job.set()
+        return real_service_lock_textbook(session, textbook_id)
+
+    monkeypatch.setattr(
+        knowledge_base_api, "lock_ingestion_jobs_for_textbook", paused_delete_lock_jobs
+    )
+    monkeypatch.setattr(
+        knowledge_base_api, "lock_textbook_for_update", paused_delete_lock_textbook
+    )
+    monkeypatch.setattr(
+        kb_service, "lock_textbook_for_update", tracked_worker_lock_textbook
+    )
+
+    def deleter() -> None:
+        with Session(engine) as session:
+            knowledge_base_api._delete_or_archive_textbook(session, "textbook-dcw")
+
+    def creator() -> str:
+        assert delete_saw_no_jobs.wait(timeout=5)
+        with Session(engine) as session:
+            created = create_knowledge_base_ingestion_job(session, "textbook-dcw")
+        creator_committed.set()
+        return created.job_id
+
+    def worker_start(job_id: str) -> None:
+        with Session(engine) as session:
+            kb_service.start_knowledge_base_ingestion_job(session, job_id)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        delete_future = pool.submit(deleter)
+        create_future = pool.submit(creator)
+        created_job_id = create_future.result(timeout=5)
+        assert delete_locked_textbook.wait(timeout=5)
+        worker_future = pool.submit(worker_start, created_job_id)
+        # Worker holds job lock and waits on textbook lock held by deleter.
+        assert worker_locked_job.wait(timeout=5)
+        assert not wait([worker_future], timeout=0.3).done
+        # Releasing deleter must roll back and retry rather than deadlocking.
+        release_delete_after_worker_blocks.set()
+        delete_future.result(timeout=5)
+        # Once deleter commits deletion (after worker finishes), worker succeeded
+        # on the draft before deletion removed both rows cleanly.
+        worker_future.result(timeout=5)
+
+    assert delete_lock_calls == 2
+    with Session(engine) as session:
+        assert session.get(Textbook, "textbook-dcw") is None
+        assert session.get(KnowledgeBaseIngestionJob, created_job_id) is None

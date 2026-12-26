@@ -75,6 +75,7 @@ from app.services.section_index_service import delete_section_index
 SessionDependency = Callable[[], Generator[Session, None, None]]
 MAX_TEXTBOOK_UPLOAD_BYTES = 100 * 1024 * 1024
 TEXTBOOK_UPLOAD_READ_CHUNK_BYTES = 1024 * 1024
+MAX_DELETE_LOCK_RETRIES = 3
 
 
 async def _read_textbook_upload(file: UploadFile) -> bytes:
@@ -277,13 +278,7 @@ def _register_textbook_outline_routes(
         _: User = Depends(require_admin),
         session: Session = Depends(session_dependency),
     ) -> Textbook:
-        textbook = lock_textbook_for_update(session, textbook_id)
-        if textbook is None:
-            session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="教材不存在。",
-            )
+        textbook = _get_textbook_or_404(session, textbook_id, for_update=True)
         textbook.outline = outline
         textbook.outline_review_status = "approved"
         session.add(textbook)
@@ -306,13 +301,7 @@ def _register_textbook_lifecycle_routes(
         _: User = Depends(require_admin),
         session: Session = Depends(session_dependency),
     ) -> Textbook:
-        textbook = lock_textbook_for_update(session, textbook_id)
-        if textbook is None:
-            session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="教材不存在。",
-            )
+        textbook = _get_textbook_or_404(session, textbook_id, for_update=True)
         if textbook.student_availability_status != "published":
             session.rollback()
             raise HTTPException(
@@ -335,24 +324,7 @@ def _register_textbook_lifecycle_routes(
         _: User = Depends(require_admin),
         session: Session = Depends(session_dependency),
     ) -> Response:
-        # Lock order: ingestion job -> textbook -> index state.
-        lock_ingestion_jobs_for_textbook(session, textbook_id)
-        textbook = lock_textbook_for_update(session, textbook_id)
-        if textbook is None:
-            session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="教材不存在。",
-            )
-        if textbook.student_availability_status == "draft" and not _has_student_binding(
-            session, textbook_id
-        ):
-            _delete_draft_textbook(session, textbook)
-        else:
-            textbook.student_availability_status = "archived"
-            textbook.archived_at = datetime.now(timezone.utc)
-            session.add(textbook)
-            session.commit()
+        _delete_or_archive_textbook(session, textbook_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -730,9 +702,20 @@ def _upsert_textbook_payload(
         ) from exc
 
 
-def _get_textbook_or_404(session: Session, textbook_id: str) -> Textbook:
-    textbook = session.get(Textbook, textbook_id)
+def _get_textbook_or_404(
+    session: Session,
+    textbook_id: str,
+    *,
+    for_update: bool = False,
+) -> Textbook:
+    textbook = (
+        lock_textbook_for_update(session, textbook_id)
+        if for_update
+        else session.get(Textbook, textbook_id)
+    )
     if textbook is None:
+        if for_update:
+            session.rollback()
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="教材不存在。",
@@ -797,12 +780,67 @@ def _contains_source_textbook_id(value: object, textbook_id: str) -> bool:
     return False
 
 
-def _delete_draft_textbook(session: Session, textbook: Textbook) -> None:
-    jobs = session.exec(
-        select(KnowledgeBaseIngestionJob).where(
-            KnowledgeBaseIngestionJob.textbook_id == textbook.textbook_id
+def _has_untracked_ingestion_job(
+    session: Session,
+    textbook_id: str,
+    locked_job_ids: set[str],
+) -> bool:
+    statement = select(KnowledgeBaseIngestionJob.job_id).where(
+        KnowledgeBaseIngestionJob.textbook_id == textbook_id
+    )
+    if locked_job_ids:
+        statement = statement.where(
+            KnowledgeBaseIngestionJob.job_id.not_in(locked_job_ids)
         )
-    ).all()
+    return session.exec(statement.limit(1)).first() is not None
+
+
+def _delete_or_archive_textbook(session: Session, textbook_id: str) -> None:
+    # Lock order: ingestion job (asc job_id) -> textbook -> index state.
+    # If a concurrent creator inserted a job between locking jobs and locking
+    # the textbook, roll back and retry so autoflush never locks an unlocked
+    # job row while holding the textbook lock.
+    for _ in range(MAX_DELETE_LOCK_RETRIES):
+        locked_jobs = lock_ingestion_jobs_for_textbook(session, textbook_id)
+        textbook = _get_textbook_or_404(session, textbook_id, for_update=True)
+        if textbook.student_availability_status == "draft" and not _has_student_binding(
+            session, textbook_id
+        ):
+            if _has_untracked_ingestion_job(
+                session, textbook_id, {job.job_id for job in locked_jobs}
+            ):
+                session.rollback()
+                continue
+            _delete_draft_textbook(session, textbook, locked_jobs=locked_jobs)
+            return
+        textbook.student_availability_status = "archived"
+        textbook.archived_at = datetime.now(timezone.utc)
+        session.add(textbook)
+        session.commit()
+        return
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="教材正在创建整理任务，请稍后重试删除。",
+    )
+
+
+def _delete_draft_textbook(
+    session: Session,
+    textbook: Textbook,
+    *,
+    locked_jobs: list[KnowledgeBaseIngestionJob] | None = None,
+) -> None:
+    jobs = (
+        locked_jobs
+        if locked_jobs is not None
+        else list(
+            session.exec(
+                select(KnowledgeBaseIngestionJob).where(
+                    KnowledgeBaseIngestionJob.textbook_id == textbook.textbook_id
+                )
+            ).all()
+        )
+    )
     resources = session.exec(
         select(TextbookExtensionResource).where(
             TextbookExtensionResource.textbook_id == textbook.textbook_id
