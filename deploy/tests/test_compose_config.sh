@@ -6,7 +6,14 @@ COMPOSE_FILE="$REPO_ROOT/deploy/compose.production.yml"
 CI_COMPOSE_FILE="$REPO_ROOT/deploy/compose.ci.yml"
 CONFIG_FILE="$(mktemp)"
 CI_CONFIG_FILE="$(mktemp)"
-trap 'rm -f "$CONFIG_FILE" "$CI_CONFIG_FILE"' EXIT
+DEFAULT_CONFIG_FILE="$(mktemp)"
+EMBEDDING_ENV_FILE="$(mktemp)"
+EMBEDDING_CONFIG_FILE="$(mktemp)"
+CI_EMBEDDING_CONFIG_FILE="$(mktemp)"
+trap 'rm -f "$CONFIG_FILE" "$CI_CONFIG_FILE" "$DEFAULT_CONFIG_FILE" \
+  "$EMBEDDING_ENV_FILE" "$EMBEDDING_CONFIG_FILE" "$CI_EMBEDDING_CONFIG_FILE"' EXIT
+# Only the env files below may turn the embedding service on.
+unset COMPOSE_PROFILES EMBEDDING_BASE_URL LLAMA_CPP_IMAGE
 
 export APP_ENV=production
 export POSTGRES_MAINTENANCE_PASSWORD=compose-test-maintenance-password
@@ -28,12 +35,27 @@ docker compose --profile operations -f "$COMPOSE_FILE" config --format json \
 docker compose --profile operations -f "$COMPOSE_FILE" -f "$CI_COMPOSE_FILE" \
   config --format json > "$CI_CONFIG_FILE"
 
+# The shipped env file leaves the embedding service off.
+docker compose --env-file "$REPO_ROOT/deploy/env.production.example" \
+  -f "$COMPOSE_FILE" config --format json > "$DEFAULT_CONFIG_FILE"
+# The two lines that turn it on, read from an env file as the deploy scripts do.
+printf 'COMPOSE_PROFILES=embedding\nEMBEDDING_BASE_URL=http://embedding:8080\n' \
+  > "$EMBEDDING_ENV_FILE"
+docker compose --env-file "$EMBEDDING_ENV_FILE" \
+  -f "$COMPOSE_FILE" config --format json > "$EMBEDDING_CONFIG_FILE"
+docker compose --env-file "$EMBEDDING_ENV_FILE" \
+  -f "$COMPOSE_FILE" -f "$CI_COMPOSE_FILE" \
+  config --format json > "$CI_EMBEDDING_CONFIG_FILE"
+
 python3 - \
   "$CONFIG_FILE" \
   "$REPO_ROOT/.gitignore" \
   "$REPO_ROOT/backend/Dockerfile" \
   "$CI_CONFIG_FILE" \
-  "$REPO_ROOT/ai-gateway/Dockerfile" <<'PY'
+  "$REPO_ROOT/ai-gateway/Dockerfile" \
+  "$DEFAULT_CONFIG_FILE" \
+  "$EMBEDDING_CONFIG_FILE" \
+  "$CI_EMBEDDING_CONFIG_FILE" <<'PY'
 from __future__ import annotations
 
 import json
@@ -45,6 +67,10 @@ gitignore_lines = set(Path(sys.argv[2]).read_text(encoding="utf-8").splitlines()
 backend_dockerfile = Path(sys.argv[3]).read_text(encoding="utf-8")
 ci_config = json.loads(Path(sys.argv[4]).read_text(encoding="utf-8"))
 gateway_dockerfile = Path(sys.argv[5]).read_text(encoding="utf-8")
+default_services, embedding_services, ci_embedding_services = (
+    json.loads(Path(path).read_text(encoding="utf-8"))["services"]
+    for path in sys.argv[6:9]
+)
 services = config["services"]
 ci_services = ci_config["services"]
 
@@ -103,7 +129,10 @@ for service_name in (
 for service_name, service in services.items():
     assert service["logging"]["driver"] == "journald", service_name
 
-assert services["postgres"]["image"].split(":", maxsplit=1)[1].startswith("18")
+assert services["postgres"]["image"] == (
+    "pgvector/pgvector:1.0.0-pg18-bookworm"
+    "@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784"
+)
 assert services["worker"]["command"] == ["python", "-m", "app.workers"]
 assert services["migrate"]["command"] == ["python", "-m", "app.migration_cli"]
 assert services["postgres"]["environment"]["POSTGRES_DB"] == "onetree"
@@ -201,6 +230,46 @@ for service_name in ("backup", "restore"):
         for mount in mounts
     ), service_name
 
+assert "embedding" not in default_services
+for service_name in ("backend", "worker"):
+    environment = default_services[service_name]["environment"]
+    assert environment["EMBEDDING_BASE_URL"] == "", service_name
+
+embedding = embedding_services["embedding"]
+assert embedding["profiles"] == ["embedding"]
+assert embedding["image"] == (
+    "ghcr.io/ggml-org/llama.cpp:server-b11146"
+    "@sha256:a94b642b3e2620749bf2ff5672df922c23a6202710e54a8f7667e58df70aba5a"
+)
+assert " ".join(embedding["command"]) == (
+    "-m /models/Qwen3-Embedding-0.6B-Q8_0.gguf --embedding --pooling last "
+    "-c 8192 -np 1 -b 2048 -ub 2048"
+)
+(model_mount,) = embedding["volumes"]
+assert model_mount["type"] == "bind"
+assert model_mount["source"] == "/var/lib/onetree-models"
+assert model_mount["target"] == "/models"
+assert model_mount["read_only"] is True
+assert int(embedding["mem_limit"]) == 2 * 1024**3
+assert embedding["cpu_shares"] == 256
+assert "cpus" not in embedding
+assert embedding["restart"] == "unless-stopped"
+assert embedding["logging"]["driver"] == "journald"
+assert ci_embedding_services["embedding"]["logging"]["driver"] == "local"
+assert "ports" not in embedding
+for service_name, service in embedding_services.items():
+    assert "embedding" not in service.get("depends_on", {}), service_name
+for service_name in ("backend", "worker"):
+    environment = embedding_services[service_name]["environment"]
+    assert environment["EMBEDDING_BASE_URL"] == "http://embedding:8080"
+    assert environment["EMBEDDING_MODEL_ID"] == "qwen3-embedding-0.6b-q8_0"
+    assert environment["EMBEDDING_DIMENSIONS"] == "1024"
+    # A literal backslash-n: the backend makes the line break.
+    assert environment["EMBEDDING_QUERY_PREFIX"] == (
+        r"Instruct: Given a web search query, retrieve relevant passages "
+        r"that answer the query\nQuery:"
+    )
+
 print("production compose config passed")
 PY
 
@@ -210,6 +279,18 @@ if env -u MAINTENANCE_BYPASS_TOKEN \
   printf '%s\n' 'missing MAINTENANCE_BYPASS_TOKEN was accepted' >&2
   exit 1
 fi
+
+mirrored_images="$(
+  LLAMA_CPP_IMAGE=registry.example/llama.cpp \
+    docker compose --env-file "$EMBEDDING_ENV_FILE" -f "$COMPOSE_FILE" \
+    config --images
+)"
+grep -Fxq \
+  'registry.example/llama.cpp:server-b11146@sha256:a94b642b3e2620749bf2ff5672df922c23a6202710e54a8f7667e58df70aba5a' \
+  <<< "$mirrored_images" || {
+  printf '%s\n' 'LLAMA_CPP_IMAGE did not keep the pinned build' >&2
+  exit 1
+}
 
 for required_variable in INTERNAL_API_TOKEN MODEL_SECRET_ENCRYPTION_KEY; do
   if env -u "$required_variable" \

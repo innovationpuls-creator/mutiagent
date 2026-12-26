@@ -323,12 +323,28 @@ jobs:
       SMOKE_PASSWORD: compose-test-password
     steps:
       - uses: actions/checkout@v4
-      - name: Start PostgreSQL
-        run: >-
-          docker compose
-          -f deploy/compose.production.yml
-          -f deploy/compose.ci.yml
-          up -d postgres
+      - name: Start PostgreSQL on the image production has today
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'services:\n  postgres:\n    image: postgres:18-bookworm\n' \
+            > "$RUNNER_TEMP/stock-postgres.yml"
+          compose=(docker compose -f deploy/compose.production.yml -f deploy/compose.ci.yml)
+          sql() {
+            "${compose[@]}" exec -T postgres psql -U onetree_maintenance -d onetree \
+              -v ON_ERROR_STOP=1 -Atc "$1"
+          }
+          "${compose[@]}" -f "$RUNNER_TEMP/stock-postgres.yml" up -d --wait postgres
+          # Over TCP: the server that initializes a new volume only has a socket.
+          timeout 60 "${compose[@]}" exec -T postgres sh -c \
+            'until pg_isready -q -h 127.0.0.1; do sleep 1; done'
+          sql 'CREATE SCHEMA upgrade_check'
+          sql 'CREATE TABLE upgrade_check.marker (note text)'
+          sql "INSERT INTO upgrade_check.marker VALUES ('written on postgres:18-bookworm')"
+          sql 'SELECT datcollversion, pg_database_collation_actual_version(oid)
+            FROM pg_database WHERE datname = current_database()' > "$RUNNER_TEMP/collation"
+          docker inspect --format 'image before: {{.Config.Image}}' "$("${compose[@]}" ps -q postgres)"
+          echo "PostgreSQL before: $(sql 'SHOW server_version')"
       - name: Build backend migration image
         run: >-
           docker compose
@@ -341,6 +357,31 @@ jobs:
           -f deploy/compose.production.yml
           -f deploy/compose.ci.yml
           --profile operations run --rm migrate
+      - name: Assert the image swap kept the data and added pgvector
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f deploy/compose.production.yml -f deploy/compose.ci.yml)
+          sql() {
+            "${compose[@]}" exec -T postgres psql -U onetree_maintenance -d onetree \
+              -v ON_ERROR_STOP=1 -Atc "$1"
+          }
+          image="$(docker inspect --format '{{.Config.Image}}' "$("${compose[@]}" ps -q postgres)")"
+          marker="$(sql 'SELECT note FROM upgrade_check.marker')"
+          schema="$(sql "SELECT n.nspname FROM pg_extension e
+            JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'")"
+          collation="$(sql 'SELECT datcollversion, pg_database_collation_actual_version(oid)
+            FROM pg_database WHERE datname = current_database()')"
+          echo "image after: $image"
+          echo "PostgreSQL after: $(sql 'SHOW server_version')"
+          echo "marker row: $marker"
+          echo "schema of the vector extension: $schema"
+          echo "collation version (recorded|actual): before $(cat "$RUNNER_TEMP/collation"), after $collation"
+          [[ "$image" == pgvector/pgvector:1.0.0-pg18-bookworm@sha256:* ]]
+          test "$marker" = 'written on postgres:18-bookworm'
+          test "$schema" = public
+          test "$collation" = "$(cat "$RUNNER_TEMP/collation")"
+          test "${collation%|*}" = "${collation#*|}"
       - name: Start production-equivalent services
         run: >-
           docker compose
@@ -353,7 +394,193 @@ jobs:
           -f deploy/compose.production.yml
           -f deploy/compose.ci.yml
           run --rm smoke
+      - name: Prove the way back to the stock image
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f deploy/compose.production.yml -f deploy/compose.ci.yml)
+          sql() {
+            "${compose[@]}" exec -T postgres psql -U onetree_maintenance -d onetree \
+              -v ON_ERROR_STOP=1 -Atc "$1"
+          }
+          # A stored vector is a plain REAL[]: dropping the extension must keep it.
+          sql "INSERT INTO textbooksectionindex
+            (textbook_id, section_id, chunk_index, back_matter, content, embedding)
+            VALUES ('ci', 'ci', 0, false, 'ci', ARRAY[0.5, 0.25]::real[])"
+          "${compose[@]}" -f "$RUNNER_TEMP/stock-postgres.yml" up -d --wait postgres
+          timeout 60 "${compose[@]}" exec -T postgres sh -c \
+            'until pg_isready -q -h 127.0.0.1; do sleep 1; done'
+          docker inspect --format 'image now: {{.Config.Image}}' "$("${compose[@]}" ps -q postgres)"
+          # Dump and restore with the flags of the backup check (deploy/bin/import-bundle).
+          "${compose[@]}" exec -T postgres sh -ec '
+            cd /tmp
+            createdb -U onetree_maintenance restore_check
+            backup_check() {
+              pg_dump -U onetree_maintenance -Fc -f onetree.dump onetree
+              pg_restore -U onetree_maintenance -d restore_check --clean --if-exists \
+                --no-owner --no-privileges --single-transaction onetree.dump
+            }
+            if backup_check 2> restore.log; then
+              echo "the stock image restored a dump that names vector" >&2
+              exit 1
+            fi
+            cat restore.log
+            grep -qF "extension \"vector\" is not available" restore.log
+            psql -U onetree_maintenance -d onetree -v ON_ERROR_STOP=1 \
+              -c "DROP EXTENSION IF EXISTS vector"
+            backup_check
+            echo "the backup check passes after DROP EXTENSION"
+          '
+          embedding="$(sql 'SELECT embedding FROM textbooksectionindex')"
+          echo "stored vector after DROP EXTENSION: $embedding"
+          test "$embedding" = '{0.5,0.25}'
       - name: Show stack diagnostics
+        if: failure()
+        run: >-
+          docker compose
+          -f deploy/compose.production.yml
+          -f deploy/compose.ci.yml
+          logs --no-color
+      - name: Remove non-persistent test stack
+        if: always()
+        run: >-
+          docker compose
+          -f deploy/compose.production.yml
+          -f deploy/compose.ci.yml
+          down -v --remove-orphans
+
+  embedding:
+    runs-on: ubuntu-24.04
+    env:
+      APP_ENV: production
+      POSTGRES_MAINTENANCE_PASSWORD: compose-test-maintenance-password
+      POSTGRES_APP_PASSWORD: compose-test-app-password
+      JWT_SECRET: compose-test-jwt-secret
+      INTERNAL_API_TOKEN: compose-test-internal-token
+      MODEL_SECRET_ENCRYPTION_KEY: compose-test-model-secret-key
+      ALLOWED_ORIGINS: https://onetree.chat,https://www.onetree.chat
+      PUBLIC_IPV4: 192.0.2.10
+      MAINTENANCE_BYPASS_TOKEN: compose-test-maintenance-bypass
+      NGINX_CONFIG_MODE: bootstrap
+      SMOKE_ACCOUNT: 18771701100
+      SMOKE_PASSWORD: compose-test-password
+      COMPOSE_PROFILES: embedding
+      EMBEDDING_BASE_URL: http://embedding:8080
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the model directory
+        run: sudo install -d -o "$USER" -m 0755 /var/lib/onetree-models
+      - name: Cache the model by its checksum
+        uses: actions/cache@v4
+        with:
+          path: /var/lib/onetree-models
+          key: embedding-model-06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439
+      - name: Fetch the model
+        run: deploy/bin/fetch-embedding-model
+      - name: Reject a tampered copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          model=/var/lib/onetree-models/Qwen3-Embedding-0.6B-Q8_0.gguf
+          mv "$model" "$RUNNER_TEMP/model.gguf"
+          cp "$RUNNER_TEMP/model.gguf" "$RUNNER_TEMP/tampered.gguf"
+          printf x >> "$RUNNER_TEMP/tampered.gguf"
+          if deploy/bin/fetch-embedding-model "file://$RUNNER_TEMP/tampered.gguf"; then
+            echo "a tampered model was installed" >&2
+            exit 1
+          fi
+          test ! -e "$model"
+          test ! -e "$model.part"
+          # A file already in place is only kept when its checksum is right.
+          mv "$RUNNER_TEMP/tampered.gguf" "$model"
+          deploy/bin/fetch-embedding-model "file://$RUNNER_TEMP/model.gguf"
+          cmp "$model" "$RUNNER_TEMP/model.gguf"
+      - name: Build the backend image, which holds the embedding client
+        run: >-
+          docker compose
+          -f deploy/compose.production.yml
+          -f deploy/compose.ci.yml
+          build backend
+      - name: Drop the page cache, so that the service is charged for the model
+        run: sync && echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+      - name: Start the embedding service
+        run: >-
+          docker compose
+          -f deploy/compose.production.yml
+          -f deploy/compose.ci.yml
+          up -d --wait embedding
+      - name: Embed from another container on the Compose network
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f deploy/compose.production.yml -f deploy/compose.ci.yml \
+            run --rm --no-deps -T backend python - <<'PY'
+          import math
+          import time
+
+          from app.services.embedding_client import BATCH_SIZE, embedding_client_from_env
+
+          client = embedding_client_from_env()
+          assert client.settings.query_prefix == (
+              "Instruct: Given a web search query, retrieve relevant passages "
+              "that answer the query\nQuery:"
+          ), repr(client.settings.query_prefix)
+
+          # One batch as the worker sends it: chunks of up to 1,800 characters.
+          english = "A binary search tree keeps smaller keys left and larger keys right. "
+          chinese = "二叉搜索树把较小的键放在左子树，把较大的键放在右子树。"
+          passages = [f"{number}. {english * 30}" for number in range(BATCH_SIZE - 1)]
+          passages = [passage[:1800] for passage in [*passages, chinese * 70]]
+          started = time.monotonic()
+          vectors = client.embed_passages(passages)
+          seconds = time.monotonic() - started
+          assert len(vectors) == 16 and all(len(vector) == 1024 for vector in vectors)
+          print(
+              f"{len(vectors)} vectors of {len(vectors[0])} numbers from inputs of "
+              f"{len(passages[0])} characters in {seconds:.1f} s"
+          )
+
+
+          def cosine(a, b):
+              return sum(x * y for x, y in zip(a, b)) / (math.hypot(*a) * math.hypot(*b))
+
+
+          traversal = (
+              "A traversal of a binary tree visits every node exactly once. In-order "
+              "traversal visits the left subtree, then the node, then the right subtree; "
+              "breadth-first traversal visits the nodes level by level."
+          )
+          hashing = (
+              "A hash table picks the slot of each key with a hash function, so finding "
+              "a key takes constant time on average."
+          )
+          learning = (
+              "A reinforcement learning agent improves its policy from rewards and must "
+              "balance exploring new actions against exploiting known ones."
+          )
+          started = time.monotonic()
+          query = client.embed_query("怎么按顺序访问二叉树的每个节点")
+          print(f"query embedded in {time.monotonic() - started:.2f} s")
+          scores = [
+              cosine(query, vector)
+              for vector in client.embed_passages([traversal, hashing, learning])
+          ]
+          print("cosine: traversal {:.3f}, hashing {:.3f}, learning {:.3f}".format(*scores))
+          assert scores[0] > max(scores[1:])
+          PY
+      - name: Report memory and assert that nothing was killed
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f deploy/compose.production.yml -f deploy/compose.ci.yml)
+          container="$("${compose[@]}" ps -q embedding)"
+          docker stats --no-stream "$container"
+          echo "peak memory in bytes: $("${compose[@]}" exec -T embedding cat /sys/fs/cgroup/memory.peak)"
+          nproc
+          state="$(docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}} {{.State.Health.Status}}' "$container")"
+          echo "OOM killed, restarts, health: $state"
+          test "$state" = 'false 0 healthy'
+      - name: Show diagnostics
         if: failure()
         run: >-
           docker compose

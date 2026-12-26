@@ -7,6 +7,14 @@ x-app-environment: &app-environment
   AI_GATEWAY_URL: http://ai-gateway:8100
   ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
   KNOWLEDGE_BASE_UPLOAD_DIR: /var/lib/onetree/knowledge-base-uploads
+  # Textbook vector search. Empty means full text only; .env.production sets it
+  # together with COMPOSE_PROFILES=embedding.
+  EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+  # These describe the model the `embedding` service loads. The backend turns the
+  # literal \n of the prefix into a line break.
+  EMBEDDING_MODEL_ID: qwen3-embedding-0.6b-q8_0
+  EMBEDDING_DIMENSIONS: "1024"
+  EMBEDDING_QUERY_PREFIX: 'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:'
 
 x-gateway-environment: &gateway-environment
   APP_ENV: production
@@ -41,7 +49,9 @@ x-journald-logging: &journald-logging
 
 services:
   postgres:
-    image: postgres:18-bookworm
+    # postgres:18-bookworm plus pgvector. Stay on bookworm: the data directory
+    # belongs to that glibc, and another one can change how text is collated.
+    image: pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784
     restart: unless-stopped
     environment:
       POSTGRES_USER: onetree_maintenance
@@ -167,6 +177,37 @@ services:
       - frontend_dist:/usr/share/nginx/html
       - letsencrypt:/etc/letsencrypt
       - acme_webroot:/var/www/certbot
+    logging: *journald-logging
+
+  # Off unless the "embedding" profile is on. Nothing waits for it: without it
+  # textbook search falls back to full text.
+  embedding:
+    profiles: ["embedding"]
+    # llama.cpp b11146, the build the README search score was measured with.
+    # LLAMA_CPP_IMAGE may name a mirror; the digest still has to match.
+    image: ${LLAMA_CPP_IMAGE:-ghcr.io/ggml-org/llama.cpp}:server-b11146@sha256:a94b642b3e2620749bf2ff5672df922c23a6202710e54a8f7667e58df70aba5a
+    restart: unless-stopped
+    # The image already listens on 0.0.0.0:8080 and checks /health.
+    command:
+      - -m
+      - /models/Qwen3-Embedding-0.6B-Q8_0.gguf
+      - --embedding
+      - --pooling
+      - last
+      - -c
+      - "8192"
+      - -np
+      - "1"
+      - -b
+      - "2048"
+      - -ub
+      - "2048"
+    volumes:
+      # Outside /opt/onetree: deploy scripts require a clean repository there.
+      - /var/lib/onetree-models:/models:ro
+    mem_limit: 2g
+    # A weight, not a cap: it gets idle CPU and yields to the web services.
+    cpu_shares: 256
     logging: *journald-logging
 
   certbot:

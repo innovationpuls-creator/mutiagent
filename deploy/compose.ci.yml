@@ -107,6 +107,9 @@ services:
       start_period: 20s
     logging: *ci-logging
 
+  embedding:
+    logging: *ci-logging
+
   certbot:
     profiles: ["certificates"]
     logging: *ci-logging
