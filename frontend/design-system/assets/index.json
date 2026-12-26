@@ -1,0 +1,68 @@
+{
+	"Logos": {
+		"tile": "l",
+		"files": {
+			"logo.png": {
+				"from": "../public/logo.png",
+				"type": "image/png",
+				"blob": "e5fdf18fba89466034370e254807a4a7",
+				"size": 904279,
+				"sha256": "be1d3b22d31e54238262ccf0b133138042189c72b542f6972d4010630298c488"
+			},
+			"favicon.svg": {
+				"from": "../public/favicon.svg",
+				"type": "image/svg+xml",
+				"blob": "cefbf303edf03be1c58982279a23d219",
+				"size": 485,
+				"sha256": "86ba70402d72f2d90dfaf72a323d4108f7381d02186c0c96b579115fc4cc66cd"
+			}
+		}
+	},
+	"Backgrounds": {
+		"tile": "l",
+		"files": {
+			"field-wide-warm.webp": {
+				"from": "art/field-wide-warm.webp",
+				"type": "image/webp",
+				"blob": "537b14e0ae40733d2e1a68f3bb221673",
+				"size": 25036,
+				"sha256": "22ad4db7b9f842a477ae627527b7fad36f86465471b38dc1305485e45c7f629e"
+			},
+			"field-tall-warm.webp": {
+				"from": "art/field-tall-warm.webp",
+				"type": "image/webp",
+				"blob": "8007afd8d8a45941d0c3022be888ba9d",
+				"size": 17368,
+				"sha256": "b760d6ae2ca275c7e864dfb46a73fb240503bafc337b47b0c64ffb75ec46f9da"
+			},
+			"field-arch-warm.webp": {
+				"from": "art/field-arch-warm.webp",
+				"type": "image/webp",
+				"blob": "80c5e0d6ecd40fc5f79fc2d9de9105ea",
+				"size": 23424,
+				"sha256": "55a7c55390cb340417e80c22059fdee379f741771a10b9c6bfb7daf5be66f319"
+			},
+			"field-wide-gold.webp": {
+				"from": "art/field-wide-gold.webp",
+				"type": "image/webp",
+				"blob": "abac85d4e4b8d1bb92628aafd47621e2",
+				"size": 25370,
+				"sha256": "9029bde877a3ddc2add69a8b9f48db59734c8dcd2017b16043134252887446ae"
+			},
+			"field-tall-gold.webp": {
+				"from": "art/field-tall-gold.webp",
+				"type": "image/webp",
+				"blob": "13bd49a8a7bdafbc0a4cf8a10365b9bb",
+				"size": 16794,
+				"sha256": "8ede457af746bb281e29ad321d7a20da576bf9068754894aed31bde7cb84de03"
+			},
+			"field-arch-gold.webp": {
+				"from": "art/field-arch-gold.webp",
+				"type": "image/webp",
+				"blob": "de430101e1fb88ac8b754b531b1a276a",
+				"size": 22280,
+				"sha256": "c5e0702bfb7fe4d7bb8393a4b45c8bf68e8fea3a3946e49493a01e5a5362f870"
+			}
+		}
+	}
+}

@@ -1,0 +1,609 @@
+/*
+ * 招牌背景：一片暖光，中间一道弧线。弧线就是进度：站点写在 .field-path 里，用 data-at="0 到 20" 站到线上，
+ * AI 角色写在 .field-walker 里。宽屏文字在弧线左边，窄屏文字在上面。
+ * data-mood="gold" 表示做完了；data-fade 让下沿化进纸面；data-shape="arch" 是横着的拱。
+ */
+.field {
+	--field-warm: var(--field-wide-warm);
+	--field-gold: var(--field-wide-gold);
+	--color-text-secondary: oklch(32% 0.035 45);
+	position: relative;
+	display: grid;
+	grid-auto-rows: 1fr;
+	grid-template-columns: minmax(0, 1fr);
+	isolation: isolate;
+	container-type: inline-size;
+	min-block-size: max(min(100svh, 56rem), 34rem);
+	overflow: clip;
+}
+.field::before,
+.field::after {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background-size:
+		180px 180px,
+		100% 100%;
+	content: "";
+	pointer-events: none;
+}
+.field::before {
+	background-image: var(--field-grain), var(--field-warm);
+}
+.field::after {
+	background-image: var(--field-grain), var(--field-gold);
+	opacity: 0;
+	transition: opacity calc(var(--spring-grow-duration) * 2) linear;
+}
+.field[data-mood="gold"]::after {
+	opacity: 1;
+}
+/* 浪揭开的就是换好的新页：颜色不再自己淡一遍 */
+html[data-wave] .field::after {
+	transition: none;
+}
+.field[data-fade]::before,
+.field[data-fade]::after {
+	mask-image: linear-gradient(
+		oklch(0% 0 0) calc(100% - 19rem),
+		oklch(0% 0 0 / 0.95) calc(100% - 15rem),
+		oklch(0% 0 0 / 0.72) calc(100% - 9rem),
+		oklch(0% 0 0 / 0.24) calc(100% - 3rem),
+		oklch(0% 0 0 / 0)
+	);
+}
+/* 整页只有它时：铺满一屏 */
+.field[data-full] {
+	min-block-size: 100svh;
+}
+.field[data-shape="arch"] {
+	--field-warm: var(--field-arch-warm);
+	--field-gold: var(--field-arch-gold);
+	min-block-size: 0;
+}
+:where(.field) :is([data-at]) {
+	--at-x: var(--wide-x);
+	--at-y: var(--wide-y);
+}
+:where(.field[data-shape="arch"]) :is([data-at]) {
+	--at-x: var(--arch-x);
+	--at-y: var(--arch-y);
+}
+
+/* 首屏、导航和下面的正文共用一条左边线 */
+.field-body,
+.site-nav[data-over],
+:has(> .field) > .page {
+	--page-inset: max(var(--space-40), 5%, calc((100% - 82rem) / 2));
+}
+:has(> .field) > .page {
+	max-inline-size: none;
+	padding-inline: var(--page-inset);
+}
+
+/* 文字：垂直居中，不越过弧线。想让标题在指定的地方换行，把每一截写成 .phrase */
+.field-title,
+.quiz-title,
+.field-path b,
+.slide :is(h1, h2) {
+	overflow-wrap: break-word;
+	text-wrap: balance;
+}
+.phrase {
+	display: inline-block;
+}
+.field-body {
+	display: grid;
+	align-content: center;
+	justify-items: start;
+	gap: var(--space-24);
+	inline-size: 66%;
+	padding: var(--space-96) 0 var(--space-96) var(--page-inset);
+}
+.field-title {
+	max-inline-size: 8em;
+	font-family: var(--font-heading);
+	font-size: clamp(2.75rem, 9cqi, 8rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.14;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+.field-lead {
+	max-inline-size: 24em;
+	font-size: var(--text-stage-lead);
+	line-height: 1.7;
+	text-wrap: pretty;
+}
+.field .actions {
+	margin-block-start: var(--space-8);
+	align-items: center;
+}
+
+/* 站点：圆点在线上，名称在弧线外侧 */
+.field-path {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+.field-path > li {
+	pointer-events: auto;
+}
+.field-path > li,
+.field-walker {
+	position: absolute;
+	inset-block-start: var(--at-y);
+	inset-inline-start: var(--at-x);
+}
+.field-path > li {
+	display: grid;
+	gap: 2px;
+	inline-size: max-content;
+	max-inline-size: min(18em, calc(100% - var(--at-x) - var(--space-20)));
+	padding-inline-start: var(--space-32);
+	text-wrap: balance;
+	line-height: 1.4;
+	translate: 0 -50%;
+	transition: padding var(--spring-settle-duration) var(--spring-settle);
+}
+.field-path b {
+	font-size: 1.125rem;
+	font-weight: var(--font-weight-medium);
+	transition: font-size var(--spring-settle-duration) var(--spring-settle);
+}
+.field-path small {
+	font-size: var(--text-body-sm);
+	color: var(--color-text-secondary);
+}
+.field-path > li::before {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 0;
+	inline-size: 18px;
+	block-size: 18px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	box-shadow: 0 0 0 5px oklch(99% 0.012 80 / 0.4);
+	content: "";
+	translate: -50% -50%;
+	transition: opacity 160ms linear;
+}
+/* 角色正走过来的那一站：先只有一个点，人到了名字才出现 */
+.field-path :is(b, small) {
+	transition-property: font-size, opacity;
+	transition-duration: var(--spring-settle-duration), 160ms;
+	transition-timing-function: var(--spring-settle), linear;
+}
+.field-path > li[data-arriving] :is(b, small) {
+	opacity: 0;
+}
+html[data-motion-tier="minimal"] .field-path :is(li, b) {
+	transition: none;
+}
+.field-path > li[data-state="done"]::before {
+	inline-size: 30px;
+	block-size: 30px;
+	background:
+		var(--color-surface-raised)
+		url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="oklch(48% .1 145)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg>')
+		center / 20px no-repeat;
+}
+.field:has(.field-walker > *) .field-path > li[aria-current] {
+	padding-inline-start: calc(2.75rem + var(--space-20));
+}
+.field-path > li[aria-current] b {
+	font-size: 1.5rem;
+}
+.field:has(.field-walker > *) .field-path > li[aria-current]::before {
+	opacity: 0;
+}
+.field-walker {
+	pointer-events: none;
+	z-index: 1;
+	translate: -50% -50%;
+}
+
+/* 站点是按钮时（答题、目录）：编号写在圆里 */
+.field-path > li:has(> button),
+.field-path > li[data-number] {
+	padding: 0;
+	translate: -50% -50%;
+}
+.field-path > li:has(> button)::before {
+	content: none;
+}
+.field-stop {
+	display: grid;
+	place-items: center;
+	inline-size: 48px;
+	block-size: 48px;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-raised);
+	box-shadow: 0 0 0 6px oklch(99% 0.012 80 / 0.4);
+	font-size: 1.125rem;
+	line-height: 1;
+	cursor: pointer;
+	transition: scale var(--spring-press-duration) var(--spring-press);
+}
+.field-stop:active {
+	scale: 0.94;
+}
+.field-stop:focus-visible {
+	outline: 2px solid var(--color-text-primary);
+	outline-offset: 4px;
+}
+/* 题号被角色挡住时，焦点框画在角色外面 */
+.field:has(.field-stop[aria-current]:focus-visible) .field-walker {
+	border-radius: 30px;
+	outline: 2px solid var(--color-text-primary);
+	outline-offset: 4px;
+}
+.field-stop[data-state="done"] {
+	background: var(--color-text-primary);
+	color: var(--color-surface-raised);
+}
+
+.field-stop[data-state="wrong"] {
+	background: var(--color-surface-raised);
+	box-shadow: 0 0 0 4px var(--color-error);
+	color: var(--color-error);
+}
+/* 不能点的按钮在暖色背景上不发灰 */
+.field .button:disabled {
+	border-color: transparent;
+	background: oklch(99% 0.012 80 / 0.45);
+	color: oklch(42% 0.03 45);
+}
+
+@container (max-width: 47.9375rem) {
+	.field:not([data-shape="arch"])::before {
+		background-image: var(--field-grain), var(--field-tall-warm);
+	}
+	.field:not([data-shape="arch"])::after {
+		background-image: var(--field-grain), var(--field-tall-gold);
+	}
+	:where(.field:not([data-shape="arch"])) :is([data-at]) {
+		--at-x: var(--tall-x);
+		--at-y: var(--tall-y);
+	}
+	/* 文字和弧线各占一半：文字变长，弧线跟着往下让，不会叠在一起 */
+	.field-body {
+		align-content: start;
+		gap: var(--space-16);
+		min-block-size: max(50svh, 23rem);
+		inline-size: auto;
+		padding: var(--space-48) var(--space-24) var(--space-24);
+	}
+	.field-path {
+		position: static;
+	}
+	/* 站名最多两行，说明只留现在这一站的 */
+	.field-path b {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+	.field-path > li {
+		row-gap: 0;
+		grid-template-rows: auto 0fr;
+		transition:
+			padding var(--spring-settle-duration) var(--spring-settle),
+			grid-template-rows var(--spring-settle-duration) var(--spring-settle);
+	}
+	.field-path > li[aria-current] {
+		grid-template-rows: auto 1fr;
+	}
+	.field-path small {
+		min-block-size: 0;
+		overflow: hidden;
+		opacity: 0;
+		transition: opacity 160ms linear;
+	}
+	.field-path > li[aria-current] small {
+		opacity: 1;
+	}
+	.field-walker .lp-mascot--perch {
+		--m: 4rem;
+	}
+	.field:has(.field-walker > *) .field-path > li[aria-current] {
+		padding-inline-start: calc(2rem + var(--space-16));
+	}
+	.field-path > li[aria-current] b {
+		font-size: 1.25rem;
+	}
+}
+@container (max-width: 63.9375rem) {
+	.field-path > li[aria-current] b {
+		font-size: 1.125rem;
+	}
+	.quiz-options {
+		max-inline-size: calc(100% - var(--space-32));
+	}
+}
+@container (max-width: 47.9375rem) {
+	.quiz-options {
+		max-inline-size: none;
+	}
+	.quiz-figure text:not([data-big]) {
+		font-size: 26px;
+	}
+}
+@container (max-width: 22.4375rem) {
+	.field-body .actions > .button-ghost {
+		padding-inline: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.field::after {
+		transition: none;
+	}
+}
+
+/* 浮在背景上的导航：不要底色和细线 */
+.site-nav[data-over] {
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: 2;
+	padding-inline: var(--page-inset);
+	border: 0;
+}
+@media (max-width: 1023px) {
+	.site-nav[data-over] {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 50;
+		padding-inline: var(--space-8);
+	}
+}
+@media (max-width: 767px) {
+	:has(> .field) > .page {
+		padding-inline: var(--space-24);
+	}
+}
+.site-brand {
+	margin-inline-end: var(--space-24);
+	font-family: var(--font-brand);
+	font-size: 1.625rem;
+	line-height: 1;
+	color: oklch(40% 0.13 34);
+}
+/* 横过来的手机：导航回到顶部，不挡按钮 */
+@media (max-width: 1023px) and (max-height: 480px) {
+	.site-nav,
+	.site-nav[data-over] {
+		position: static;
+	}
+}
+@media (max-width: 1023px) {
+	.site-nav > .site-brand {
+		display: none;
+	}
+}
+
+/* 课程一行：封面、课名、进度、操作 */
+.course-row {
+	display: grid;
+	grid-template-columns: 11rem minmax(0, 1fr) auto;
+	gap: var(--space-4) var(--space-32);
+	align-items: center;
+	padding-block: var(--space-24);
+}
+.course-row > .cover-art {
+	grid-row: span 2;
+	block-size: 6.5rem;
+	border-radius: var(--radius-md);
+}
+.course-row > h3 {
+	align-self: end;
+	font-family: var(--font-heading);
+	font-size: 1.75rem;
+	font-weight: var(--font-weight-medium);
+	line-height: 1.35;
+}
+.course-row > p {
+	align-self: start;
+	grid-column: 2;
+	color: var(--color-text-secondary);
+	line-height: 1.6;
+}
+.course-row > :last-child:not(p) {
+	grid-row: 1 / 3;
+	grid-column: 3;
+}
+@media (max-width: 767px) {
+	.course-row {
+		grid-template-columns: 6.5rem minmax(0, 1fr);
+		column-gap: var(--space-16);
+	}
+	.course-row > .cover-art {
+		block-size: 4.5rem;
+		border-radius: var(--radius-sm);
+	}
+	.course-row > h3 {
+		font-size: 1.25rem;
+	}
+	.course-row > :last-child:not(p) {
+		grid-row: 3;
+		grid-column: 2;
+		justify-self: start;
+		margin-block-start: var(--space-8);
+	}
+}
+
+/* 答题：题干最大，选项整块可点，选中的那块是全页唯一的深墨 */
+.quiz-title {
+	max-inline-size: 16em;
+	font-family: var(--font-heading);
+	font-size: clamp(1.75rem, 4cqi, 3.5rem);
+	font-weight: var(--font-weight-medium);
+	line-height: 1.3;
+	/* 留够两行：换题时选项和按钮不上下跳 */
+	min-block-size: 2.6em;
+	align-content: end;
+}
+.quiz-figure {
+	inline-size: 100%;
+	max-inline-size: 40rem;
+}
+.quiz-options {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--space-12);
+	inline-size: 100%;
+	max-inline-size: 40rem;
+	min-inline-size: 0;
+}
+.quiz-option {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-block-size: 76px;
+	padding: var(--space-12) var(--space-28);
+	border-radius: var(--radius-md);
+	background: oklch(99% 0.012 80 / 0.72);
+	font-size: 1.75rem;
+	line-height: 1.3;
+	text-wrap: balance;
+	cursor: pointer;
+	transition: scale var(--spring-press-duration) var(--spring-press);
+}
+.quiz-option:not(:has(:disabled), :has(:checked)):hover {
+	background: var(--color-surface-raised);
+}
+.quiz-option:active {
+	scale: 0.98;
+}
+.quiz-option:has(:checked) {
+	background: var(--color-text-primary);
+	color: var(--color-surface-raised);
+}
+.quiz-option:has(:focus-visible) {
+	outline: 2px solid var(--color-text-primary);
+	outline-offset: 3px;
+}
+/* 交卷后回看：对的打勾，错的描红 */
+.quiz-option:has(:disabled) {
+	cursor: default;
+	scale: none;
+}
+.quiz-option[data-state="right"]::after {
+	inline-size: 32px;
+	block-size: 32px;
+	margin-inline-start: auto;
+	border-radius: var(--radius-full);
+	background:
+		var(--color-surface-raised)
+		url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="oklch(48% .1 145)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg>')
+		center / 22px no-repeat;
+	content: "";
+}
+.quiz-option[data-state="wrong"] {
+	background: var(--color-surface-raised);
+	color: var(--color-error);
+	outline: 3px solid var(--color-error);
+	outline-offset: -3px;
+}
+/* 三段选择器：盖过通用的禁用单选框样式，免得回看时又显出来 */
+.quiz-options .quiz-option > input[type] {
+	position: absolute;
+	inset: 0;
+	inline-size: auto;
+	block-size: auto;
+	opacity: 0;
+}
+@container (max-width: 47.9375rem) {
+	.quiz-option {
+		min-block-size: 60px;
+		padding-inline: var(--space-20);
+		font-size: 1.25rem;
+	}
+}
+
+/* 幻灯片里的字号和站点按画布放大，行由 .slide 自己定 */
+.slide.field {
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	min-block-size: 0;
+}
+.slide.field .field-title {
+	max-inline-size: 6em;
+	font-size: 232px;
+	line-height: 1.08;
+}
+.slide.field .field-title[data-long] {
+	max-inline-size: 8em;
+	font-size: 136px;
+	line-height: 1.2;
+}
+.slide .field-path > li {
+	gap: 8px;
+	max-inline-size: none;
+	padding-inline-start: 64px;
+	font-size: var(--slide-body);
+}
+.slide .field-path > li::before {
+	inline-size: 40px;
+	block-size: 40px;
+	box-shadow: 0 0 0 12px oklch(99% 0.012 80 / 0.4);
+}
+.slide .field-path b {
+	font-size: 56px;
+	line-height: 1.3;
+}
+.slide .field-path small {
+	font-size: var(--slide-body);
+}
+.slide .field-path svg {
+	inline-size: 300px;
+	margin-block-start: 24px;
+}
+.slide .field-walker .lp-mascot {
+	--m: 200px;
+}
+.slide[data-shape="arch"] .field-path > li {
+	justify-items: center;
+	max-inline-size: 400px;
+	padding: 128px 0 0;
+	text-align: center;
+	translate: -50% 0;
+}
+.slide[data-shape="arch"] .field-path > li::before {
+	inset-block-start: 0;
+	inset-inline-start: 50%;
+}
+/* 每一格是一份：要讲“一百里有几个”时用 */
+.slide-dots {
+	display: grid;
+	grid-template-columns: repeat(10, 1fr);
+	gap: 20px;
+	inline-size: 100%;
+}
+.slide-dots > i {
+	aspect-ratio: 1;
+	border-radius: var(--radius-full);
+	background: var(--color-surface-inset);
+}
+.slide-dots > i[data-on] {
+	background: var(--color-primary-graphic);
+}
+
+/* 系统高对比度模式：选中、对错、比例和深墨页都看得见 */
+@media (forced-colors: active) {
+	.brand-ink,
+	.slide-dots > i {
+		forced-color-adjust: none;
+	}
+	.quiz-option,
+	.field-stop {
+		border: 1px solid ButtonText;
+	}
+	.quiz-option:has(:checked),
+	.field-stop[data-state="done"] {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+	}
+	:is(.quiz-option, .field-stop)[data-state="wrong"] {
+		border: 4px double ButtonText;
+	}
+}

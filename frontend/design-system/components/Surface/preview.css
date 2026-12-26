@@ -1,0 +1,4 @@
+/* 给打开后的浮层留地方 */
+body {
+	min-block-size: 600px;
+}

@@ -1,0 +1,478 @@
+/*
+ * 不写脚本也能用的动词（幻灯片、静态页面）。曲线和时长取自弹簧令牌，和产品里是同一条。
+ * 位移按画布放大：1920 宽的幻灯片写 --motion-scale: 3（.slide 已写好）。
+ * 关键帧只写 from：元素停下来就是它自己的样子，打印、截图、减少动效时都完整可见。
+ */
+.ot-reveal {
+	animation: ot-reveal var(--spring-settle-duration) var(--spring-settle)
+		backwards;
+}
+.ot-grow {
+	transform-origin: top center;
+	animation: ot-grow var(--spring-grow-duration) var(--spring-grow) backwards;
+}
+.ot-rise {
+	animation: ot-rise var(--spring-land-duration) var(--spring-land) backwards;
+}
+/* 先看得见，再走过来。来处用 --from-x / --from-y 给：从元素中心到 AI 角色中心的距离。 */
+.ot-arrive {
+	animation:
+		ot-fade 90ms linear backwards,
+		ot-arrive var(--spring-land-duration) var(--spring-land) backwards;
+}
+.ot-turn {
+	transform-origin: left center;
+	animation: ot-turn var(--duration-turn) var(--ease-turn) backwards;
+}
+.ot-shake {
+	animation: ot-shake var(--duration-shake) ease-out;
+}
+/* 退场停在消失的样子，播完后把元素移除或隐藏。 */
+.ot-leave {
+	pointer-events: none;
+	animation: ot-leave var(--spring-leave-duration) var(--spring-leave) forwards;
+}
+/* 还没长出来的内容、骨架：低频呼吸，不做扫光。 */
+.ot-breathe {
+	animation: ot-breathe var(--duration-breathe) var(--ease-breathe) infinite
+		alternate;
+}
+.ot-press {
+	transition:
+		scale var(--spring-press-duration) var(--spring-press),
+		translate var(--spring-press-duration) var(--spring-press);
+}
+/* 按压只管自己的两项，不顶掉按钮原来的颜色和阴影过渡。 */
+.button.ot-press {
+	transition:
+		background-color var(--duration-fast) var(--ease-lazy),
+		border-color var(--duration-fast) var(--ease-lazy),
+		color var(--duration-fast) var(--ease-lazy),
+		box-shadow var(--duration-fast) var(--ease-lazy),
+		opacity var(--duration-fast) var(--ease-lazy),
+		scale var(--spring-press-duration) var(--spring-press),
+		translate var(--spring-press-duration) var(--spring-press);
+}
+.ot-press:hover {
+	translate: 0 -1px;
+}
+.ot-press:active {
+	translate: 0 0;
+	scale: 0.98;
+}
+
+@keyframes ot-reveal {
+	from {
+		opacity: 0;
+		translate: 0 calc(8px * var(--motion-scale, 1));
+	}
+}
+@keyframes ot-grow {
+	from {
+		opacity: 0;
+		translate: 0 calc(6px * var(--motion-scale, 1));
+		scale: 0.96;
+	}
+}
+@keyframes ot-rise {
+	from {
+		opacity: 0;
+		translate: 0 calc(16px * var(--motion-scale, 1));
+		scale: 0.96;
+	}
+}
+@keyframes ot-fade {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes ot-arrive {
+	from {
+		translate: var(--from-x, 0) var(--from-y, 24px);
+		scale: 0.7;
+	}
+}
+@keyframes ot-turn {
+	from {
+		opacity: 0;
+		transform: perspective(1400px) rotateY(24deg);
+	}
+}
+@keyframes ot-shake {
+	25% {
+		translate: -6px 0;
+	}
+	50% {
+		translate: 5px 0;
+	}
+	75% {
+		translate: -3px 0;
+	}
+}
+@keyframes ot-leave {
+	to {
+		opacity: 0;
+		scale: 0.985;
+	}
+}
+@keyframes ot-breathe {
+	from {
+		opacity: 0.56;
+	}
+	to {
+		opacity: 0.86;
+	}
+}
+
+/* 成组出现：子元素依次晚 45ms，第七个起一起出现（上限 240ms）。 */
+.ot-stagger > * {
+	animation-delay: min(
+		calc(var(--i, 0) * var(--stagger-step)),
+		var(--stagger-cap)
+	);
+}
+.ot-stagger > :nth-child(2) {
+	--i: 1;
+}
+.ot-stagger > :nth-child(3) {
+	--i: 2;
+}
+.ot-stagger > :nth-child(4) {
+	--i: 3;
+}
+.ot-stagger > :nth-child(5) {
+	--i: 4;
+}
+.ot-stagger > :nth-child(6) {
+	--i: 5;
+}
+.ot-stagger > :nth-child(n + 7) {
+	--i: 6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ot-leave {
+		opacity: 0;
+	}
+	.ot-breathe {
+		opacity: 0.72;
+	}
+	.ot-press:is(:hover, :active) {
+		translate: none;
+		scale: none;
+	}
+}
+
+/* 翻页用的旧页照片和它投下的影子 */
+.ot-leaf-view {
+	position: fixed;
+	inset: 0;
+	z-index: 90;
+	overflow: hidden;
+	perspective: 2400px;
+	perspective-origin: left center;
+	pointer-events: none;
+}
+.ot-leaf {
+	position: absolute;
+	inset: 0 auto auto 0;
+	overflow: hidden;
+	background: var(--color-background);
+	box-shadow: var(--space-12) 0 var(--space-48) oklch(30% 0.03 50 / 0.2);
+	transform-origin: left center;
+	backface-visibility: hidden;
+}
+.ot-leaf-fold {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		oklch(30% 0.03 50 / 0) 20%,
+		oklch(30% 0.03 50 / 0.22)
+	);
+}
+.ot-leaf-shade {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		90deg,
+		oklch(30% 0.03 50 / 0.3),
+		oklch(30% 0.03 50 / 0.08)
+	);
+	pointer-events: none;
+}
+/* 骨架换内容：两层叠在同一格，骨架淡掉的同时内容长出来，高度不跳 */
+.ot-slot {
+	display: grid;
+}
+.ot-slot > * {
+	grid-area: 1 / 1;
+}
+.ot-slot:has(> .ot-breathe + *) > .ot-breathe {
+	opacity: 0;
+	animation: ot-slot-out var(--duration-instant) linear;
+}
+@keyframes ot-slot-out {
+	from {
+		opacity: 0.72;
+	}
+}
+.slide-submit > .slide-submit-thumb {
+	z-index: 2;
+}
+.slide-submit[data-state="done"] .slide-submit-thumb {
+	opacity: 1;
+}
+.slide-submit-done {
+	animation: ot-done var(--spring-settle-duration) var(--spring-settle)
+		backwards;
+}
+@keyframes ot-done {
+	from {
+		opacity: 0;
+		scale: 0.6;
+	}
+}
+
+/* 性能不足的设备：大动作只淡入。 */
+[data-motion-tier="lite"] :is(.ot-arrive, .ot-turn) {
+	animation: ot-fade var(--duration-instant) linear backwards;
+}
+
+/* 按下的光：从手指落下的那一点散开，夹在按钮底色和文字之间 */
+.button {
+	isolation: isolate;
+}
+.button::before {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: radial-gradient(
+			closest-side,
+			oklch(100% 0 0 / 0.55),
+			oklch(100% 0 0 / 0.28) 55%,
+			oklch(100% 0 0 / 0)
+		)
+		no-repeat;
+	background-position: var(--press-x, 50%) var(--press-y, 50%);
+	background-size: 0 0;
+	content: "";
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* 接力：请求化成的一滴光，飞在所有东西上面 */
+.ot-flight {
+	position: fixed;
+	inset: 0;
+	z-index: 95;
+	pointer-events: none;
+}
+.ot-flight > i {
+	position: absolute;
+	inset: 0 auto auto 0;
+	inline-size: 26px;
+	block-size: 26px;
+	margin: -13px 0 0 -13px;
+	border-radius: 50%;
+	background: radial-gradient(
+		circle at 36% 32%,
+		oklch(99% 0.02 85) 0 12%,
+		oklch(86% 0.12 66) 38%,
+		oklch(70% 0.17 40) 82%
+	);
+	box-shadow: 0 0 26px 6px oklch(80% 0.14 55 / 0.55);
+}
+/* AI 身边荡开的一圈：从页面底下过去，不盖住字和卡片 */
+.ot-ripple {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: clip;
+	pointer-events: none;
+}
+.ot-ripple > i {
+	position: absolute;
+	inline-size: 64rem;
+	block-size: 64rem;
+	margin: -32rem 0 0 -32rem;
+	border-radius: 50%;
+	background: radial-gradient(
+		closest-side,
+		oklch(88% 0.09 65 / 0) 58%,
+		oklch(88% 0.09 65 / 0.4) 74%,
+		oklch(98% 0.03 85 / 0.85) 82%,
+		oklch(82% 0.12 45 / 0.36) 88%,
+		oklch(82% 0.12 45 / 0)
+	);
+}
+/* 还没写的正文：几行虚点，字会写在它上面 */
+.ot-seed {
+	--dot: oklch(62% 0.05 50 / 0.42);
+	block-size: calc(var(--lines, 2) * 1lh);
+	background:
+		radial-gradient(circle, var(--dot) 1.2px, oklch(62% 0.05 50 / 0) 1.6px) 0
+		0.12lh / 9px 1lh;
+	transition: opacity var(--duration-reveal, 760ms) linear;
+}
+.ot-seed[data-written] {
+	opacity: 0;
+}
+/* 卡片的位置：虚线框里慢慢涨起来，长满就是卡片。从头到尾是同一个元素，不删掉再放一张新的 */
+.ot-plot {
+	position: relative;
+	display: grid;
+	place-items: center;
+	border: 1.5px dashed var(--color-border);
+	border-radius: var(--radius-md);
+	isolation: isolate;
+	transition: border-color 240ms linear;
+}
+.ot-plot > * {
+	grid-area: 1 / 1;
+}
+.ot-plot::before {
+	position: absolute;
+	inset: -1.5px;
+	z-index: -1;
+	border-radius: inherit;
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-sm);
+	clip-path: inset(100% 0 0 0 round var(--radius-md));
+	content: "";
+	opacity: 0.5;
+	transition:
+		clip-path var(--spring-settle-duration) var(--spring-settle),
+		opacity 240ms linear;
+}
+/* 换一次：原来的卡片原地淡掉，看不见了才退回起点，不当着人的面往下漏 */
+.ot-plot[data-state="asking"]::before {
+	opacity: 0;
+	transition:
+		opacity 140ms linear,
+		clip-path 0s linear 140ms;
+}
+.ot-plot[data-state="growing"]::before {
+	clip-path: inset(22% 0 0 0 round var(--radius-md));
+	transition:
+		clip-path 2.6s cubic-bezier(0.1, 0.55, 0.3, 1),
+		opacity 240ms linear;
+}
+.ot-plot:is([data-state="ready"], [data-state="failed"]) {
+	border-color: oklch(from var(--color-border) l c h / 0);
+}
+.ot-plot:is([data-state="ready"], [data-state="failed"])::before {
+	clip-path: inset(-24px -24px -24px -24px round var(--radius-md));
+	opacity: 1;
+}
+/* 等待时的说明，长满时让给卡片的内容 */
+.ot-plot-wait {
+	transition: opacity 90ms linear;
+}
+.ot-plot:is([data-state="ready"], [data-state="failed"]) > .ot-plot-wait {
+	opacity: 0;
+}
+.ot-plot > :not(.ot-plot-wait) {
+	animation: ot-fade 200ms linear 90ms backwards;
+}
+html[data-motion-tier="minimal"] .ot-plot::before {
+	transition: opacity var(--duration-instant) linear;
+}
+/* 按钮换状态：原来的底色和字淡掉，露出新的 */
+.button-was {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	display: grid;
+	place-items: center;
+	border-radius: inherit;
+	pointer-events: none;
+	white-space: nowrap;
+}
+.button-was::after {
+	content: attr(data-was);
+}
+/* 变宽变窄的时候，原来的字不伸到按钮外面 */
+.button[data-changing] {
+	overflow: clip;
+	white-space: nowrap;
+}
+/* 按下的反馈由按钮自己给，不要系统再盖一块方形的灰 */
+:where(button, .button, summary, label, [role="tab"]) {
+	-webkit-tap-highlight-color: oklch(0% 0 0 / 0);
+}
+
+/* 浪潮翻页：旧页压在新页上面被挖开，浪画在两层之上 */
+.ot-wave {
+	position: fixed;
+	inset: 0;
+	z-index: 100;
+	inline-size: 100%;
+	block-size: 100%;
+	pointer-events: none;
+	view-transition-name: ot-wave;
+}
+/* 旧页已经截好图，新页不再截：它在浪底下是活的，立刻能点 */
+html[data-wave] {
+	view-transition-name: none;
+}
+html[data-wave]::view-transition {
+	pointer-events: none;
+}
+html[data-wave]::view-transition-group(root) {
+	z-index: 0;
+	animation: none;
+}
+html[data-wave]::view-transition-group(ot-wave) {
+	z-index: 1;
+	animation: none;
+}
+html[data-wave]::view-transition-image-pair(root) {
+	isolation: auto;
+}
+html[data-wave]::view-transition-old(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+html[data-wave]::view-transition-old(root) {
+	z-index: 1;
+}
+html[data-wave]::view-transition-old(ot-wave) {
+	display: none;
+}
+html[data-wave]::view-transition-new(ot-wave) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+@media print {
+	:is(.ot-wave, .ot-flight, .ot-ripple) {
+		display: none;
+	}
+}
+
+/* 批改结果写在滑块上：底色从滑块那一点铺开 */
+.slide-submit::after {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--gradient-coral);
+	clip-path: circle(0 at calc(100% - 26px) 50%);
+	content: "";
+	pointer-events: none;
+}
+.slide-submit[data-state="done"]::after {
+	clip-path: circle(150% at calc(100% - 26px) 50%);
+	transition: clip-path 620ms var(--ease-lazy);
+}
+.slide-submit[data-state="done"] > .slide-submit-text {
+	z-index: 1;
+}
+.slide-submit[data-state="done"] > .slide-submit-text,
+.slide-submit[data-tone="ink"][data-state="done"] > .slide-submit-text {
+	color: var(--color-on-primary);
+	transition: color 240ms linear 120ms;
+}
+html[data-motion-tier="minimal"] .slide-submit::after {
+	transition: none;
+}

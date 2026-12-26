@@ -1,0 +1,7 @@
+.slide-ink {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-16);
+	padding: var(--space-24);
+}

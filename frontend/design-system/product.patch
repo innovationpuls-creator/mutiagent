@@ -1,0 +1,2046 @@
+diff --git a/src/components/brand/CoverArt.tsx b/src/components/brand/CoverArt.tsx
+index f7c36ba..cb5aaeb 100644
+--- a/src/components/brand/CoverArt.tsx
++++ b/src/components/brand/CoverArt.tsx
+@@ -1,58 +1,9 @@
+-import { Dithering } from "@paper-design/shaders-react";
+-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
++import type { CSSProperties, ReactNode } from "react";
+ import type { CoverTone } from "./courseMark";
+ import "../../styles/cover-art.css";
+ 
+-/** 双色印刷的纸色与印色，取自 --cover-1 / --cover-2（OKLCH 令牌，在 cover-art.css 里按色调给）。 */
+-const STOPS = ["--cover-1", "--cover-2"] as const;
+-
+ /**
+- * 着色器只认 hex / rgb，令牌是 OKLCH：借一个 1×1 画布让浏览器换算。
+- * 没有画布（测试环境）时返回 null，封面退回 CSS 渐变底。
+- */
+-function toRgb(color: string, ctx: CanvasRenderingContext2D): string {
+-	ctx.clearRect(0, 0, 1, 1);
+-	ctx.fillStyle = color;
+-	ctx.fillRect(0, 0, 1, 1);
+-	const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+-	return `rgb(${r}, ${g}, ${b})`;
+-}
+-
+-function readStops(el: HTMLElement): string[] | null {
+-	let ctx: CanvasRenderingContext2D | null = null;
+-	try {
+-		ctx = document
+-			.createElement("canvas")
+-			.getContext("2d", { willReadFrequently: true });
+-	} catch {
+-		return null;
+-	}
+-	if (!ctx) return null;
+-	const style = getComputedStyle(el);
+-	const raw = STOPS.map((name) => style.getPropertyValue(name).trim());
+-	if (raw.some((value) => value === "")) return null;
+-	const context = ctx;
+-	return raw.map((value) => toRgb(value, context));
+-}
+-
+-let webgl: boolean | null = null;
+-/** 只探测一次；没有 WebGL2 的环境（测试用的 jsdom）连画布都不去建。 */
+-function webglAvailable(): boolean {
+-	if (webgl !== null) return webgl;
+-	if (typeof WebGL2RenderingContext === "undefined") {
+-		webgl = false;
+-		return webgl;
+-	}
+-	try {
+-		webgl = Boolean(document.createElement("canvas").getContext("webgl2"));
+-	} catch {
+-		webgl = false;
+-	}
+-	return webgl;
+-}
+-
+-/**
+- * 三档：hero（课程大封面，图形放大裁切出框）、banner（横条，图形露出一截）、
++ * 三档：hero（课程大封面，图标在浅色一侧）、banner（横条）、
+  * mark（80px 以下的圆盘和小方块：平涂底 + 完整的深墨图标，不挂着色器）。
+  */
+ export type CoverSize = "hero" | "banner" | "mark";
+@@ -66,11 +17,7 @@ interface CoverArtProps {
+ 	children?: ReactNode;
+ }
+ 
+-/**
+- * 课程封面：借鉴 Risograph 双色叠印。纸色 + 一种印色用 Paper Shaders 的有序抖动
+- * （Dithering，Apache-2.0，只画一帧、不跑动画循环）铺网点，学科图形用同色相的深墨描线，
+- * 大封面放大裁切出框。小尺寸只平涂，不建 WebGL 画布。装饰用，对读屏隐藏。
+- */
++/** 课程封面：一道和背景同族的弧线，种子决定弧线的位置，色调决定颜色。纯样式，打印也在。装饰用，对读屏隐藏。 */
+ export function CoverArt({
+ 	tone,
+ 	size = "hero",
+@@ -78,37 +25,14 @@ export function CoverArt({
+ 	className,
+ 	children,
+ }: CoverArtProps) {
+-	const self = useRef<HTMLDivElement>(null);
+-	const [colors, setColors] = useState<string[] | null>(null);
+-	useLayoutEffect(() => {
+-		// 色调变了要重读令牌
+-		void tone;
+-		const el = self.current;
+-		if (size === "mark" || !el || !webglAvailable()) return;
+-		setColors(readStops(el));
+-	}, [tone, size]);
+ 	return (
+ 		<div
+-			ref={self}
+ 			className={["cover-art", className].filter(Boolean).join(" ")}
+ 			data-tone={tone}
+ 			data-size={size}
++			style={{ "--cover-seed": seed } as CSSProperties}
+ 			aria-hidden="true"
+ 		>
+-			{colors && size !== "mark" ? (
+-				<Dithering
+-					className="cover-art-shader"
+-					colorBack={colors[0]}
+-					colorFront={colors[1]}
+-					shape="warp"
+-					type="4x4"
+-					size={3}
+-					scale={0.9}
+-					speed={0}
+-					frame={seed * 9000}
+-					maxPixelCount={640 * 480}
+-				/>
+-			) : null}
+ 			{children ? <div className="cover-art-mark">{children}</div> : null}
+ 		</div>
+ 	);
+diff --git a/src/components/brand/Mascot.tsx b/src/components/brand/Mascot.tsx
+index 3fc0186..dd0a1d1 100644
+--- a/src/components/brand/Mascot.tsx
++++ b/src/components/brand/Mascot.tsx
+@@ -80,12 +80,19 @@ function useGaze(
+ 	body: RefObject<HTMLElement>,
+ 	lookAt: LookPoint | null | undefined,
+ 	live: boolean,
++	/** 不看东西时（闭眼、捂眼）视线走回正中，不一下子跳回去。 */
++	follows: boolean,
+ ) {
+ 	const x = useMotionValue(0);
+ 	const y = useMotionValue(0);
+ 	useEffect(() => {
+ 		const el = body.current;
+ 		if (!live || !el) return;
++		if (!follows) {
++			x.set(0);
++			y.set(0);
++			return;
++		}
+ 		const look = (point: LookPoint) => {
+ 			const offset = gazeTo(el, point);
+ 			x.set(offset.x);
+@@ -99,7 +106,7 @@ function useGaze(
+ 			look({ x: event.clientX, y: event.clientY });
+ 		window.addEventListener("pointermove", onMove, { passive: true });
+ 		return () => window.removeEventListener("pointermove", onMove);
+-	}, [body, lookAt, live, x, y]);
++	}, [body, lookAt, live, follows, x, y]);
+ 	const spring = { stiffness: 220, damping: 22, mass: 0.6 };
+ 	return { x: useSpring(x, spring), y: useSpring(y, spring) };
+ }
+@@ -119,8 +126,10 @@ export function Mascot({
+ }: MascotProps) {
+ 	const body = useRef<HTMLSpanElement>(null);
+ 	const live = useMotionTier() === "full";
+-	const follows = mode === "follow" && !look;
+-	const gaze = useGaze(body, lookAt, live && follows);
++	// 担心时也看着出错的地方（给了 lookAt 的话）。
++	const follows =
++		!look && (mode === "follow" || (mode === "worried" && Boolean(lookAt)));
++	const gaze = useGaze(body, lookAt, live, follows);
+ 	return (
+ 		<div
+ 			className={`lp-mascot lp-mascot--${size}${className ? ` ${className}` : ""}`}
+@@ -139,7 +148,7 @@ export function Mascot({
+ 				) : (
+ 					<motion.span
+ 						className="lp-mascot-eyes"
+-						style={follows ? gaze : undefined}
++						style={look ? undefined : gaze}
+ 					>
+ 						<span className="lp-mascot-eye lp-mascot-eye--l">
+ 							<i />
+diff --git a/src/components/ui/Button.tsx b/src/components/ui/Button.tsx
+index b97ea77..6be4774 100644
+--- a/src/components/ui/Button.tsx
++++ b/src/components/ui/Button.tsx
+@@ -1,6 +1,12 @@
+ import { type HTMLMotionProps, motion } from "framer-motion";
+-import { forwardRef, type ReactNode } from "react";
+-import { useVerb } from "../../lib/motion";
++import {
++	forwardRef,
++	type ReactNode,
++	useImperativeHandle,
++	useLayoutEffect,
++	useRef,
++} from "react";
++import { getMotionTier, useVerb } from "../../lib/motion";
+ 
+ export type ButtonVariant =
+ 	| "primary"
+@@ -10,7 +16,7 @@ export type ButtonVariant =
+ 	| "icon"
+ 	| "dark";
+ 
+-export type ButtonSize = "sm" | "md";
++export type ButtonSize = "sm" | "md" | "lg";
+ 
+ export interface ButtonProps extends HTMLMotionProps<"button"> {
+ 	variant?: ButtonVariant;
+@@ -20,6 +26,101 @@ export interface ButtonProps extends HTMLMotionProps<"button"> {
+ 	children?: ReactNode;
+ }
+ 
++interface Look {
++	label: string;
++	width: number;
++	height: number;
++	background: string;
++	color: string;
++}
++
++/** 按钮此刻的样子；正在变宽时量到的就是变到一半的宽度。 */
++function lookOf(el: HTMLElement, label: string): Look {
++	const { backgroundImage, backgroundColor, color, width } =
++		getComputedStyle(el);
++	return {
++		label,
++		// 按钮自己的 px：外面有缩放（放映中的幻灯片）时也对。
++		width: Number.parseFloat(width),
++		height: el.offsetHeight,
++		background: `${backgroundImage === "none" ? "" : backgroundImage} ${backgroundColor}`,
++		color,
++	};
++}
++
++/** 按钮自己变成新状态：宽度从原来的走过来，原来的底色和字淡掉，新的字补上。 */
++function morphLook(el: HTMLElement, was: Look, label: string) {
++	for (const a of el.getAnimations()) if (a.id === "button-look") a.cancel();
++	el.querySelector(".button-was")?.remove();
++	const now = lookOf(el, label);
++	const run = (target: Element, frames: Keyframe[], ms: number, delay = 0) => {
++		const a = target.animate(frames, {
++			duration: ms,
++			delay,
++			easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
++			fill: "backwards",
++		});
++		a.id = "button-look";
++		return a;
++	};
++	el.dataset.changing = "";
++	const oneLine = now.height === was.height;
++	if (oneLine && Math.abs(now.width - was.width) > 1)
++		run(
++			el,
++			[
++				{ inlineSize: `${was.width}px`, whiteSpace: "nowrap" },
++				{ inlineSize: `${now.width}px`, whiteSpace: "nowrap" },
++			],
++			280,
++		);
++	const ghost = document.createElement("span");
++	ghost.className = "button-was";
++	ghost.setAttribute("aria-hidden", "true");
++	ghost.style.background = was.background;
++	ghost.style.color = was.color;
++	if (was.label !== label) {
++		ghost.dataset.was = was.label;
++		const text = el.querySelector(":scope > span:not(.button-icon-glyph)");
++		if (text) run(text, [{ opacity: 0 }, { opacity: 1 }], 180, 90);
++	}
++	el.append(ghost);
++	// 原来的字先走，新的字再来，两句不叠在一起。
++	ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
++		duration: 100,
++		fill: "forwards",
++		pseudoElement: "::after",
++	});
++	const last = run(ghost, [{ opacity: 1 }, { opacity: 0 }], 290);
++	const drop = () => {
++		ghost.remove();
++		if (!el.querySelector(".button-was")) delete el.dataset.changing;
++	};
++	last.finished.then(drop, drop);
++}
++
++/** 文字、种类或能不能按变了，就让按钮走到新的样子。文字不是纯文本时不管。 */
++function useLook(
++	own: { current: HTMLButtonElement | null },
++	label: string | null,
++	kind: string,
++) {
++	const key = `${kind}|${label}`;
++	const shown = useRef({ key, label });
++	const was = useRef<Look | null>(null);
++	// 提交之前量一次：提交之后原来的底色和宽度就没有了。
++	if (shown.current.key !== key && own.current && shown.current.label !== null)
++		was.current = lookOf(own.current, shown.current.label);
++	useLayoutEffect(() => {
++		const before = was.current;
++		was.current = null;
++		shown.current = { key, label };
++		const el = own.current;
++		if (!before || !el?.animate || label === null) return;
++		if (getMotionTier() !== "minimal") morphLook(el, before, label);
++	}, [key, label, own]);
++}
++
+ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+ 	function Button(
+ 		{
+@@ -38,27 +139,40 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+ 		const classes = [
+ 			"button",
+ 			`button-${variant}`,
+-			size === "sm" ? "button-sm" : "",
++			size === "md" ? "" : `button-${size}`,
+ 			className,
+ 		]
+ 			.filter(Boolean)
+ 			.join(" ");
+ 
++		const own = useRef<HTMLButtonElement>(null);
++		useImperativeHandle(ref, () => own.current as HTMLButtonElement);
++		const label = loading
++			? "处理中"
++			: typeof children === "string"
++				? children
++				: null;
++		useLook(own, label, `${classes}|${disabled ? "off" : "on"}`);
+ 		const press = useVerb("press");
+ 		const reduceMotion = !press.allowTransform;
+ 
+ 		return (
+ 			<motion.button
+-				ref={ref}
++				ref={own}
+ 				type={type}
+ 				className={classes}
+-				disabled={disabled || loading}
++				disabled={disabled}
++				aria-disabled={loading || undefined}
++				aria-busy={loading || undefined}
+ 				whileHover={disabled || loading || reduceMotion ? undefined : { y: -1 }}
+ 				whileTap={
+ 					disabled || loading || reduceMotion ? undefined : { scale: 0.98 }
+ 				}
+ 				transition={press.enter}
+ 				{...buttonProps}
++				onClick={
++					loading ? (event) => event.preventDefault() : buttonProps.onClick
++				}
+ 			>
+ 				{icon ? (
+ 					<span className="button-icon-glyph" aria-hidden="true">
+diff --git a/src/components/ui/ConfirmDialog.tsx b/src/components/ui/ConfirmDialog.tsx
+index 9dac460..00dacb9 100644
+--- a/src/components/ui/ConfirmDialog.tsx
++++ b/src/components/ui/ConfirmDialog.tsx
+@@ -1,4 +1,4 @@
+-import type { ReactNode } from "react";
++import { type ReactNode, useId } from "react";
+ import { Button } from "./Button";
+ import { Dialog } from "./Dialog";
+ 
+@@ -25,12 +25,15 @@ export function ConfirmDialog({
+ 	onConfirm,
+ 	onClose,
+ }: ConfirmDialogProps) {
++	const descriptionId = useId();
+ 	return (
+ 		<Dialog
+ 			isOpen={isOpen}
+-			onClose={onClose}
++			onClose={busy ? () => undefined : onClose}
+ 			title={title}
+ 			size="compact"
++			role={destructive ? "alertdialog" : "dialog"}
++			describedById={description ? descriptionId : undefined}
+ 			closeOnBackdrop={!destructive}
+ 			showCloseButton={false}
+ 			footer={
+@@ -48,7 +51,7 @@ export function ConfirmDialog({
+ 				</>
+ 			}
+ 		>
+-			{description ? <p>{description}</p> : null}
++			{description ? <p id={descriptionId}>{description}</p> : null}
+ 		</Dialog>
+ 	);
+ }
+diff --git a/src/components/ui/Dialog.tsx b/src/components/ui/Dialog.tsx
+index b1540c9..cc04da6 100644
+--- a/src/components/ui/Dialog.tsx
++++ b/src/components/ui/Dialog.tsx
+@@ -12,6 +12,10 @@ export interface DialogProps {
+ 	ariaLabel?: string;
+ 	size?: "compact" | "default" | "wide";
+ 	surface?: "light" | "dark";
++	/** 不可撤销的确认用 alertdialog，读屏会直接念后果。 */
++	role?: "dialog" | "alertdialog";
++	/** 说明文字的 id，打开时和标题一起念。 */
++	describedById?: string;
+ 	closeOnBackdrop?: boolean;
+ 	showCloseButton?: boolean;
+ 	initialFocusRef?: RefObject<HTMLElement>;
+@@ -28,6 +32,8 @@ export function Dialog({
+ 	ariaLabel,
+ 	size = "default",
+ 	surface = "light",
++	role = "dialog",
++	describedById,
+ 	closeOnBackdrop = true,
+ 	showCloseButton = true,
+ 	initialFocusRef,
+@@ -58,6 +64,8 @@ export function Dialog({
+ 					ariaLabel={ariaLabel}
+ 					size={size}
+ 					surface={surface}
++					role={role}
++					describedById={describedById}
+ 					closeOnBackdrop={closeOnBackdrop}
+ 					showCloseButton={showCloseButton}
+ 					footer={footer}
+@@ -89,6 +97,8 @@ function DialogBody({
+ 	ariaLabel,
+ 	size,
+ 	surface,
++	role,
++	describedById,
+ 	closeOnBackdrop,
+ 	showCloseButton,
+ 	footer,
+@@ -130,12 +140,13 @@ function DialogBody({
+ 					onClick={onClose}
+ 				/>
+ 			) : null}
++			{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: role 只会是 dialog 或 alertdialog */}
+ 			<section
+ 				ref={panelRef}
+-				role="dialog"
++				role={role}
+ 				aria-modal="true"
+-				aria-labelledby={title ? titleId : undefined}
+-				aria-label={!title ? ariaLabel : undefined}
++				aria-labelledby={titleId}
++				aria-describedby={describedById}
+ 				className={[
+ 					"ui-dialog",
+ 					sizeClass,
+@@ -146,6 +157,11 @@ function DialogBody({
+ 					.join(" ")}
+ 				style={{ zIndex: 1 }}
+ 			>
++				{title ? null : (
++					<h2 id={titleId} ref={titleRef} tabIndex={-1} className="sr-only">
++						{ariaLabel}
++					</h2>
++				)}
+ 				{(title || showCloseButton) && (
+ 					<header className="ui-dialog-header">
+ 						{title ? (
+diff --git a/src/components/ui/Drawer.tsx b/src/components/ui/Drawer.tsx
+index 8bd59ca..e81cb59 100644
+--- a/src/components/ui/Drawer.tsx
++++ b/src/components/ui/Drawer.tsx
+@@ -67,7 +67,8 @@ export function Drawer({
+ 						className={["ui-drawer", className].filter(Boolean).join(" ")}
+ 						variants={reduceMotion ? undefined : motionPresets.drawerSlide}
+ 						initial={reduceMotion ? { opacity: 0 } : "initial"}
+-						animate={reduceMotion ? { opacity: 1 } : "animate"}
++						// 滑到一半时打开了减少动效，也要回到屏幕里
++						animate={reduceMotion ? { opacity: 1, x: 0 } : "animate"}
+ 						exit={reduceMotion ? { opacity: 0 } : "exit"}
+ 						transition={reduceMotion ? motionTokens.instant : undefined}
+ 					>
+@@ -95,7 +96,14 @@ export function Drawer({
+ 								</button>
+ 							</div>
+ 						</header>
+-						<div className="ui-drawer-body">{children}</div>
++						<section
++							className="ui-drawer-body"
++							aria-labelledby={titleId}
++							// biome-ignore lint/a11y/noNoninteractiveTabindex: 长内容要能用键盘滚动
++							tabIndex={0}
++						>
++							{children}
++						</section>
+ 						{footer ? (
+ 							<footer className="ui-drawer-footer">{footer}</footer>
+ 						) : null}
+diff --git a/src/components/ui/ProgressRing.tsx b/src/components/ui/ProgressRing.tsx
+index ef965a4..d2f73b2 100644
+--- a/src/components/ui/ProgressRing.tsx
++++ b/src/components/ui/ProgressRing.tsx
+@@ -1,5 +1,6 @@
+ import { type ReactNode, useState } from "react";
+ import { isTravelling } from "../../lib/motion";
++import { pageEnterDelay } from "../../lib/motion/stage";
+ import "../../styles/progress-ring.css";
+ 
+ export type RingSpec = {
+@@ -33,6 +34,7 @@ export function ProgressRing({
+ }) {
+ 	// 换页过渡在编排新页面怎么出现：那时环直接就位，不再叠自己的转入（同 reveal 动词）。
+ 	const [still] = useState(isTravelling);
++	const [wait] = useState(pageEnterDelay);
+ 	const gap = stroke * 0.32;
+ 	return (
+ 		<span
+@@ -61,7 +63,7 @@ export function ProgressRing({
+ 									strokeWidth={stroke}
+ 									pathLength={100}
+ 									strokeDasharray={`${pct} 100`}
+-									style={{ animationDelay: `${index * 80}ms` }}
++									style={{ animationDelay: `${wait + index * 80}ms` }}
+ 								/>
+ 							)}
+ 						</g>
+diff --git a/src/components/ui/SlideToSubmit.tsx b/src/components/ui/SlideToSubmit.tsx
+index 7ab8b35..f8abf3f 100644
+--- a/src/components/ui/SlideToSubmit.tsx
++++ b/src/components/ui/SlideToSubmit.tsx
+@@ -5,13 +5,15 @@ import {
+ 	useMotionValue,
+ 	useTransform,
+ } from "framer-motion";
+-import { ChevronsRight, LoaderCircle } from "lucide-react";
++import { Check, ChevronsRight, LoaderCircle } from "lucide-react";
+ import {
++	type MutableRefObject,
+ 	type PointerEvent,
+ 	type RefObject,
+ 	useEffect,
+ 	useId,
+ 	useRef,
++	useState,
+ } from "react";
+ import {
+ 	originProps,
+@@ -39,6 +41,9 @@ interface SlideToSubmitProps {
+ 	/** 提交中：滑块停在终点，轨道显示当前步骤。 */
+ 	busy?: boolean;
+ 	busyText?: string;
++	/** 提交成了：滑块留在终点换成对勾，停约半秒再离开这一页。 */
++	done?: boolean;
++	doneText?: string;
+ 	/** 每次变化表示一次失败：滑块回到起点并轻摇一次。 */
+ 	failureKey?: number;
+ 	/** 放在什么面上：纸面（默认）或深墨面（凹槽轨道、可提交时珊瑚旋钮）。 */
+@@ -47,7 +52,9 @@ interface SlideToSubmitProps {
+ 
+ interface Drag {
+ 	pointerId: number;
++	/** 手指按下的位置，和那时滑块在哪里：弹回去的半路上也能抓住，从那里接着拖。 */
+ 	startX: number;
++	from: number;
+ 	moved: number;
+ }
+ 
+@@ -64,19 +71,29 @@ function useSlide(
+ 		thumb: RefObject<HTMLButtonElement>;
+ 	},
+ 	commit: () => void,
++	busyNow: () => boolean,
+ ) {
+ 	const press = useVerb("press");
+ 	const drag = useRef<Drag | null>(null);
++	const tapped = useRef(false);
++	const nudging = useRef(false);
+ 	const travel = useRef(0);
+ 	const settleBack = () =>
+-		press.allowTransform ? animate(x, 0, press.enter) : x.set(0);
++		press.allowTransform ? animate(x, 0, springTokens.settle) : x.set(0);
+ 
+ 	const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+-		if (event.button !== 0) return;
++		// 第二根手指不算数，只听先按下的那一根。
++		if (event.button !== 0 || !event.isPrimary || busyNow()) return;
++		nudging.current = false;
++		// 停下会再往前走一帧：先记住眼前看到的位置，从那里接手。
++		const from = x.get();
++		x.stop();
++		x.set(from);
+ 		travel.current = travelOf(refs.track.current, refs.thumb.current);
+ 		drag.current = {
+ 			pointerId: event.pointerId,
+ 			startX: event.clientX,
++			from,
+ 			moved: 0,
+ 		};
+ 		event.currentTarget.setPointerCapture?.(event.pointerId);
+@@ -86,12 +103,18 @@ function useSlide(
+ 		if (!d || d.pointerId !== event.pointerId) return;
+ 		const dx = event.clientX - d.startX;
+ 		d.moved = Math.max(d.moved, Math.abs(dx));
+-		x.set(Math.min(travel.current, Math.max(0, dx)));
++		x.set(Math.min(travel.current, Math.max(0, d.from + dx)));
+ 	};
+ 	const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+ 		const d = drag.current;
++		if (!d || d.pointerId !== event.pointerId) return;
+ 		drag.current = null;
+-		if (!d || d.pointerId !== event.pointerId || d.moved < TAP_SLOP_PX) return;
++		tapped.current = d.moved < TAP_SLOP_PX;
++		if (tapped.current) {
++			// 抓住又没拖：接着弹回去，不停在半路。
++			if (d.from > 0) settleBack();
++			return;
++		}
+ 		if (travel.current > 0 && x.get() >= travel.current * SLIDE_COMMIT_RATIO)
+ 			commit();
+ 		else settleBack();
+@@ -100,14 +123,32 @@ function useSlide(
+ 	const nudge = () => {
+ 		const t = travelOf(refs.track.current, refs.thumb.current);
+ 		if (!press.allowTransform || t === 0) return;
+-		void animate(x, Math.min(t * 0.18, 28), press.enter).then(settleBack);
++		nudging.current = true;
++		// 轻推还没回位就被抓住或已经提交：不再把滑块拉回起点。
++		void animate(x, Math.min(t * 0.18, 28), press.enter).then(() => {
++			if (nudging.current) settleBack();
++			nudging.current = false;
++		});
+ 	};
+ 	return {
++		/** 已经提交了：还按着的手不再算数，松开时不会再交一次。 */
++		drop: () => {
++			drag.current = null;
++			tapped.current = false;
++		},
+ 		onPointerDown,
+ 		onPointerMove,
+ 		onPointerUp,
+-		onPointerCancel: onPointerUp,
++		// 系统打断（来电、手势、窗口切走）不算松手，不能交卷。
++		onPointerCancel: (event: PointerEvent<HTMLButtonElement>) => {
++			if (drag.current?.pointerId !== event.pointerId) return;
++			drag.current = null;
++			tapped.current = false;
++			settleBack();
++		},
++		nudging,
+ 		nudge,
++		tapped,
+ 		travel,
+ 	};
+ }
+@@ -125,6 +166,8 @@ export function SlideToSubmit({
+ 	disabledText,
+ 	busy = false,
+ 	busyText,
++	done = false,
++	doneText = "已提交",
+ 	failureKey = 0,
+ 	tone = "paper",
+ }: SlideToSubmitProps) {
+@@ -135,34 +178,52 @@ export function SlideToSubmit({
+ 	const settle = useVerb("travel");
+ 	const commit = () => {
+ 		const t = travelOf(track.current, thumb.current);
++		slide.travel.current = t;
++		slide.nudging.current = false;
++		slide.drop();
+ 		if (settle.allowTransform) void animate(x, t, settle.enter);
+ 		else x.set(t);
+ 		onSubmit();
+ 	};
+-	const slide = useSlide(x, { track, thumb }, commit);
++	const slide = useSlide(x, { track, thumb }, commit, () => busy || done);
+ 	const fill = useTransform(x, (v) =>
+ 		slide.travel.current ? v / slide.travel.current : 0,
+ 	);
++	// 滑块走近时提示让开：不从字底下穿过去。
++	const hint = useTransform(fill, (v) => Math.max(0, 1 - v * 1.8));
+ 	useParkAndShake({
+ 		x,
+ 		track,
+ 		thumb,
+-		busy,
++		travel: slide.travel,
++		busy: busy || done,
+ 		failureKey,
+ 		allowTransform: settle.allowTransform,
+ 	});
+ 
+-	const inactive = disabled || busy;
+-	const text = busy
+-		? (busyText ?? "正在提交…")
+-		: disabled
+-			? disabledText
+-			: "向右滑动提交";
++	/** 点一下进入待确认，4 秒内再点一下提交：不会拖动的人也能提交，误触仍然交不了卷。 */
++	const [armed, setArmed] = useState(false);
++	useEffect(() => {
++		if (!armed) return;
++		const timer = window.setTimeout(() => setArmed(false), 4000);
++		return () => window.clearTimeout(timer);
++	}, [armed]);
++	const text = done
++		? doneText
++		: busy
++			? (busyText ?? "正在提交…")
++			: disabled
++				? disabledText
++				: armed
++					? "再点一次提交"
++					: "向右滑动提交";
+ 	return (
+ 		<div
+ 			ref={track}
+ 			className="slide-submit"
+-			data-state={busy ? "busy" : disabled ? "disabled" : "idle"}
++			data-state={
++				done ? "done" : busy ? "busy" : disabled ? "disabled" : "idle"
++			}
+ 			data-tone={tone}
+ 		>
+ 			<motion.span
+@@ -170,9 +231,13 @@ export function SlideToSubmit({
+ 				style={{ scaleX: fill }}
+ 				aria-hidden="true"
+ 			/>
+-			<span className="slide-submit-text" aria-live="polite">
++			<motion.span
++				className="slide-submit-text"
++				style={{ opacity: busy || done ? 1 : hint }}
++				aria-live="polite"
++			>
+ 				{text}
+-			</span>
++			</motion.span>
+ 			<motion.button
+ 				ref={thumb}
+ 				type="button"
+@@ -181,25 +246,38 @@ export function SlideToSubmit({
+ 				aria-label={label}
+ 				aria-describedby={hintId}
+ 				aria-busy={busy || undefined}
+-				disabled={inactive}
++				disabled={disabled}
++				aria-disabled={busy || done || undefined}
+ 				{...originProps(origin)}
+ 				onPointerDown={slide.onPointerDown}
+ 				onPointerMove={slide.onPointerMove}
+ 				onPointerUp={slide.onPointerUp}
+ 				onPointerCancel={slide.onPointerCancel}
++				onKeyDown={(event) => {
++					// 按住回车不放只算一次。
++					if (event.repeat && event.key === "Enter") event.preventDefault();
++				}}
+ 				onClick={(event) => {
+-					if (event.detail === 0) commit();
+-					else if (x.get() === 0) slide.nudge();
++					if (busy || done) return;
++					if (event.detail === 0 || (slide.tapped.current && armed)) {
++						setArmed(false);
++						commit();
++					} else if (slide.tapped.current) {
++						setArmed(true);
++						slide.nudge();
++					}
+ 				}}
+ 			>
+-				{busy ? (
++				{done ? (
++					<Check aria-hidden="true" className="slide-submit-done" />
++				) : busy ? (
+ 					<LoaderCircle aria-hidden="true" className="slide-submit-spin" />
+ 				) : (
+ 					<ChevronsRight aria-hidden="true" />
+ 				)}
+ 			</motion.button>
+ 			<span id={hintId} className="sr-only">
+-				把滑块拖到右端提交，或按回车键提交
++				把滑块拖到右端提交，点两次或按回车键也能提交
+ 			</span>
+ 		</div>
+ 	);
+@@ -209,6 +287,7 @@ function useParkAndShake({
+ 	x,
+ 	track,
+ 	thumb,
++	travel,
+ 	busy,
+ 	failureKey,
+ 	allowTransform,
+@@ -216,30 +295,57 @@ function useParkAndShake({
+ 	x: MotionValue<number>;
+ 	track: RefObject<HTMLDivElement>;
+ 	thumb: RefObject<HTMLButtonElement>;
++	travel: MutableRefObject<number>;
+ 	busy: boolean;
+ 	failureKey: number;
+ 	allowTransform: boolean;
+ }) {
+ 	// 提交中：滑块停在终点（例如刷新后恢复待确认的提交）；结束后回到起点。
+ 	const wasBusy = useRef(busy);
++	const park = useRef(() => {});
++	park.current = () => {
++		// 填充条按行程算比例：先量行程，再放滑块。
++		travel.current = travelOf(track.current, thumb.current);
++		x.jump(0);
++		x.jump(travel.current);
++	};
+ 	useEffect(() => {
+ 		const ended = wasBusy.current && !busy;
+ 		wasBusy.current = busy;
+ 		// 刚滑到底时弹簧还在收尾，不打断。
+-		if (busy && !x.isAnimating())
+-			x.jump(travelOf(track.current, thumb.current));
++		if (busy && !x.isAnimating()) park.current();
+ 		if (!ended) return;
+-		if (allowTransform) void animate(x, 0, springTokens.leave);
++		if (allowTransform) void animate(x, 0, springTokens.settle);
+ 		else x.jump(0);
+ 	}, [busy, x, track, thumb, allowTransform]);
++	// 停在终点时轨道变窄（转屏、改字号）：滑块跟着终点走，不露在外面。
++	useEffect(() => {
++		if (!busy || !track.current) return;
++		let width = track.current.clientWidth;
++		const watch = new ResizeObserver(() => {
++			if (!track.current || track.current.clientWidth === width) return;
++			width = track.current.clientWidth;
++			park.current();
++		});
++		watch.observe(track.current);
++		return () => watch.disconnect();
++	}, [busy, x, track, thumb]);
+ 	// 失败：回到起点并轻摇一次（减少动效时只回位、不摇）。
+ 	const seen = useRef(failureKey);
+ 	useEffect(() => {
+ 		if (failureKey === seen.current) return;
+ 		seen.current = failureKey;
+-		x.jump(0); // jump 会先停下仍在冲向终点的弹簧
+-
+-		if (allowTransform && track.current)
+-			void animate(track.current, { x: SHAKE_KEYFRAMES }, SHAKE_TRANSITION);
++		if (!allowTransform) {
++			x.jump(0);
++			return;
++		}
++		// 滑块先走回起点，快到时整条再摇：两个动作前后接上，不同时发生。
++		void animate(x, 0, springTokens.settle);
++		if (track.current)
++			void animate(
++				track.current,
++				{ x: SHAKE_KEYFRAMES },
++				{ ...SHAKE_TRANSITION, delay: 0.2 },
++			);
+ 	}, [failureKey, allowTransform, x, track]);
+ }
+diff --git a/src/components/ui/StatFigures.tsx b/src/components/ui/StatFigures.tsx
+index f8bbab4..f1299c4 100644
+--- a/src/components/ui/StatFigures.tsx
++++ b/src/components/ui/StatFigures.tsx
+@@ -47,8 +47,8 @@ export function StatFigures({
+ 	]
+ 		.filter(Boolean)
+ 		.join(" ");
+-	return (
+-		<dl className={classes} aria-label={label}>
++	const list = (
++		<dl className={classes}>
+ 			{items.map((item) => (
+ 				<div key={item.key} className="stat-figure" data-stat={item.key}>
+ 					<dt>{item.label}</dt>
+@@ -74,4 +74,12 @@ export function StatFigures({
+ 			))}
+ 		</dl>
+ 	);
++	return label ? (
++		// biome-ignore lint/a11y/useSemanticElements: 一组只读数字，不是表单
++		<div role="group" aria-label={label}>
++			{list}
++		</div>
++	) : (
++		list
++	);
+ }
+diff --git a/src/components/ui/Tabs.tsx b/src/components/ui/Tabs.tsx
+index 46b3fa0..6489ed5 100644
+--- a/src/components/ui/Tabs.tsx
++++ b/src/components/ui/Tabs.tsx
+@@ -35,6 +35,8 @@ export function Tabs<T extends string>({
+ }: TabsProps<T>) {
+ 	// 选中的底块在标签之间滑动：travel 动词。
+ 	const travel = useVerb("travel").enter;
++	const usable = items.filter((it) => !it.disabled);
++	const stop = usable.find((it) => it.value === value) ?? usable[0];
+ 	const pillLayoutId = `ui-tabs-pill-${useId()}`;
+ 	const classes = ["ui-tabs", className].filter(Boolean).join(" ");
+ 	const renderLabel = (item: TabItem<T>, selected: boolean) => (
+@@ -96,6 +98,26 @@ export function Tabs<T extends string>({
+ 						data-selected={selected}
+ 						disabled={item.disabled}
+ 						className="ui-tab"
++						tabIndex={item === stop ? 0 : -1}
++						onKeyDown={(event) => {
++							const at = usable.findIndex((it) => it.value === item.value);
++							const to = {
++								ArrowRight: at + 1,
++								ArrowLeft: at - 1 + usable.length,
++								Home: 0,
++								End: usable.length - 1,
++							}[event.key];
++							if (to === undefined) return;
++							event.preventDefault();
++							const next = usable[to % usable.length].value;
++							onChange(next);
++							event.currentTarget.parentElement
++								?.querySelector<HTMLElement>(
++									`[data-value="${CSS.escape(next)}"]`,
++								)
++								?.focus();
++						}}
++						data-value={item.value}
+ 						onClick={() => onChange(item.value)}
+ 					>
+ 						{renderLabel(item, selected)}
+diff --git a/src/components/ui/TextField.tsx b/src/components/ui/TextField.tsx
+index 698bfe1..ee2611d 100644
+--- a/src/components/ui/TextField.tsx
++++ b/src/components/ui/TextField.tsx
+@@ -95,7 +95,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
+ 		ref,
+ 	) {
+ 		const generatedId = useId();
+-		const inputId = id ?? inputProps.name ?? generatedId;
++		const inputId = id ?? generatedId;
+ 		const helperId = helperText ? `${inputId}-helper` : undefined;
+ 		const errorId = errorMessage ? `${inputId}-error` : undefined;
+ 		const resolvedStatus = resolveFieldStatus(status, errorMessage);
+@@ -110,6 +110,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
+ 				</label>
+ 				<input
+ 					ref={ref}
++					{...inputProps}
+ 					id={inputId}
+ 					className={["field-control", className].filter(Boolean).join(" ")}
+ 					aria-invalid={
+@@ -120,7 +121,6 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
+ 						helperId,
+ 						errorId,
+ 					)}
+-					{...inputProps}
+ 				/>
+ 				{helperText ? (
+ 					<span className="text-field-helper" id={helperId}>
+@@ -133,18 +133,24 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
+ 	},
+ );
+ 
+-export function TextAreaField({
+-	label,
+-	helperText,
+-	errorMessage,
+-	status,
+-	wrapperClassName,
+-	className,
+-	id,
+-	...textareaProps
+-}: TextAreaFieldProps) {
++export const TextAreaField = forwardRef<
++	HTMLTextAreaElement,
++	TextAreaFieldProps
++>(function TextAreaField(
++	{
++		label,
++		helperText,
++		errorMessage,
++		status,
++		wrapperClassName,
++		className,
++		id,
++		...textareaProps
++	},
++	ref,
++) {
+ 	const generatedId = useId();
+-	const inputId = id ?? textareaProps.name ?? generatedId;
++	const inputId = id ?? generatedId;
+ 	const helperId = helperText ? `${inputId}-helper` : undefined;
+ 	const errorId = errorMessage ? `${inputId}-error` : undefined;
+ 	const resolvedStatus = resolveFieldStatus(status, errorMessage);
+@@ -158,6 +164,8 @@ export function TextAreaField({
+ 				{label}
+ 			</label>
+ 			<textarea
++				ref={ref}
++				{...textareaProps}
+ 				id={inputId}
+ 				className={["field-control", className].filter(Boolean).join(" ")}
+ 				aria-invalid={
+@@ -168,7 +176,6 @@ export function TextAreaField({
+ 					helperId,
+ 					errorId,
+ 				)}
+-				{...textareaProps}
+ 			/>
+ 			{helperText ? (
+ 				<span className="text-field-helper" id={helperId}>
+@@ -178,54 +185,60 @@ export function TextAreaField({
+ 			<FieldError errorId={errorId} errorMessage={errorMessage} />
+ 		</div>
+ 	);
+-}
++});
+ 
+-export function SelectField({
+-	label,
+-	helperText,
+-	errorMessage,
+-	status,
+-	wrapperClassName,
+-	className,
+-	id,
+-	children,
+-	...selectProps
+-}: SelectFieldProps) {
+-	const generatedId = useId();
+-	const inputId = id ?? selectProps.name ?? generatedId;
+-	const helperId = helperText ? `${inputId}-helper` : undefined;
+-	const errorId = errorMessage ? `${inputId}-error` : undefined;
+-	const resolvedStatus = resolveFieldStatus(status, errorMessage);
++export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
++	function SelectField(
++		{
++			label,
++			helperText,
++			errorMessage,
++			status,
++			wrapperClassName,
++			className,
++			id,
++			children,
++			...selectProps
++		},
++		ref,
++	) {
++		const generatedId = useId();
++		const inputId = id ?? generatedId;
++		const helperId = helperText ? `${inputId}-helper` : undefined;
++		const errorId = errorMessage ? `${inputId}-error` : undefined;
++		const resolvedStatus = resolveFieldStatus(status, errorMessage);
+ 
+-	return (
+-		<div
+-			className={["text-field", wrapperClassName].filter(Boolean).join(" ")}
+-			data-status={resolvedStatus}
+-		>
+-			<label className="text-field-label" htmlFor={inputId}>
+-				{label}
+-			</label>
+-			<select
+-				id={inputId}
+-				className={["field-control", className].filter(Boolean).join(" ")}
+-				aria-invalid={
+-					resolvedStatus === "error" ? true : selectProps["aria-invalid"]
+-				}
+-				aria-describedby={joinDescribedBy(
+-					selectProps["aria-describedby"],
+-					helperId,
+-					errorId,
+-				)}
+-				{...selectProps}
++		return (
++			<div
++				className={["text-field", wrapperClassName].filter(Boolean).join(" ")}
++				data-status={resolvedStatus}
+ 			>
+-				{children}
+-			</select>
+-			{helperText ? (
+-				<span className="text-field-helper" id={helperId}>
+-					{helperText}
+-				</span>
+-			) : null}
+-			<FieldError errorId={errorId} errorMessage={errorMessage} />
+-		</div>
+-	);
+-}
++				<label className="text-field-label" htmlFor={inputId}>
++					{label}
++				</label>
++				<select
++					ref={ref}
++					{...selectProps}
++					id={inputId}
++					className={["field-control", className].filter(Boolean).join(" ")}
++					aria-invalid={
++						resolvedStatus === "error" ? true : selectProps["aria-invalid"]
++					}
++					aria-describedby={joinDescribedBy(
++						selectProps["aria-describedby"],
++						helperId,
++						errorId,
++					)}
++				>
++					{children}
++				</select>
++				{helperText ? (
++					<span className="text-field-helper" id={helperId}>
++						{helperText}
++					</span>
++				) : null}
++				<FieldError errorId={errorId} errorMessage={errorMessage} />
++			</div>
++		);
++	},
++);
+diff --git a/src/components/ui/useDialogAccessibility.ts b/src/components/ui/useDialogAccessibility.ts
+index 067673d..d566acc 100644
+--- a/src/components/ui/useDialogAccessibility.ts
++++ b/src/components/ui/useDialogAccessibility.ts
+@@ -12,7 +12,7 @@ interface UseDialogAccessibilityOptions {
+ }
+ 
+ const tabStopSelector =
+-	'button, a[href], input:not([type="hidden"]), textarea, select, details > summary:first-of-type, [contenteditable]:not([contenteditable="false"]), [tabindex]';
++	'button, a[href], input:not([type="hidden"]), textarea, select, details > summary:first-of-type, [contenteditable]:not([contenteditable="false"]), iframe, video[controls], audio[controls], [tabindex]';
+ 
+ function tabOrder(element: HTMLElement): number {
+ 	if (!element.hasAttribute("tabindex")) return 0;
+@@ -23,6 +23,12 @@ function isVisibleTabStop(element: HTMLElement): boolean {
+ 	if (tabOrder(element) < 0 || element.matches(":disabled")) return false;
+ 	if (element.closest("[inert]") || !element.getClientRects().length)
+ 		return false;
++	// 抽屉内容不用滚动时，不多停一下。
++	if (
++		element.matches(".ui-drawer-body") &&
++		element.scrollHeight <= element.clientHeight
++	)
++		return false;
+ 	const visibility = getComputedStyle(element).visibility;
+ 	if (visibility === "hidden" || visibility === "collapse") return false;
+ 	for (
+@@ -80,19 +86,44 @@ function focusMovedOn(dialog: Element): boolean {
+ 	);
+ }
+ 
+-function wrapDialogFocus(
+-	event: KeyboardEvent,
+-	initialFocus: HTMLElement | null,
+-) {
+-	const dialog = dialogOf(initialFocus);
+-	if (!dialog) return;
++function wrapDialogFocus(event: KeyboardEvent, dialog: Element) {
+ 	const controls = getTabStops(dialog);
+-	const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+-	if (document.activeElement !== boundary) return;
++	if (!controls.length) {
++		event.preventDefault();
++		return;
++	}
++	// 每一步都自己走：Safari 默认用 Tab 跳过按钮，交给浏览器就会走出对话框。
++	const active = document.activeElement as HTMLElement;
++	const after = (el: HTMLElement) =>
++		Boolean(
++			active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
++		);
++	const at = controls.indexOf(active);
++	let next = event.shiftKey ? Math.max(at, 0) - 1 : at + 1;
++	if (at < 0 && dialog.contains(active)) {
++		const following = controls.findIndex(after);
++		next = following < 0 ? controls.length : following;
++		if (event.shiftKey) next -= 1;
++	}
++	const target = controls[(next + controls.length) % controls.length];
++	// 视频和音频自带的按钮（静音、字幕、全屏）由浏览器走完，离开播放器时再接手。
++	if (active.matches("video, audio")) {
++		window.setTimeout(() => {
++			if (document.activeElement !== active) target.focus();
++		}, 0);
++		return;
++	}
+ 	event.preventDefault();
+-	(event.shiftKey ? controls.at(-1) : controls[0])?.focus();
++	target.focus();
+ }
+ 
++/** 每个对话框是从哪个控件打开的。 */
++const openers = new WeakMap<Element, HTMLElement>();
++
++/** 打开着的对话框，最上面的在最后。Esc 和 Tab 只归最上面那个管。 */
++const openStack: symbol[] = [];
++let overflowBefore = "";
++
+ export function useDialogAccessibility({
+ 	isOpen,
+ 	onClose,
+@@ -115,16 +146,28 @@ export function useDialogAccessibility({
+ 		const activeElement = document.activeElement;
+ 		returnFocusRef.current =
+ 			activeElement instanceof HTMLElement ? activeElement : null;
+-		const previousOverflow = document.body.style.overflow;
+-		document.body.style.overflow = "hidden";
++		if (dialog && returnFocusRef.current)
++			openers.set(dialog, returnFocusRef.current);
++		const me = Symbol("dialog");
++		if (openStack.length === 0) {
++			overflowBefore = document.body.style.overflow;
++			document.body.style.overflow = "hidden";
++		}
++		openStack.push(me);
+ 
+ 		const handleKeyDown = (event: KeyboardEvent) => {
++			if (openStack.at(-1) !== me || event.defaultPrevented) return;
++			// 拼音选字时的 Esc 只取消选字，不关对话框。
++			if (event.isComposing || event.keyCode === 229) return;
+ 			if (event.key === "Escape") {
+ 				event.preventDefault();
+ 				onCloseRef.current();
+ 				return;
+ 			}
+-			if (event.key === "Tab") wrapDialogFocus(event, initialFocusRef.current);
++			const box = dialog?.isConnected
++				? dialog
++				: dialogOf(initialFocusRef.current);
++			if (event.key === "Tab" && box) wrapDialogFocus(event, box);
+ 		};
+ 
+ 		document.addEventListener("keydown", handleKeyDown);
+@@ -135,8 +178,15 @@ export function useDialogAccessibility({
+ 		return () => {
+ 			window.clearTimeout(focusTimer);
+ 			document.removeEventListener("keydown", handleKeyDown);
+-			document.body.style.overflow = previousOverflow;
+-			const target = returnFocusTarget.current?.() ?? returnFocusRef.current;
++			openStack.splice(openStack.indexOf(me), 1);
++			if (openStack.length === 0) document.body.style.overflow = overflowBefore;
++			let target: HTMLElement | null | undefined =
++				returnFocusTarget.current?.() ?? returnFocusRef.current;
++			// 从上一个对话框里打开、那个已经关掉：回到更早的那个控件。
++			while (target && !target.isConnected) {
++				const gone = dialogOf(target);
++				target = gone ? openers.get(gone) : null;
++			}
+ 			returnFocusRef.current = null;
+ 			// 退场动画播放时焦点已经交还；这期间学生移到了别处，就不再抢回来。
+ 			if (!target || (dialog && focusMovedOn(dialog))) return;
+diff --git a/src/lib/motion/PageStage.tsx b/src/lib/motion/PageStage.tsx
+index 0526afe..ddb0ac9 100644
+--- a/src/lib/motion/PageStage.tsx
++++ b/src/lib/motion/PageStage.tsx
+@@ -20,7 +20,7 @@ import {
+ 	poseTransform,
+ 	REST_TRANSFORM,
+ } from "./pose";
+-import { takeTurn, useStageWaiting } from "./stage";
++import { pageEnterFrom, takeTurn, useStageWaiting } from "./stage";
+ import { useMotionTier } from "./useMotionTier";
+ import { MINIMAL_FADE, verbMotion } from "./verbs";
+ import { arriveAt, endTravel } from "./viewTravel";
+@@ -66,7 +66,10 @@ function playRest(
+ 	}
+ 	const preset =
+ 		variant === "admin" ? motionPresets.pageAdmin : motionPresets.pageStudent;
+-	const from = preset.initial as Record<string, number>;
++	const side = variant === "admin" ? null : pageEnterFrom(el);
++	const from: Record<string, number> = side
++		? { x: side.x * 14, y: side.y * 14, opacity: 0 }
++		: (preset.initial as Record<string, number>);
+ 	const to = preset.animate as Record<string, unknown> & {
+ 		transition?: object;
+ 	};
+@@ -96,6 +99,8 @@ function playTurn(el: HTMLElement, animate: Animate, tier: MotionTier) {
+ 		);
+ 		return;
+ 	}
++	// 旧页正翻过去，新页在它下面静止等着，不再转第二次。
++	if (document.querySelector(".ot-leaf")) return;
+ 	const release = motionBudget.acquireMajor("turn");
+ 	const turned = (deg: number) =>
+ 		`perspective(${TURN_PERSPECTIVE}px) rotateY(${deg}deg)`;
+diff --git a/src/lib/motion/Surface.tsx b/src/lib/motion/Surface.tsx
+index 22470b5..2a2298b 100644
+--- a/src/lib/motion/Surface.tsx
++++ b/src/lib/motion/Surface.tsx
+@@ -191,30 +191,24 @@ const morphPartsOf = (p: RiseParts): MorphParts => ({
+ });
+ 
+ /** 关到一半又打开：从此刻的样子长回去；不能变形时直接就位。 */
+-function riseBack(
+-	p: RiseParts,
+-	rest: OriginRect,
+-	running: MorphRun | null,
+-): MorphRun | null {
++function riseBack(p: RiseParts, running: MorphRun | null): MorphRun | null {
+ 	const parts = morphPartsOf(p);
+ 	const now = snapshotMorph(parts);
+ 	running?.stop();
+ 	if (verbMotion("rise", p.tier).allowTransform && supportsMorph())
+-		return morphResume(parts, rest, now);
++		return morphResume(parts, rectOf(p.panel), now);
+ 	fadeIn(p);
+ 	return null;
+ }
+ 
+ /** 关闭：缩回起点控件的位置，最后一帧它重新出现；找不到起点就原地淡出。 */
+-function riseOut(
+-	p: RiseParts,
+-	rest: OriginRect,
+-	running: MorphRun | null,
+-): MorphRun {
++function riseOut(p: RiseParts, running: MorphRun | null): MorphRun {
+ 	const parts = morphPartsOf(p);
+ 	// 先记下此刻的样子，再停掉打开的动画：停掉会让元素跳回起始样式。
+ 	const now = snapshotMorph(parts);
+ 	running?.stop();
++	// 落定的位置现在才量：打开期间窗口可能变了大小，内容也可能变长。
++	const rest = rectOf(p.panel);
+ 	const exit = verbMotion("rise", p.tier, "exit");
+ 	const { source } = parts;
+ 	if (!exit.allowTransform || !source || !supportsMorph()) {
+@@ -236,15 +230,13 @@ function riseOut(
+ /** 打开表面并返回卸下时的清理。 */
+ function openSurface(
+ 	p: RiseParts | null,
+-	restRect: { current: OriginRect | null },
+ 	running: { current: MorphRun | null },
+ ) {
+ 	if (!p) return;
+ 	liftBackdrop(p.scrim, p.backdrop);
+ 	// 量落定矩形之前清掉上一次（StrictMode 重挂载）留下的姿态。
+ 	p.panel.style.transform = "";
+-	restRect.current = rectOf(p.panel);
+-	const opened = riseIn(p, restRect.current);
++	const opened = riseIn(p, rectOf(p.panel));
+ 	running.current = opened.run;
+ 	return () => {
+ 		// 卸下（含开发环境 StrictMode 的“挂载—卸载—再挂载”）时停掉变形、交还预算，
+@@ -264,7 +256,6 @@ type Ref<T> = { current: T };
+ /** 关闭：缩回起点控件，播完才卸下；关到一半又打开就从此刻的样子长回去。 */
+ function useClosing(
+ 	partsRef: Ref<() => RiseParts | null>,
+-	restRect: Ref<OriginRect | null>,
+ 	running: Ref<MorphRun | null>,
+ ) {
+ 	const [isPresent, safeToRemove] = usePresence();
+@@ -284,21 +275,20 @@ function useClosing(
+ 			return;
+ 		}
+ 		if (closing.current) return;
+-		const rest = restRect.current ?? rectOf(p.panel);
+ 		const restoreInteraction = suspendInteraction(p.scrim, p.origin.source());
+ 		const restorePointer = letPointerThrough(p.scrim);
+-		const run = riseOut(p, rest, running.current);
++		const run = riseOut(p, running.current);
+ 		running.current = run;
+ 		const comeBack = (now: RiseParts) => {
+ 			restorePointer();
+ 			restoreInteraction();
+-			return riseBack(now, rest, run);
++			return riseBack(now, run);
+ 		};
+ 		closing.current = comeBack;
+ 		void run.finished.then(() => {
+ 			if (closing.current === comeBack) safeToRemove?.();
+ 		});
+-	}, [isPresent, safeToRemove, partsRef, restRect, running]);
++	}, [isPresent, safeToRemove, partsRef, running]);
+ }
+ 
+ /**
+@@ -314,8 +304,6 @@ export function useRiseSurface<
+ 	const backdropRef = useRef<HTMLDivElement>(null);
+ 	const panelRef = useRef<P>(null);
+ 	const isPresent = useIsPresent();
+-	/** 表面落定后的矩形（不含 transform）；中途关闭也按它计算回程。 */
+-	const restRect = useRef<OriginRect | null>(null);
+ 	const running = useRef<MorphRun | null>(null);
+ 	const parts = (): RiseParts | null =>
+ 		scope.current && backdropRef.current && panelRef.current
+@@ -331,11 +319,11 @@ export function useRiseSurface<
+ 	partsRef.current = parts;
+ 
+ 	// 打开：在首帧绘制前把表面放到起点控件上，再长到原位。
+-	useLayoutEffect(() => openSurface(partsRef.current(), restRect, running), []);
++	useLayoutEffect(() => openSurface(partsRef.current(), running), []);
+ 	// 打开期间页面层 wait；关闭一开始就放开，页面和表面一起回到原样。
+ 	useLayoutEffect(() => (isPresent ? holdStageWait() : undefined), [isPresent]);
+ 
+-	useClosing(partsRef, restRect, running);
++	useClosing(partsRef, running);
+ 
+ 	return { scope, backdropRef, panelRef };
+ }
+diff --git a/src/lib/motion/budget.ts b/src/lib/motion/budget.ts
+index 7ee48f0..110261e 100644
+--- a/src/lib/motion/budget.ts
++++ b/src/lib/motion/budget.ts
+@@ -8,6 +8,7 @@
+ export type TurnMilestone = "login-to-sprout" | "chapter-complete";
+ 
+ const LEAN_COOLDOWN_MS = 10_000;
++const MAJOR_TTL_MS = 1200;
+ 
+ export interface MotionBudget {
+ 	acquireMajor(label: string): (() => void) | null;
+@@ -31,20 +32,24 @@ export function createMotionBudget(
+ 	now: () => number = () => performance.now(),
+ ): MotionBudget {
+ 	let major: string | null = null;
++	let majorSince = 0;
+ 	let lastLean = Number.NEGATIVE_INFINITY;
+ 	const arrived = new Set<string>();
+ 	return {
+ 		acquireMajor(label) {
+-			if (major !== null) {
++			// 动画被卸载时不会通知结束：占用超过一次大动作的时长就作废，不让整页从此没有动效。
++			if (major !== null && now() - majorSince < MAJOR_TTL_MS) {
+ 				warn(`“${label}”被降级：“${major}”仍在进行`);
+ 				return null;
+ 			}
+ 			major = label;
++			majorSince = now();
++			const mine = majorSince;
+ 			let released = false;
+ 			return () => {
+ 				if (released) return;
+ 				released = true;
+-				if (major === label) major = null;
++				if (major === label && majorSince === mine) major = null;
+ 			};
+ 		},
+ 		activeMajorCount: () => (major === null ? 0 : 1),
+diff --git a/src/lib/motion/containerMorph.ts b/src/lib/motion/containerMorph.ts
+index b55dcfc..499e840 100644
+--- a/src/lib/motion/containerMorph.ts
++++ b/src/lib/motion/containerMorph.ts
+@@ -16,7 +16,9 @@
+ import { type OriginRect, rectOf } from "./origin";
+ 
+ /** 慢出、慢入：起点处看得清它从哪里出来，落定时不过冲。 */
+-export const MORPH_EASING = "cubic-bezier(0.4, 0, 0.6, 1)";
++export const MORPH_EASING = "cubic-bezier(0.3, 0, 0.2, 1)";
++/** 半路接手（关到一半再开、开到一半就关）：已经在动，不再慢起。 */
++const TAKEOVER_EASING = "cubic-bezier(0.2, 0.5, 0.2, 1)";
+ /** MORPH_EASING 的最大斜率（单位进度内变化的峰值倍数）。 */
+ const EASE_PEAK = 1.67;
+ 
+@@ -26,9 +28,9 @@ const MAX_STEP_PX = 32;
+ const MAX_STEP_LOG = Math.log(1.08);
+ /** 日常操作的上限（docs/ui-design/12 §7.4）：打开约 300ms，关闭不超过 180ms。 */
+ const MIN_MS = 220;
+-const MAX_MS = 300;
++const MAX_MS = 320;
+ /** 关闭是“放下”，不需要被看清每一帧。 */
+-const CLOSE_FACTOR = 0.6;
++const CLOSE_FACTOR = 0.56;
+ /** 关键帧数：在关键帧之间是线性插值，12 段足以让对数插值看不出折线。 */
+ const STEPS = 12;
+ 
+@@ -53,6 +55,10 @@ export function morphDuration(from: OriginRect, to: OriginRect): number {
+ 	return Math.min(MAX_MS, Math.max(MIN_MS, frames * EASE_PEAK * FRAME_MS));
+ }
+ 
++/** 还没到位就被接手。 */
++const midway = (now: OriginRect, rest: OriginRect) =>
++	Math.abs(now.width - rest.width) > 1;
++
+ /** 收回去的时长。 */
+ export const closeDuration = (from: OriginRect, to: OriginRect) =>
+ 	morphDuration(from, to) * CLOSE_FACTOR;
+@@ -144,6 +150,9 @@ export function makeGhost(
+ 			node.removeAttribute(attr);
+ 	}
+ 	delete ghost.dataset.morphHidden;
++	// 按钮正在换状态：照片只拍新的样子，字也不折行。
++	for (const node of ghost.querySelectorAll(".button-was")) node.remove();
++	ghost.style.whiteSpace = getComputedStyle(source).whiteSpace;
+ 	// 照片不能被当成原件找到：去掉 id 和测试标识。
+ 	for (const node of [
+ 		ghost,
+@@ -181,7 +190,10 @@ export function makeGhost(
+ export function hideSource(el: HTMLElement) {
+ 	if (el.dataset.morphHidden === undefined)
+ 		el.dataset.morphHidden = el.style.opacity;
++	el.style.transition = "none";
+ 	el.style.opacity = "0";
++	void el.offsetWidth;
++	el.style.transition = "";
+ }
+ 
+ /**
+@@ -198,8 +210,13 @@ export function letPointerThrough(el: HTMLElement): () => void {
+ export function showSource(el: HTMLElement) {
+ 	const previous = el.dataset.morphHidden;
+ 	if (previous === undefined) return;
++	el.style.transition = "none";
+ 	el.style.opacity = previous;
+ 	delete el.dataset.morphHidden;
++	// 控件自己有 opacity 过渡时，照片一撤它会从 0 再淡一遍：这一下不能走过渡。
++	el.style.transition = "none";
++	void el.offsetWidth;
++	el.style.transition = "";
+ }
+ 
+ export interface MorphParts {
+@@ -228,8 +245,12 @@ export interface MorphSnapshot {
+ 	shellOpacity: number;
+ 	contentOpacity: number[];
+ 	backdropOpacity: number;
++	/** 外壳上那层起点底色还剩多少。 */
++	tint: number;
+ }
+ 
++const TINT = "[data-morph-tint]";
++
+ export function snapshotMorph(parts: MorphParts): MorphSnapshot {
+ 	const op = (el: Element) => Number(getComputedStyle(el).opacity);
+ 	return {
+@@ -237,6 +258,7 @@ export function snapshotMorph(parts: MorphParts): MorphSnapshot {
+ 		shellOpacity: op(parts.shell),
+ 		contentOpacity: parts.content.map(op),
+ 		backdropOpacity: parts.backdrop ? op(parts.backdrop) : 1,
++		tint: ((el) => (el ? op(el) : 0))(parts.shell.querySelector(TINT)),
+ 	};
+ }
+ 
+@@ -254,8 +276,9 @@ function morphTracks(
+ 	ghost: { el: HTMLElement; at: OriginRect; stops: [number, number][] } | null,
+ 	shellStops: [number, number][],
+ 	duration: number,
++	easing: string = MORPH_EASING,
+ ): Track[] {
+-	const timing = { duration, easing: MORPH_EASING, fill: "forwards" as const };
++	const timing = { duration, easing, fill: "forwards" as const };
+ 	const at = (i: number) => i / (poses.length - 1);
+ 	const tracks: Track[] = [
+ 		{
+@@ -301,18 +324,100 @@ export const supportsMorph = () =>
+ 
+ type Stops = [number, number][];
+ 
++interface Skin {
++	/** 起点控件的圆角（px）和底色；没有自己的底色（文字按钮、角色）时为 null。 */
++	radius: number;
++	background: string;
++}
++
++/** 起点控件的底色和圆角：外壳先长成它的样子，再化成表面自己的样子。 */
++function skinOf(el: HTMLElement | null, height: number): Skin | null {
++	if (!el) return null;
++	const css = getComputedStyle(el);
++	const clear = /^(transparent|rgba\(.*, 0\)|.*\/ 0\))$/;
++	const image = css.backgroundImage === "none" ? "" : css.backgroundImage;
++	if (!image && clear.test(css.backgroundColor)) return null;
++	const radius = Number.parseFloat(css.borderTopLeftRadius) || 0;
++	return {
++		radius: Math.min(radius, height / 2),
++		background: `${image} ${css.backgroundColor}`,
++	};
++}
++
++/**
++ * 外壳被不等比地缩放时，圆角也跟着被压扁：逐帧反着缩回去，看起来始终是一个圆角。
++ * 同时铺一层起点控件的底色，随变形淡掉（`stops`）——是那个按钮变成了表面，不是它身后冒出一张纸。
++ */
++function skinTracks(
++	shell: HTMLElement,
++	poses: ShellPose[],
++	skin: Skin,
++	end: "from" | "to",
++	stops: [number, number][],
++	timing: KeyframeAnimationOptions,
++) {
++	const own = Number.parseFloat(getComputedStyle(shell).borderTopLeftRadius);
++	const tint = document.createElement("span");
++	tint.setAttribute("aria-hidden", "true");
++	tint.setAttribute("data-morph-tint", "");
++	Object.assign(tint.style, {
++		position: "absolute",
++		// 内容滚动过：底色盖住看得见的这一屏，不跟着滚走。
++		top: `${shell.scrollTop}px`,
++		left: "0",
++		width: "100%",
++		height: `${shell.clientHeight}px`,
++		zIndex: "2",
++		borderRadius: "inherit",
++		background: skin.background,
++		pointerEvents: "none",
++	});
++	shell.append(tint);
++	const at = (i: number) => i / (poses.length - 1);
++	const corners = shell.animate(
++		poses.map((pose, i) => {
++			const p = end === "from" ? 1 - at(i) : at(i);
++			const r = own + (skin.radius - own) * p;
++			return {
++				offset: at(i),
++				borderRadius: `${r / pose.sx}px / ${r / pose.sy}px`,
++			};
++		}),
++		timing,
++	);
++	const wash = tint.animate(
++		stops.map(([offset, opacity]) => ({ offset, opacity })),
++		timing,
++	);
++	return { animations: [corners, wash], remove: () => tint.remove() };
++}
++
+ /** 打开时：外壳在头 12% 显出来（副本圆角外不露出外壳被压扁的角）；副本前 35% 淡出。 */
+ const OPEN_SHELL: Stops = [
+ 	[0, 0],
+-	[0.12, 1],
++	[0.12, 0],
++	[0.3, 1],
+ 	[1, 1],
+ ];
+ const OPEN_GHOST: Stops = [
+ 	[0, 1],
+-	[0.08, 1],
+-	[0.35, 0],
++	[0.2, 1],
++	[0.4, 0],
++	[1, 0],
++];
++/** 外壳带着起点的底色时：一开始就在，底色化开的同时内容补上，中间没有空白的一帧。 */
++const OPEN_TINT: Stops = [
++	[0, 1],
++	[0.18, 1],
++	[0.6, 0],
+ 	[1, 0],
+ ];
++const OPEN_CONTENT_TINTED: Stops = [
++	[0, 0],
++	[0.24, 0],
++	[0.7, 1],
++	[1, 1],
++];
+ /** 内容从 30% 处淡入，落定前就看得清；更早会看到被压扁的文字。 */
+ const OPEN_CONTENT: Stops = [
+ 	[0, 0],
+@@ -323,8 +428,8 @@ const OPEN_CONTENT: Stops = [
+ /** 关闭时：副本后半程淡入，最后 10% 外壳淡出、副本接住。 */
+ const CLOSE_GHOST: Stops = [
+ 	[0, 0],
+-	[0.55, 0],
+-	[0.92, 1],
++	[0.45, 0],
++	[0.7, 1],
+ 	[1, 1],
+ ];
+ const steady = (o: number): Stops => [
+@@ -349,6 +454,9 @@ interface MorphPlan {
+ 	shellStops: Stops;
+ 	ghostStops: Stops;
+ 	duration: number;
++	easing?: string;
++	/** 起点的样子在开头（打开）还是结尾（关闭），底色怎样化开。 */
++	skin?: { at: "from" | "to"; stops: Stops; source: HTMLElement | null };
+ }
+ 
+ /** 外壳、副本按同一串姿态同步变形；返回动画和副本（没有模板时为 null）。 */
+@@ -357,32 +465,53 @@ function playMorph(parts: MorphParts, plan: MorphPlan) {
+ 	const ghostEl = template
+ 		? makeGhost(template, plan.ghostAt, parts.ghostHost)
+ 		: null;
++	const poses = posesBetween(plan.from, plan.to);
++	const skin = plan.skin && skinOf(plan.skin.source, plan.ghostAt.height);
++	const dressed =
++		skin && plan.skin
++			? skinTracks(parts.shell, poses, skin, plan.skin.at, plan.skin.stops, {
++					duration: plan.duration,
++					easing: plan.easing ?? MORPH_EASING,
++					fill: "forwards",
++				})
++			: null;
+ 	const tracks = morphTracks(
+ 		parts,
+-		posesBetween(plan.from, plan.to),
++		poses,
+ 		plan.rest,
+ 		ghostEl && { el: ghostEl, at: plan.ghostAt, stops: plan.ghostStops },
+-		ghostEl ? plan.shellStops : steady(plan.shellStops[0][1]),
++		// 外壳自己就是起点的样子，不用躲在副本后面。
++		dressed && plan.skin
++			? steady(plan.skin.at === "from" ? 1 : plan.shellStops[0][1])
++			: plan.shellStops,
+ 		plan.duration,
++		plan.easing,
+ 	);
+-	return { animations: play(tracks), ghostEl };
++	return {
++		animations: [...play(tracks), ...(dressed?.animations ?? [])],
++		ghostEl,
++		tinted: dressed !== null,
++		undress: () => dressed?.remove(),
++	};
+ }
+ 
+ function runOf(
+ 	animations: Animation[],
+-	ghostEl: HTMLElement | null,
++	{ ghostEl, undress }: { ghostEl: HTMLElement | null; undress: () => void },
+ 	onDone: (stopped: boolean) => void,
+ ): MorphRun {
+ 	let stopped = false;
+ 	return {
+ 		finished: done(animations).then(() => {
+ 			ghostEl?.remove();
++			undress();
+ 			onDone(stopped);
+ 		}),
+ 		stop: () => {
+ 			stopped = true;
+ 			cancelAll(animations);
+ 			ghostEl?.remove();
++			undress();
+ 		},
+ 	};
+ }
+@@ -409,14 +538,23 @@ export function morphOpen(
+ 			(parts.sourceSnapshot || parts.source ? OPEN_SHELL : steady(1)),
+ 		ghostStops: OPEN_GHOST,
+ 		duration,
++		skin: options.shellStops
++			? undefined
++			: {
++					at: "from",
++					stops: OPEN_TINT,
++					source: parts.sourceSnapshot ?? parts.source,
++				},
+ 	});
++	const contentStops =
++		options.contentStops ?? (morph.tinted ? OPEN_CONTENT_TINTED : OPEN_CONTENT);
+ 	if (parts.source) hideSource(parts.source);
+ 	const animations = [
+ 		...morph.animations,
+ 		...parts.content.map((el) =>
+ 			fadeTrack(
+ 				el,
+-				(options.contentStops ?? OPEN_CONTENT).map(([offset, opacity]) => ({
++				contentStops.map(([offset, opacity]) => ({
+ 					offset,
+ 					opacity,
+ 				})),
+@@ -435,7 +573,7 @@ export function morphOpen(
+ 			: []),
+ 	];
+ 	// 落定姿态就是元素自己的样式（单位变换、不透明），撤掉动画不会有任何跳变。
+-	return runOf(animations, morph.ghostEl, (stopped) => {
++	return runOf(animations, morph, (stopped) => {
+ 		if (!stopped) cancelAll(animations);
+ 	});
+ }
+@@ -451,25 +589,40 @@ export function morphResume(
+ ): MorphRun {
+ 	const duration = morphDuration(now.shellRect, rest);
+ 	if (parts.source) hideSource(parts.source);
+-	const { animations } = playMorph(
++	const morph = playMorph(
+ 		{ ...parts, source: null, sourceSnapshot: null },
+ 		{
+ 			from: shellPose(now.shellRect, rest),
+ 			to: REST_POSE,
+ 			rest,
+ 			ghostAt: now.shellRect,
+-			shellStops: steady(1),
++			shellStops: [
++				[0, now.shellOpacity],
++				[0.25, 1],
++				[1, 1],
++			],
++			easing: TAKEOVER_EASING,
+ 			ghostStops: OPEN_GHOST,
+ 			duration,
++			skin: {
++				at: "from",
++				stops: [
++					[0, now.tint],
++					[0.5, 0],
++					[1, 0],
++				],
++				source: parts.sourceSnapshot ?? parts.source,
++			},
+ 		},
+ 	);
++	const { animations } = morph;
+ 	const back = (el: HTMLElement, opacity: number) =>
+ 		fadeTrack(el, [{ opacity }, { opacity: 1 }], duration, MORPH_EASING);
+ 	animations.push(
+ 		...parts.content.map((el, i) => back(el, now.contentOpacity[i] ?? 0)),
+ 		...(parts.backdrop ? [back(parts.backdrop, now.backdropOpacity)] : []),
+ 	);
+-	return runOf(animations, null, (stopped) => {
++	return runOf(animations, morph, (stopped) => {
+ 		if (!stopped) cancelAll(animations);
+ 	});
+ }
+@@ -493,11 +646,23 @@ export function morphClose(
+ 		ghostAt: to,
+ 		shellStops: [
+ 			[0, o],
+-			[0.9, o],
++			[0.68, o],
++			[0.86, 0],
+ 			[1, 0],
+ 		],
+ 		ghostStops: CLOSE_GHOST,
+ 		duration,
++		easing: midway(now.shellRect, rest) ? TAKEOVER_EASING : MORPH_EASING,
++		skin: {
++			at: "to",
++			stops: [
++				[0, now.tint],
++				[0.3, now.tint],
++				[0.72, 1],
++				[1, 1],
++			],
++			source: parts.sourceSnapshot ?? parts.source,
++		},
+ 	});
+ 	const animations = [
+ 		...morph.animations,
+@@ -519,8 +684,16 @@ export function morphClose(
+ 				]
+ 			: []),
+ 	];
+-	return runOf(animations, morph.ghostEl, (stopped) => {
++	return runOf(animations, morph, (stopped) => {
+ 		// 被打断（又要打开）时起点控件继续隐藏，由接手的一方负责。
+-		if (!stopped && parts.source) showSource(parts.source);
++		if (stopped || !parts.source) return;
++		// 控件回来的同一帧外壳就让开：晚一帧，会闪出一张没有字的白片。
++		animations.push(
++			parts.shell.animate([{ opacity: 0 }, { opacity: 0 }], {
++				duration: 1,
++				fill: "forwards",
++			}),
++		);
++		showSource(parts.source);
+ 	});
+ }
+diff --git a/src/lib/motion/foldMotion.ts b/src/lib/motion/foldMotion.ts
+index 47b95a3..fa48133 100644
+--- a/src/lib/motion/foldMotion.ts
++++ b/src/lib/motion/foldMotion.ts
+@@ -25,7 +25,9 @@ const MAX_NEIGHBOURS = 12;
+ const OPEN = motionTokens.routeStudent;
+ const CLOSE = motionTokens.fast;
+ /** 内容比邻居先走完：收起时先淡掉、展开时等邻居让开，两边的字不叠在一起。 */
+-const FADE_OUT_MS = 70;
++const FADE_OUT_MS = 80;
++/** 收起时邻居晚这么久动，等内容先淡掉。 */
++const YIELD_WAIT_MS = 60;
+ const FADE_IN_WAIT = 0.25;
+ const FADE_IN_SHARE = 0.45;
+ const DROP_PX = 8;
+@@ -81,6 +83,7 @@ function yieldSpace(
+ 	anchor: HTMLElement,
+ 	timing: { duration: number; ease: readonly number[] },
+ 	change: () => void,
++	delay = 0,
+ ): number {
+ 	const before = neighboursOf(anchor).map(
+ 		(el) => [el, el.getBoundingClientRect()] as const,
+@@ -102,7 +105,12 @@ function yieldSpace(
+ 				{ translate: `${was.x - now.x}px ${was.y - now.y}px` },
+ 				{ translate: "0 0" },
+ 			],
+-			{ duration: ms(timing), easing: easing(timing) },
++			{
++				duration: ms(timing),
++				easing: easing(timing),
++				delay,
++				fill: "backwards",
++			},
+ 		);
+ 		if (slide) sliding.set(el, slide);
+ 	}
+@@ -180,9 +188,14 @@ export function foldAway(target: FoldTarget, hide: () => void) {
+ 		hide();
+ 		return;
+ 	}
+-	yieldSpace(anchor, CLOSE, () => {
+-		box.dataset.folding = "";
+-	});
++	yieldSpace(
++		anchor,
++		CLOSE,
++		() => {
++			box.dataset.folding = "";
++		},
++		YIELD_WAIT_MS,
++	);
+ 	const leaving = vanish(target);
+ 	running.get(box)?.();
+ 	if (!leaving) {
+diff --git a/src/lib/motion/pose.ts b/src/lib/motion/pose.ts
+index 0586399..0389535 100644
+--- a/src/lib/motion/pose.ts
++++ b/src/lib/motion/pose.ts
+@@ -40,6 +40,16 @@ export function clearPose(el: HTMLElement) {
+ 	el.style.transform = "";
+ 	el.style.opacity = "";
+ 	el.style.transformOrigin = "";
++	// framer 在动画结束后的下一帧还会把终点写回行内样式：等它写完再清一次。
++	requestAnimationFrame(() =>
++		requestAnimationFrame(() => {
++			// `scale(1)` 是等待姿态回正后留下的。
++			const { transform } = el.style;
++			if ([REST_TRANSFORM, "scale(1)", "none"].includes(transform))
++				el.style.transform = "";
++			if (el.style.opacity === "1") el.style.opacity = "";
++		}),
++	);
+ }
+ 
+ type SpringSpec = { type: "spring"; visualDuration: number; bounce: number };
+diff --git a/src/lib/motion/stage.ts b/src/lib/motion/stage.ts
+index a1f9954..5a58b3a 100644
+--- a/src/lib/motion/stage.ts
++++ b/src/lib/motion/stage.ts
+@@ -30,6 +30,26 @@ export function requestTurn(
+ 	return true;
+ }
+ 
++/** 翻页时新页面里的数字、进度环晚这么久再动（毫秒），等页翻开。 */
++let enterDelay = 0;
++export const pageEnterDelay = () => enterDelay;
++export function withEnterDelay(ms: number, change: () => void) {
++	enterDelay = ms;
++	try {
++		change();
++	} finally {
++		enterDelay = 0;
++	}
++}
++
++/** 新页面从哪一侧进来：由起因决定（刚才按的那一项在旧的哪一侧）。没有起因返回 null。 */
++type EnterFrom = (el: HTMLElement) => { x: number; y: number } | null;
++let enterFrom: EnterFrom = () => null;
++export const pageEnterFrom = (el: HTMLElement) => enterFrom(el);
++export function setEnterFrom(find: EnterFrom) {
++	enterFrom = find;
++}
++
+ /** 只看不取：有登记的翻页时，换页交给翻页，不再走视图过渡。 */
+ export function hasPendingTurn(now: number = performance.now()): boolean {
+ 	return pendingTurn !== null && now - pendingTurn.at <= TURN_TTL_MS;
+diff --git a/src/lib/motion/useCountUp.ts b/src/lib/motion/useCountUp.ts
+index 136ada9..33f1f62 100644
+--- a/src/lib/motion/useCountUp.ts
++++ b/src/lib/motion/useCountUp.ts
+@@ -1,6 +1,7 @@
+ import { animate } from "framer-motion";
+ import { useEffect, useRef, useState } from "react";
+ import { getMotionTier } from "./environment";
++import { pageEnterDelay } from "./stage";
+ 
+ /** 数字跑到目标值的时长：够看清在涨，又不让人等。 */
+ export const COUNT_UP_MS = 720;
+@@ -14,6 +15,8 @@ export function useCountUp(value: number): number {
+ 		getMotionTier() === "minimal" ? value : 0,
+ 	);
+ 	const from = useRef(shown);
++	const [wait] = useState(pageEnterDelay);
++	const first = useRef(true);
+ 	useEffect(() => {
+ 		if (getMotionTier() === "minimal") {
+ 			from.current = value;
+@@ -23,12 +26,14 @@ export function useCountUp(value: number): number {
+ 		const run = animate(from.current, value, {
+ 			duration: COUNT_UP_MS / 1000,
+ 			ease: [0.2, 0, 0, 1],
++			delay: first.current ? wait / 1000 : 0,
+ 			onUpdate: (v) => {
+ 				from.current = v;
+ 				setShown(Math.round(v));
+ 			},
+ 		});
++		first.current = false;
+ 		return () => run.stop();
+-	}, [value]);
++	}, [value, wait]);
+ 	return shown;
+ }
+diff --git a/src/lib/motion/verbs.ts b/src/lib/motion/verbs.ts
+index 79397d3..82accdc 100644
+--- a/src/lib/motion/verbs.ts
++++ b/src/lib/motion/verbs.ts
+@@ -36,7 +36,7 @@ export const VERBS: Record<Verb, VerbSpec> = {
+ 		level: 1,
+ 		enter: "gaze",
+ 		exit: "gaze",
+-		usedFor: "导航透镜、选中态、进度",
++		usedFor: "导航和标签的选中底块、列表换位",
+ 		notFor: "页面切换",
+ 	},
+ 	gaze: {
+@@ -85,7 +85,7 @@ export const VERBS: Record<Verb, VerbSpec> = {
+ 		level: 5,
+ 		enter: "turn",
+ 		exit: "leave",
+-		usedFor: "登录进入萌芽、学完一章进入成森",
++		usedFor: "登录进入萌芽、学完一章",
+ 		notFor: "其他一切",
+ 	},
+ };
+diff --git a/src/styles/motion-tokens.ts b/src/styles/motion-tokens.ts
+index 67d45df..d11a4a0 100644
+--- a/src/styles/motion-tokens.ts
++++ b/src/styles/motion-tokens.ts
+@@ -105,8 +105,14 @@ export const motionPresets = {
+ 	} satisfies Variants,
+ 	drawerSlide: {
+ 		initial: { x: "100%" },
+-		animate: { x: 0, transition: motionTokens.lazy },
+-		exit: { x: "100%", transition: motionTokens.fast },
++		animate: {
++			x: 0,
++			transition: { type: "spring", visualDuration: 0.32, bounce: 0 },
++		},
++		exit: {
++			x: "100%",
++			transition: { duration: 0.22, ease: [0.35, 0, 0.65, 0.85] },
++		},
+ 	} satisfies Variants,
+ 	pageStudent: {
+ 		initial: { opacity: 0, y: 10 },
+@@ -154,19 +160,19 @@ export function getStaggerDelay(
+  */
+ export const springTokens = {
+ 	/** 默认：位置、选中态、局部展开 */
+-	settle: { type: "spring", visualDuration: 0.22, bounce: 0 },
+-	/** 表面落地：测验升起、结果送达 */
+-	land: { type: "spring", visualDuration: 0.3, bounce: 0.06 },
+-	/** 按压与回弹 */
+-	press: { type: "spring", visualDuration: 0.1, bounce: 0.06 },
+-	/** AI 视线、导航透镜 */
+-	gaze: { type: "spring", visualDuration: 0.18, bounce: 0 },
++	settle: { type: "spring", visualDuration: 0.2, bounce: 0 },
++	/** 表面落地：测验升起、结果送达。唯一会轻轻过头一次的 */
++	land: { type: "spring", visualDuration: 0.32, bounce: 0.22 },
++	/** 按压 */
++	press: { type: "spring", visualDuration: 0.1, bounce: 0 },
++	/** AI 视线、选中底块：和 settle 是同一根 */
++	gaze: { type: "spring", visualDuration: 0.2, bounce: 0 },
+ 	/** 退场：比进入快，不回弹 */
+ 	leave: { type: "spring", visualDuration: 0.12, bounce: 0 },
+ 	/** 内容原地生长、新叶 */
+-	grow: { type: "spring", visualDuration: 0.34, bounce: 0.06 },
+-	/** 翻页：只给里程碑；大动作要稳，临界阻尼不过冲 */
+-	turn: { type: "spring", visualDuration: 0.55, bounce: 0 },
++	grow: { type: "spring", visualDuration: 0.36, bounce: 0 },
++	/** 翻页：整页很重，慢起慢停，用补间 */
++	turn: { type: "tween", duration: 0.82, ease: [0.5, 0, 0.25, 1] },
+ 	/**
+ 	 * 表面飞回起点（rise / arrive 的退场）。唯一的补间：退场 ≤260ms 又要逐帧位移 ≤40px（MQ-2），
+ 	 * 弹簧把速度集中在开头，350px 的回程峰值约 90px/帧；这条曲线中段平、到达时减速：400px、240ms 时

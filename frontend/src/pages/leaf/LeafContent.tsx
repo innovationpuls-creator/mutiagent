@@ -68,13 +68,12 @@ function VideoCard({ block, index }: { block: LeafVideoBlock; index: number }) {
 	const videoTitle = firstVideo?.title || block.title;
 	const fallbackCoverSrc = buildFallbackVideoCoverDataUrl(videoTitle);
 	const normalizedCoverUrl = firstVideo?.cover_url.trim() ?? "";
-	const [coverSrc, setCoverSrc] = useState(
-		normalizedCoverUrl || fallbackCoverSrc,
-	);
-
-	useEffect(() => {
-		setCoverSrc(normalizedCoverUrl || fallbackCoverSrc);
-	}, [fallbackCoverSrc, normalizedCoverUrl]);
+	// 只记下加载失败的地址，封面在渲染时推出：没有挂载后的效果能把坏地址换回来。
+	const [failedUrl, setFailedUrl] = useState("");
+	const coverSrc =
+		normalizedCoverUrl && normalizedCoverUrl !== failedUrl
+			? normalizedCoverUrl
+			: fallbackCoverSrc;
 
 	// 视频靠检索，没有合适的就跳过：与生成面板同一句话、中性语气，不当成失败。
 	if (block.status !== "available" || !firstVideo?.url) {
@@ -102,11 +101,7 @@ function VideoCard({ block, index }: { block: LeafVideoBlock; index: number }) {
 					src={coverSrc}
 					alt={videoTitle}
 					className="leaf-video-cover"
-					onError={() => {
-						if (coverSrc !== fallbackCoverSrc) {
-							setCoverSrc(fallbackCoverSrc);
-						}
-					}}
+					onError={() => setFailedUrl(normalizedCoverUrl)}
 				/>
 				<span className="leaf-video-play" aria-hidden="true">
 					<Play fill="currentColor" />

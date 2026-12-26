@@ -1,0 +1,6 @@
+.table-cols {
+	min-inline-size: 28rem;
+}
+.table-cols th:last-child {
+	inline-size: 6rem;
+}

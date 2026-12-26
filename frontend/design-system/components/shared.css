@@ -1,0 +1,20 @@
+/* 预览页的排版，不属于组件本身 */
+body {
+	min-block-size: 0;
+}
+.pv {
+	display: grid;
+	gap: var(--space-24);
+	padding: var(--space-24);
+}
+.pv-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-12) var(--space-16);
+}
+.pv-note {
+	font-size: var(--text-caption);
+	line-height: 1.6;
+	color: var(--color-text-secondary);
+}
