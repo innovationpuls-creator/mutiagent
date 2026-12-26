@@ -46,7 +46,37 @@
 - 每类只有 30 条，分类型的小差距不能当结论。
 - 只有两本书，结论不能外推到更大的知识库。
 
+## 运行
+
+评测模型是 `openai-codex / gpt-6-luna`（medium），走评测账号的 ChatGPT 登录：`~/.config/onetree-eval/auth.json`，只在运行时读取（Pi 刷新令牌后会写回该文件）。660 次运行预计用掉约 400 万输入 token；上一版的实测速度推算并发 2 要一个多小时，遇到限流会更久。
+
+需要一个数据库，里面有 `manifest.json` 记录的两本已发布教材，并且已经用下面的嵌入模型建好索引。评测只用只读连接，`DATABASE_URL` 必须显式给出。
+
+```bash
+# 终端 1：嵌入服务
+llama-server -m <目录>/Qwen3-Embedding-0.6B-Q8_0.gguf --embedding --pooling last \
+  -c 8192 -np 1 -b 2048 -ub 2048 --host 127.0.0.1 --port 56991
+
+# 终端 2（在 ai-gateway/ 下）
+export DATABASE_URL=<评测库>
+export EMBEDDING_BASE_URL=http://127.0.0.1:56991
+export EMBEDDING_MODEL_ID=qwen3-embedding-0.6b-q8_0
+export EMBEDDING_DIMENSIONS=1024
+export EMBEDDING_QUERY_PREFIX=$'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:'
+npm run -s eval:textbook-agent -- --confirm-quota \
+  --out ../backend/benchmarks/section_retrieval/results/agent-runs.jsonl
+
+# 计分（在 backend/ 下），所有数字都从日志重新算
+uv run python -m benchmarks.section_retrieval.agent_report \
+  benchmarks/section_retrieval/results/agent-runs.jsonl
+```
+
+中断后用同一条命令续跑。工作区里产品代码、评测代码或查询有未提交改动时拒绝运行。日志只记工具参数、长度、用量和提交的小节 ID，不记回答和教材正文。
+
 ## 文件
 
 - `queries.json`：查询、类型、理由、相关小节。
 - `manifest.json`：每个小节标题加正文的 SHA-256。语料变了，评测脚本拒绝运行，避免旧标注配新语料。
+- `tool_server.py`：评测用的只读内部接口。
+- `agent_report.py`、`metrics.py`：从运行日志算指标、区间和判定。
+- `ai-gateway/evals/textbook-agent/`：两组的定义、运行、续跑和限流处理。
