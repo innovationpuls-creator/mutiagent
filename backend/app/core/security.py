@@ -14,6 +14,8 @@ ALGORITHM = "HS256"
 AUTH_INVALID = "AUTH_INVALID"
 ACCOUNT_DISABLED = "ACCOUNT_DISABLED"
 ACCESS_TOKEN_EXPIRE_HOURS = 2
+MAX_PASSWORD_BYTES = 72
+PASSWORD_BYTE_LIMIT_MESSAGE = "密码长度不能超过 72 字节（中文字符约 24 个）。"
 
 
 class AccountAccessError(HTTPException):
@@ -43,13 +45,19 @@ def configure_jwt(secret: str) -> None:
 
 
 def hash_password(password: str) -> str:
-    return _bcrypt.hashpw(password.encode("utf-8"), _bcrypt.gensalt()).decode("utf-8")
+    password_bytes = password.encode("utf-8")
+    if len(password_bytes) > MAX_PASSWORD_BYTES:
+        raise ValueError(PASSWORD_BYTE_LIMIT_MESSAGE)
+    return _bcrypt.hashpw(password_bytes, _bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
     if not password_hash:
         return False
-    return _bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+    password_bytes = password.encode("utf-8")
+    if len(password_bytes) > MAX_PASSWORD_BYTES:
+        return False
+    return _bcrypt.checkpw(password_bytes, password_hash.encode("utf-8"))
 
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:

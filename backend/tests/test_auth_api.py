@@ -1,9 +1,15 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
 from app.core.config import load_settings
+from app.core.security import (
+    PASSWORD_BYTE_LIMIT_MESSAGE,
+    hash_password,
+    verify_password,
+)
 from app.database import build_engine
 from app.main import create_app
 from app.migration_state import migrate_to_head
@@ -314,3 +320,92 @@ def test_invalid_token_carries_auth_invalid_code(tmp_path: Path) -> None:
         "detail": "无效的认证凭证",
         "error_code": "AUTH_INVALID",
     }
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "汉" * 25,  # 75 UTF-8 bytes
+        "a" * 73,  # 73 UTF-8 bytes
+        "a" + "汉" * 24,  # 73 UTF-8 bytes (mixed ASCII + CJK)
+    ],
+)
+def test_register_and_login_reject_password_over_72_utf8_bytes(
+    tmp_path: Path, password: str
+) -> None:
+    client = make_client(tmp_path)
+
+    register_response = client.post(
+        "/api/auth/register",
+        json={
+            "username": "超长密码",
+            "identifier": "too-long@example.com",
+            "password": password,
+            "confirm_password": password,
+            "school": "南山大学",
+            "major": "软件工程",
+            "class_name": "一班",
+        },
+    )
+    assert register_response.status_code == 422
+    assert PASSWORD_BYTE_LIMIT_MESSAGE in register_response.text
+    assert "两次输入的密码不一致" not in register_response.text
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={"account": "demo@mutiagent.local", "password": password},
+    )
+    assert login_response.status_code == 422
+    assert PASSWORD_BYTE_LIMIT_MESSAGE in login_response.text
+
+
+@pytest.mark.parametrize(
+    ("slug", "password"),
+    [
+        ("cjk72", "汉" * 24),  # 72 UTF-8 bytes
+        ("ascii72", "a" * 72),  # 72 UTF-8 bytes
+        ("mixed72", "abc" + "汉" * 23),  # 72 UTF-8 bytes
+    ],
+)
+def test_register_and_login_accept_password_at_72_utf8_bytes(
+    tmp_path: Path, slug: str, password: str
+) -> None:
+    client = make_client(tmp_path)
+    identifier = f"{slug}@example.com"
+
+    register_response = client.post(
+        "/api/auth/register",
+        json={
+            "username": "边界密码",
+            "identifier": identifier,
+            "password": password,
+            "confirm_password": password,
+            "school": "南山大学",
+            "major": "软件工程",
+            "class_name": "一班",
+        },
+    )
+    assert register_response.status_code == 201
+
+    login_response = client.post(
+        "/api/auth/login",
+        json={"account": identifier, "password": password},
+    )
+    assert login_response.status_code == 200
+    assert login_response.json()["user"]["identifier"] == identifier
+
+
+def test_security_password_helpers_enforce_72_byte_limit() -> None:
+    existing_hash = hash_password("valid-password-123")
+
+    assert verify_password("x" * 100, existing_hash) is False
+    assert verify_password("汉" * 25, existing_hash) is False
+    assert verify_password("valid-password-123", existing_hash) is True
+
+    for over_limit in ("x" * 73, "汉" * 25, "a" + "汉" * 24):
+        with pytest.raises(ValueError, match="72 字节"):
+            hash_password(over_limit)
+
+    for exact_limit in ("a" * 72, "汉" * 24, "abc" + "汉" * 23):
+        hashed = hash_password(exact_limit)
+        assert verify_password(exact_limit, hashed) is True
