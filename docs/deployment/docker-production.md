@@ -305,7 +305,7 @@ dc() { docker compose --env-file /opt/onetree/.env.production -f /opt/onetree/de
    nproc
    ```
 
-   建议 `available` 在 2.5 GB 左右或更多。这是估计值（容器内存上限 2 GB，另留余量），没有在生产服务器上测过。
+   建议 `available` 不低于 3.5 GB。这是估计值：按这套参数，llama.cpp 要分配约 3.1 GB（模型、重排后的权重、8192 token 的缓存和计算缓冲），容器内存上限为 4 GB。没有在生产服务器上测过。内存不够时容器会用交换分区，不报错但明显变慢。
 
 2. 拉取嵌入服务镜像：
 

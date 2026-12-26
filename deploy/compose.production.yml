@@ -205,7 +205,8 @@ services:
     volumes:
       # Outside /opt/onetree: deploy scripts require a clean repository there.
       - /var/lib/onetree-models:/models:ro
-    mem_limit: 2g
+    # llama.cpp allocates about 3.1 GiB with these flags; under 2g it swapped.
+    mem_limit: 4g
     # A weight, not a cap: it gets idle CPU and yields to the web services.
     cpu_shares: 256
     logging: *journald-logging

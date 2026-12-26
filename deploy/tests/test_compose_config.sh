@@ -250,7 +250,7 @@ assert model_mount["type"] == "bind"
 assert model_mount["source"] == "/var/lib/onetree-models"
 assert model_mount["target"] == "/models"
 assert model_mount["read_only"] is True
-assert int(embedding["mem_limit"]) == 2 * 1024**3
+assert int(embedding["mem_limit"]) == 4 * 1024**3
 assert embedding["cpu_shares"] == 256
 assert "cpus" not in embedding
 assert embedding["restart"] == "unless-stopped"

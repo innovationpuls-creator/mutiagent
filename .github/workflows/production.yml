@@ -587,20 +587,26 @@ jobs:
           print("cosine: traversal {:.3f}, hashing {:.3f}, learning {:.3f}".format(*scores))
           assert scores[0] > max(scores[1:])
           PY
-      - name: Report memory and assert that nothing was killed
+      - name: Report memory and assert that the limit was never reached
         shell: bash
         run: |
           set -euo pipefail
           compose=(docker compose -f deploy/compose.production.yml -f deploy/compose.ci.yml)
           container="$("${compose[@]}" ps -q embedding)"
           docker stats --no-stream "$container"
-          echo "peak memory in bytes: $("${compose[@]}" exec -T embedding cat /sys/fs/cgroup/memory.peak)"
+          cgroup() { "${compose[@]}" exec -T embedding cat "/sys/fs/cgroup/$1"; }
+          echo "peak memory in bytes: $(cgroup memory.peak) of $(cgroup memory.max)"
+          echo "peak swap in bytes: $(cgroup memory.swap.peak)"
+          # A container at its limit swaps and stays "healthy", so count the hits.
+          hits="$(cgroup memory.events | grep '^max ')"
+          echo "times the memory limit was reached: ${hits#max }"
           echo "CPUs of this runner: $(nproc)"
           lscpu | grep -E 'Model name|Core\(s\) per socket|Thread\(s\) per core'
           "${compose[@]}" logs --no-color embedding | grep -m 1 'n_threads'
           state="$(docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}} {{.State.Health.Status}}' "$container")"
           echo "OOM killed, restarts, health: $state"
           test "$state" = 'false 0 healthy'
+          test "$hits" = 'max 0'
       - name: Show diagnostics
         if: failure()
         run: >-
