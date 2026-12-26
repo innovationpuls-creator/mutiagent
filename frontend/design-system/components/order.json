@@ -1,0 +1,24 @@
+{
+	"exports": [
+		"Button",
+		"Tabs",
+		"SlideToSubmit",
+		"TextField",
+		"StatusBadge",
+		"FeedbackState",
+		"ProgressRing",
+		"StatFigures",
+		"Dialog",
+		"ConfirmDialog",
+		"Drawer",
+		"Surface",
+		"Menu",
+		"Fold",
+		"Reveal",
+		"Grow",
+		"GrowSteps",
+		"PageStage",
+		"Mascot",
+		"CoverArt"
+	]
+}

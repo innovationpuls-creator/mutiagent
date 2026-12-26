@@ -1,0 +1,22 @@
+.cover-grid {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+}
+.cover-box {
+	block-size: 6rem;
+	border-radius: var(--radius-md);
+}
+.cover-name {
+	display: flex;
+	align-items: center;
+	gap: var(--space-8);
+	margin-block-start: var(--space-8);
+	line-height: 1.6;
+}
+.cover-dot {
+	display: grid;
+	place-items: center;
+	--cover-mark-size: 1rem;
+	inline-size: var(--space-32);
+	block-size: var(--space-32);
+	border-radius: var(--radius-full);
+}

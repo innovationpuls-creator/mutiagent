@@ -1,0 +1,12 @@
+.grow-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+	gap: var(--space-16);
+	min-block-size: var(--space-120);
+}
+.grow-card {
+	padding: var(--space-16) var(--space-20);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-sm);
+}

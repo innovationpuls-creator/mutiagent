@@ -1,0 +1,12 @@
+{
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"types": ["vite/client", "node"],
+		"paths": {
+			"onetree": ["./src/index.ts"]
+		},
+		"baseUrl": "."
+	},
+	"include": ["src", "components"],
+	"exclude": []
+}

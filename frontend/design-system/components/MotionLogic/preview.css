@@ -1,0 +1,107 @@
+.logic {
+	display: grid;
+	gap: var(--space-48);
+	max-inline-size: 72rem;
+	margin-inline: auto;
+	padding: var(--space-40) max(var(--space-20), 4%) var(--space-80);
+}
+.logic > section {
+	display: grid;
+	grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+	align-items: center;
+	gap: var(--space-24) var(--space-48);
+}
+.logic h2 {
+	margin-block-end: var(--space-8);
+}
+.logic-stage {
+	position: relative;
+	display: grid;
+	place-items: center;
+	min-block-size: 15rem;
+	padding: var(--space-20);
+	container-type: inline-size;
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-inset);
+}
+.logic-stage > .button {
+	position: absolute;
+}
+.logic-stage > [data-at="top"] {
+	inset-block-start: var(--space-16);
+}
+.logic-stage > [data-at="right"] {
+	inset-inline-end: var(--space-16);
+}
+.logic-stage > [data-at="bottom"] {
+	inset-block-end: var(--space-16);
+}
+.logic-stage > [data-at="left"] {
+	inset-inline-start: var(--space-16);
+}
+.logic-card {
+	padding: var(--space-16) var(--space-24);
+	border-radius: var(--radius-md);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-md);
+}
+.logic-relay {
+	grid-template-columns: 1fr auto;
+	align-content: space-between;
+	align-items: end;
+	justify-items: start;
+	gap: var(--space-16) var(--space-24);
+	padding: var(--space-24);
+}
+.logic-relay > .button {
+	position: static;
+}
+.logic-text {
+	display: grid;
+	grid-column: 1 / -1;
+	inline-size: 100%;
+	line-height: 1.8;
+}
+.logic-text > * {
+	grid-area: 1 / 1;
+}
+.logic-ai {
+	position: relative;
+	z-index: 1;
+}
+.logic-ai .lp-mascot {
+	--m: 4.5rem;
+}
+.logic-ai .logic-card {
+	position: absolute;
+	inset: auto calc(100% + var(--space-12)) 0 auto;
+	inline-size: max-content;
+}
+.logic-steps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-12);
+}
+.logic-target {
+	min-block-size: 9rem;
+	align-content: center;
+	display: grid;
+	place-items: center;
+}
+.logic-target > * {
+	grid-area: 1 / 1;
+}
+/* 窄的时候消息放到 AI 头顶上，不压住旁边的按钮 */
+@container (max-width: 34rem) {
+	.logic-ai[data-speaks] {
+		margin-block-start: 5rem;
+	}
+	.logic-ai .logic-card {
+		inset: auto 0 calc(100% + var(--space-12)) auto;
+	}
+}
+@media (max-width: 767px) {
+	.logic > section {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

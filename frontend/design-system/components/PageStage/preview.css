@@ -1,0 +1,7 @@
+.stage-page {
+	min-block-size: 16rem;
+	padding: var(--space-32);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-raised);
+	box-shadow: var(--shadow-sm);
+}
