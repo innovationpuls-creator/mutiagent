@@ -275,6 +275,14 @@ dc() { docker compose --env-file /opt/onetree/.env.production -f /opt/onetree/de
    dc exec -T postgres psql -U onetree_maintenance -d onetree -Atc 'SHOW server_version'
    ```
 
+   再确认数据库版本：
+
+   ```bash
+   dc exec -T backend alembic current
+   ```
+
+   版本号要在 `0007` 或之后。早于 `0007` 时先不要部署：`0007` 新增的表引用了用户表，部署失败后自动恢复旧备份会报错，网站会停在维护页，手动回滚也一样。
+
 2. 先拉取镜像。部署脚本在维护页期间执行 migration 时才换镜像，那时拉取失败会让部署失败：
 
    ```bash
@@ -336,7 +344,7 @@ dc() { docker compose --env-file /opt/onetree/.env.production -f /opt/onetree/de
    PY
    ```
 
-   worker 生成向量时每批 16 段，最多等 60 秒，超过就整本重来。这个样例约 5500 token；按长度估计，真实英文教材的一批多两三成，中文教材的一批可达它的 4 倍。因此英文教材要求打印的时间在 40 秒以内，中文教材在 12 秒以内（估计值）；超过 60 秒会直接报 `ReadTimeout`。参考：CI 的机器上 llama.cpp 只用 2 个线程，实测约 110 到 200 token/秒，一批约 6600 token 的混合样本用时 33 秒到超过 60 秒。
+   worker 生成向量时每批 16 段，最多等 60 秒，超过就整本重来。这个样例约 5500 token；按长度估计，真实英文教材的一批多两三成，中文教材的一批可达它的 4 倍。因此英文教材要求打印的时间在 40 秒以内，中文教材在 12 秒以内（估计值）；超过 60 秒会直接报 `ReadTimeout`。参考：CI 的机器上 llama.cpp 只用 2 个线程，实测约 99 到 197 token/秒，一批约 6600 token 的混合样本用时 33 秒到超过 60 秒。
 
    达不到时执行 `dc --profile embedding rm -sf embedding` 并停在阶段 A：这台机器建不完索引，需要先改代码（缩小批量或放宽超时）。
 
@@ -382,7 +390,7 @@ dc up -d --wait --force-recreate nginx
 
 ### 回到旧镜像后删除扩展
 
-换回旧镜像不会删掉库里的 `vector` 扩展记录，而旧镜像没有扩展文件。下一次部署会在备份校验时报 `extension "vector" is not available` 并失败；即使要部署的是新版本也一样，因为备份先用旧镜像完成。两种情况会走到这一步：回滚到换镜像之前的备份；换镜像的那次部署在建好扩展后失败，并自动恢复。执行：
+换回旧镜像不会删掉库里的 `vector` 扩展记录，而旧镜像没有扩展文件。下一次部署会在备份这一步失败：终端里只有一段 Python 报错和 `backup command failed`，不写原因；原因在 `dc logs --since 10m postgres` 里，是 `extension "vector" is not available`。即使要部署的是新版本也一样，因为备份先用旧镜像完成。两种情况会走到这一步：回滚到换镜像之前的备份；换镜像的那次部署在建好扩展后失败，并自动恢复。执行：
 
 ```bash
 dc exec -T postgres psql -U onetree_maintenance -d onetree -c 'DROP EXTENSION IF EXISTS vector'
@@ -390,7 +398,7 @@ dc exec -T postgres psql -U onetree_maintenance -d onetree -c 'DROP EXTENSION IF
 
 向量以 `REAL[]` 存储，删除扩展不丢数据。之后再部署新版本时，按阶段 A 第 4 步确认扩展。
 
-部署失败后网站停在维护页。用 `dc ps` 确认服务正常后撤掉维护页：
+部署失败后网站停在维护页。如果部署输出里有 `automatic recovery did not complete`，说明自动恢复没有完成，先不要撤掉维护页，要先排查恢复失败的原因。没有这句话时，用 `dc ps -a` 确认 `postgres`、`backend`、`worker`、`ai-gateway` 和 `nginx` 都在运行，再撤掉维护页：
 
 ```bash
 dc exec -T nginx rm -f /var/www/certbot/.onetree-maintenance
