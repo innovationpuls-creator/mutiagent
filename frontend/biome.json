@@ -11,6 +11,7 @@
 			"!!**/dist",
 			"!!**/.impeccable",
 			"!!**/test-results",
+			"!!**/ui-review",
 			"!!**/playwright-report"
 		]
 	},
