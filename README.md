@@ -123,7 +123,7 @@ cd frontend && npm ci && npm run dev
 <details>
 <summary>提交前检查</summary>
 
-后端测试需要连接 PostgreSQL。
+后端测试需要连接独立的 PostgreSQL 测试库：设置 `TEST_DATABASE_URL`，或将 `DATABASE_URL` 指向以 `_test` 结尾的数据库。
 
 ```bash
 (cd backend && uv run ruff check app tests && uv run pytest -q)
