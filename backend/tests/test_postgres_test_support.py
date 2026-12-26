@@ -9,9 +9,9 @@ from sqlalchemy import text
 
 from tests import postgres as pg_test_support
 from tests.postgres import (
+    RUN_ID,
     SCHEMA_MARKER_PREFIX,
     SCHEMA_PREFIX,
-    cleanup_orphaned_test_schemas,
     cleanup_registered_test_schemas,
     is_owned_pytest_schema,
     postgresql_test_url,
@@ -79,39 +79,35 @@ def test_postgresql_test_url_refuses_non_test_database_without_ddl(
 
 
 def test_schema_ownership_matcher_rejects_decoy_and_foreign_schemas() -> None:
-    run_id = "abc123def456"
-    other_run_id = "999888777666"
-    owned_name = f"{SCHEMA_PREFIX}{run_id}_sample_12345678"
+    other_run_id = uuid.uuid4().hex[:12]
+    owned_name = f"{SCHEMA_PREFIX}{RUN_ID}_sample_12345678"
     other_name = f"{SCHEMA_PREFIX}{other_run_id}_sample_87654321"
-    owned_comment = f"{SCHEMA_MARKER_PREFIX}{run_id}"
+    owned_comment = f"{SCHEMA_MARKER_PREFIX}{RUN_ID}"
     other_comment = f"{SCHEMA_MARKER_PREFIX}{other_run_id}"
 
-    assert is_owned_pytest_schema(owned_name, owned_comment, run_id=run_id) is True
     assert is_owned_pytest_schema(owned_name, owned_comment) is True
 
     # Decoy schemas using the old test_ prefix must never match, even with a comment.
     assert is_owned_pytest_schema("test_keepme", None) is False
-    assert is_owned_pytest_schema("test_keepme", owned_comment, run_id=run_id) is False
+    assert is_owned_pytest_schema("test_keepme", owned_comment) is False
     assert is_owned_pytest_schema("testXkeepme", owned_comment) is False
 
     # Missing, unrelated, or mismatched comments must be rejected.
-    assert is_owned_pytest_schema(owned_name, None, run_id=run_id) is False
-    assert is_owned_pytest_schema(owned_name, "manual-schema", run_id=run_id) is False
-    assert is_owned_pytest_schema(owned_name, other_comment, run_id=run_id) is False
+    assert is_owned_pytest_schema(owned_name, None) is False
+    assert is_owned_pytest_schema(owned_name, "manual-schema") is False
     assert is_owned_pytest_schema(owned_name, other_comment) is False
 
-    # Other runs' live schemas must not match a run-scoped cleanup.
-    assert is_owned_pytest_schema(other_name, other_comment, run_id=run_id) is False
-    assert is_owned_pytest_schema(other_name, owned_comment, run_id=run_id) is False
+    # Other runs' live schemas must not match this process's RUN_ID.
+    assert is_owned_pytest_schema(other_name, other_comment) is False
+    assert is_owned_pytest_schema(other_name, owned_comment) is False
 
 
 def test_schema_name_respects_postgres_identifier_limit() -> None:
     name = pg_test_support._schema_name(
-        "test_knowledge_base_textbook_lifecycle_with_a_very_long_name",
-        run_id="abcdef123456",
+        "test_knowledge_base_textbook_lifecycle_with_a_very_long_name"
     )
 
-    assert name.startswith(f"{SCHEMA_PREFIX}abcdef123456_")
+    assert name.startswith(f"{SCHEMA_PREFIX}{RUN_ID}_")
     assert len(name) <= 63
     assert pg_test_support.SCHEMA_NAME_PATTERN.fullmatch(name)
 
@@ -122,8 +118,8 @@ def test_cleanup_registered_test_schemas_drops_created_schemas(tmp_path: Path) -
     first_schema = _schema_name(first_url)
     second_schema = _schema_name(second_url)
 
-    assert first_schema.startswith(f"{SCHEMA_PREFIX}{pg_test_support.RUN_ID}_")
-    assert second_schema.startswith(f"{SCHEMA_PREFIX}{pg_test_support.RUN_ID}_")
+    assert first_schema.startswith(f"{SCHEMA_PREFIX}{RUN_ID}_")
+    assert second_schema.startswith(f"{SCHEMA_PREFIX}{RUN_ID}_")
 
     cleanup_registered_test_schemas()
 
@@ -151,18 +147,11 @@ def test_cleanup_preserves_decoy_and_other_run_schemas(tmp_path: Path) -> None:
         own_schema = _schema_name(own_url)
 
         cleanup_registered_test_schemas()
-        cleanup_orphaned_test_schemas()
 
         remaining = _existing_schemas(
             base_url, {decoy_schema, other_schema, own_schema}
         )
         assert remaining == {decoy_schema, other_schema}
-
-        # Explicit cleanup targeting the other run_id removes only its schema.
-        cleanup_orphaned_test_schemas(run_id=other_run_id)
-        assert _existing_schemas(base_url, {decoy_schema, other_schema}) == {
-            decoy_schema
-        }
     finally:
         with engine.begin() as connection:
             connection.execute(text(f'DROP SCHEMA IF EXISTS "{decoy_schema}" CASCADE'))

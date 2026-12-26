@@ -28,6 +28,7 @@ def create_student_e2e_app():
             "to a dedicated *_test PostgreSQL database"
         )
     os.environ["DATABASE_URL"] = database_url
+    os.environ["TEST_DATABASE_URL"] = database_url
     url = postgresql_test_url(Path(_fixture_directory.name), "student-browser-api")
     app = create_app(database_url=url)
     uid = _seed_forest_data(url)
