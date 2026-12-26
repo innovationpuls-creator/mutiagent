@@ -1,4 +1,4 @@
-// @card group="版式" page height=800 subtitle="首页：背景上的弧线就是进度，AI 角色站在现在这一步"
+// @card group="版式" page height=1632 subtitle="首页：背景上的弧线就是进度，AI 角色站在现在这一步"
 import { Lock } from "lucide-react";
 import {
 	Button,

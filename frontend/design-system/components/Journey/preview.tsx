@@ -26,6 +26,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
+/** 减少动效时直接到位，不替人滑动页面。 */
+const glide = () => (getMotionTier() === "minimal" ? "instant" : "smooth");
+
 /** asking：已经请 AI 换来源，光还在飞，它还没接到。 */
 type Media = "seed" | "asking" | "growing" | "ready" | "failed";
 interface Unit {
@@ -160,7 +163,7 @@ function Section({
 type Phase = "idle" | "running" | "paused" | "ready";
 const LABEL: Record<Phase, string> = {
 	idle: "生成本章内容",
-	running: "正在生成，点此暂停",
+	running: "暂停生成",
 	paused: "继续生成",
 	ready: "已生成",
 };
@@ -224,7 +227,7 @@ function useGenerate(
 			if (signal.aborted) return;
 			const { written, media } = live.current[i];
 			if (written && media !== "seed") continue;
-			sectionOf(i)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+			sectionOf(i)?.scrollIntoView({ block: "nearest", behavior: glide() });
 			watch(i);
 			if (!written) {
 				setSaid(`正在写第 ${i + 1} 节。`);
@@ -469,7 +472,7 @@ function Chapter({ onPass }: { onPass: (from: Element) => void }) {
 							const next =
 								page.current?.querySelector<HTMLElement>(".journey-next");
 							next?.querySelector("button")?.focus({ preventScroll: true });
-							next?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+							next?.scrollIntoView({ block: "nearest", behavior: glide() });
 						}}
 					/>
 				) : null}

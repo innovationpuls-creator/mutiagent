@@ -2,16 +2,81 @@
  * 令牌的用途说明。值从产品代码里取，这里只写“用在哪、别用在哪”。
  * 键的顺序就是设计系统页面上的顺序；产品里新增的变量若不在这里，会进 bundle.css 的“其余变量”。
  */
+/** 每个文字和图形颜色都写明能放在哪些底色上；生成时按同一张表核对对比度。 */
+export const PAPER = [
+	"color-background",
+	"color-background-warm",
+	"color-surface",
+	"color-surface-raised",
+	"color-surface-inset",
+];
+export const NIGHT = [
+	"dark-surface",
+	"dark-surface-raised",
+	"dark-surface-inset",
+	"material-dark-panel",
+	"material-dark-panel-raised",
+];
+const SOFT = [
+	"color-primary-soft",
+	"color-success-bg",
+	"color-warning-bg",
+	"color-error-bg",
+	"color-info-bg",
+];
+/** 颜色：[底色, 最低对比度]。文字 4.5，图形和控件的边 3。 */
+export const GROUNDS = {
+	"color-text-primary": [[...PAPER, ...SOFT], 4.5],
+	"color-text-secondary": [[...PAPER, ...SOFT], 4.5],
+	"color-text-muted": [PAPER, 4.5],
+	"color-primary-text": [[...PAPER, "color-primary-soft"], 4.5],
+	"color-secondary": [PAPER, 4.5],
+	"color-link": [PAPER, 4.5],
+	"color-info": [PAPER, 4.5],
+	"color-error": [[...PAPER, "color-error-bg"], 4.5],
+	"color-disabled-text": [["color-disabled-bg"], 4.5],
+	"color-on-primary": [["color-primary", "color-primary-hover"], 4.5],
+	"stage-ink-quiet": [PAPER, 4.5],
+	"stage-ink-whisper": [PAPER, 4.5],
+	"stage-coral-text": [PAPER, 4.5],
+	"color-text-inverse": [NIGHT, 4.5],
+	"dark-text-primary": [NIGHT, 4.5],
+	"dark-text-secondary": [NIGHT, 4.5],
+	"dark-text-muted": [NIGHT, 4.5],
+	"ink-text": [NIGHT, 4.5],
+	"ink-muted": [NIGHT, 4.5],
+	"ink-kicker": [NIGHT, 4.5],
+	"color-primary-graphic": [[...PAPER, "color-primary-soft"], 3],
+	"color-control-border": [PAPER, 3],
+	"color-focus-ring": [PAPER, 3],
+	"color-success": [[...PAPER, "color-success-bg"], 3],
+	"color-warning": [[...PAPER, "color-warning-bg"], 3],
+	"color-intent-success": [PAPER, 3],
+	"color-intent-warning": [PAPER, 3],
+	"color-intent-info": [PAPER, 3],
+	"status-running": [NIGHT, 3],
+	"status-waiting": [NIGHT, 3],
+	"status-error": [NIGHT, 3],
+	"status-neutral": [NIGHT, 3],
+};
+/** 用途后面接上“放在哪些底色上”。 */
+export const withGrounds = (name, usage) => {
+	const row = GROUNDS[name];
+	if (!row) return usage;
+	const [grounds, floor] = row;
+	return `${usage}放在 ${grounds.join("、")} 上，对比度都不低于 ${floor}:1。`;
+};
+
 export const COLOR = {
 	"color-primary":
-		"主按钮、核心行动、品牌高光；同屏主色只出现一个。不作文字色。",
+		"主按钮、核心行动、大色块；同屏主色只出现一个。浅底上只有约 2.3:1，不作文字色，也不画表示状态的小图形，改用 color-primary-text、color-primary-graphic。",
 	"color-primary-hover": "主按钮悬停 / 按下。",
-	"color-primary-text": "主色用作小字时的深色版；暖白底上 ≥ 4.5:1。",
+	"color-primary-text": "主色用作文字时的深色版。",
 	"color-primary-soft": "主色浅底：提示、选中态、生长中的那一行。",
 	"color-primary-graphic":
-		"主色的图形用色：进度环、强调圆点。浅底上 ≥ 3:1，大面积仍用 color-primary。",
+		"主色的图形用色：进度环、强调圆点。大面积仍用 color-primary。",
 	"color-on-primary":
-		"珊瑚主按钮上的文字；浅奶油字在珊瑚上只有约 1.9:1，不得使用。",
+		"珊瑚主按钮上的文字，也用在 gradient-coral 上。珊瑚上不用浅色字，只有约 2:1。",
 	"color-secondary": "链接、重要文字、信息状态。",
 	"color-secondary-soft": "信息提示底色、次级区域。",
 	"color-link": "正文链接。",
@@ -25,22 +90,27 @@ export const COLOR = {
 		"输入框凹槽、分段切换的轨道、行内代码的极浅底色；不用于做卡片。",
 	"color-surface-elevated": "浮在光场上的半透明面。",
 	"color-border": "容器外框、分隔线。",
-	"color-control-border": "输入框这类控件的边，浅底上 ≥ 3:1。",
+	"color-control-border": "输入框这类控件的边。",
 	"color-border-subtle": "分区之间的细线、引用线。",
 	"color-text-primary": "正文与标题。",
 	"color-text-secondary": "次级正文；13px 以下的说明也用它。",
-	"color-text-muted":
-		"时间、来源这类说明。对纸面 ≥ 5:1；要紧的内容用 color-text-secondary。",
+	"color-text-muted": "时间、来源这类说明，要紧的内容用 color-text-secondary。",
 	"color-text-inverse": "深色面板上的文字。",
-	"color-accent-sage": "成功、完成的图形和圆点；不作文字色。",
-	"color-accent-peach": "警告、进行中的图形和圆点；不作文字色。",
-	"color-accent-lavender": "中性状态、规划类智能体的圆点；不作文字色。",
-	"color-accent-salmon": "错误、危险的图形和圆点；不作文字色。",
-	"color-success": "成功状态的圆点和图形。",
+	"color-accent-sage":
+		"淡绿装饰色：大色块、插画。浅底上只有约 2:1，表示“完成”的圆点改用 color-success；不作文字色。",
+	"color-accent-peach":
+		"蜜桃装饰色：大色块、插画。浅底上只有约 1.5:1，表示“警告”的圆点改用 color-warning；不作文字色。",
+	"color-accent-lavender":
+		"淡紫装饰色：规划类智能体的标记，旁边必须有名称。浅底上只有约 2:1，不单独表示状态；不作文字色。",
+	"color-accent-salmon":
+		"浅珊瑚红装饰色。浅底上只有约 2.3:1，表示“出错”的图形改用 color-error；不作文字色。",
+	"color-success":
+		"成功状态的圆点和图形。旁边必须有文字或图标，不能只靠红绿区分。",
 	"color-success-bg": "成功提示底色，文字用 color-text-primary。",
-	"color-warning": "警告状态的圆点和图形。",
+	"color-warning":
+		"警告状态的圆点和图形。和 color-primary-graphic 深浅一样，旁边必须有文字或图标。",
 	"color-warning-bg": "警告提示底色，文字用 color-text-primary。",
-	"color-error": "错误文字、图形和描边。浅底上 ≥ 5:1。",
+	"color-error": "错误文字、图形和描边。旁边必须有文字或图标，不能只靠颜色。",
 	"color-error-bg": "错误提示底色，文字用 color-text-primary。",
 	"color-info": "信息状态（同 color-secondary）。",
 	"color-info-bg": "信息提示底色。",
@@ -48,7 +118,8 @@ export const COLOR = {
 	"color-intent-warning": "需要留意的图形。",
 	"color-intent-info": "补充信息的图形。",
 	"color-hover-wash": "悬停时铺在行、标签上的浅底。",
-	"color-focus-ring": "键盘焦点环，所有可点击元素必须有。",
+	"color-focus-ring":
+		"键盘焦点框，2px 实线，所有能点的元素都要有。深色面板里自动换成浅色。",
 	"color-overlay": "弹窗、抽屉的遮罩。",
 	"color-disabled-bg": "禁用控件底色；旁边必须说明原因。",
 	"color-disabled-text": "禁用控件文字。",
@@ -60,7 +131,7 @@ export const COLOR = {
 	"dark-surface-inset": "深色面板里的凹槽。",
 	"dark-text-primary": "深色面板主文字。",
 	"dark-text-secondary": "深色面板次级文字。",
-	"dark-text-muted": "深色面板说明文字，不得再调暗。",
+	"dark-text-muted": "深色面板说明文字。",
 	"dark-border": "深色面板分隔线。",
 	"dark-highlight": "深色面板上悬停、选中的浅底。",
 	"status-running": "深色面板里“运行中”的圆点。",
@@ -75,8 +146,8 @@ export const COLOR = {
 	"matte-tint": "哑光奶白：课程字形、画像面板这类品牌物件（.brand-matte）。",
 	"matte-edge": "哑光面的细边。",
 	"ink-text": "深墨块上的主文字。",
-	"ink-muted": "深墨块上的次要文字。",
-	"ink-kicker": "深墨块上的珊瑚小字。",
+	"ink-muted": "深墨块上的次要文字，不放在右下角的珊瑚光上。",
+	"ink-kicker": "深墨块上的珊瑚小字，不放在右下角的珊瑚光上。",
 	"ink-line": "深墨块上的分隔线。",
 	"ink-raise": "深墨块上选中、悬停的行。",
 	"ink-well": "深墨块上的凹槽：代码框、作答框、滑块轨道。",

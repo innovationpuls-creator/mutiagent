@@ -1,4 +1,4 @@
-// @card group="内容" height=220 subtitle="同一块地方换了内容"
+// @card group="内容" height=148 subtitle="同一块地方换了内容"
 import { Reveal, Tabs } from "onetree";
 import { useState } from "react";
 

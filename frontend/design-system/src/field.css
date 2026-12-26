@@ -584,7 +584,7 @@ html[data-motion-tier="minimal"] .field-path :is(li, b) {
 	background: var(--color-surface-inset);
 }
 .slide-dots > i[data-on] {
-	background: var(--color-primary);
+	background: var(--color-primary-graphic);
 }
 
 /* 系统高对比度模式：选中、对错、比例和深墨页都看得见 */

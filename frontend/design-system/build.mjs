@@ -10,15 +10,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
+import { assetDocs, assetIndex } from "./build/assets.mjs";
 import { buildCss, buildPreview, buildScript } from "./build/bundle.mjs";
 import { buildFonts } from "./build/fonts.mjs";
 import { differencesDoc, improve } from "./build/improve.mjs";
 import {
 	buildTokens,
-	phoneVars,
 	productVars,
 	tokenNames,
 	tokensCss,
+	typeCss,
 } from "./build/tokens.mjs";
 import { prepareWork, work } from "./build/work.mjs";
 
@@ -138,6 +139,7 @@ function writeIndex() {
 		`${JSON.stringify(
 			{
 				...index,
+				...assetIndex(index),
 				title: TITLE,
 				namespace: NAMESPACE,
 				libraries: LIBRARIES,
@@ -161,7 +163,6 @@ async function main() {
 	const styles = product("styles");
 	const read = (name) => fs.readFileSync(path.join(styles, name), "utf8");
 	const vars = productVars([read("tokens.css"), read("brand-surfaces.css")]);
-	const phone = phoneVars(read("tokens.css"));
 	const changes = improve(vars);
 	const fonts = await buildFonts({
 		woff: modules(
@@ -175,7 +176,7 @@ async function main() {
 	});
 	const tokens = buildTokens(vars, await loadMotion(), fonts);
 	write("tokens.json", `${JSON.stringify(tokens, null, 1)}\n`);
-	write("tokens.css", tokensCss(TITLE, tokens, vars, phone));
+	write("tokens.css", tokensCss(TITLE, tokens));
 
 	const names = componentDirs();
 	const script = await buildScript({
@@ -196,13 +197,22 @@ async function main() {
 			primitives: product("lib", "motion", "primitives.css"),
 			known: tokenNames(tokens),
 			used: script.css,
+			type: typeCss(tokens),
 		}),
 	);
 	await writeComponents(names);
 	for (const file of fs.readdirSync(at("docs")))
 		write(file, fs.readFileSync(at("docs", file), "utf8"));
+	for (const [file, text] of assetDocs()) write(file, text);
 	write(
-		"differences.md",
+		"components/index.d.ts",
+		fs
+			.readFileSync(at("src", "types", "index.d.ts"), "utf8")
+			.replace(/^\/\/ biome-ignore.*\n/gm, ""),
+	);
+	// 只给维护的人看，不放进线上的系统。
+	fs.writeFileSync(
+		at("DIFFERENCES.md"),
 		differencesDoc(
 			changes,
 			fs.readFileSync(at("src", "improve.css"), "utf8"),

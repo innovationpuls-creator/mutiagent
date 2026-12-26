@@ -7,14 +7,14 @@
 
 | 属性 | 取值 | 说明 |
 | --- | --- | --- |
-| `label` | 字符串 | 读屏念的名称，写动作 |
-| `origin` | 字符串 | 起点编号。结果用 `Surface` 打开时填同一个编号，结果就从滑块长出来 |
-| `onSubmit` | 函数 | 拖过 80% 松手、4 秒内点两次，或键盘按 Enter、空格时调用 |
-| `disabled` / `disabledText` | 布尔 / 字符串 | 不能提交时，原因直接写在轨道上 |
-| `busy` / `busyText` | 布尔 / 字符串 | 提交中滑块停在终点 |
-| `done` / `doneText` | 布尔 / 字符串 | 提交成了：滑块留在终点换成对勾 |
+| `label` | 字符串 | 必填，读屏念的名称，写动作 |
+| `origin` | 字符串 | 必填，起点编号。结果用 `Surface` 打开时填同一个编号，结果就从滑块长出来 |
+| `onSubmit` | 函数 | 必填。拖过 80% 松手、4 秒内点两次，或键盘按 Enter、空格时调用 |
+| `disabled` / `disabledText` | 布尔 / 字符串 | `disabled` 时必须写原因，否则轨道是空的 |
+| `busy` / `busyText` | 布尔 / 字符串 | 提交中滑块停在终点。文字默认“正在提交…” |
+| `done` / `doneText` | 布尔 / 字符串 | 提交成了：滑块留在终点换成对勾。文字默认“已提交” |
 | `failureKey` | 数字 | 每加 1 表示失败一次：滑块回到起点并轻摇 |
-| `tone` | `paper` `ink` | 深墨块上用 `ink` |
+| `tone` | `paper` `ink` | 默认 `paper`，深墨块上用 `ink` |
 
 ```jsx
 <SlideToSubmit label="提交测验" origin="quiz-submit" onSubmit={submit}

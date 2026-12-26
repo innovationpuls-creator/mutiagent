@@ -1,4 +1,4 @@
-// @card group="内容" page height=300 subtitle="一层表面，行间细线"
+// @card group="内容" page height=256 subtitle="一层表面，行间细线"
 import { Button, StatusBadge } from "onetree";
 
 const ROWS = [

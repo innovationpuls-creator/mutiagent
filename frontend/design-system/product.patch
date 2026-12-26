@@ -452,10 +452,20 @@ index b1540c9..cc04da6 100644
  					<header className="ui-dialog-header">
  						{title ? (
 diff --git a/src/components/ui/Drawer.tsx b/src/components/ui/Drawer.tsx
-index 8bd59ca..89bacca 100644
+index 8bd59ca..e81cb59 100644
 --- a/src/components/ui/Drawer.tsx
 +++ b/src/components/ui/Drawer.tsx
-@@ -95,7 +95,14 @@ export function Drawer({
+@@ -67,7 +67,8 @@ export function Drawer({
+ 						className={["ui-drawer", className].filter(Boolean).join(" ")}
+ 						variants={reduceMotion ? undefined : motionPresets.drawerSlide}
+ 						initial={reduceMotion ? { opacity: 0 } : "initial"}
+-						animate={reduceMotion ? { opacity: 1 } : "animate"}
++						// 滑到一半时打开了减少动效，也要回到屏幕里
++						animate={reduceMotion ? { opacity: 1, x: 0 } : "animate"}
+ 						exit={reduceMotion ? { opacity: 0 } : "exit"}
+ 						transition={reduceMotion ? motionTokens.instant : undefined}
+ 					>
+@@ -95,7 +96,14 @@ export function Drawer({
  								</button>
  							</div>
  						</header>

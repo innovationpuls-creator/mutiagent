@@ -1,4 +1,4 @@
-// @card group="内容" height=320 subtitle="布局一步到位，下面的内容滑开让位"
+// @card group="内容" height=423 subtitle="布局一步到位，下面的内容滑开让位"
 import { Fold, FoldArrow, installFold } from "onetree";
 import { useEffect, useRef, useState } from "react";
 

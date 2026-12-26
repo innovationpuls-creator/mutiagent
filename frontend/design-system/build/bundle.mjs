@@ -152,6 +152,7 @@ export function buildCss({
 	primitives,
 	known,
 	used,
+	type,
 }) {
 	const read = (name) => fs.readFileSync(path.join(styles, name), "utf8");
 	const tokens = read("tokens.css");
@@ -161,7 +162,11 @@ export function buildCss({
 	const parts = [
 		["基础样式", fs.readFileSync(path.join(src, "preflight.css"), "utf8")],
 		["其余变量", restVars(vars, known)],
-		["随宽度变化的变量与小字", without(tokens, [...root, /^body$/])],
+		[
+			"随宽度变化的变量与小字",
+			without(tokens, [...root, /^body$/, /^\.whisper-dot/]),
+		],
+		["字号类名", type],
 		["基础与控件", without(read("global.css"), GLOBAL_DROP)],
 		["品牌面", without(brand, root)],
 		["学生端舞台", read("stage.css")],

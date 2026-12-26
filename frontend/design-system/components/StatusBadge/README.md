@@ -8,9 +8,9 @@
 | 属性 | 取值 | 说明 |
 | --- | --- | --- |
 | `variant` | `whisper` `pill` | 默认圆点加文字；`pill` 是胶囊，只放在没有外框的地方 |
-| `tone` | `neutral` `accent` `success` `warning` `error` `info` | `accent` 只给正在学的那一项，绿色只表示学完 |
+| `tone` | `neutral` `accent` `success` `warning` `error` `info` | 默认 `neutral`。`accent` 只给正在学的那一项，绿色只表示学完 |
 | `surface` | `light` `dark` | 深色面板上用 `dark` |
-| `showDot` | 布尔 | 圆点只是辅助，状态必须写成文字 |
+| `showDot` | 布尔 | `whisper` 默认显示，`pill` 默认不显示。圆点只是辅助，状态必须写成文字 |
 
 ```jsx
 <StatusBadge tone="success">学完了</StatusBadge>

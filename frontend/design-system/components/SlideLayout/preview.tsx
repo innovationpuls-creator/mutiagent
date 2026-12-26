@@ -1,4 +1,4 @@
-// @card group="版式" page height=590 subtitle="幻灯片：封面、大数字、弧线上的几件事、深墨讲图、结尾"
+// @card group="版式" page height=874 subtitle="幻灯片：封面、大数字、弧线上的几件事、深墨讲图、结尾"
 import { Mascot } from "onetree";
 
 const WRONG = 68;

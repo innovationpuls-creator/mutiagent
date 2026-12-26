@@ -13,11 +13,14 @@
 | `busy` | 布尔 | 提交中设为 `true`：关不掉，避免丢结果 |
 | `size` | `compact` `default` `wide` | 480、640、1120px |
 | `footer` | 元素 | 主按钮放最右 |
+| 子元素 | 任意 | 必填，正文 |
 
 ```jsx
 <Button {...originProps("quiz")} onClick={open}>章节测验</Button>
 <Surface open={isOpen} origin="quiz" title="章节测验" onClose={close}>…</Surface>
 ```
+
+一直渲染，用 `open` 控制，不要条件渲染，否则没有关闭动画。
 
 **动效**：动词 `rise`。起点控件和表面第一帧完全重合；只动 `transform` 和 `opacity`；外面有 `PageStage` 时页面同时缩到 98.5%。同一时刻只有一个大动作，占不到时改为淡入。
 

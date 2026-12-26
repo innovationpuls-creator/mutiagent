@@ -1,4 +1,4 @@
-// @card group="反馈" height=200 subtitle="一道或几道同心环，中间可放数字"
+// @card group="反馈" height=160 subtitle="一道或几道同心环，中间可放数字"
 import { Button, ProgressRing } from "onetree";
 import { useState } from "react";
 

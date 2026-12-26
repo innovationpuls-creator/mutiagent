@@ -1,4 +1,4 @@
-// @card group="反馈" height=170 subtitle="说明在上，数字大、单位小"
+// @card group="反馈" height=124 subtitle="说明在上，数字大、单位小"
 import { Button, StatFigures } from "onetree";
 import { useState } from "react";
 

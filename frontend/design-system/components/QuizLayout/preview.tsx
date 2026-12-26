@@ -1,4 +1,4 @@
-// @card group="版式" page height=800 subtitle="答题：题号排在弧线上，交卷后背景转成金色"
+// @card group="版式" page height=805 subtitle="答题：题号排在弧线上，交卷后背景转成金色"
 import {
 	Button,
 	easeHeight,

@@ -1,4 +1,4 @@
-// @card group="反馈" height=150 subtitle="圆点加文字，或胶囊"
+// @card group="反馈" height=117 subtitle="圆点加文字，或胶囊"
 import { StatusBadge } from "onetree";
 
 export default function Preview() {

@@ -11,6 +11,8 @@
 | `title` | 字符串 | 一句话说清情况 |
 | `description` | 文字 | 原因，或接下来做什么 |
 | `actions` | 元素 | `empty` 给下一步，`error` 给重试 |
+| `icon` | 元素 | 换掉默认图标 |
+| `ariaLabel` | 字符串 | 这一块的读屏名称 |
 
 ```jsx
 <FeedbackState variant="error" title="没能打开课程"
@@ -23,9 +25,11 @@
 **不用 React**：
 
 ```html
-<div class="ui-feedback" data-variant="empty">
-  <h3 class="ui-feedback-title">还没有课程</h3>
+<div class="ui-feedback" data-variant="empty" role="status">
+  <h2 class="ui-feedback-title">还没有课程</h2>
   <p class="ui-feedback-desc">先完成画像，再生成学习路径。</p>
   <div class="ui-feedback-actions"><button class="button button-primary ot-press">填写画像</button></div>
 </div>
 ```
+
+出错时写 `data-variant="error"` 和 `role="alert"`。

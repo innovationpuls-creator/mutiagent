@@ -1,4 +1,4 @@
-// @card group="操作" height=150 subtitle="选中底块在标签之间滑动"
+// @card group="操作" height=92 subtitle="选中底块在标签之间滑动"
 import { Tabs } from "onetree";
 import { useState } from "react";
 

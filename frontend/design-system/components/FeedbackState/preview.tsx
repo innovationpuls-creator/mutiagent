@@ -1,4 +1,4 @@
-// @card group="反馈" height=380 subtitle="加载、空、出错三种整块提示"
+// @card group="反馈" height=326 subtitle="加载、空、出错三种整块提示"
 import { Button, FeedbackState } from "onetree";
 
 export default function Preview() {

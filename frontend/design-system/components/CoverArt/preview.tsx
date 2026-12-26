@@ -1,4 +1,4 @@
-// @card group="品牌" height=360 subtitle="课程封面：双色网点，加一枚线条图标"
+// @card group="品牌" height=344 subtitle="课程封面：每门课一种颜色的弧线，加一枚线条图标"
 import { Atom, Code, Dna, Landmark, Lock, Sigma } from "lucide-react";
 import { CoverArt, coverSeed } from "onetree";
 

@@ -1,4 +1,4 @@
-// @card group="内容" height=300 subtitle="AI 生成的内容在原位长出来"
+// @card group="内容" height=228 subtitle="AI 生成的内容在原位长出来"
 import { Button, framer, Grow } from "onetree";
 import { useState } from "react";
 

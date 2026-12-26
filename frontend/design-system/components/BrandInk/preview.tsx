@@ -1,4 +1,4 @@
-// @card group="品牌" page height=460 subtitle="深墨块、哑光面、舞台字号"
+// @card group="品牌" page height=384 subtitle="深墨块、哑光面、舞台字号"
 import { Button } from "onetree";
 
 export default function Preview() {

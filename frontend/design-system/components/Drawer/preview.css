@@ -1,3 +1,7 @@
+/* 给打开后的浮层留地方 */
+body {
+	min-block-size: 520px;
+}
 .drawer-fields {
 	display: grid;
 	gap: var(--space-16);

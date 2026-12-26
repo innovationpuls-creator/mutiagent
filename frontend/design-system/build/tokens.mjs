@@ -1,4 +1,6 @@
 /** 令牌：值全部从 tokens.css、brand-surfaces.css 和动效库读出，这里只做归类和换写法。 */
+
+import { contrast } from "./contrast.mjs";
 import { customProps, topLevel } from "./css.mjs";
 import * as notes from "./notes.mjs";
 import { TYPE_FAMILIES, TYPE_GROUPS } from "./type.mjs";
@@ -14,15 +16,6 @@ export function productVars(sources) {
 			if (prelude === ":root" && body)
 				for (const [name, value] of customProps(body)) vars.set(name, value);
 	return vars;
-}
-
-/** 手机宽度下改写的字号。 */
-export function phoneVars(css) {
-	const block = topLevel(css).find(
-		({ prelude }) => prelude === "@media (max-width: 767px)",
-	);
-	const vars = customProps(topLevel(block.body)[0].body);
-	return new Map([...vars].filter(([name]) => name.startsWith("text-")));
 }
 
 const number = (n) => {
@@ -51,7 +44,11 @@ function pick(vars, table) {
 }
 
 function colors(vars) {
-	return pick(vars, notes.COLOR).map((token) => {
+	return pick(vars, notes.COLOR).map((entry) => {
+		const token = {
+			...entry,
+			usage: notes.withGrounds(entry.name, entry.usage),
+		};
 		const alias = /^var\(--([\w-]+)\)$/.exec(token.value)?.[1];
 		if (alias) {
 			if (!(alias in notes.COLOR))
@@ -227,6 +224,24 @@ export function buildTokens(vars, motion, fonts) {
 	return json;
 }
 
+/** 用途里写的“不低于多少”按取值核对，改了颜色也不会说错。 */
+function checkContrast({ tokens }) {
+	const value = (name) => {
+		const found = tokens.find((t) => t.name === name)?.value;
+		if (!found) throw new Error(`没有颜色 ${name}`);
+		const alias = /^\{(.+)\}$/.exec(found)?.[1];
+		return alias ? value(alias) : found;
+	};
+	for (const [name, [grounds, floor]] of Object.entries(notes.GROUNDS))
+		for (const ground of grounds) {
+			const got = contrast(value(name), value(ground));
+			if (got < floor)
+				throw new Error(
+					`${name} 放在 ${ground} 上只有 ${got.toFixed(2)}:1，低于 ${floor}:1`,
+				);
+		}
+}
+
 const OTHER = [
 	"spacing",
 	"radius",
@@ -240,6 +255,7 @@ const OTHER = [
 ];
 
 function check(json) {
+	checkContrast(json.color);
 	const seen = new Set();
 	const all = [json.color, ...OTHER.map((key) => json[key])];
 	for (const family of all)
@@ -264,22 +280,30 @@ export const tokenNames = (json) =>
 const line = ({ name, value }) =>
 	`  --${name}: ${value.replace(/^\{(.+)\}$/, "var(--$1)")};`;
 
-/** tokens.css：给不读 tokens.json 的页面直接引用。 */
-export function tokensCss(title, json, vars, phone) {
+/** 字号类名。放在 bundle.css 里，窄屏能跟着变量变小；网页保存时只重写 tokens.css，不会丢。 */
+export function typeCss(json) {
+	const sizes = new Map(
+		TYPE_GROUPS.flatMap((g) => g.styles.map((s) => [s.name, s.from])),
+	);
+	return json.type.groups
+		.flatMap((group) =>
+			group.styles.map((s) => {
+				const from = sizes.get(s.name);
+				const size = from ? `var(--${from})` : s.fontSize;
+				return `.${s.name} { font-family: var(--font-${group.family}); font-size: ${size}; line-height: ${s.lineHeight}; font-weight: ${s.fontWeight}; }`;
+			}),
+		)
+		.join("\n");
+}
+
+/**
+ * tokens.css：和网页保存时由 tokens.json 写出的格式一致，不多放东西，否则在网页上保存一次就丢了。
+ * 随宽度变化的字号和字号类名在 bundle.css 里。
+ */
+export function tokensCss(title, json) {
 	const faces = json.type.fonts.map(
 		(f) =>
 			`@font-face { font-family: "${f.family}"; src: url("${f.file}") format("woff2"); font-weight: ${f.weight}; font-style: ${f.style}; font-display: swap;${f.unicodeRange ? ` unicode-range: ${f.unicodeRange};` : ""} }`,
-	);
-	const sizes = Object.fromEntries(
-		TYPE_GROUPS.flatMap((g) => g.styles.map((s) => [s.name, s.from])).filter(
-			([, from]) => from,
-		),
-	);
-	const styles = json.type.groups.flatMap((group) =>
-		group.styles.map(
-			(s) =>
-				`.${s.name} { font-family: var(--font-${group.family}); font-size: ${sizes[s.name] ? `var(--${sizes[s.name]})` : s.fontSize}; line-height: ${s.lineHeight}; font-weight: ${s.fontWeight}; }`,
-		),
 	);
 	return [
 		`/* ${title} — generated from tokens.json */`,
@@ -296,17 +320,6 @@ export function tokensCss(title, json, vars, phone) {
 			([key, stack]) => `  --font-${key}: ${stack};`,
 		),
 		"}",
-		// 字号随宽度变化，类名跟着变量走。
-		":root {",
-		...[...phone.keys()].map((name) => `  --${name}: ${vars.get(name)};`),
-		...Object.values(sizes)
-			.filter((name) => !phone.has(name))
-			.map((name) => `  --${name}: ${vars.get(name)};`),
-		"}",
-		"@media (max-width: 767px) { :root {",
-		...[...phone].map(([name, value]) => `  --${name}: ${value};`),
-		"} }",
-		...styles,
 		"",
 	].join("\n");
 }

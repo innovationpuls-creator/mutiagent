@@ -23,6 +23,7 @@ import {
 	X,
 } from "lucide-react";
 import { getMotionTier } from "../../src/lib/motion";
+import { stopWhenReduced } from "./still";
 
 export { CoverArt, coverSeed } from "../../src/components/brand/CoverArt";
 export { courseMarkOf } from "../../src/components/brand/courseMark";
@@ -55,7 +56,6 @@ export {
 	installFold,
 	originProps,
 	PageStage,
-	requestTurn,
 	SHAKE_KEYFRAMES,
 	SHAKE_TRANSITION,
 	subscribeMotionTier,
@@ -126,3 +126,4 @@ export const framer = {
 
 // 一加载就写好 <html data-motion-tier>，样式和脚本从第一帧起用同一个档位。
 getMotionTier();
+stopWhenReduced();

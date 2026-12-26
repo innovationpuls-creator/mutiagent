@@ -2,6 +2,10 @@
 
 首页和落地页的骨架。背景是一片暖光和一道弧线，弧线就是进度：站点写在线上，AI 角色站在现在这一步。
 
+- **用在**：首页、落地页、海报，有进度可讲的页面。
+- **不用在**：表单、设置、长文（用 `ListLayout`）。
+- **要准备**：一句标题、一个主按钮、最多五站的名称和状态。
+
 ```html
 <nav class="site-nav" data-over aria-label="主导航"><span class="site-brand">one-tree</span><a href="/" aria-current="page">首页</a>…</nav>
 <main>
@@ -18,7 +22,9 @@
     </ol>
     <div class="field-walker" data-at="9"><!-- Mascot，size 用 perch，静态写法见 Mascot --></div>
   </section>
-  <section class="page">…</section>
+  <section class="page">
+    <section><header class="section-head"><h2>我的课程</h2></header><div class="list">…</div></section>
+  </section>
 </main>
 ```
 
@@ -37,7 +43,8 @@
 - 没有放 AI 角色时，现在这一站自己显示圆点。
 - 换到下一站用 `OneTree.moveAlong(元素, 9)`，角色沿着弧线走过去，不抄近道。
 - 背景上的主按钮用深色款 `button-dark`，珊瑚色按钮在珊瑚色的光上看不清。
-- 背景下面回到纸面：正文写在 `.page` 里，左边线自动和标题对齐。
+- 背景下面回到纸面：正文写在 `.page` 里，左边线自动和标题对齐。每一块内容（标题加它的列表）各写一个 `<section>`，块与块的距离才对。
 - 手机上文字在上、弧线在下，不用另写。
+- 海报导出成图片：窗口宽 1280px，截整页。直接打印成 A4 会分页，表格可能被截断。
 
 列表、进度条、操作结果这些类名见 `ListLayout`，答题见 `QuizLayout`。

@@ -3,7 +3,7 @@ export const TYPE_FAMILIES = {
 	brand: '"Caveat", "LXGW WenKai", cursive',
 	heading: '"LXGW WenKai", serif',
 	body: '"LXGW WenKai", serif',
-	mono: '"LXGW WenKai Mono", "LXGW WenKai", ui-monospace, monospace',
+	mono: '"LXGW WenKai Mono", ui-monospace, "LXGW WenKai", monospace',
 };
 
 export const TYPE_GROUPS = [

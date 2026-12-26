@@ -1,4 +1,4 @@
-// @card group="动效" page height=1180 subtitle="动画的逻辑：谁引起的，接着谁，后果多大，反悔了怎么办"
+// @card group="动效" page height=1310 subtitle="动画的逻辑：谁引起的，接着谁，后果多大，反悔了怎么办"
 import {
 	Button,
 	deliver,

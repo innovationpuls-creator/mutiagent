@@ -1,6 +1,6 @@
 /**
  * 比产品做得更好的地方。产品代码是起点，不是标准：这里的取值覆盖产品的同名令牌。
- * 每条都要写原因；差异清单（docs 里的《和产品的差异》）由这张表和 src/improve.css 生成。
+ * 每条都要写原因；差异清单 DIFFERENCES.md 由这张表和 src/improve.css 生成。
  */
 export const IMPROVED = {
 	"color-background": {
@@ -68,11 +68,11 @@ export const IMPROVED = {
 		why: "跟着错误色调整",
 	},
 	"color-success": {
-		value: "oklch(54% 0.1 145)",
-		why: "原来 1.8，圆点看不清",
+		value: "oklch(43% 0.1 145)",
+		why: "原来 1.8，圆点看不清；比珊瑚和警告色深一档，不只靠红绿区分",
 	},
 	"color-intent-success": {
-		value: "oklch(54% 0.1 145)",
+		value: "oklch(43% 0.1 145)",
 		why: "和完成色统一",
 	},
 	"color-success-bg": {
@@ -86,6 +86,22 @@ export const IMPROVED = {
 	"color-warning-bg": {
 		value: "oklch(90% 0.08 82)",
 		why: "原来和纸面同色，胶囊没有形状",
+	},
+	"color-intent-warning": {
+		value: "oklch(57% 0.115 70)",
+		why: "原来在浅底上约 1.9，图形看不清；和警告色统一",
+	},
+	"color-intent-info": {
+		value: "oklch(55% 0.09 250)",
+		why: "原来在浅底上约 2.1，图形看不清",
+	},
+	"dark-text-muted": {
+		value: "oklch(69% 0.02 235)",
+		why: "原来在抬起的深色层上只有 4.0 到 4.3",
+	},
+	"font-mono": {
+		value: '"LXGW WenKai Mono", ui-monospace, "LXGW WenKai", monospace',
+		why: "没装霞鹜等宽的电脑上，代码会落到不等宽的字体",
 	},
 	"color-disabled-text": {
 		value: "oklch(49% 0.02 235)",

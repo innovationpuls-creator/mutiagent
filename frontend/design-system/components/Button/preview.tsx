@@ -1,4 +1,4 @@
-// @card group="操作" height=200 subtitle="主、次、文字、危险、图标、深色，两档尺寸"
+// @card group="操作" height=172 subtitle="主、次、文字、危险、图标、深色，三档尺寸"
 import { ChevronRight } from "lucide-react";
 import { Button } from "onetree";
 
@@ -14,6 +14,9 @@ export default function Preview() {
 				<Button variant="dark">查看依据</Button>
 			</div>
 			<div className="pv-row">
+				<Button variant="dark" size="lg">
+					开始测验
+				</Button>
 				<Button size="sm">继续学习</Button>
 				<Button size="sm" variant="secondary">
 					换一个来源

@@ -1,4 +1,4 @@
-// @card group="AI 动作" height=420 subtitle="分步生成，在原位显示走到哪一步"
+// @card group="AI 动作" height=386 subtitle="分步生成，在原位显示走到哪一步"
 import { Button, GrowSteps } from "onetree";
 
 export default function Preview() {

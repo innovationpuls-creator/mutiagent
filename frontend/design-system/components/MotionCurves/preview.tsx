@@ -1,4 +1,4 @@
-// @card group="动效" page height=660 subtitle="五根弹簧和翻页的曲线、时长"
+// @card group="动效" page height=527 subtitle="五根弹簧和翻页的曲线、时长"
 import {
 	Button,
 	compositorTransition,

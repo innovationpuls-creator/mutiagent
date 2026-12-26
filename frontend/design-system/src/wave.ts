@@ -217,7 +217,10 @@ function painter(): Painter | null {
 			set(drops, "uFar", far);
 			gl.drawArrays(gl.POINTS, 0, DROPS);
 		},
-		free: () => gl.getExtension("WEBGL_lose_context")?.loseContext(),
+		free: () => {
+			if (!gl.isContextLost())
+				gl.getExtension("WEBGL_lose_context")?.loseContext();
+		},
 	};
 }
 
@@ -259,6 +262,9 @@ let current: {
 
 /** 正在蓄力：页面已经在朝提交的地方陷下去，别的动作先不碰它。 */
 export const isGathering = () => current?.gathering() ?? false;
+
+/** 浪走到一半就收掉，内容直接换好。 */
+export const finishWave = () => current?.finish();
 
 /** 不能放浪的时候：直接换好，淡入 120ms。 */
 async function plain(swap: () => void) {

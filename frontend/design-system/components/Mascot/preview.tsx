@@ -1,4 +1,4 @@
-// @card group="品牌" height=260 subtitle="AI 角色：看着指针、捂眼、笑、担心"
+// @card group="品牌" height=244 subtitle="AI 角色：看着指针、捂眼、笑、担心"
 import { Mascot, Tabs } from "onetree";
 import { useState } from "react";
 

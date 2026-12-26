@@ -1,4 +1,4 @@
-// @card group="动效" height=460 subtitle="整页的进入、等待和翻页"
+// @card group="动效" height=372 subtitle="整页的进入、等待和翻页"
 import { Button, PageStage, Tabs, wavePage } from "onetree";
 import { useState } from "react";
 import { flushSync } from "react-dom";

@@ -1,4 +1,4 @@
-// @card group="AI 动作" page height=620 subtitle="发起、生长、暂停、失败、重试、落定"
+// @card group="AI 动作" page height=456 subtitle="发起、生长、暂停、失败、重试、落定"
 import {
 	aiNextPhase,
 	Button,
@@ -101,7 +101,7 @@ function Controls({
 		case "running":
 			return (
 				<Button variant="secondary" onClick={() => send("pause")}>
-					暂停
+					暂停生成
 				</Button>
 			);
 		case "paused":

@@ -1,4 +1,4 @@
-// @card group="版式" page height=620 subtitle="列表页：导航、深墨块、列表、进度条、操作结果"
+// @card group="版式" page height=902 subtitle="列表页：导航、深墨块、列表、进度条、操作结果"
 import { Button, flipList, StatusBadge } from "onetree";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -15,7 +15,7 @@ const COURSES = [
 ] as const;
 const STATE = {
 	learning: { tone: "accent", text: "正在学" },
-	todo: { tone: "neutral", text: "没开始" },
+	todo: { tone: "neutral", text: "未开始" },
 	done: { tone: "success", text: "学完了" },
 } as const;
 

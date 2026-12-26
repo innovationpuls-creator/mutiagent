@@ -8,9 +8,13 @@
 | 属性 | 取值 | 说明 |
 | --- | --- | --- |
 | `variant` | `primary` `secondary` `ghost` `danger` `icon` `dark` | 默认 `primary`；`dark` 在纸面和深色面板上都能用，一屏最多一个。招牌背景上的主按钮用它 |
-| `size` | `lg` `md` `sm` | 56、44、36px 高。`lg` 只给首屏和答题的主按钮 |
+| `size` | `lg` `md` `sm` | 56、44、36px 高，默认 `md`。`lg` 只给首屏和答题的主按钮 |
 | `loading` | 布尔 | 文字换成“处理中”，再点没有反应，焦点留在按钮上 |
 | `icon` | 元素 | 只给 `icon` 款和方向箭头；动作按钮不加装饰图标 |
+| `disabled` | 布尔 | 不能点，旁边写一行原因 |
+| 子元素 | 文字 | 必填（`icon` 款除外），写动作 |
+
+其余属性和 `ref` 传给原生 `<button>`。`type` 默认 `button`，提交表单的那个要写 `type="submit"`。
 
 ```jsx
 <Button onClick={generate}>生成本章内容</Button>

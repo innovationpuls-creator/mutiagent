@@ -1,4 +1,4 @@
-// @card group="动效" page height=920 subtitle="九个动词，点播放看效果"
+// @card group="动效" page height=912 subtitle="九个动词，点播放看效果"
 import { Button, Mascot, play, VERBS } from "onetree";
 import { type ReactNode, useRef, useState } from "react";
 

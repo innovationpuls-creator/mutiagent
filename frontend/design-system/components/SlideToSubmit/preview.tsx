@@ -1,4 +1,4 @@
-// @card group="操作" height=300 subtitle="拖过八成松手才提交；键盘按 Enter 提交"
+// @card group="操作" height=269 subtitle="拖过八成松手才提交；键盘按 Enter 提交"
 import { Button, SlideToSubmit } from "onetree";
 import { useState } from "react";
 
