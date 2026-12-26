@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.quiz_policy import PASSING_SCORE
+from app.core.security import MAX_PASSWORD_BYTES, PASSWORD_BYTE_LIMIT_MESSAGE
 
 AuthType = Literal["password", "oauth"]
 UserRole = Literal["student", "admin"]
@@ -39,6 +40,12 @@ def _validate_required_text(value: str) -> str:
     if not trimmed:
         raise ValueError("不能为空")
     return trimmed
+
+
+def _validate_password_bytes(value: str) -> str:
+    if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError(PASSWORD_BYTE_LIMIT_MESSAGE)
+    return value
 
 
 def _validate_class_name_is_not_identifier(identifier: str, class_name: str) -> None:
@@ -90,6 +97,11 @@ class LoginRequest(BaseModel):
     def validate_account(cls, v: str) -> str:
         return _validate_identifier(v)
 
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _validate_password_bytes(v)
+
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -112,11 +124,17 @@ class RegisterRequest(BaseModel):
     def validate_required_text(cls, v: str) -> str:
         return _validate_required_text(v)
 
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _validate_password_bytes(v)
+
     @field_validator("confirm_password")
     @classmethod
     def passwords_match(cls, confirm_password: str, info: object) -> str:
+        _validate_password_bytes(confirm_password)
         data = getattr(info, "data", {})
-        if data.get("password") != confirm_password:
+        if "password" in data and data["password"] != confirm_password:
             raise ValueError("两次输入的密码不一致")
         return confirm_password
 
@@ -167,6 +185,11 @@ class AdminAccountCreateRequest(BaseModel):
     def validate_required_text(cls, v: str) -> str:
         return _validate_required_text(v)
 
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _validate_password_bytes(v)
+
     @model_validator(mode="after")
     def class_name_must_not_equal_identifier(self) -> "AdminAccountCreateRequest":
         _validate_class_name_is_not_identifier(self.identifier, self.class_name)
@@ -192,6 +215,13 @@ class AdminAccountUpdateRequest(BaseModel):
     @classmethod
     def validate_required_text(cls, v: str) -> str:
         return _validate_required_text(v)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str | None) -> str | None:
+        if not v:
+            return v
+        return _validate_password_bytes(v)
 
     @model_validator(mode="after")
     def class_name_must_not_equal_identifier(self) -> "AdminAccountUpdateRequest":
