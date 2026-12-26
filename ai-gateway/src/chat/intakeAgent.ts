@@ -30,7 +30,7 @@ export const MAX_INTAKE_CORRECTIONS = 2;
 /** 逐级看目录比一次看整本多几轮；默认的 8 轮可能来不及提交草案。 */
 const MAX_INTAKE_TURNS = 16;
 /** 只给模型看：后端点名的小节可能还没展开过，直接引用会被当成不存在。 */
-const REBIND_HINT = "没有展开或搜索到过的小节，先用 open_chapter 打开它所在的章再引用。换了小节后，课名和 purpose 也要改成这些小节真正讲的内容。";
+const REBIND_HINT = "没有展开或搜索到过的小节，先用 open_chapter 打开它所在的章再引用。";
 export const INTAKE_FAILED_TEXT = "课程草案生成失败，请重试生成学习路径草案。你原有的草稿没有被改动。";
 
 export type IntakeOutcome =
