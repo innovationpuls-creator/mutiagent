@@ -16,7 +16,10 @@ from app.models import KnowledgeBaseIngestionJob, Textbook
 from app.services.embedding_client import EmbeddingClient, embedding_client_from_env
 from app.services.knowledge_base_service import (
     IngestionJobOwnershipLost,
+    lock_textbook_for_update,
+    mark_ingestion_job_failed_without_textbook_mutation,
     run_claimed_textbook_source_ingestion,
+    textbook_ingestion_block_reason,
 )
 from app.services.section_index_service import refresh_next_textbook
 from app.services.worker_health_service import (
@@ -52,15 +55,25 @@ def claim_next_ingestion_job(
             )
             .limit(1)
             .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
         ).first()
         if job is None:
             session.rollback()
             return None
+
+        # Lock order: ingestion job -> textbook -> index state.
+        textbook = lock_textbook_for_update(session, job.textbook_id)
+        block_reason = textbook_ingestion_block_reason(textbook)
+        if block_reason is not None:
+            mark_ingestion_job_failed_without_textbook_mutation(
+                session, job, block_reason, now
+            )
+            continue
+        assert textbook is not None
         if job.attempt_count >= job.max_attempts:
-            _mark_exhausted_job_failed(session, job, now)
+            _mark_exhausted_job_failed(session, job, textbook, now)
             continue
 
-        textbook = session.get(Textbook, job.textbook_id)
         job.status = "running"
         job.attempt_count += 1
         job.worker_id = worker_id
@@ -69,10 +82,9 @@ def claim_next_ingestion_job(
         job.lease_expires_at = now + LEASE_DURATION
         job.updated_at = now
         job.error_message = ""
-        if textbook is not None:
-            textbook.ingestion_status = "processing"
-            textbook.ingestion_error_message = ""
-            session.add(textbook)
+        textbook.ingestion_status = "processing"
+        textbook.ingestion_error_message = ""
+        session.add(textbook)
         session.add(job)
         session.commit()
         session.refresh(job)
@@ -247,7 +259,10 @@ def _record_worker_heartbeat_safely(session: Session, worker_id: str) -> None:
 
 
 def _mark_exhausted_job_failed(
-    session: Session, job: KnowledgeBaseIngestionJob, now: datetime
+    session: Session,
+    job: KnowledgeBaseIngestionJob,
+    textbook: Textbook,
+    now: datetime,
 ) -> None:
     message = "教材整理任务已达到最大尝试次数。"
     job.status = "failed"
@@ -255,10 +270,8 @@ def _mark_exhausted_job_failed(
     job.lease_expires_at = None
     job.updated_at = now
     job.error_message = message
-    textbook = session.get(Textbook, job.textbook_id)
-    if textbook is not None:
-        textbook.ingestion_status = "failed"
-        textbook.ingestion_error_message = message
-        session.add(textbook)
+    textbook.ingestion_status = "failed"
+    textbook.ingestion_error_message = message
+    session.add(textbook)
     session.add(job)
     session.commit()
