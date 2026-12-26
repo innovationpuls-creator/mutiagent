@@ -131,7 +131,8 @@ def delete_account(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="不能删除当前登录管理员",
         )
-    _delete_user_owned_rows(session, uid)
+    _ensure_no_owned_programs(session, [uid])
+    delete_user_learning_data(session, uid)
     session.delete(user)
     session.commit()
 
@@ -292,11 +293,6 @@ def export_accounts(session: Session) -> str:
     return output.getvalue()
 
 
-def _delete_user_owned_rows(session: Session, uid: str) -> None:
-    _ensure_no_owned_programs(session, [uid])
-    delete_user_learning_data(session, uid)
-
-
 def _ensure_no_owned_programs(session: Session, uids: list[str]) -> None:
     if not uids:
         return
@@ -318,8 +314,8 @@ def _ensure_no_owned_programs(session: Session, uids: list[str]) -> None:
     raise HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail=(
-            f"账号仍关联班级培养方案（{cohorts}），"
-            "请先转移或删除这些班级培养方案后再删除账号"
+            f"账号仍关联人培方案（{cohorts}），"
+            "请先在数据管理中删除对应人培方案后再删除账号"
         ),
     )
 

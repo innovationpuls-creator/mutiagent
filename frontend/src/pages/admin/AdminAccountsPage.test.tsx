@@ -236,4 +236,36 @@ describe("AdminAccountsPage", () => {
 			expect(screen.queryByText("王管理员二号")).toBeNull();
 		});
 	});
+
+	it("closes the delete dialog and shows the 409 detail when account deletion is blocked", async () => {
+		stubStoredAuth();
+		const conflictMessage =
+			"账号仍关联人培方案（南山大学 / 软件工程 / 一班），请先在数据管理中删除对应人培方案后再删除账号";
+		const adminApi: AdminAccountApi = {
+			listAccounts: vi.fn().mockResolvedValue([adminAccount, managedAccount]),
+			createAccount: vi.fn(),
+			updateAccount: vi.fn(),
+			deleteAccount: vi.fn().mockRejectedValue(new Error(conflictMessage)),
+			batchAccounts: vi.fn(),
+			importAccounts: vi.fn(),
+			exportAccounts: vi.fn(),
+		};
+
+		renderAdminPage(adminApi);
+
+		await waitFor(() => {
+			expect(screen.getByText("王管理员")).toBeTruthy();
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: "删除 王管理员" }));
+		expect(screen.getByText("确认删除 1 个账号？")).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+
+		await waitFor(() => {
+			expect(screen.queryByText("确认删除 1 个账号？")).toBeNull();
+			expect(screen.getByText(conflictMessage)).toBeTruthy();
+		});
+		expect(screen.getByText("王管理员")).toBeTruthy();
+	});
 });

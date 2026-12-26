@@ -268,7 +268,6 @@ export function AdminAccountsPage({
 				});
 				replaceAccounts(nextAccounts);
 			}
-			setDeleteTarget(null);
 			if (
 				editingAccount &&
 				deleteTarget.type === "single" &&
@@ -281,6 +280,7 @@ export function AdminAccountsPage({
 				accountError instanceof Error ? accountError.message : "账号删除失败",
 			);
 		} finally {
+			setDeleteTarget(null);
 			setBusy(false);
 		}
 	};

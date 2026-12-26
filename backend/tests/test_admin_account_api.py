@@ -573,7 +573,7 @@ def test_delete_account_blocks_owner_of_cultivation_program(
     assert delete_owner_response.status_code == 409
     detail = delete_owner_response.json()["detail"]
     assert "南山大学 / 软件工程 / 一班" in detail
-    assert "转移或删除" in detail
+    assert "在数据管理中删除对应人培方案" in detail
 
     with Session(engine) as session:
         assert session.get(User, owner["uid"]) is not None
@@ -678,7 +678,7 @@ def test_batch_delete_is_atomic_when_any_account_owns_cultivation_program(
     assert batch_response.status_code == 409
     detail = batch_response.json()["detail"]
     assert "南山大学 / 软件工程 / 一班" in detail
-    assert "转移或删除" in detail
+    assert "在数据管理中删除对应人培方案" in detail
 
     with Session(engine) as session:
         assert session.get(User, non_owner["uid"]) is not None
