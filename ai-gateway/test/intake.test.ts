@@ -11,7 +11,7 @@ import { toolNamesForStatus } from "../src/chat/intakeAgent.js";
 import { validatePlan } from "../src/chat/pathAgent.js";
 import type { PublishedTextbook, TextbookOutline } from "../src/backendClient.js";
 import { CHAT_USER, baseContext, completeProfile, setupChatHarness } from "./chatHarness.js";
-import { internalServiceUnavailable } from "../src/errors.js";
+import { BackendBusinessError, internalServiceUnavailable } from "../src/errors.js";
 import { impactOf } from "./helpers.js";
 import { TITLES, delegate, intake, plan } from "./pathScript.js";
 
@@ -134,6 +134,24 @@ describe("AC-2 source binding validation and in-turn self-correction", () => {
 		const res = await h.send("s2b", "规划数据结构");
 		expect(patchOf()).toBeNull();
 		expect(res.frames.find((f) => f.event === "message_completed")?.data.full_text).toContain("课程草案生成失败");
+	});
+
+	it("a refusal by the backend tells the model how to rebind; the student never sees that hint", async () => {
+		ctx("s-gap");
+		stockLibrary();
+		h.backend.impactWarnings = () => {
+			throw new BackendBusinessError(422, "课程《复杂度》：中间缺少 tb-ds-s3（小节 3）。");
+		};
+		const attempt = { tool: "propose_or_revise_draft", args: { learning_topic: "数据结构", courses: toolCourses() } };
+		h.primary.queue.push(delegate, ...browse, attempt, attempt, attempt);
+		const res = await h.send("s-gap", "帮我规划数据结构");
+		const seen = JSON.stringify(h.primary.requests.at(-1)!.body.messages);
+		expect(seen).toContain("中间缺少 tb-ds-s3");
+		expect(seen).toContain("先用 open_chapter 打开它所在的章再引用");
+		const reply = String(res.frames.find((f) => f.event === "message_completed")?.data.full_text);
+		expect(reply).toContain("中间缺少 tb-ds-s3");
+		expect(reply).not.toContain("open_chapter");
+		expect(savedIntake()).toBeUndefined();
 	});
 
 	it("refuses a draft proposed without having looked at any textbook outline", async () => {

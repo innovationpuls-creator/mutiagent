@@ -271,6 +271,23 @@ def test_a_wide_gap_lists_seven_sections_and_the_total(ctx) -> None:  # noqa: F8
     assert "等 8 个。" in message
 
 
+def test_a_broken_section_order_is_not_reported_as_a_gap(ctx) -> None:  # noqa: F811
+    _, engine = ctx
+    with Session(engine) as session:
+        rows = session.exec(
+            select(TextbookSectionContent)
+            .where(TextbookSectionContent.section_id.in_(SPANNING))
+            .where(TextbookSectionContent.textbook_id == "textbook-1")
+        ).all()
+        for row in rows:
+            row.order_index = 1
+            session.add(row)
+        session.flush()
+        with pytest.raises(ValueError, match="目录顺序有误") as refused:
+            validate_course_textbook_binding(session, "textbook-1", SPANNING)
+    assert "中间缺少" not in str(refused.value)
+
+
 def test_a_course_may_span_textbook_chapters(ctx) -> None:  # noqa: F811
     client, engine = ctx
     intake = _rebind(_confirmed_intake(), SPANNING)

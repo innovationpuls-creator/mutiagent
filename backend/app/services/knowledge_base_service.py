@@ -1057,16 +1057,18 @@ def _binding_gap_message(session: Session, textbook_id: str, orders: list[int]) 
         )
         .order_by(TextbookSectionContent.order_index)
     ).all()
+    rule = "课程绑定的教材小节必须在目录中连续，可以跨教材章。"
+    if not skipped:
+        return f"{rule}这本教材的目录顺序有误，请改选其他小节。"
     names = "、".join(
         f"{section_id}（{title}）"
         for section_id, title in skipped[:_EVIDENCE_SECTION_LIMIT]
     )
     more = f"等 {len(skipped)} 个" if len(skipped) > _EVIDENCE_SECTION_LIMIT else ""
     return (
-        "课程绑定的教材小节必须在目录中连续，可以跨教材章。"
-        f"中间缺少 {names}{more}。"
-        f"补齐后超过 {_EVIDENCE_SECTION_LIMIT} 个小节时，改选其中较短的一段连续小节，"
-        "或拆成两门课。"
+        f"{rule}中间缺少 {names}{more}。"
+        f"补齐后超过 {_EVIDENCE_SECTION_LIMIT} 个小节时，"
+        f"改选一段不超过 {_EVIDENCE_SECTION_LIMIT} 个的连续小节，或拆成两门课。"
     )
 
 
