@@ -4,7 +4,13 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, create_engine, select
 
 from app.main import create_app
-from app.models import User, UserYearLearningPath
+from app.models import (
+    CultivationProgram,
+    User,
+    UserCourseKnowledgeOutline,
+    UserProfile,
+    UserYearLearningPath,
+)
 from tests.postgres import postgresql_test_url
 
 
@@ -231,3 +237,78 @@ def test_admin_data_management_reads_and_clears_learning_data(
             ).all()
             == []
         )
+
+
+def test_clearing_learning_data_preserves_owned_cultivation_program(
+    tmp_path: Path, monkeypatch
+) -> None:
+    client = make_client(tmp_path, monkeypatch)
+    owner = register(client, "clear-owner@example.com", "admin")
+    owner_uid = owner["user"]["uid"]
+
+    publish_response = client.post(
+        "/api/admin/program/publish",
+        headers=auth_header(owner),
+        json={"courses": course_payload()},
+    )
+    assert publish_response.status_code == 200
+    program_id = publish_response.json()["program_id"]
+
+    engine = create_engine(postgresql_test_url(tmp_path, "program-test"))
+    with Session(engine) as session:
+        session.add(
+            UserProfile(
+                user_uid=owner_uid,
+                profile_data={"major": "软件工程"},
+                profile_text="软件工程",
+            )
+        )
+        session.add(
+            UserYearLearningPath(
+                user_uid=owner_uid,
+                grade_year="year_1",
+                learning_topic="AI",
+                path_data={"grade_year": "year_1"},
+            )
+        )
+        session.add(
+            UserCourseKnowledgeOutline(
+                user_uid=owner_uid,
+                course_id="year_1_course_1",
+                grade_year="year_1",
+                course_name="AI 基础",
+                outline_data={"sections": []},
+            )
+        )
+        session.commit()
+
+    clear_response = client.delete(
+        f"/api/admin/data/users/{owner_uid}/learning-data",
+        headers=auth_header(owner),
+    )
+    assert clear_response.status_code == 204
+
+    with Session(engine) as session:
+        assert session.get(UserProfile, owner_uid) is None
+        assert (
+            session.exec(
+                select(UserYearLearningPath).where(
+                    UserYearLearningPath.user_uid == owner_uid
+                )
+            ).all()
+            == []
+        )
+        assert (
+            session.exec(
+                select(UserCourseKnowledgeOutline).where(
+                    UserCourseKnowledgeOutline.user_uid == owner_uid
+                )
+            ).all()
+            == []
+        )
+        preserved = session.get(CultivationProgram, program_id)
+        assert preserved is not None
+        assert preserved.admin_uid == owner_uid
+        assert preserved.school == "南山大学"
+        assert preserved.major == "软件工程"
+        assert preserved.class_name == "一班"

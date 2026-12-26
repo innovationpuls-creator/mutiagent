@@ -541,6 +541,12 @@
 	gap: var(--space-16);
 }
 
+.admin-data-hint {
+	margin: 0;
+	color: var(--color-text-muted);
+	font-size: var(--text-caption);
+}
+
 .admin-data-user-card span {
 	color: var(--color-text-secondary);
 }
