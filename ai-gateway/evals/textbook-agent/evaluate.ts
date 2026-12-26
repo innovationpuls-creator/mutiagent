@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GROUPS, type Group, submitTool, systemPrompt } from "./groups.js";
-import { type Library, startLibrary } from "./library.js";
+import { type Library, type LibraryServer, startLibrary } from "./library.js";
 import { REPEATS, RunLog, type RunConfig, SEED, execute, planJobs } from "./plan.js";
 import { type EvalModel, type EvalQuery, runQuery } from "./runner.js";
 
@@ -24,13 +24,13 @@ export function loadQueries(): EvalQuery[] {
 }
 
 /** Of the prompt and tool definitions, so that a changed group cannot resume an old log. */
-function groupDigest(group: Group): string {
+export function groupDigest(group: Group, library: Library): string {
 	const session = { outlines: new Map(), rejected: 0 };
-	const tools = [...group.tools(undefined as unknown as Library, session), submitTool(session)];
+	const tools = [...group.tools(library, session), submitTool(session)];
 	return sha256(JSON.stringify([systemPrompt(group), tools.map(({ name, description, parameters }) => ({ name, description, parameters }))]));
 }
 
-function runConfig({ model, thinking }: EvalModel, index: Record<string, unknown>): RunConfig {
+function runConfig({ model, thinking }: EvalModel, library: LibraryServer): RunConfig {
 	const changed = git("status", "--porcelain", "--", ...PRODUCT_CODE, ...HARNESS_CODE, QUERIES);
 	if (changed) throw new Error(`代码或查询有未提交的改动，日志里的提交号会对不上：\n${changed}`);
 	const pi = JSON.parse(readFileSync(join(ROOT, "ai-gateway/node_modules/@earendil-works/pi-ai/package.json"), "utf8")) as { version: string };
@@ -45,8 +45,8 @@ function runConfig({ model, thinking }: EvalModel, index: Record<string, unknown
 		head: git("rev-parse", "HEAD"),
 		seed: SEED,
 		repeats: REPEATS,
-		groups: Object.fromEntries(GROUPS.map((group) => [group.id, { sha256: groupDigest(group), max_turns: group.maxTurns }])),
-		index,
+		groups: Object.fromEntries(GROUPS.map((group) => [group.id, { sha256: groupDigest(group, library), max_turns: group.maxTurns }])),
+		index: library.index,
 	};
 }
 
@@ -63,7 +63,7 @@ export async function evaluate(options: { evalModel: EvalModel; out: string; con
 	const jobs = planJobs(queries);
 	const library = await startLibrary();
 	try {
-		const log = new RunLog(out, runConfig(evalModel, library.index));
+		const log = new RunLog(out, runConfig(evalModel, library));
 		const remaining = log.remaining(jobs);
 		console.log(`共 ${jobs.length} 次运行，已完成 ${jobs.length - remaining.length} 次`);
 		await checkVectors(library, "跑前");

@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { createModels } from "@earendil-works/pi-ai";
 import { type FauxResponseStep, fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { describe, expect, it } from "vitest";
+import { groupDigest } from "../evals/textbook-agent/evaluate.js";
 import { GROUPS, submitTool, systemPrompt } from "../evals/textbook-agent/groups.js";
 import type { Library } from "../evals/textbook-agent/library.js";
 import { type Job, RunLog, type RunConfig, execute, planJobs, waitMs } from "../evals/textbook-agent/plan.js";
@@ -84,6 +85,13 @@ describe("the two groups", () => {
 		expect([B.maxTurns, E.maxTurns]).toEqual([8, 16]);
 		expect(systemPrompt(E)).toContain(`1. ${NAVIGATION_RULE}。最后调用 submit_sections 提交。`);
 		expect(systemPrompt(B).split("\n").slice(2)).toEqual(systemPrompt(E).split("\n").slice(2));
+	});
+
+	it("fingerprints each group's prompt and tools for the log", () => {
+		const [b, e] = [B, E].map((group) => groupDigest(group, fakeLibrary()));
+		expect(b).toMatch(/^[0-9a-f]{64}$/);
+		expect(e).not.toBe(b);
+		expect(groupDigest(E, fakeLibrary())).toBe(e);
 	});
 
 	const main = "64b4771:ai-gateway/src/chat/intakeAgent.ts";
