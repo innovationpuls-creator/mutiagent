@@ -6,10 +6,15 @@ import copy
 import threading
 
 import pytest
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.database import DEMO_USER_UID
-from app.models import ChapterProgress, ChapterQuiz, Textbook
+from app.models import (
+    ChapterProgress,
+    ChapterQuiz,
+    Textbook,
+    TextbookSectionContent,
+)
 from app.services.course_identity import match_courses, source_identity
 from app.services.knowledge_base_service import validate_course_textbook_binding
 from app.services.learning_path_service import get_year_learning_path
@@ -229,6 +234,41 @@ def test_gaps_and_repeats_are_refused_before_a_path_exists(ctx, section_ids) -> 
         json={"intake_courses": intake["courses"]},
     )
     assert preview.status_code == 422
+
+
+def test_a_gap_is_refused_with_the_skipped_sections_and_the_limit(ctx) -> None:  # noqa: F811
+    _, engine = ctx
+    with Session(engine) as session:
+        skipped = session.exec(
+            select(TextbookSectionContent).where(
+                TextbookSectionContent.textbook_id == "textbook-1",
+                TextbookSectionContent.section_id == "textbook-1-section-2",
+            )
+        ).one()
+        with pytest.raises(ValueError) as refused:
+            validate_course_textbook_binding(session, "textbook-1", SKIPPING)
+        listed = f"中间缺少 {skipped.section_id}（{skipped.title}）。"
+    assert listed in str(refused.value)
+    assert "超过 7 个小节" in str(refused.value)
+
+
+def test_a_wide_gap_lists_seven_sections_and_the_total(ctx) -> None:  # noqa: F811
+    _, engine = ctx
+    with Session(engine) as session:
+        rows = session.exec(
+            select(TextbookSectionContent)
+            .where(TextbookSectionContent.textbook_id == "textbook-1")
+            .order_by(TextbookSectionContent.order_index)
+        ).all()
+        inside = [row.section_id for row in rows[1:9]]
+        with pytest.raises(ValueError) as refused:
+            validate_course_textbook_binding(
+                session, "textbook-1", [rows[0].section_id, rows[9].section_id]
+            )
+    message = str(refused.value)
+    assert all(f"{section_id}（" in message for section_id in inside[:7])
+    assert f"{inside[7]}（" not in message
+    assert "等 8 个。" in message
 
 
 def test_a_course_may_span_textbook_chapters(ctx) -> None:  # noqa: F811
