@@ -89,7 +89,7 @@ curl -I https://1.12.69.26
 
 ## 6. 后续一条命令更新
 
-向量服务（embedding server）配置好之前不要部署当前版本：没有它时教材搜索只剩全文匹配。
+数据库镜像带 pgvector，教材向量搜索默认关闭。首次部署带这个镜像的版本前，先看[第 14 节](#14-教材向量搜索)。
 
 ```bash
 /opt/onetree/bin/deploy
@@ -245,3 +245,161 @@ stat -c '%a %U:%G %n' /opt/onetree/.env.production
 ```
 
 正确结果是 root 持有且权限 `600`。
+
+## 14. 教材向量搜索
+
+数据库镜像是按摘要固定的 `pgvector/pgvector:1.0.0-pg18-bookworm`（PostgreSQL 18.7 加 pgvector）。它和原来的 `postgres:18-bookworm` 同为 Debian bookworm，沿用原有的 `postgres_data`。嵌入服务 `embedding`（llama.cpp 加 Qwen3-Embedding-0.6B）默认不启动，只在容器网络内可达。
+
+`/opt/onetree/.env.production` 中的这两行要么都留空，要么一起设置。已部署服务器的文件里没有它们，等同于留空。
+
+```text
+COMPOSE_PROFILES=embedding
+EMBEDDING_BASE_URL=http://embedding:8080
+```
+
+上线分两个阶段。阶段 A 是否单独上线，由项目负责人决定。
+
+下面的命令使用这个简写，每个新终端先执行一次：
+
+```bash
+dc() { docker compose --env-file /opt/onetree/.env.production -f /opt/onetree/deploy/compose.production.yml "$@"; }
+```
+
+### 阶段 A：换数据库镜像，不开嵌入服务
+
+这个阶段教材搜索只用全文检索。README 中的教材查找成绩是开启向量搜索时测的，不代表这个阶段。
+
+1. 确认现在的 PostgreSQL 版本不高于 18.7：
+
+   ```bash
+   dc exec -T postgres psql -U onetree_maintenance -d onetree -Atc 'SHOW server_version'
+   ```
+
+   再确认数据库版本：
+
+   ```bash
+   dc exec -T backend alembic current
+   ```
+
+   版本号要在 `0007` 或之后。早于 `0007` 时先不要部署：`0007` 新增的表引用了用户表，部署失败后自动恢复旧备份会报错，网站会停在维护页，手动回滚也一样。
+
+2. 先拉取镜像。部署脚本在维护页期间执行 migration 时才换镜像，那时拉取失败会让部署失败：
+
+   ```bash
+   docker pull pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784
+   ```
+
+3. 执行 `/opt/onetree/bin/deploy`。部署前备份仍用旧镜像完成，migration 这一步重建 `postgres` 容器。
+
+4. 确认扩展建在 `public` 下：
+
+   ```bash
+   dc exec -T postgres psql -U onetree_maintenance -d onetree -Atc \
+     "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
+   ```
+
+   应输出 `public`。没有输出说明 `0010` 迁移在换镜像之前已经执行过，手动补建：
+
+   ```bash
+   dc exec -T postgres psql -U onetree_maintenance -d onetree -c 'CREATE EXTENSION vector SCHEMA public'
+   ```
+
+### 阶段 B：开启嵌入服务
+
+1. 查看内存和 CPU：
+
+   ```bash
+   free -h
+   nproc
+   ```
+
+   建议 `available` 不低于 4 Gi。这是估计值：按这套参数，CI 实测容器内存峰值为 3.1 到 3.6 GiB，随 CPU 型号而不同（模型、重排后的权重、8192 token 的缓存和计算缓冲），容器内存上限为 4 GiB。没有在生产服务器上测过。内存不够时容器会用交换分区，不报错但明显变慢。
+
+2. 拉取嵌入服务镜像：
+
+   ```bash
+   dc --profile embedding pull embedding
+   ```
+
+   `ghcr.io` 拉不动时，在 `.env.production` 中设置 `LLAMA_CPP_IMAGE=<代理仓库>/ggml-org/llama.cpp` 后重试。标签和摘要不变，拉到的内容相同。
+
+3. 下载模型（约 640 MB）。默认从 ModelScope 下载，也可以把其他下载地址作为参数；SHA-256 不符时不安装。
+
+   ```bash
+   /opt/onetree/deploy/bin/fetch-embedding-model
+   ```
+
+4. 只启动嵌入服务，先测这台机器够不够快。这一步不改网站的配置和容器，但会占用内存和 CPU，选访问少的时候做：
+
+   ```bash
+   dc --profile embedding up -d --wait embedding
+   dc run --rm --no-deps -T -e EMBEDDING_BASE_URL=http://embedding:8080 backend python - <<'PY'
+   import time
+   from app.services.embedding_client import embedding_client_from_env
+   sample = "A binary search tree keeps smaller keys left and larger keys right. " * 30
+   passages = [f"{number}. {sample}"[:1800] for number in range(16)]
+   started = time.monotonic()
+   embedding_client_from_env().embed_passages(passages)
+   print(f"{time.monotonic() - started:.1f} s")
+   PY
+   ```
+
+   worker 生成向量时每批 16 段，最多等 60 秒，超过就整本重来。这个样例约 5500 token；按长度估计，真实英文教材的一批多两三成，中文教材的一批可达它的 4 倍。因此英文教材要求打印的时间在 40 秒以内，中文教材在 12 秒以内（估计值）；超过 60 秒会直接报 `ReadTimeout`。参考：CI 的机器上 llama.cpp 只用 2 个线程，实测约 99 到 197 token/秒，一批约 6600 token 的混合样本用时 33 秒到超过 60 秒。
+
+   达不到时执行 `dc --profile embedding rm -sf embedding` 并停在阶段 A：这台机器建不完索引，需要先改代码（缩小批量或放宽超时）。
+
+5. 在 `/opt/onetree/.env.production` 中加上上面那两行（已有就改成这两个值）。
+
+6. 启动。`backend` 和 `worker` 按新配置重建，`nginx` 要跟着重建，否则仍连接旧的 `backend` 地址：
+
+   ```bash
+   dc up -d --wait
+   dc up -d --wait --force-recreate nginx
+   ```
+
+7. 验证：
+
+   ```bash
+   dc ps embedding
+   dc exec -T postgres psql -U onetree_maintenance -d onetree -c \
+     "SELECT t.textbook_id, s.embedding_model, s.attempted_at FROM textbook t LEFT JOIN textbookindexstate s USING (textbook_id) WHERE t.student_availability_status = 'published'"
+   dc logs --since 10m backend worker
+   docker stats --no-stream
+   ```
+
+   `embedding` 应为 healthy。worker 逐本重建索引，重建好的教材 `embedding_model` 为 `qwen3-embedding-0.6b-q8_0`；全部完成前，向量搜索只覆盖已重建的教材。日志中的 `section_search_degraded` 表示那次搜索退回了全文检索，`section_index_embedding_unavailable` 表示生成向量失败（服务不可用，或一批 16 段超过 60 秒）。
+
+嵌入服务一次只处理一个请求。建索引期间，搜索的查询要排在当前这批之后，等待超过 3 秒就退回全文检索。
+
+### 关闭嵌入服务
+
+先停掉服务，再把 `.env.production` 中那两行改回空值，然后重建：
+
+```bash
+dc --profile embedding rm -sf embedding
+dc up -d --wait
+dc up -d --wait --force-recreate nginx
+```
+
+搜索回到全文检索，已生成的向量留在库中。
+
+### 回滚
+
+- 回滚到换镜像之后的备份：照常执行 `/opt/onetree/bin/rollback <backup-id>`。
+- 回滚到换镜像之前的备份：旧版本的 Compose 文件里没有 `embedding` 服务，开启过的话先执行 `dc --profile embedding rm -sf embedding`。rollback 会换回 `postgres:18-bookworm`，完成后按下面的步骤删除扩展。
+
+### 回到旧镜像后删除扩展
+
+换回旧镜像不会删掉库里的 `vector` 扩展记录，而旧镜像没有扩展文件。下一次部署会在备份这一步失败：终端里只有一段 Python 报错和 `backup command failed`，不写原因；原因在 `dc logs --since 10m postgres` 里，是 `extension "vector" is not available`。即使要部署的是新版本也一样，因为备份先用旧镜像完成。两种情况会走到这一步：回滚到换镜像之前的备份；换镜像的那次部署在建好扩展后失败，并自动恢复。执行：
+
+```bash
+dc exec -T postgres psql -U onetree_maintenance -d onetree -c 'DROP EXTENSION IF EXISTS vector'
+```
+
+向量以 `REAL[]` 存储，删除扩展不丢数据。之后再部署新版本时，按阶段 A 第 4 步确认扩展。
+
+部署失败后网站停在维护页。如果部署输出里有 `automatic recovery did not complete`，说明自动恢复没有完成，先不要撤掉维护页，要先排查恢复失败的原因。没有这句话时，用 `dc ps -a` 确认 `postgres`、`backend`、`worker`、`ai-gateway` 和 `nginx` 都在运行，再撤掉维护页：
+
+```bash
+dc exec -T nginx rm -f /var/www/certbot/.onetree-maintenance
+```

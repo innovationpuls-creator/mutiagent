@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Puts the model of the `embedding` Compose service on this host.
+# Usage: fetch-embedding-model [url]
+set -euo pipefail
+
+url="${1:-https://modelscope.cn/models/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/master/Qwen3-Embedding-0.6B-Q8_0.gguf}"
+model=/var/lib/onetree-models/Qwen3-Embedding-0.6B-Q8_0.gguf
+sha256=06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439
+
+matches() {
+  local actual
+  actual="$(sha256sum "$1")"
+  [[ "${actual%% *}" == "$sha256" ]]
+}
+
+if [[ -f "$model" ]] && matches "$model"; then
+  printf 'already present: %s\n' "$model"
+  exit 0
+fi
+install -d -m 0755 "$(dirname "$model")"
+curl --fail --location --retry 3 --output "$model.part" "$url"
+if ! matches "$model.part"; then
+  rm -f "$model.part"
+  printf 'checksum mismatch, nothing installed: %s\n' "$url" >&2
+  exit 1
+fi
+chmod 0644 "$model.part"
+mv "$model.part" "$model"
+printf 'installed: %s\n' "$model"
