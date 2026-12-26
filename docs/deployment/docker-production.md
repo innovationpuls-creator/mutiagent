@@ -321,7 +321,7 @@ dc() { docker compose --env-file /opt/onetree/.env.production -f /opt/onetree/de
    /opt/onetree/deploy/bin/fetch-embedding-model
    ```
 
-4. 只启动嵌入服务，先测这台机器够不够快。这一步不影响正在运行的网站：
+4. 只启动嵌入服务，先测这台机器够不够快。这一步不改网站的配置和容器，但会占用内存和 CPU，选访问少的时候做：
 
    ```bash
    dc --profile embedding up -d --wait embedding
