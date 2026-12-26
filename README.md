@@ -3,13 +3,19 @@
   <img src="docs/readme/cover.svg" alt="OneTree · 一棵树，让学习像树一样，自然生长。AI 个性化学习系统，包含 TypeScript 网关、FastAPI 内核和五层动效框架" width="100%" />
 </picture></p>
 
-<p align="center"><a href="https://innovationpuls-creator.github.io/onetree/">在线体验（演示数据）</a> · <a href="#动态交互演示">动态交互演示</a> · <a href="#前端交互工程">前端交互工程</a> · <a href="#后端与-ai-架构">后端与 AI 架构</a> · <a href="#工程成绩单">工程成绩单</a> · <a href="#快速开始">快速开始</a></p>
+<p align="center"><a href="https://innovationpuls-creator.github.io/onetree/">在线体验（演示数据）</a> · <a href="#界面">界面</a> · <a href="#快速开始">快速开始</a> · <a href="#架构">架构</a> · <a href="#实现要点">实现要点</a> · <a href="#性能与评测">性能与评测</a> · <a href="#文档">文档</a></p>
 
-OneTree 是一个 AI 个性化学习系统。学生说明目标后，可以按生成的课程路径学习、做测验，并查看成长报告；管理员负责维护培养方案、账号和教材。
+OneTree 是一个 AI 个性化学习系统。学生通过对话建立学习画像，系统据此生成课程路径，再逐节生成讲解、教学视频和交互动画；每章有测验，学完可以生成带引用的成长报告。管理端维护培养方案、账号和教材库。
 
-系统由 React 前端、TypeScript AI 网关和 FastAPI 后端组成，教材由独立的 worker 整理。各部分的测试共用一套接口样例。
+前端用 React，AI 编排用 TypeScript（Hono、LangGraph.js、Pi），业务和数据用 FastAPI + PostgreSQL。几个值得看的点：
 
-## 动态交互演示
+- **多智能体编排**：主管智能体按学生当前阶段分派任务，每个阶段能调用哪些工具由代码决定。
+- **教材检索**：Agent 先做向量搜索，再按需逐级展开章节。150 条查询的 Hit@5 从 85.7% 提高到 93.3%，输入 token 减少 36%。
+- **可恢复的长任务**：章节生成按步骤保存检查点，支持暂停、换页和断线续跑。
+- **模型输出校验**：教材引用、报告里的数字都由后端代码核对，通过后才入库。
+- **自研动效框架**：打断、反向和性能降级统一处理，换页时导航被挡住的时间从约 800 ms 降到 22 ms 以内。
+
+## 界面
 
 <table>
   <tr><td width="50%" valign="top"><img src="docs/readme/demos/login-mascot.gif" alt="登录页：AI 角色的眼睛跟随指针和输入，填写密码时遮眼，登录失败后露出难过的表情" width="100%" /><br />AI 角色的眼睛跟随指针和输入，填写密码时遮住，登录失败后换成难过的表情。</td>
@@ -18,7 +24,7 @@ OneTree 是一个 AI 个性化学习系统。学生说明目标后，可以按�
       <td width="50%" valign="top"><img src="docs/readme/demos/forest-submit.gif" alt="成林测验：写完第三题代码后滑动提交，轨道内显示批改和分析进度，结果面板从滑块处升起，显示 96 分和逐题得分" width="100%" /><br />滑动提交后，滑轨显示批改和分析进度，结果面板从滑块处升起。</td></tr>
 </table>
 
-### 五个学习阶段
+### 学习流程
 
 <table>
   <tr><td width="50%" valign="top"><img src="docs/readme/screens/sprout.webp" alt="萌芽：当前该做的一件事和前后步骤" width="100%" /><br /><strong>萌芽</strong> · 通过对话建立画像，首页显示当前要做的一步。</td>
@@ -32,7 +38,7 @@ OneTree 是一个 AI 个性化学习系统。学生说明目标后，可以按�
 <sub>录屏和截图来自本机运行的生产构建，课程内容和分数是合成的演示数据。录制章节生成时，浏览器基础字号设为 15 px。</sub>
 
 <details>
-<summary>产品首页、模型配置、用量统计和教材知识库界面</summary>
+<summary>更多界面：产品首页、模型配置、用量统计、教材库</summary>
 
 ![产品首页：未登录时看到的介绍](docs/readme/screens/landing.webp)
 
@@ -44,173 +50,19 @@ OneTree 是一个 AI 个性化学习系统。学生说明目标后，可以按�
 
 </details>
 
-## 前端交互工程
-
-<img src="docs/readme/motion-architecture.svg" alt="动效与 AI 动作框架的分层：页面只写意图，向下依赖 L1 和 L3；L1 叠在 L0 统一 SSE 之上；L2 只读 L1、驱动 L3；L3 不含业务逻辑；L5 横跨各层做实测和架构检查" width="100%" />
-
-页面只声明意图，动效和 AI 动作由独立的框架执行。暂停、反向、降级和测量只需实现一次，不必在每个页面里分别组合 `useState` 和 Framer Motion；相应地，新的动效要先加入框架，页面不能自行编写。层号沿用[设计文档](docs/ui-design/12-动效与AI动作框架.md)，其中没有 L4。
-
-以测验结果面板为例，页面只指定起点 `origin`，时长、反向和减少动效由 `Surface` 处理：
-
-```tsx
-<Surface
-	open={isOpen}
-	origin={origin}
-	label="测验结果"
-	scrimClassName="forest-overlay-backdrop"
-	className="forest-overlay-panel"
->
-```
-
-<sub>摘自 <a href="frontend/src/components/forest/ForestQuizOverlay.tsx#L80-L86"><code>ForestQuizOverlay.tsx</code></a>，起点在 <a href="frontend/src/components/ui/SlideToSubmit.tsx"><code>SlideToSubmit.tsx</code></a> 中登记。</sub>
-
-### AI 动作运行时
-
-章节生成时间较长，学生可能在中途暂停、换页或断线。[`lib/ai-action`](frontend/src/lib/ai-action/) 在 React 之外保存动作状态，组件通过 `useSyncExternalStore` 订阅，因此换页后生成仍会继续，暂停后可以从检查点恢复。如果同一章已在生成，运行时会按 [1、2、4 秒](frontend/src/lib/ai-action/store.ts#L16)的间隔重试，之后停止并提示用户。
-
-### 换页与容器变形
-
-[`viewTravel.ts`](frontend/src/lib/motion/viewTravel.ts) 只为离开的页面创建快照。快照不接收指针事件，不会挡住新页面；在导航标签之间切换时不创建快照。
-
-[`containerMorph.ts`](frontend/src/lib/motion/containerMorph.ts) 将触发控件展开为面板。尺寸按对数插值，避免小控件在开始时突然变大。关键帧只包含 `transform` 和 `opacity`，由合成器线程执行；面板在关闭途中也可以从当前位置重新展开。
-
-### 背景与性能降级
-
-首页和登录页使用 WebGL2 [`MeshGradient`](frontend/src/components/brand/WarmField.tsx)，学生端使用 CSS 渐变，课程封面的 [`Dithering`](frontend/src/components/brand/CoverArt.tsx) 保持静止，不占用帧循环。[`environment.ts`](frontend/src/lib/motion/environment.ts) 根据设备能力和长帧数量调整动效档位，换页过渡自身产生的长帧不计入。
-
-### 架构检查与答卷恢复
-
-[架构测试](frontend/src/lib/motion/__arch__/)禁止在框架外直接设置动效时长，并检查各层的依赖方向和文件长度。
-
-[测验草稿](frontend/src/lib/quizDraft/store.ts)保存在 IndexedDB 中，按用户、课程、章节、测验和测验版本隔离。每次提交都带有客户端生成的 UUID，断网重试时，[后端](backend/app/services/forest_submission_service.py)根据它返回已有结果，避免重复批改。
-
-## 后端与 AI 架构
-
-<img src="docs/readme/architecture.svg" alt="系统拓扑：浏览器经 Nginx 按路径分流到 ai-gateway 和 backend，/internal 对外返回 404；网关、后端和知识库 worker 用 X-Internal-Token 互认；网关调用用户配置的模型服务商，后端与 worker 读写 PostgreSQL；三端测试共用 20 份 SSE 样例（18 份录制、2 份手写）和 4 份内部接口契约" width="100%" />
-
-### 网关与后端
-
-[`ai-gateway/`](ai-gateway/) 负责模型编排，[`backend/`](backend/) 负责权限、事务和校验。与在 FastAPI 中运行全部编排相比，独立网关可以直接使用 LangGraph.js 的并行子图，以及 Pi 的多厂商流式调用和工具参数修正，代价是多一个进程和一层内部请求。取舍依据见[设计文档](docs/backend/ts-pi-agent-redesign.md)。[对话状态图](ai-gateway/src/chat/graph.ts)不保存检查点，每轮都从数据库重建上下文，网关重启不影响已保存的会话。
-
-### 个人模型配置
-
-用户可以按[使用场景](ai-gateway/src/models/types.ts)选择模型和备用模型，接入 OAuth 订阅或 OpenAI 兼容服务。凭据[加密](backend/app/core/crypto.py)保存，系统不提供全局密钥；场景未配置时，[解析器](ai-gateway/src/models/resolver.ts)返回 `MODEL_NOT_CONFIGURED`，页面会引导用户完成设置。
-
-### 输出校验
-
-提示词可以减少错误，但不能保证模型始终遵守规则，所以模型输出要通过 Python 代码校验才能写入数据库。编造的教材引用会在这一步被拒绝，模型修改后需要重新提交，生成时间也会相应增加。
-
-课程按[来源模式](backend/app/orchestration/source_mode.py)分为教材课和 AI 编写课。教材课必须引用有效的教材和小节，AI 编写课不能包含教材或页码引用，缺少教材的主题会记入 `KnowledgeGap`。[代码题](backend/app/orchestration/agents/quiz.py)必须对应讲过代码的小节。
-
-[成长报告智能体](ai-gateway/src/ai/growthReport.ts)通过只读工具查找证据。提交报告时，后端会核对引用，并拒绝证据中没有的数字：
-
-```python
-def _validate_numbers(report: ReportNarrative, facts: str) -> None:
-    """Reject new numeric literals; relationships still require cited evidence."""
-    pattern = r"\d+(?:\.\d+)?"
-    allowed = set(re.findall(pattern, facts))
-    prose = [report.overview]
-    for item in [*report.strengths, *report.improvements]:
-        prose.extend([item.title, item.body])
-    unsupported = set(re.findall(pattern, " ".join(prose))) - allowed
-    if unsupported:
-        raise ValueError(f"事实分析出现无来源数值：{sorted(unsupported)}")
-```
-
-<sub>摘自 <a href="backend/app/services/growth_report_service.py#L58-L67"><code>growth_report_service.py</code></a>。这项检查只识别没有来源的数字，数字之间的关系仍要靠引用的证据判断。</sub>
-
-### 教材查找
-
-课程草案要引用教材里真实存在的小节，所以 Agent 得先找到合适的小节。原来的做法是列出教材，再翻看整本目录。英文教材的标题和学生的中文提问对不上时，这种做法容易漏掉小节，目录也会一直占用上下文。
-
-现在有[五个只读工具](ai-gateway/src/chat/textbookNavigation.ts)：搜索小节、列出教材、打开教材看章、打开章看小节、读小节正文。提示词要求默认先搜索，结果不合适时再逐级展开。教材发布后，worker 用配置的嵌入服务为正文建立向量，存进 pgvector；没有配置或服务不可用时，搜索退回 PostgreSQL 全文检索。
-
-用同一个模型测试 150 条有答案的查询，前 5 个结果里有正确小节的，从平均 128.5 条（85.7%）提高到 140 条（93.3%），[数据见下](#教材查找对比)。这个成绩需要开启向量搜索；只用全文检索时没有测过 Agent 的命中率，预计会更低。仓库里的生产配置已包含 pgvector 和嵌入服务，嵌入服务默认关闭，开启方法见[部署文档](docs/deployment/docker-production.md#14-教材向量搜索)。
-
-### 生成与后台任务
-
-每个小节先生成讲解，再[并行](ai-gateway/src/chat/resourceAgent.ts)查找视频和制作动画，最后排版。各阶段分别保存检查点，找不到视频不影响讲解和动画。同一章的生成由[租约](backend/app/services/course_generation_status_service.py)互斥；租约保存在后端进程内存中，多进程部署前需要改为共享存储。
-
-教材整理由[独立 worker](backend/app/workers/knowledge_base_worker.py) 执行。任务记录保存在 PostgreSQL 中，worker 中断后，过期任务可以重新领取。
-
-### 共享契约
-
-前端、网关和后端的测试读取 [`contracts/`](contracts/sse/README.md) 中的同一批样例。SSE 测试比较事件顺序和结构化字段，忽略说明文字；字段不一致时，测试会失败。前端类型由后端的 OpenAPI 生成，CI 会检查两者是否一致。
-
-## 工程成绩单
-
-<img src="docs/readme/benchmarks.svg" alt="优化前后的实测对比，后端四项、前端四项，每行以优化前为满格；数值见下面两张表" width="100%" />
-
-### 后端性能
-
-| 场景 | 改前 | 改后 |
-| :--- | ---: | ---: |
-| 35 个请求等待模型或搜索时占用的连接 | — | 0 |
-| 知识库 Agent 累计占用连接（5 批，每批 10 个请求） | 5,199 ms | 759 ms（−85.4%） |
-| 检查 1,000 个已通过章节 | 783.5 ms，1,000 条 SQL | 10.3 ms，1 条 SQL |
-| 切分 6,400 个教材小节 | 874.0 ms | 74.8 ms |
-| 100 MiB 上传写盘受阻时，健康检查返回 | 1,040 ms | 35 ms |
-
-<sub>本机 macOS arm64 与 PostgreSQL 18，合成数据。知识库 Agent 用 50 ms 的假搜索，单次请求延迟没有改善（156 → 161 ms）。1,000 章一项带分析器测量。上传一项是人为阻塞写盘的对照实验，从上传开始计时，含 30 ms 心跳观察，不代表磁盘速度。方法见<a href="docs/backend/backend-performance-profile.md">性能记录</a>。</sub>
-
-### 教材查找对比
-
-| 指标 | 原来：翻看目录 | 现在：先搜索，再展开 |
-| :--- | ---: | ---: |
-| 前 5 个结果里有正确小节（150 条查询，两遍平均） | 128.5 条，85.7% | 140 条，93.3%（+7.7 个百分点，95% 区间 +1.7 至 +14.0） |
-| 第 1 个结果就是正确小节 | 69.0% | 85.7%（+16.7 个百分点，95% 区间 +9.0 至 +24.3） |
-| 平均输入 token | 6,208 | 3,990（−35.7%） |
-| 平均工具调用 | 2.5 次 | 1.4 次 |
-| 耗时中位数 | 9.7 秒 | 6.3 秒 |
-| 教材里没有答案时，正确返回空结果 | 21/30 | 21/30 |
-
-<sub>2026-12-26 用 <code>gpt-6-luna</code>（medium）测试；产品的模型由用户自己选择，换模型后结果可能不同。查询共 165 条，其中 150 条有答案、15 条没有，两种做法各跑 2 遍，共 660 次；命中率只算有答案的查询。嵌入模型是本机运行的 Qwen3-Embedding-0.6B。逐条比较，新做法更好的有 22 条，更差的有 9 条。查询、标注和判定规则都在运行前提交。标注由 AI 起草，人工抽查了 12 条。语料只有 2 本英文教材，共 339 个小节，开发时调整搜索也用过这两本书，所以查询是新的，教材不是；结果不能说明换书或教材更多时的表现。测的是按一个问题找小节，不是完整的选课流程，完整流程里新做法不一定更省 token。方法和原始日志见<a href="backend/benchmarks/section_retrieval/README.md">评测说明</a>。</sub>
-
-### 前端动效与交互
-
-| 指标 | 改前 | 改后 |
-| :--- | ---: | ---: |
-| 换标签时导航被挡住（1 倍速） | 755–830 ms | 5–22 ms |
-| 换标签后新页面可点（1 倍速） | 755–830 ms | 106–154 ms |
-| 关闭 AI 对话框后导航可点（1 倍速） | 581 ms | 22 ms |
-| 测验结果升起的 p95 帧间隔（降速 6 倍） | — | 18.5 ms |
-| 静止 5 秒内的 rAF 次数 | 302–304 | 0 |
-| 动效架构测试的豁免文件 | 36 个 | 0 个 |
-| 首屏 JS（gzip） | 约 130 KB | 约 121 KB |
-| axe WCAG 2 A/AA 违规（已测状态） | — | 0 |
-
-<sub>夹具数据、生产构建、Chromium；Safari 和 Firefox 没有实测。降速 6 倍时，40 事件/秒的流式回放 p95 为 33.3 ms。测验结果升起时新增合成层的中位数是 9，超过上限 8，这一项没有通过。记录见<a href="docs/ui-design/12-动效与AI动作框架.md">动效框架第 15 节</a>和 <a href="frontend/e2e/motion/"><code>e2e/motion/*.json</code></a>。</sub>
-
-### 七个专业的真实走查
-
-| 专业 | 路径来源 | 第一章讲解 | 测验 |
-| :--- | :--- | :--- | :--- |
-| 临床医学 | AI 编写 | 4/4 节，96 秒 | 套话 0–5 分，认真作答 96 分 |
-| 法学 | AI 编写 | 4/4 节，87 秒 | 套话 0–5 分 |
-| 会计 | AI 编写 | 2/2 节，42 秒 | 套话 0–5 分 |
-| 历史学 | AI 编写 | 5/5 节，115 秒 | 套话 0–5 分 |
-| 护理学 | AI 编写 | 3/3 节，84 秒 | 套话 0 分 |
-| 计算机 | 7 门用教材，1 门 AI 编写 | 3/3 节，83 秒 | 含 C 语言代码题 |
-| 经济学 | 6 门课，来源未记录 | 4/4 节 | 认真作答 100 分 |
-
-<sub>模型为 <code>claude-sonnet-5-5</code>，共用一份已授权的模型配置。前六个账号由脚本按页面的请求顺序调用接口，经济学在浏览器里逐步操作。每个账号只走第一门课的第一章，讲解的专业准确性没有请专业人士核对。完整记录见<a href="docs/testing/多专业新用户真实走查-结果-2026-12-22.md">走查结果</a>。</sub>
-
-### 测试与运维
-
-| 范围 | 数量 |
-| :--- | :--- |
-| 后端 pytest | 746 项 |
-| 前端 Vitest | 964 项，120 个文件 |
-| 网关 Vitest | 279 项，25 个文件 |
-| Playwright | 功能 75 项，动效 44 项 |
-
-<sub>2026-12-23 统计。前三组在本机运行通过，其中 2 项后端测试要求数据库时区为 UTC；Playwright 只统计了数量，这次没有重跑。</sub>
-
-[CI](.github/workflows/production.yml) 检查前端、网关、后端、数据库迁移和部署脚本，并启动整套容器做冒烟测试。部署、备份、恢复和回滚脚本位于 [`deploy/bin/`](deploy/bin/)。
-
 ## 快速开始
 
-本地需要 Node.js 22.19+、Python 3.11+、[uv](https://docs.astral.sh/uv/getting-started/installation/) 和 PostgreSQL 18。建好数据库后，在三个终端中分别运行：
+环境要求：Node.js 22.19+、Python 3.11+、[uv](https://docs.astral.sh/uv/getting-started/installation/)、PostgreSQL 18。
+
+**1. 安装依赖并建库**（以 macOS 为例，Node.js 需另行安装）
+
+```bash
+brew install uv postgresql@18 && brew services start postgresql@18
+git clone https://github.com/innovationpuls-creator/onetree.git && cd onetree
+psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DATABASE mutiagent OWNER mutiagent"
+```
+
+**2. 在三个终端里分别启动**
 
 ```bash
 # 后端 http://127.0.0.1:8000
@@ -227,20 +79,16 @@ cd ai-gateway && npm ci && cp -n .env.example .env; npm run dev
 cd frontend && npm ci && npm run dev
 ```
 
-登录后，在“模型配置”页添加服务商和模型即可使用 AI 功能，不需要全局模型密钥。
+**3. 登录并配置模型**
+
+演示账号是 `demo@mutiagent.local` / `demo123456`，后端首次启动时创建，仅供本地使用。项目没有全局模型密钥，登录后在“模型配置”页添加自己的服务商和模型，AI 功能才可用。
+
+整理教材时还要启动 worker：在 `backend/` 运行 `uv run python -m app.workers`。服务器部署见 [Docker 生产部署指南](docs/deployment/docker-production.md)。
 
 <details>
-<summary>首次安装</summary>
+<summary>环境变量</summary>
 
-以 macOS 为例，安装 PostgreSQL、克隆仓库并建库：
-
-```bash
-brew install uv postgresql@18 && brew services start postgresql@18
-git clone https://github.com/innovationpuls-creator/onetree.git && cd onetree
-psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DATABASE mutiagent OWNER mutiagent"
-```
-
-按上述方式建库时，后端可以直接使用开发默认值。需要修改时新建 `backend/.env`：
+按上面的方式建库时，后端可以直接用开发默认值。需要修改时新建 `backend/.env`：
 
 | 变量 | 说明 |
 | :--- | :--- |
@@ -254,16 +102,14 @@ psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DA
 | `EMBEDDING_DIMENSIONS` | 可选，向量维度，默认 `1024`。改维度时必须同时换一个新的 `EMBEDDING_MODEL_ID`，否则已有向量不会重新生成，向量检索一直用不上 |
 | `EMBEDDING_QUERY_PREFIX` / `EMBEDDING_PASSAGE_PREFIX` | 可选，模型要求的查询前缀和正文前缀；查询前缀中的 `\n` 表示换行 |
 
-向量检索还需要数据库启用 pgvector 扩展（见 [数据库表结构](docs/database/数据库表结构.md)）。后端和 worker 使用同一组 `EMBEDDING_*`。
+向量搜索还需要数据库启用 pgvector 扩展，见[数据库表结构](docs/database/数据库表结构.md)。后端和 worker 使用同一组 `EMBEDDING_*`。
 
 网关变量见 [`ai-gateway/.env.example`](ai-gateway/.env.example)，其中 `WEB_SEARCH_*` 可选，用于知识库搜书和视频检索。
-
-后端首次启动会创建仅供本地使用的演示账号 `demo@mutiagent.local`，密码为 `demo123456`。整理教材时，还需在 `backend/` 运行 `uv run python -m app.workers`。
 
 </details>
 
 <details>
-<summary>常见问题与提交前检查</summary>
+<summary>常见问题</summary>
 
 | 现象 | 处理 |
 | :--- | :--- |
@@ -272,7 +118,12 @@ psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DA
 | 网关与后端互相返回 401 或 403 | 检查两边的 `JWT_SECRET` 和 `INTERNAL_API_TOKEN` 是否一致 |
 | 小节显示暂无视频 | 视频检索依赖外部搜索，未配置时会跳过，不影响讲解和动画 |
 
-提交前运行以下检查，其中后端测试需要连接 PostgreSQL：
+</details>
+
+<details>
+<summary>提交前检查</summary>
+
+后端测试需要连接 PostgreSQL。
 
 ```bash
 (cd backend && uv run ruff check app tests && uv run pytest -q)
@@ -282,17 +133,236 @@ psql postgres -c "CREATE USER mutiagent WITH PASSWORD 'mutiagent'" -c "CREATE DA
 
 </details>
 
-服务器部署见 [Docker 生产部署指南](docs/deployment/docker-production.md)。
+## 架构
 
-## 文档与目录
+<img src="docs/readme/architecture.svg" alt="系统拓扑：浏览器经 Nginx 按路径分流到 ai-gateway 和 backend，/internal 对外返回 404；网关、后端和知识库 worker 用 X-Internal-Token 互认；网关调用用户配置的模型服务商，后端与 worker 读写 PostgreSQL；三端测试共用 20 份 SSE 样例（18 份录制、2 份手写）和 5 份内部接口契约" width="100%" />
 
-| 目录 | 内容 |
+| 目录 | 职责 | 技术栈 |
+| :--- | :--- | :--- |
+| [`frontend/`](frontend/) | 学生端、管理端、动效框架 | React 18、TypeScript、Vite 6、Framer Motion 12 |
+| [`ai-gateway/`](ai-gateway/) | 智能体编排、模型路由、SSE 流式输出 | Node.js 22、Hono、LangGraph.js、Pi |
+| [`backend/`](backend/) | 认证、权限、校验、持久化、教材 worker | Python 3.11+、FastAPI、SQLModel、Alembic、PostgreSQL 18 |
+| [`contracts/`](contracts/sse/README.md) | 三端测试共用的 SSE 和内部接口样例 | JSON、JSONL |
+| [`deploy/`](deploy/) | 部署、备份、恢复、回滚 | Docker Compose、Nginx |
+
+网关不连数据库。它需要的上下文通过 `/internal` 接口向后端取，生成结果也交给后端校验入库。`/internal` 只在容器网络内可用，Nginx 对外返回 404。
+
+**为什么把 AI 编排单独拆成 TypeScript 服务？** LangGraph.js 的并行子图，以及 Pi 的多厂商流式调用和工具参数修正，都可以直接用。代价是多维护一个进程，多一层内部请求。取舍过程见[设计文档](docs/backend/ts-pi-agent-redesign.md)。
+
+## 实现要点
+
+### 多智能体编排
+
+[对话图](ai-gateway/src/chat/graph.ts)由主管智能体和画像、路径、大纲、资源等专职智能体组成。主管智能体能用哪些工具，由[一个纯函数](ai-gateway/src/chat/supervisor.ts)根据学生状态算出来：没有完整画像时，只能委派画像智能体；有了学习路径，才能生成大纲；有了大纲，才能生成章节资源。这样，流程顺序不依赖模型是否遵守提示词。
+
+图本身不保存检查点，每轮对话都从数据库重建上下文，网关重启不影响已保存的会话。
+
+### 教材检索
+
+课程必须引用教材里真实存在的小节。最初的做法是让 Agent 列出教材、翻看整本目录，有两个问题：英文标题和中文提问对不上时容易漏，整本目录也会一直占着上下文。
+
+现在 Agent 有[五个只读工具](ai-gateway/src/chat/textbookNavigation.ts)，提示词要求默认先搜索：
+
+- `search_sections`：按语义搜索所有已发布教材的小节。
+- `list_textbooks` → `open_textbook` → `open_chapter` → `read_section`：搜索结果不合适时，从教材、章、节到正文逐级展开，只加载需要的部分。
+
+教材发布后，worker 为正文生成向量并写入 pgvector。没有配置嵌入服务，或者服务不可用时，[搜索](backend/app/services/section_search_service.py)退回 PostgreSQL 全文检索，功能不中断。生产配置已包含嵌入服务，默认关闭，开启方法见[部署文档](docs/deployment/docker-production.md#14-教材向量搜索)。效果对比见[教材检索评测](#教材检索评测)。
+
+### 模型输出校验
+
+提示词只能降低出错的概率，所以关键约束都放在后端代码里，不合格的输出会退回给模型修改：
+
+- 教材课必须引用有效的教材和小节，AI 编写的课不能带教材引用（[`source_mode.py`](backend/app/orchestration/source_mode.py)）。
+- 代码题必须对应讲过代码的小节（[`quiz.py`](backend/app/orchestration/agents/quiz.py)）。
+- 成长报告的引用要能对上学习记录，正文也不能出现证据里没有的数字：
+
+```python
+def _validate_numbers(report: ReportNarrative, facts: str) -> None:
+    """Reject new numeric literals; relationships still require cited evidence."""
+    pattern = r"\d+(?:\.\d+)?"
+    allowed = set(re.findall(pattern, facts))
+    prose = [report.overview]
+    for item in [*report.strengths, *report.improvements]:
+        prose.extend([item.title, item.body])
+    unsupported = set(re.findall(pattern, " ".join(prose))) - allowed
+    if unsupported:
+        raise ValueError(f"事实分析出现无来源数值：{sorted(unsupported)}")
+```
+
+<sub><a href="backend/app/services/growth_report_service.py#L58-L67"><code>growth_report_service.py</code></a>。这项检查只识别没有来源的数字，不判断数字之间的关系。</sub>
+
+### 长任务与恢复
+
+**章节生成**：每个小节[先写讲解，再并行找视频和做动画，最后排版](ai-gateway/src/chat/resourceAgent.ts)。每个阶段单独保存检查点，中断后跳过已完成的部分；视频和动画互不影响，找不到视频时照常产出动画。前端把[生成状态](frontend/src/lib/ai-action/)放在 React 之外，组件用 `useSyncExternalStore` 订阅，所以切换页面不会中断生成。
+
+**教材整理**：[worker](backend/app/workers/knowledge_base_worker.py) 用 `SELECT ... FOR UPDATE SKIP LOCKED` 从 PostgreSQL 领取任务，执行时靠心跳续租。worker 崩溃后租约过期，任务可以被重新领取，不需要额外的消息队列。
+
+**测验提交**：[草稿](frontend/src/lib/quizDraft/store.ts)保存在 IndexedDB，刷新后可以恢复。交卷请求带有客户端生成的 UUID，[后端](backend/app/services/forest_submission_service.py)用它推导出固定的作答 ID。断网重试时直接返回已有结果，不会重复批改。
+
+> [!NOTE]
+> 同一章的生成互斥用的是[进程内租约](backend/app/services/course_generation_status_service.py)，因此后端目前只能单进程部署。要扩成多进程，需要先把租约移到共享存储。
+
+### 动效框架
+
+<img src="docs/readme/motion-architecture.svg" alt="动效与 AI 动作框架的分层：页面只写意图，向下依赖 L1 和 L3；L1 叠在 L0 统一 SSE 之上；L2 只读 L1、驱动 L3；L3 不含业务逻辑；L5 横跨各层做实测和架构检查" width="100%" />
+
+如果每个页面各自用 `useState` 和 Framer Motion 写动画，中途打断、反向播放、减少动效和性能降级就要反复处理。这里把它们收进一套框架，页面只声明意图。例如测验结果面板，只需要给出从哪里展开：
+
+```tsx
+<Surface
+	open={isOpen}
+	origin={origin}
+	label="测验结果"
+	scrimClassName="forest-overlay-backdrop"
+	className="forest-overlay-panel"
+>
+```
+
+<sub><a href="frontend/src/components/forest/ForestQuizOverlay.tsx#L80-L86"><code>ForestQuizOverlay.tsx</code></a></sub>
+
+- **容器变形**：[关键帧](frontend/src/lib/motion/containerMorph.ts)只包含 `transform` 和 `opacity`，由合成器线程执行，主线程忙时也不容易掉帧。关闭到一半可以从当前位置重新展开。
+- **换页**：[只给旧页面做快照](frontend/src/lib/motion/viewTravel.ts)，快照不接收指针事件，新页面不用等动画结束就能操作。
+- **降级**：[运行时](frontend/src/lib/motion/environment.ts)统计长帧，超过阈值就降低动效档位，同时遵循系统的 `prefers-reduced-motion`。
+- **约束**：[架构测试](frontend/src/lib/motion/__arch__/)检查各层依赖方向，并禁止在框架外直接写动效时长。代价是新增动效必须先进框架。
+
+图中层号沿用[设计文档](docs/ui-design/12-动效与AI动作框架.md)，其中没有 L4。
+
+### 契约测试
+
+三个服务用两种语言编写，字段容易各改各的。所以前端、网关和后端的测试读取 [`contracts/`](contracts/sse/README.md) 里的同一批样例，任何一端改了字段，其他端的测试就会失败。前端的接口类型由后端的 OpenAPI 生成，CI 会检查两者是否一致。
+
+### 模型配置
+
+模型由用户自带（BYOK），可以按[使用场景](ai-gateway/src/models/types.ts)分别设置主力和备用模型，支持 OAuth 订阅和 OpenAI 兼容接口。凭据[加密](backend/app/core/crypto.py)后存库。
+
+## 性能与评测
+
+<img src="docs/readme/benchmarks.svg" alt="优化前后的实测对比，后端四项、前端四项，每行以优化前为满格；数值见下面的表格" width="100%" />
+
+### 教材检索评测
+
+| 指标 | 改前：浏览目录 | 改后：先搜索，再展开 |
+| :--- | ---: | ---: |
+| Hit@5 | 85.7% | **93.3%** |
+| Hit@1 | 69.0% | **85.7%** |
+| 平均输入 token | 6,208 | **3,990** |
+| 平均工具调用 | 2.5 次 | **1.4 次** |
+| 耗时中位数 | 9.7 秒 | **6.3 秒** |
+| 无答案时正确返回空结果 | 21/30 | 21/30 |
+
+<sub>Hit@k 指前 k 个结果里至少有一个正确小节。</sub>
+
+无答案查询的表现没有改善，Agent 有时仍会返回不相关的小节。这里只测了单次查找，没有覆盖完整的选课流程。这组成绩需要开启向量搜索，只用全文检索时没有测过，预计会更低。
+
+上面的语料只有 2 本英文教材。为了看教材变多后搜索还准不准，又加入 48 本其他学科的公开教材，重放 Agent 当时写的第一条搜索词：
+
+| 已发布教材 | 2 本 | 10 本 | 25 本 | 50 本 |
+| :--- | ---: | ---: | ---: | ---: |
+| Agent 的搜索词 Hit@5 | 96.7% | 96.7% | 96.0% | **95.0%** |
+| 中文原句直接搜索 Hit@5 | 86.7% | 83.3% | 78.0% | 76.0% |
+| 数据库搜索耗时中位数 | 8 ms | 59 ms | 99 ms | 203 ms |
+
+教材增加到 50 本，用 Agent 的搜索词几乎不受影响，直接搜中文原句则明显变差，所以由 Agent 先把问题改写成搜索词是有必要的。耗时随教材数量增长，因为向量列还没有建近似索引，每次都要全表扫描。这组只测搜索，不是 Agent 的最终命中率；同学科教材变多的情况也没有测（[方法和书单](backend/benchmarks/section_retrieval/results/scale-50-books.md)）。
+
+<details>
+<summary>评测方法</summary>
+
+- **数据集**：165 条查询，150 条有答案、15 条无答案；两本教材共 339 个小节。两种做法各跑 2 遍，共 660 次，Hit@k 只统计有答案的查询，取两遍平均（Hit@5 为 128.5 → 140 条）。
+- **置信区间**：Hit@5 提高 7.7 个百分点（95% 区间 +1.7 至 +14.0），Hit@1 提高 16.7 个百分点（+9.0 至 +24.3）。逐条比较，22 条变好，9 条变差。
+- **标注**：由 AI 起草，人工抽查 12 条。查询、标注和判定规则都在运行前提交。
+- **局限**：开发时调整搜索也用过这两本教材，所以查询是新的，语料不是。
+- **环境**：2026-12-26，`gpt-6-luna`（medium），嵌入模型为本机运行的 Qwen3-Embedding-0.6B。换模型后结果可能不同。
+
+脚本和原始日志见[评测说明](backend/benchmarks/section_retrieval/README.md)。
+
+</details>
+
+### 前后端性能
+
+| 场景 | 改前 | 改后 | 做法 |
+| :--- | ---: | ---: | :--- |
+| 检查 1,000 个已通过章节 | 783.5 ms | **10.3 ms** | 1,000 条 SQL 合并成 1 条 |
+| 100 MiB 上传写盘受阻时的健康检查 | 1,040 ms | **35 ms** | 写盘移到工作线程，不阻塞事件循环 |
+| 换标签时导航被挡住 | 755–830 ms | **5–22 ms** | 标签间切换不再创建快照 |
+| 知识库 Agent 累计占用数据库连接（5 批，每批 10 个请求） | 5,199 ms | **759 ms** | 联网搜索前先关闭数据库会话 |
+
+<details>
+<summary>后端完整数据</summary>
+
+| 场景 | 改前 | 改后 |
+| :--- | ---: | ---: |
+| 35 个请求等待模型或搜索时占用的连接 | — | 0 |
+| 知识库 Agent 累计占用连接（5 批，每批 10 个请求） | 5,199 ms | 759 ms（−85.4%） |
+| 检查 1,000 个已通过章节 | 783.5 ms，1,000 条 SQL | 10.3 ms，1 条 SQL |
+| 切分 6,400 个教材小节 | 874.0 ms | 74.8 ms |
+| 100 MiB 上传写盘受阻时，健康检查返回 | 1,040 ms | 35 ms |
+
+测试环境为本机 macOS arm64 和 PostgreSQL 18，使用合成数据。
+
+- 知识库 Agent 用 50 ms 的假搜索。优化的是连接占用，单次请求延迟没有改善（156 → 161 ms）。
+- 1,000 章一项带分析器测量。
+- 上传一项是人为阻塞写盘的对照实验，从上传开始计时，含 30 ms 心跳观察，不代表磁盘速度。
+
+方法见[性能记录](docs/backend/backend-performance-profile.md)。
+
+</details>
+
+<details>
+<summary>前端完整数据</summary>
+
+| 指标 | 改前 | 改后 |
+| :--- | ---: | ---: |
+| 换标签时导航被挡住（1 倍速） | 755–830 ms | 5–22 ms |
+| 换标签后新页面可点（1 倍速） | 755–830 ms | 106–154 ms |
+| 关闭 AI 对话框后导航可点（1 倍速） | 581 ms | 22 ms |
+| 测验结果升起的 p95 帧间隔（降速 6 倍） | — | 18.5 ms |
+| 静止 5 秒内的 rAF 次数 | 302–304 | 0 |
+| 动效架构测试的豁免文件 | 36 个 | 0 个 |
+| 首屏 JS（gzip） | 约 130 KB | 约 121 KB |
+| axe WCAG 2 A/AA 违规（已测状态） | — | 0 |
+
+测试环境为 Chromium、生产构建和固定数据，Safari 和 Firefox 没有实测。
+
+- 降速 6 倍时，40 事件/秒的流式回放 p95 为 33.3 ms。
+- 未达标：测验结果升起时，新增合成层的中位数是 9，上限为 8。
+
+记录见[动效框架第 15 节](docs/ui-design/12-动效与AI动作框架.md)和 [`e2e/motion/*.json`](frontend/e2e/motion/)。
+
+</details>
+
+<details>
+<summary>七个专业的端到端走查</summary>
+
+用新账号从建立画像走到第一章测验，主要检查没有教材的专业能否正常生成，以及判分能否识别套话。
+
+| 专业 | 路径来源 | 第一章讲解 | 测验 |
+| :--- | :--- | :--- | :--- |
+| 临床医学 | AI 编写 | 4/4 节，96 秒 | 套话 0–5 分，认真作答 96 分 |
+| 法学 | AI 编写 | 4/4 节，87 秒 | 套话 0–5 分 |
+| 会计 | AI 编写 | 2/2 节，42 秒 | 套话 0–5 分 |
+| 历史学 | AI 编写 | 5/5 节，115 秒 | 套话 0–5 分 |
+| 护理学 | AI 编写 | 3/3 节，84 秒 | 套话 0 分 |
+| 计算机 | 7 门用教材，1 门 AI 编写 | 3/3 节，83 秒 | 含 C 语言代码题 |
+| 经济学 | 6 门课，来源未记录 | 4/4 节 | 认真作答 100 分 |
+
+模型为 `claude-sonnet-5-5`。前六个账号由脚本按页面的请求顺序调用接口，经济学在浏览器里操作。每个账号只走第一门课的第一章，讲解的专业准确性没有请专业人士核对。完整记录见[走查结果](docs/testing/多专业新用户真实走查-结果-2026-12-22.md)。
+
+</details>
+
+### 测试
+
+| 范围 | 数量 |
 | :--- | :--- |
-| `frontend/` | React 18、TypeScript、Vite 6、Framer Motion 12；动效框架在 `src/lib/motion` 和 `src/lib/ai-action` |
-| `ai-gateway/` | Node.js 22、Hono、LangGraph.js、Pi Agent；对话图、智能体和模型路由 |
-| `backend/` | Python 3.11+、FastAPI、SQLModel、Alembic、PostgreSQL 18；数据接口、迁移和知识库 worker |
-| `contracts/` | 三端测试共用的 SSE 和内部接口样例 |
-| `deploy/` | Docker Compose、Nginx、生产脚本和部署测试 |
+| 后端 pytest | 813 项 |
+| 前端 Vitest | 967 项 |
+| 网关 Vitest | 319 项 |
+| Playwright | 功能 75 项，动效 44 项 |
+
+[CI](.github/workflows/production.yml) 运行前三组测试，检查数据库迁移和部署脚本，并启动整套容器做冒烟测试。
+
+<sub>2026-12-26 统计。CI 中网关跳过 1 项，该项在本机通过；Playwright 只统计了数量，这次没有重跑。</sub>
+
+## 文档
 
 | 主题 | 文档 |
 | :--- | :--- |
