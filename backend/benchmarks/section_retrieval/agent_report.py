@@ -227,7 +227,7 @@ def render(summary: dict) -> str:
         "# 教材查找对比评测结果",
         "",
         "由 `benchmarks.section_retrieval.agent_report` 从运行日志生成，不要手改。"
-        "判定规则见 `PLAN.md`。查询和标注由 AI 起草，没有人工抽查。",
+        "判定规则见 `PLAN.md`。查询和标注由 AI 起草，运行前人工抽查了 12 条。",
         "",
         headline,
         "",
