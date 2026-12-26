@@ -321,16 +321,35 @@ dc() { docker compose --env-file /opt/onetree/.env.production -f /opt/onetree/de
    /opt/onetree/deploy/bin/fetch-embedding-model
    ```
 
-4. 在 `/opt/onetree/.env.production` 中加上上面那两行（已有就改成这两个值）。
+4. 只启动嵌入服务，先测这台机器够不够快。这一步不影响正在运行的网站：
 
-5. 启动。`backend` 和 `worker` 按新配置重建，`nginx` 要跟着重建，否则仍连接旧的 `backend` 地址：
+   ```bash
+   dc --profile embedding up -d --wait embedding
+   dc run --rm --no-deps -T -e EMBEDDING_BASE_URL=http://embedding:8080 backend python - <<'PY'
+   import time
+   from app.services.embedding_client import embedding_client_from_env
+   sample = "A binary search tree keeps smaller keys left and larger keys right. " * 30
+   passages = [f"{number}. {sample}"[:1800] for number in range(16)]
+   started = time.monotonic()
+   embedding_client_from_env().embed_passages(passages)
+   print(f"{time.monotonic() - started:.1f} s")
+   PY
+   ```
+
+   worker 生成向量时每批 16 段，最多等 60 秒，超过就整本重来。这个样例约 5500 token；按长度估计，真实英文教材的一批多两三成，中文教材的一批可达它的 4 倍。因此英文教材要求打印的时间在 40 秒以内，中文教材在 15 秒以内（估计值）；超过 60 秒会直接报 `ReadTimeout`。CI 的机器（llama.cpp 用 2 个线程）处理这个样例约需 50 秒，达不到要求。
+
+   达不到时执行 `dc --profile embedding rm -sf embedding` 并停在阶段 A：这台机器建不完索引，需要先改代码（缩小批量或放宽超时）。
+
+5. 在 `/opt/onetree/.env.production` 中加上上面那两行（已有就改成这两个值）。
+
+6. 启动。`backend` 和 `worker` 按新配置重建，`nginx` 要跟着重建，否则仍连接旧的 `backend` 地址：
 
    ```bash
    dc up -d --wait
    dc up -d --wait --force-recreate nginx
    ```
 
-6. 验证：
+7. 验证：
 
    ```bash
    dc ps embedding
