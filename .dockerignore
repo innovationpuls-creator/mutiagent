@@ -10,6 +10,7 @@
 **/*.pyc
 **/node_modules
 **/dist
+backend/benchmarks
 backend/tests
 frontend/tests
 frontend/test-results

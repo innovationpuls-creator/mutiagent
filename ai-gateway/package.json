@@ -13,7 +13,8 @@
 		"start": "node --env-file-if-exists=.env dist/server.js",
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
-		"lint": "biome lint --error-on-warnings src test"
+		"lint": "biome lint --error-on-warnings src test evals",
+		"eval:textbook-agent": "tsx evals/textbook-agent/main.ts"
 	},
 	"dependencies": {
 		"@earendil-works/pi-agent-core": "^1.10.0",

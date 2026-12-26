@@ -4,6 +4,7 @@
 		"includes": [
 			"src/**",
 			"test/**",
+			"evals/**",
 			"!!**/dist"
 		]
 	},

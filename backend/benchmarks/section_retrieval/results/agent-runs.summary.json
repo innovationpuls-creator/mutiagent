@@ -1,0 +1,118 @@
+{
+ "config": {
+  "provider": "openai-codex",
+  "model": "gpt-6-luna",
+  "thinking_requested": "medium",
+  "pi_ai_version": "1.10.0",
+  "queries_sha256": "83a58062a3f141aa13a7f73d2c39f6299458d2650ba755f4cce946d29bdc869a",
+  "product_commit": "fc1b41445ce3b561b818720c167a2a3831aae258",
+  "harness_commit": "1dedb641baaefc864b7bf434e1cc8b8f15f064d7",
+  "head": "1dedb641baaefc864b7bf434e1cc8b8f15f064d7",
+  "seed": 20261225,
+  "repeats": 2,
+  "groups": {
+   "B": {
+    "sha256": "64eb7bde241e050c8f0d35aaa46da1d98888a2ffd4a696f8f9b659c28ee7b569",
+    "max_turns": 8
+   },
+   "E": {
+    "sha256": "d1bb265967762dcb8961805f1ec92584b6b3f2b1f768d36f51f084511a097fef",
+    "max_turns": 16
+   }
+  },
+  "index": {
+   "chunks": 855,
+   "chunks_sha256": "8d23b0f3b49b98209786b17afc2ec3a16c0e355cd3f8f23e532f5e51c19dede3",
+   "built_with": [
+    [
+     1,
+     "qwen3-embedding-0.6b-q8_0"
+    ]
+   ],
+   "query_model": "qwen3-embedding-0.6b-q8_0",
+   "query_prefix_sha256": "9fab7feb99edb69f560d85cf1bb849dd556c37f383d0336574f78f1303e90740"
+  }
+ },
+ "sent": [
+  "{\"model\": \"gpt-6-luna\", \"reasoning\": {\"effort\": \"medium\", \"summary\": \"auto\"}}"
+ ],
+ "dates": [
+  "2026-12-26"
+ ],
+ "runs": 660,
+ "expected_runs": 660,
+ "complete": true,
+ "verdict": "命中率提高",
+ "answerable_queries": 150,
+ "groups": {
+  "B": {
+   "hit@5": 0.8566666666666667,
+   "hit@1": 0.69,
+   "mrr": 0.764,
+   "queries_hit@5": 128.5,
+   "hit@5_by_type": {
+    "colloquial": 0.8,
+    "concept": 0.8,
+    "mixed": 0.8833333333333333,
+    "goal": 0.8666666666666667,
+    "cross_section": 0.9333333333333333
+   },
+   "runs": 330,
+   "failed_runs": 0,
+   "model_errors": 0,
+   "input_tokens": 6207.893939393939,
+   "tool_calls": 2.5393939393939395,
+   "elapsed_ms_median": 9705.5,
+   "correct_refusals": 21,
+   "no_answer_runs": 30
+  },
+  "E": {
+   "hit@5": 0.9333333333333333,
+   "hit@1": 0.8566666666666667,
+   "mrr": 0.889,
+   "queries_hit@5": 140.0,
+   "hit@5_by_type": {
+    "colloquial": 0.8333333333333334,
+    "concept": 0.9666666666666667,
+    "mixed": 0.95,
+    "goal": 0.9666666666666667,
+    "cross_section": 0.95
+   },
+   "runs": 330,
+   "failed_runs": 0,
+   "model_errors": 0,
+   "input_tokens": 3989.89696969697,
+   "tool_calls": 1.3545454545454545,
+   "elapsed_ms_median": 6290.5,
+   "correct_refusals": 21,
+   "no_answer_runs": 30
+  }
+ },
+ "differences": {
+  "hit@5": {
+   "difference": 0.07666666666666666,
+   "low": 0.016666666666666666,
+   "high": 0.14,
+   "queries_better": 22,
+   "queries_worse": 9
+  },
+  "hit@1": {
+   "difference": 0.16666666666666666,
+   "low": 0.09,
+   "high": 0.24333333333333335,
+   "queries_better": 42,
+   "queries_worse": 12
+  },
+  "mrr": {
+   "difference": 0.125,
+   "low": 0.06127777777777778,
+   "high": 0.18894444444444444,
+   "queries_better": 45,
+   "queries_worse": 15
+  }
+ },
+ "retries": {
+  "transport": 1
+ },
+ "retry_input_tokens": 1335
+}
