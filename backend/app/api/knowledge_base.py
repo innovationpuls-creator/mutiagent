@@ -53,6 +53,7 @@ from app.schemas import (
     TextbookSectionContentRead,
 )
 from app.services.knowledge_base_service import (
+    TextbookIngestionConflictError,
     add_textbook_extension_resource,
     confirm_textbook_source_result,
     create_knowledge_base_ingestion_job,
@@ -62,6 +63,8 @@ from app.services.knowledge_base_service import (
     get_queued_knowledge_base_ingestion_job,
     list_admitted_knowledge_sources,
     list_knowledge_sources,
+    lock_ingestion_jobs_for_textbook,
+    lock_textbook_for_update,
     publish_textbook,
     queue_textbook_source_ingestion_for_textbook,
     textbook_payload_covers_topic,
@@ -247,6 +250,11 @@ def _register_textbook_routes(
             )
         try:
             return publish_textbook(session, textbook_id)
+        except TextbookIngestionConflictError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(exc),
+            ) from exc
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -269,7 +277,13 @@ def _register_textbook_outline_routes(
         _: User = Depends(require_admin),
         session: Session = Depends(session_dependency),
     ) -> Textbook:
-        textbook = _get_textbook_or_404(session, textbook_id)
+        textbook = lock_textbook_for_update(session, textbook_id)
+        if textbook is None:
+            session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="教材不存在。",
+            )
         textbook.outline = outline
         textbook.outline_review_status = "approved"
         session.add(textbook)
@@ -292,8 +306,15 @@ def _register_textbook_lifecycle_routes(
         _: User = Depends(require_admin),
         session: Session = Depends(session_dependency),
     ) -> Textbook:
-        textbook = _get_textbook_or_404(session, textbook_id)
+        textbook = lock_textbook_for_update(session, textbook_id)
+        if textbook is None:
+            session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="教材不存在。",
+            )
         if textbook.student_availability_status != "published":
+            session.rollback()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="只有已发布教材可以下架。",
@@ -314,7 +335,15 @@ def _register_textbook_lifecycle_routes(
         _: User = Depends(require_admin),
         session: Session = Depends(session_dependency),
     ) -> Response:
-        textbook = _get_textbook_or_404(session, textbook_id)
+        # Lock order: ingestion job -> textbook -> index state.
+        lock_ingestion_jobs_for_textbook(session, textbook_id)
+        textbook = lock_textbook_for_update(session, textbook_id)
+        if textbook is None:
+            session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="教材不存在。",
+            )
         if textbook.student_availability_status == "draft" and not _has_student_binding(
             session, textbook_id
         ):

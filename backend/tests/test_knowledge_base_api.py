@@ -351,6 +351,87 @@ def test_publish_rejects_missing_archived_and_incomplete_textbooks(
     assert archived_response.json()["detail"] == "已归档教材不能发布。"
 
 
+@pytest.mark.parametrize("job_status", ["queued", "running"])
+def test_publish_returns_409_when_active_ingestion_job_exists(
+    tmp_path: Path, monkeypatch, job_status: str
+) -> None:
+    client = make_client(tmp_path, monkeypatch)
+    headers = admin_headers(client)
+    client.post(
+        "/api/admin/knowledge-base/sources",
+        headers=headers,
+        json=admitted_source_payload(),
+    )
+    client.post(
+        "/api/admin/knowledge-base/textbooks",
+        headers=headers,
+        json=structured_textbook_payload(
+            textbook_id="textbook-publish-conflict",
+            outline_review_status="unreviewed",
+        ),
+    )
+    job_response = client.post(
+        "/api/admin/knowledge-base/textbooks/textbook-publish-conflict/agent-organize",
+        headers=headers,
+    )
+    assert job_response.status_code == 201
+    job_id = job_response.json()["job_id"]
+    if job_status == "running":
+        with Session(get_engine()) as session:
+            job = session.get(KnowledgeBaseIngestionJob, job_id)
+            assert job is not None
+            job.status = "running"
+            session.add(job)
+            session.commit()
+
+    publish_response = client.post(
+        "/api/admin/knowledge-base/textbooks/textbook-publish-conflict/publish",
+        headers=headers,
+    )
+
+    assert publish_response.status_code == 409
+    assert "整理任务" in publish_response.json()["detail"]
+    with Session(get_engine()) as session:
+        stored = session.get(Textbook, "textbook-publish-conflict")
+        assert stored is not None
+        assert stored.student_availability_status == "draft"
+        assert stored.outline_review_status == "unreviewed"
+
+
+def test_agent_organize_rejects_approved_outline_draft_textbook(
+    tmp_path: Path, monkeypatch
+) -> None:
+    client = make_client(tmp_path, monkeypatch)
+    headers = admin_headers(client)
+    client.post(
+        "/api/admin/knowledge-base/sources",
+        headers=headers,
+        json=admitted_source_payload(),
+    )
+    client.post(
+        "/api/admin/knowledge-base/textbooks",
+        headers=headers,
+        json=structured_textbook_payload(
+            textbook_id="textbook-approved-organize",
+            outline_review_status="approved",
+        ),
+    )
+
+    organize_response = client.post(
+        "/api/admin/knowledge-base/textbooks/textbook-approved-organize/agent-organize",
+        headers=headers,
+    )
+    run_response = client.post(
+        "/api/admin/knowledge-base/textbooks/textbook-approved-organize/agent-organize/run",
+        headers=headers,
+    )
+
+    assert organize_response.status_code == 400
+    assert "大纲已确认" in organize_response.json()["detail"]
+    assert run_response.status_code == 400
+    assert "大纲已确认" in run_response.json()["detail"]
+
+
 def test_agent_organize_returns_queued_job_and_job_query_reads_it(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -364,7 +445,10 @@ def test_agent_organize_returns_queued_job_and_job_query_reads_it(
     client.post(
         "/api/admin/knowledge-base/textbooks",
         headers=headers,
-        json=structured_textbook_payload(textbook_id="textbook-organize-api"),
+        json=structured_textbook_payload(
+            textbook_id="textbook-organize-api",
+            outline_review_status="unreviewed",
+        ),
     )
 
     organize_response = client.post(
@@ -400,7 +484,10 @@ def test_run_ingestion_job_only_queues_and_does_not_parse(
     client.post(
         "/api/admin/knowledge-base/textbooks",
         headers=headers,
-        json=structured_textbook_payload(textbook_id="textbook-queue-only-api"),
+        json=structured_textbook_payload(
+            textbook_id="textbook-queue-only-api",
+            outline_review_status="unreviewed",
+        ),
     )
     job_response = client.post(
         "/api/admin/knowledge-base/textbooks/textbook-queue-only-api/agent-organize",
@@ -446,7 +533,10 @@ def test_run_ingestion_job_rejects_non_queued_status(
     client.post(
         "/api/admin/knowledge-base/textbooks",
         headers=headers,
-        json=structured_textbook_payload(textbook_id="textbook-job-status-api"),
+        json=structured_textbook_payload(
+            textbook_id="textbook-job-status-api",
+            outline_review_status="unreviewed",
+        ),
     )
     job_response = client.post(
         "/api/admin/knowledge-base/textbooks/textbook-job-status-api/agent-organize",
@@ -480,8 +570,12 @@ def test_run_textbook_organize_rejects_running_job(tmp_path: Path, monkeypatch) 
     client.post(
         "/api/admin/knowledge-base/textbooks",
         headers=headers,
-        json=structured_textbook_payload(textbook_id="textbook-running-api"),
+        json=structured_textbook_payload(
+            textbook_id="textbook-running-api",
+            outline_review_status="unreviewed",
+        ),
     )
+
     job_response = client.post(
         "/api/admin/knowledge-base/textbooks/textbook-running-api/agent-organize",
         headers=headers,
@@ -1054,7 +1148,10 @@ def test_unpublish_archives_non_draft_and_delete_removes_draft_rows(
     client.post(
         "/api/admin/knowledge-base/textbooks",
         headers=headers,
-        json=structured_textbook_payload(textbook_id="textbook-draft-delete-api"),
+        json=structured_textbook_payload(
+            textbook_id="textbook-draft-delete-api",
+            outline_review_status="unreviewed",
+        ),
     )
     client.post(
         "/api/admin/knowledge-base/textbooks/textbook-draft-delete-api/extension-resources",

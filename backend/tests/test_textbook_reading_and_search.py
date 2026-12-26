@@ -39,7 +39,6 @@ from app.services.embedding_client import (
     load_embedding_settings,
 )
 from app.services.knowledge_base_service import (
-    create_knowledge_base_ingestion_job,
     publish_textbook,
     queue_textbook_source_ingestion_for_textbook,
     upsert_structured_textbook,
@@ -519,12 +518,10 @@ def _draft(content: str) -> tuple[Textbook, list[TextbookSectionContent]]:
     return textbook(textbook_id="tb-life", title="Life", outline=outline), [section]
 
 
-def _publish_and_index(engine: Engine, *, with_job: bool = False) -> None:
+def _publish_and_index(engine: Engine) -> None:
     with Session(engine) as session:
         session.add(enabled_source())
         upsert_structured_textbook(session, *_draft("aardvark"))
-        if with_job:  # only drafts accept one
-            create_knowledge_base_ingestion_job(session, "tb-life")
         publish_textbook(session, "tb-life")
     _index(engine, None)
 
@@ -551,23 +548,41 @@ def test_publishing_changed_content_indexes_it_again(engine: Engine) -> None:
     assert _found(engine, "aardvark") == []
 
 
-def test_ingesting_a_published_textbook_again_invalidates_its_index(
+def test_stale_job_cannot_overwrite_or_invalidate_a_published_textbook(
     engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _publish_and_index(engine, with_job=True)
-    outline = {"sections": [{"section_id": "1.1", "title": "1.1 Only"}]}
+    _publish_and_index(engine)
+    with Session(engine) as session:
+        # Simulate a stale job that predated the publish guard.
+        stale_job = KnowledgeBaseIngestionJob(
+            job_id="job-stale-published",
+            textbook_id="tb-life",
+            job_type="agent_organize",
+            status="queued",
+        )
+        session.add(stale_job)
+        session.commit()
+        with pytest.raises(kb_service.TextbookIngestionConflictError):
+            publish_textbook(session, "tb-life")
     monkeypatch.setattr(
         kb_service,
         "parse_textbook_source_to_sections",
-        lambda *_: (outline, {"1.1": "zeppelin"}),
+        lambda *_: (_ for _ in ()).throw(AssertionError("must not parse")),
     )
     with Session(engine) as session:
         later = datetime.now(timezone.utc) + timedelta(minutes=1)
-        job = worker.claim_next_ingestion_job(session, "worker-1", later)
-        assert worker.process_claimed_ingestion_job(session, job).status == "completed"
-    assert "tb-life" not in _models(engine)
-    _index(engine, None)
-    assert _found(engine, "zeppelin") == ["tb-life"]
+        assert worker.claim_next_ingestion_job(session, "worker-1", later) is None
+        stored_job = session.get(KnowledgeBaseIngestionJob, "job-stale-published")
+        stored_textbook = session.get(Textbook, "tb-life")
+        assert stored_job is not None
+        assert stored_job.status == "failed"
+        assert "已发布" in stored_job.error_message
+        assert stored_textbook is not None
+        assert stored_textbook.student_availability_status == "published"
+        assert stored_textbook.outline_review_status == "approved"
+    assert "tb-life" in _models(engine)
+    assert _found(engine, "aardvark") == ["tb-life"]
+    assert _found(engine, "zeppelin") == []
 
 
 def _organize(
