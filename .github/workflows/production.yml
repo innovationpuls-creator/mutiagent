@@ -602,7 +602,8 @@ jobs:
           echo "times the memory limit was reached: ${hits#max }"
           echo "CPUs of this runner: $(nproc)"
           lscpu | grep -E 'Model name|Core\(s\) per socket|Thread\(s\) per core'
-          "${compose[@]}" logs --no-color embedding | grep -m 1 'n_threads'
+          # No "grep -m1": closing the pipe early fails "logs" under pipefail.
+          "${compose[@]}" logs --no-color embedding | grep 'n_threads'
           state="$(docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}} {{.State.Health.Status}}' "$container")"
           echo "OOM killed, restarts, health: $state"
           test "$state" = 'false 0 healthy'
